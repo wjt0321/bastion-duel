@@ -1,0 +1,108 @@
+using BastionDuel.Core.Data;
+
+namespace BastionDuel.Core.Simulation;
+
+/// <summary>
+/// Read-only projectile snapshot for presentation and replay fingerprints.
+/// Coordinates are in the 1920x1080 logical arena space.
+/// </summary>
+public sealed record ProjectileSnapshot(
+    long ProjectileId,
+    string AbilityId,
+    FactionId Owner,
+    BattleLane Lane,
+    long CasterInstanceId,
+    long TargetInstanceId,
+    double X,
+    double Y,
+    double Speed);
+
+/// <summary>
+/// Homing projectile tracker used exclusively by the MVP's A0CA exception.
+/// Projectiles track their target only: if the target dies they
+/// fizzle without retargeting; if the caster dies they keep flying and still
+/// credit the caster's faction on impact.
+/// </summary>
+public sealed class ProjectileBoard
+{
+    private sealed class TrackedProjectile
+    {
+        public required long ProjectileId { get; init; }
+        public required UnitState Caster { get; init; }
+        public required UnitState Target { get; init; }
+        public required PeriodicAbilityRule Rule { get; init; }
+        public double X { get; set; }
+        public double Y { get; set; }
+    }
+
+    private readonly List<TrackedProjectile> _active = new();
+    private long _nextProjectileId;
+
+    public IReadOnlyList<ProjectileSnapshot> Snapshots =>
+        _active.Select(projectile => new ProjectileSnapshot(
+            ProjectileId: projectile.ProjectileId,
+            AbilityId: projectile.Rule.AbilityId,
+            Owner: projectile.Caster.Owner,
+            Lane: projectile.Caster.Lane,
+            CasterInstanceId: projectile.Caster.InstanceId,
+            TargetInstanceId: projectile.Target.InstanceId,
+            X: projectile.X,
+            Y: projectile.Y,
+            Speed: projectile.Rule.MissileSpeed)).ToArray();
+
+    public long Launch(UnitState caster, UnitState target, PeriodicAbilityRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(caster);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(rule);
+        if (!caster.IsAlive || !target.IsAlive || !double.IsFinite(rule.MissileSpeed) || rule.MissileSpeed <= 0)
+        {
+            return 0;
+        }
+
+        _nextProjectileId++;
+        _active.Add(new TrackedProjectile
+        {
+            ProjectileId = _nextProjectileId,
+            Caster = caster,
+            Target = target,
+            Rule = rule,
+            X = caster.X,
+            Y = caster.Y,
+        });
+        return _nextProjectileId;
+    }
+
+    public void Step(double dt, Action<UnitState, UnitState, PeriodicAbilityRule> onHit)
+    {
+        ArgumentNullException.ThrowIfNull(onHit);
+        for (var index = 0; index < _active.Count; index++)
+        {
+            var projectile = _active[index];
+            if (!projectile.Target.IsAlive)
+            {
+                _active.RemoveAt(index);
+                index--;
+                continue;
+            }
+
+            var dx = projectile.Target.X - projectile.X;
+            var dy = projectile.Target.Y - projectile.Y;
+            var distance = Math.Sqrt(dx * dx + dy * dy);
+            var stepDistance = projectile.Rule.MissileSpeed * dt;
+            if (distance <= stepDistance + 1e-9 || distance <= 1e-9)
+            {
+                projectile.X = projectile.Target.X;
+                projectile.Y = projectile.Target.Y;
+                _active.RemoveAt(index);
+                index--;
+                onHit(projectile.Caster, projectile.Target, projectile.Rule);
+            }
+            else
+            {
+                projectile.X += dx / distance * stepDistance;
+                projectile.Y += dy / distance * stepDistance;
+            }
+        }
+    }
+}

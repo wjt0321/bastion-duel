@@ -1,0 +1,22 @@
+# Godot 编辑器缓存（可由 --import 重新生成）
+.godot/
+
+# .NET 构建产物
+bin/
+obj/
+TestResults/
+*.user
+
+# IDE / 本地缓存
+.vs/
+.idea/
+*.swp
+__pycache__/
+*.pyc
+
+# 本地导出 / 截图产物
+export/builds/
+artifacts/
+
+# 本地隔离工作树
+.worktrees/

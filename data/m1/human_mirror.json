@@ -1,0 +1,130 @@
+{
+  "schema": "bastionduel.mvp.human.v2",
+  "title": "人类镜像 · 人族 MVP 预设",
+  "player_race": "人類",
+  "buildings": [
+    "h000",
+    "h003",
+    "h039",
+    "h036",
+    "h006",
+    "h015",
+    "h004",
+    "h05D",
+    "h0A1"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h000",
+      "h003",
+      "h006",
+      "h015",
+      "h004"
+    ],
+    "growth_upgrade_ids": [
+      "h039",
+      "h05D",
+      "h0A1"
+    ],
+    "late_upgrade_ids": [
+      "h036"
+    ]
+  },
+  "building_slots": 4,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 10.0,
+  "base_income_rate": 1.25,
+  "income_factor_by_kind": {
+    "Wc": 0.2,
+    "EC": 0.2,
+    "oC": 0.18
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1.0,
+    "EC": 1.0,
+    "oC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [
+    "h036"
+  ],
+  "spawn_immediately_on_completion": true,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 14000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 30.0
+  },
+  "lane_economy": {
+    "claim_center_x": 960.0,
+    "claim_half_width": 520.0,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208.0,
+    "height": 84.0,
+    "player_top": {
+      "x": 218.0,
+      "y": 128.0,
+      "width": 716.0,
+      "height": 286.0
+    },
+    "player_bottom": {
+      "x": 218.0,
+      "y": 676.0,
+      "width": 716.0,
+      "height": 176.0
+    },
+    "enemy_top": {
+      "x": 986.0,
+      "y": 128.0,
+      "width": 716.0,
+      "height": 286.0
+    },
+    "enemy_bottom": {
+      "x": 986.0,
+      "y": 676.0,
+      "width": 716.0,
+      "height": 176.0
+    }
+  },
+  "ability_rules": {
+    "A0B9": {},
+    "A00U": {},
+    "A03G": {
+      "move_speed_factor": 0.3
+    },
+    "A0CA": {
+      "missile_speed": 700.0
+    },
+    "A0C8": {
+      "target_mode": "attack_target"
+    },
+    "A01B": {},
+    "A07H": {},
+    "A06V": {},
+    "A070": {},
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A0DO": {
+      "move_speed_factor": 0.3
+    },
+    "A07B": {
+      "duration_factor": 0.5
+    },
+    "A0DY": {},
+    "A0DW": {},
+    "A0DX": {
+      "visual_only": true
+    }
+  },
+  "first_ai_action_delay_seconds": 5.0,
+  "ai_decision_interval_seconds": 0.5,
+  "notes": [
+    "人族镜像 MVP 数据预设：15 个技能 ID、上下两路、自由布防、路权与占路收益；为历史兼容切片保留。"
+  ]
+}

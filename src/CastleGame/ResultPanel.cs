@@ -1,0 +1,126 @@
+using BastionDuel.Core.Simulation;
+using Godot;
+
+namespace BastionDuel.Game;
+
+/// <summary>Real result panel with play-again and return-to-menu buttons.</summary>
+public partial class ResultPanel : Control
+{
+    [Signal]
+    public delegate void RestartRequestedEventHandler();
+
+    [Signal]
+    public delegate void MenuRequestedEventHandler();
+
+    public Button PlayAgainButton { get; private set; } = null!;
+    public Button MenuButton { get; private set; } = null!;
+
+    private PanelContainer _card = null!;
+    private Label _titleLabel = null!;
+    private Label _subtitleLabel = null!;
+    private Label _statsLabel = null!;
+    private Label _detailLabel = null!;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        BuildInterface();
+    }
+
+    public void ShowResult(BattleSimulation sim)
+    {
+        if (_card is null)
+        {
+            return;
+        }
+
+        var won = sim.Outcome == BattleOutcome.PlayerWin;
+        var accent = won ? UiPalette.Green : UiPalette.Red;
+        _card.AddThemeStyleboxOverride(
+            "panel",
+            UiKit.MakePanelBox(won ? "#72d48a" : "#ff806a", 3, 46));
+        _titleLabel.Text = won ? "胜利！" : "战败";
+        _titleLabel.AddThemeColorOverride("font_color", accent);
+        _subtitleLabel.Text = won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。";
+        _statsLabel.Text =
+            $"用时 {FormatClock(sim.ElapsedSeconds)} · 你的击杀 {sim.Player.Kills} · 你的损失 {sim.Player.UnitsLost} · " +
+            $"击杀赏金 {sim.Player.BountyGoldEarned} 金 · 累计出兵 {sim.Player.UnitsSpawned}";
+        _detailLabel.Text =
+            $"你的主堡剩余 {Math.Ceiling(sim.Player.CastleHp):0} / {sim.Player.CastleMaxHp} · " +
+            $"敌方主堡剩余 {Math.Ceiling(sim.Enemy.CastleHp):0} / {sim.Enemy.CastleMaxHp}";
+    }
+
+    private void BuildInterface()
+    {
+        var center = new CenterContainer { Name = "ResultCenter" };
+        UiKit.AddFullRect(this, center);
+
+        _card = new PanelContainer
+        {
+            Name = "ResultCard",
+            CustomMinimumSize = new Vector2(1040, 0),
+            MouseFilter = MouseFilterEnum.Stop,
+        };
+        _card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Green, 3, 46));
+        center.AddChild(_card);
+
+        var content = new VBoxContainer { Name = "ResultContent" };
+        content.AddThemeConstantOverride("separation", 14);
+        _card.AddChild(content);
+
+        _titleLabel = UiKit.CreateLabel("Title", "结算", 78, UiPalette.Green, center: true);
+        content.AddChild(_titleLabel);
+        _subtitleLabel = UiKit.CreateLabel("Subtitle", string.Empty, 30, UiPalette.BrightText, center: true);
+        content.AddChild(_subtitleLabel);
+
+        _statsLabel = UiKit.CreateLabel("Stats", string.Empty, 23, UiPalette.SoftText, wrap: true, center: true);
+        content.AddChild(_statsLabel);
+        _detailLabel = UiKit.CreateLabel("Detail", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
+        content.AddChild(_detailLabel);
+
+        content.AddChild(UiKit.CreateLabel(
+            "RulesNote",
+            "再来一局会使用新 seed 并清空旧局状态；可随时返回主菜单。",
+            19,
+            UiPalette.DimText,
+            wrap: true,
+            center: true));
+
+        content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 10), MouseFilter = MouseFilterEnum.Ignore });
+
+        var actions = new HBoxContainer { Name = "Actions" };
+        actions.AddThemeConstantOverride("separation", 18);
+        content.AddChild(actions);
+
+        PlayAgainButton = CreateActionButton("PlayAgainButton", "再来一局", 28, accent: true);
+        PlayAgainButton.Pressed += () => EmitSignal(SignalName.RestartRequested);
+        actions.AddChild(PlayAgainButton);
+
+        MenuButton = CreateActionButton("MenuButton", "返回主菜单", 26, accent: false);
+        MenuButton.Pressed += () => EmitSignal(SignalName.MenuRequested);
+        actions.AddChild(MenuButton);
+
+        content.AddChild(UiKit.CreateLabel(
+            "Footer",
+            "按 R 也可再来一局 · 新对局使用新 seed，重放能力仍由核心显式 seed 保留",
+            17,
+            UiPalette.DimText,
+            wrap: true,
+            center: true));
+    }
+
+    private static Button CreateActionButton(string name, string text, int fontSize, bool accent)
+    {
+        var button = UiKit.CreateButton(name, text, fontSize, accent);
+        button.CustomMinimumSize = new Vector2(0, 68);
+        button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        return button;
+    }
+
+    private static string FormatClock(double seconds)
+    {
+        var whole = Math.Max(0, (int)Math.Floor(seconds));
+        return $"{whole / 60:00}:{whole % 60:00}";
+    }
+}

@@ -1,0 +1,66 @@
+{
+  "schema": "bastionduel.canonical.races.v1",
+  "record_count": 10,
+  "records": [
+    {
+      "index": 0,
+      "name": "人類",
+      "building_count": 17,
+      "unit_count": 13
+    },
+    {
+      "index": 1,
+      "name": "納迦",
+      "building_count": 16,
+      "unit_count": 12
+    },
+    {
+      "index": 2,
+      "name": "混亂",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 3,
+      "name": "精靈",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 4,
+      "name": "不死",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 5,
+      "name": "獸人",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 6,
+      "name": "北方",
+      "building_count": 19,
+      "unit_count": 15
+    },
+    {
+      "index": 7,
+      "name": "墮落",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 8,
+      "name": "夜精靈",
+      "building_count": 16,
+      "unit_count": 13
+    },
+    {
+      "index": 9,
+      "name": "機械",
+      "building_count": 17,
+      "unit_count": 13
+    }
+  ]
+}

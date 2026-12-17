@@ -1,0 +1,1705 @@
+using BastionDuel.Core.Rules;
+using BastionDuel.Core.Simulation;
+using Godot;
+
+namespace BastionDuel.Game;
+
+/// <summary>Layout shared by the painted view and the real Button children.</summary>
+public static class UiLayout
+{
+    public const float Width = 1920f;
+    public const float Height = 1080f;
+    public const int MinWindowWidth = 1280;
+    public const int MinWindowHeight = 720;
+    public const float TopHudHeight = 100f;
+    public const float BottomPanelTop = 858f;
+    public const float ActionButtonX = 40f;
+    public const float ActionButtonY = 932f;
+    public const float ActionButtonHeight = 54f;
+    public const float ActionButtonRowGap = 6f;
+    public const float LineageButtonWidth = 260f;
+    public const float LineageButtonGap = 24f;
+    public const float LineageFamilyGap = 44f;
+    public const float OtherButtonWidth = 335f;
+    public const float OtherButtonGap = 8f;
+    public const float GuidancePanelX = 40f;
+    public const float GuidancePanelY = 878f;
+    public const float GuidancePanelWidth = 1700f;
+    public const float GuidancePanelHeight = 48f;
+    public const float RestartButtonX = 1759f;
+    public const float RestartButtonWidth = 129f;
+    public const float RestartButtonHeight = 114f;
+
+    /// <summary>
+    /// Hotkey order 1–9 follows the visual families: army upgrades, rifle
+    /// upgrades, then independent buildings. Values are canonical action
+    /// indexes from GetPlayerActions/slice.Buildings.
+    /// </summary>
+    public static readonly int[] ActionHotkeyOrder = { 0, 2, 3, 1, 7, 8, 4, 5, 6 };
+    public static readonly int[] ProductionActionHotkeyOrder = Enumerable.Range(0, 17).ToArray();
+
+    // Production bottom panel: 6 columns of building buttons on the left
+    // (rows 1-2 hold the 12 upgrade-tree slots, row 3 spreads the 5
+    // independent buildings across the same total width) and a 2x3 tool
+    // column on the right (shop, auto-spawn, tech, buy wood, food, restart).
+    public const float ProductionButtonX = 24f;
+    public const float ProductionButtonY = 900f;
+    public const float ProductionButtonWidth = 225.6f;
+    public const float ProductionButtonWideWidth = 272f;
+    public const float ProductionButtonHeight = 54f;
+    public const float ProductionButtonGapX = 6f;
+    public const float ProductionButtonGapY = 4f;
+    public const float ProductionToolX = 1424f;
+    public const float ProductionToolY = 900f;
+    public const float ProductionToolWidth = 232f;
+    public const float ProductionToolHeight = 54f;
+    public const float ProductionToolGapX = 8f;
+    public const float ProductionToolGapY = 4f;
+
+    public static Vector2 ProductionActionButtonPosition(int index)
+    {
+        var row = index / 6;
+        if (row >= 2)
+        {
+            return new Vector2(
+                ProductionButtonX + (index - 12) * (ProductionButtonWideWidth + ProductionButtonGapX),
+                ProductionButtonY + 2 * (ProductionButtonHeight + ProductionButtonGapY));
+        }
+
+        return new Vector2(
+            ProductionButtonX + (index % 6) * (ProductionButtonWidth + ProductionButtonGapX),
+            ProductionButtonY + row * (ProductionButtonHeight + ProductionButtonGapY));
+    }
+
+    public static Vector2 ProductionActionButtonSize(int index) =>
+        new(index < 12 ? ProductionButtonWidth : ProductionButtonWideWidth, ProductionButtonHeight);
+
+    public static Vector2 ProductionToolButtonPosition(int slot) =>
+        new(
+            ProductionToolX + (slot % 2) * (ProductionToolWidth + ProductionToolGapX),
+            ProductionToolY + (slot / 2) * (ProductionToolHeight + ProductionToolGapY));
+
+    public static Vector2 ProductionToolButtonSize() => new(ProductionToolWidth, ProductionToolHeight);
+
+    public const int ProductionActionButtonFontSize = 12;
+    public const int ProductionToolFontSize = 12;
+
+    public static string ProductionHotkeyLabel(int hotkeyOrder) =>
+        hotkeyOrder < 9 ? (hotkeyOrder + 1).ToString()
+        : hotkeyOrder == 9 ? "0"
+        : $"F{hotkeyOrder - 9}";
+
+    /// <summary>
+    /// Production colour families for the 17-building bar. Every upgrade
+    /// chain shares one colour; standalone troop buildings and the four
+    /// functional buildings keep their own distinct family colour.
+    /// </summary>
+    public static UiKit.ActionFamily ProductionActionFamily(string buildingId) =>
+        buildingId switch
+        {
+            "h000" or "h039" or "h036" => UiKit.ActionFamily.Army,
+            "h003" or "h05D" or "h0A1" => UiKit.ActionFamily.Rifle,
+            "h037" or "h038" => UiKit.ActionFamily.Church,
+            "h015" or "h09J" => UiKit.ActionFamily.Griffin,
+            "h006" => UiKit.ActionFamily.FireMage,
+            "h00K" => UiKit.ActionFamily.ArcaneSanctum,
+            "h004" => UiKit.ActionFamily.WeaponLab,
+            "h008" or "h010" or "h001" or "h05G" => UiKit.ActionFamily.Support,
+            _ => UiKit.ActionFamily.Default,
+        };
+
+    // Canonical indexes are kept for rule/API/test compatibility while the
+    // visible order follows the three-step army line, the rifle fork, and a
+    // separate row for buildings that do not upgrade.
+    public static Vector2 ActionButtonPosition(int index) =>
+        index switch
+        {
+            // Army line: 军营 -> 据点 -> 永恒守护.
+            0 => new Vector2(ActionButtonX, ActionButtonY),
+            2 => new Vector2(ActionButtonX + LineageButtonWidth + LineageButtonGap, ActionButtonY),
+            3 => new Vector2(ActionButtonX + 2f * (LineageButtonWidth + LineageButtonGap), ActionButtonY),
+            // Rifle line: 执枪手训练营 -> 女炮手大厅 or 神枪手大厅.
+            1 => new Vector2(ActionButtonX + 3f * LineageButtonWidth + 2f * LineageButtonGap + LineageFamilyGap, ActionButtonY),
+            7 => new Vector2(ActionButtonX + 4f * LineageButtonWidth + 3f * LineageButtonGap + LineageFamilyGap, ActionButtonY),
+            8 => new Vector2(ActionButtonX + 5f * LineageButtonWidth + 4f * LineageButtonGap + LineageFamilyGap, ActionButtonY),
+            // Independent buildings sit on their own lower row.
+            4 => new Vector2(ActionButtonX, ActionButtonY + ActionButtonHeight + ActionButtonRowGap),
+            5 => new Vector2(ActionButtonX + OtherButtonWidth + OtherButtonGap, ActionButtonY + ActionButtonHeight + ActionButtonRowGap),
+            6 => new Vector2(ActionButtonX + 2f * (OtherButtonWidth + OtherButtonGap), ActionButtonY + ActionButtonHeight + ActionButtonRowGap),
+            _ => throw new ArgumentOutOfRangeException(nameof(index), index, "Unknown action button index."),
+        };
+
+    public static Vector2 ActionButtonSize(int index) =>
+        new(index is 4 or 5 or 6 ? OtherButtonWidth : LineageButtonWidth, ActionButtonHeight);
+
+    public static int ActionButtonFontSize(int index) => index is 4 or 5 or 6 ? 16 : 15;
+}
+
+/// <summary>Transient pointer preview owned by the input layer, painted read-only.</summary>
+public sealed record PlacementPreview(
+    string BuildingId,
+    double CenterX,
+    double CenterY,
+    bool Valid,
+    BattleLane Lane,
+    string Reason,
+    bool IsRelocation);
+
+/// <summary>Transient I005 point-target preview painted read-only by the view.</summary>
+public sealed record ScrollTargetPreview(
+    double CenterX,
+    double CenterY,
+    int AffectedUnits,
+    bool Valid);
+
+/// <summary>
+/// Painted presentation of the simulation. It only reads BattleSimulation;
+/// every rule and state transition stays in BastionCore.
+/// </summary>
+public partial class BattleView : Control
+{
+    private const float LaneTop = 420f;
+    private const float LaneBottom = 664f;
+
+    private static readonly Color Background = Color.FromHtml("#08121b");
+    private static readonly Color FieldBackground = Color.FromHtml("#0c1b25");
+    private static readonly Color PanelBackground = Color.FromHtml("#0d1926");
+    private static readonly Color PanelStrong = Color.FromHtml("#101f2f");
+    private static readonly Color PanelBorder = Color.FromHtml("#223a4f");
+    private static readonly Color LaneBackground = Color.FromHtml("#12313a");
+    private static readonly Color LaneBackgroundAlt = Color.FromHtml("#103039");
+    private static readonly Color LaneLine = Color.FromHtml("#1d4a56");
+    private static readonly Color LaneCenterLine = Color.FromHtml("#2a5c68");
+
+    private static readonly Color PlayerBlue = Color.FromHtml("#58b6ff");
+    private static readonly Color PlayerUnitFill = Color.FromHtml("#2879c0");
+    private static readonly Color PlayerUnitRim = Color.FromHtml("#8fd3ff");
+    private static readonly Color PlayerCardFill = Color.FromHtml("#132739");
+    private static readonly Color PlayerCastleFill = Color.FromHtml("#16324b");
+    private static readonly Color PlayerBar = Color.FromHtml("#2e8ed6");
+
+    private static readonly Color EnemyRed = Color.FromHtml("#ff806a");
+    private static readonly Color EnemyUnitFill = Color.FromHtml("#b94b39");
+    private static readonly Color EnemyUnitRim = Color.FromHtml("#ffb3a3");
+    private static readonly Color EnemyCardFill = Color.FromHtml("#2b1b20");
+    private static readonly Color EnemyCastleFill = Color.FromHtml("#3a2224");
+    private static readonly Color EnemyBar = Color.FromHtml("#d75743");
+
+    private static readonly Color BrightText = Color.FromHtml("#ecf5fb");
+    private static readonly Color SoftText = Color.FromHtml("#aec6d7");
+    private static readonly Color DimText = Color.FromHtml("#7892a7");
+    private static readonly Color ErrorText = Color.FromHtml("#ff9d91");
+    private static readonly Color InvulnerableText = Color.FromHtml("#ffe08a");
+    private static readonly Color EmptyCardFill = Color.FromHtml("#0e1c28");
+    private static readonly Color EmptyCardBorder = Color.FromHtml("#2a4053");
+    private static readonly Color GateColor = Color.FromHtml("#08121b");
+    private static readonly Color WindowColor = Color.FromHtml("#091724");
+    private static readonly Color BarBackground = Color.FromHtml("#07111a");
+    private static readonly Color BarBorder = Color.FromHtml("#4a6277");
+    private static readonly Color HealthGreen = Color.FromHtml("#72d48a");
+    private static readonly Color HealthYellow = Color.FromHtml("#edc15a");
+    private static readonly Color HealthRed = Color.FromHtml("#ef6b61");
+    private static readonly Color GlyphText = Color.FromHtml("#f6fbff");
+    private static readonly Color Shadow = new(0f, 0f, 0f, 0.28f);
+    private static readonly Color PauseShade = new(0.01f, 0.02f, 0.03f, 0.45f);
+    private static readonly Color OutcomeShade = new(0.01f, 0.02f, 0.03f, 0.76f);
+    private static readonly Color ProjectileGlow = new(1f, 0.58f, 0.18f, 0.32f);
+    private static readonly Color ProjectileBody = Color.FromHtml("#ff8a2a");
+    private static readonly Color ProjectileCore = Color.FromHtml("#fff1c4");
+    private static readonly Color NuclearAccent = Color.FromHtml("#ff6d4a");
+    private static readonly Color NuclearHot = Color.FromHtml("#fff3bd");
+    private static readonly Color BurnMarker = Color.FromHtml("#ff9a3c");
+    private static readonly Color StunMarker = Color.FromHtml("#ffe08a");
+    private static readonly Color VisualAuraRing = new(0.98f, 0.88f, 0.58f, 0.42f);
+    private static readonly Color VisualAuraGlow = new(0.98f, 0.88f, 0.58f, 0.14f);
+    private static readonly Color ArmorAuraRing = new(0.55f, 0.82f, 1f, 0.16f);
+    private static readonly Color PlayerZoneFill = new(0.08f, 0.24f, 0.35f, 0.32f);
+    private static readonly Color EnemyZoneFill = new(0.32f, 0.13f, 0.15f, 0.24f);
+    private static readonly Color ZoneBorder = new(0.24f, 0.42f, 0.53f, 0.80f);
+    private static readonly Color GuidanceFill = Color.FromHtml("#1b2c3d");
+    private static readonly Color GuidanceBadge = Color.FromHtml("#ffd36a");
+    private static readonly Color GuidanceBadgeInk = Color.FromHtml("#1a2530");
+    private static readonly Color LineageAccent = Color.FromHtml("#caa964");
+
+    public BattleSimulation? Simulation { get; set; }
+    public bool Paused { get; set; }
+    public string StatusText { get; set; } = string.Empty;
+    public bool StatusIsError { get; set; }
+    public Font? UiFont { get; set; }
+    public PlacementPreview? Preview { get; set; }
+    public int? SelectedSlot { get; set; }
+    public int? DraggingSlot { get; set; }
+    public string? UpgradeSourceBuildingId { get; set; }
+    public PlayerAdvice? Advice { get; set; }
+    public int AdviceHotkey { get; set; }
+    public string? PendingPlacementName { get; set; }
+    public string? PendingUpgradeName { get; set; }
+    public ScrollTargetPreview? ScrollPreview { get; set; }
+    public string? PendingScrollName { get; set; }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public override void _Draw()
+    {
+        var sim = Simulation;
+        if (sim is null)
+        {
+            return;
+        }
+
+        var font = UiFont ?? GetThemeDefaultFont();
+        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.Height), Background);
+        DrawField(sim, font);
+
+        if (Paused && sim.Outcome == BattleOutcome.Ongoing)
+        {
+            DrawPauseOverlay();
+        }
+
+        DrawTopHud(sim, font);
+        DrawBottomText(sim, font);
+
+        if (sim.Outcome != BattleOutcome.Ongoing)
+        {
+            DrawOutcomeOverlay();
+        }
+    }
+
+    private void DrawField(BattleSimulation sim, Font font)
+    {
+        DrawRect(
+            new Rect2(0, UiLayout.TopHudHeight, UiLayout.Width, UiLayout.BottomPanelTop - UiLayout.TopHudHeight),
+            FieldBackground);
+        var topLaneY = (float)BattleGeometry.TopLaneCenterY;
+        var bottomLaneY = (float)BattleGeometry.BottomLaneCenterY;
+        var laneSplitY = (topLaneY + bottomLaneY) * 0.5f;
+        DrawRect(new Rect2(0, LaneTop, UiLayout.Width, laneSplitY - LaneTop), LaneBackground);
+        DrawRect(new Rect2(0, laneSplitY, UiLayout.Width, LaneBottom - laneSplitY), LaneBackgroundAlt);
+        DrawLine(new Vector2(0, LaneTop), new Vector2(UiLayout.Width, LaneTop), LaneLine, 1.5f);
+        DrawLine(new Vector2(0, laneSplitY), new Vector2(UiLayout.Width, laneSplitY), LaneLine, 1.5f);
+        DrawLine(new Vector2(0, LaneBottom), new Vector2(UiLayout.Width, LaneBottom), LaneLine, 1.5f);
+        for (var x = 12f; x < UiLayout.Width; x += 32f)
+        {
+            DrawLine(new Vector2(x, topLaneY), new Vector2(x + 16, topLaneY), LaneCenterLine, 1.5f);
+            DrawLine(new Vector2(x, bottomLaneY), new Vector2(x + 16, bottomLaneY), LaneCenterLine, 1.5f);
+        }
+
+        DrawCastle(sim, FactionId.Player, font);
+        DrawCastle(sim, FactionId.Enemy, font);
+        DrawLaneLabel(sim, font, BattleLane.Top, topLaneY);
+        DrawLaneLabel(sim, font, BattleLane.Bottom, bottomLaneY);
+
+        DrawBuildZones(sim, font);
+        for (var index = 0; index < sim.Player.Slots.Count; index++)
+        {
+            if (DraggingSlot != index)
+            {
+                DrawBuilding(sim, FactionId.Player, index, font);
+            }
+
+            DrawBuilding(sim, FactionId.Enemy, index, font);
+        }
+
+        DrawPendingPlacementGuides(sim, font);
+        if (Preview is { } preview)
+        {
+            DrawPlacementPreview(sim, preview, font);
+        }
+
+        DrawUnits(sim, font);
+        if (ScrollPreview is { } scrollPreview)
+        {
+            DrawScrollPreview(scrollPreview, font);
+        }
+
+        DrawAttackEffects(sim);
+        DrawProjectiles(sim);
+        DrawNuclearEffects(sim, font);
+    }
+
+    /// <summary>
+    /// Paints the basic-weapon launch history exposed by BastionCore. These are
+    /// deliberately procedural: no external art is shipped, so each
+    /// source weapon gets a distinct shape/trail while melee units get a short
+    /// slash. The core already resolved the hit on its launch tick; this layer
+    /// only makes who attacked whom, and when, readable.
+    /// </summary>
+    private void DrawAttackEffects(BattleSimulation sim)
+    {
+        foreach (var attack in sim.RecentAttackFx)
+        {
+            if (attack.Profile.IsMelee)
+            {
+                DrawMeleeFx(sim, attack);
+            }
+            else
+            {
+                DrawProjectileFx(sim, attack);
+            }
+        }
+    }
+
+    private static Vector2 FxTarget(BattleSimulation sim, AttackFxEvent attack)
+    {
+        if (attack.TargetInstanceId is long targetId)
+        {
+            foreach (var unit in sim.Units)
+            {
+                if (unit.IsAlive && unit.InstanceId == targetId)
+                {
+                    return new Vector2((float)unit.X, (float)unit.Y);
+                }
+            }
+        }
+
+        return new Vector2((float)attack.ToX, (float)attack.ToY);
+    }
+
+    private static Color Fade(Color color, float alpha) =>
+        new(color.R, color.G, color.B, Math.Clamp(alpha, 0f, 1f));
+
+    private void DrawMeleeFx(BattleSimulation sim, AttackFxEvent attack)
+    {
+        var from = new Vector2((float)attack.FromX, (float)attack.FromY);
+        var to = FxTarget(sim, attack);
+        var delta = to - from;
+        var distance = delta.Length();
+        if (distance < 0.5f)
+        {
+            return;
+        }
+
+        var age = MathF.Max(0f, (sim.Tick - attack.Tick) * (float)SimConstants.SecondsPerTick);
+        var duration = (float)attack.Profile.TravelSeconds(distance);
+        if (age > duration + 0.12f)
+        {
+            return;
+        }
+
+        var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        var direction = delta / distance;
+        var angle = MathF.Atan2(direction.Y, direction.X);
+        if (age <= duration)
+        {
+            var progress = Math.Clamp(age / duration, 0f, 1f);
+            var radius = 31f + progress * 8f;
+            var swing = -0.78f + progress * 0.38f;
+            var fade = 1f - progress * 0.72f;
+            DrawArc(
+                from,
+                radius,
+                angle + swing,
+                angle + swing + 1.48f,
+                12,
+                Fade(ownerColor, 0.22f * fade),
+                10f,
+                true);
+            DrawArc(
+                from,
+                radius,
+                angle + swing + 0.12f,
+                angle + swing + 1.36f,
+                12,
+                Fade(BrightText, 0.92f * fade),
+                3.2f,
+                true);
+            DrawLine(
+                from + direction * (radius - 5f),
+                from + direction * (radius + 1f),
+                Fade(ownerColor, fade),
+                2.4f);
+        }
+
+        if (age >= duration * 0.42f && age <= duration + 0.12f)
+        {
+            var progress = Math.Clamp((age - duration * 0.42f) / (duration * 0.58f + 0.12f), 0f, 1f);
+            var fade = 1f - progress;
+            var spark = 7f + progress * 12f;
+            DrawCircle(to, spark + 3f, Fade(ownerColor, 0.18f * fade));
+            for (var index = 0; index < 4; index++)
+            {
+                var ray = angle + MathF.PI * 0.25f + index * MathF.PI * 0.5f;
+                var offset = new Vector2(MathF.Cos(ray), MathF.Sin(ray));
+                DrawLine(to + offset * 3f, to + offset * spark, Fade(BrightText, 0.9f * fade), 2.2f);
+            }
+        }
+    }
+
+    private static (Color Core, Color Glow, float TrailWidth, float HeadRadius, float TrailFraction) ProjectileLook(
+        AttackFxKind kind) => kind switch
+    {
+        AttackFxKind.Arrow => (Color.FromHtml("#e4ffd9"), Color.FromHtml("#77e0b4"), 2.4f, 2.8f, 0.17f),
+        AttackFxKind.Fireball => (Color.FromHtml("#fff2ae"), Color.FromHtml("#ff703f"), 5.4f, 6.2f, 0.22f),
+        AttackFxKind.GryphonBolt => (Color.FromHtml("#e8fcff"), Color.FromHtml("#6acbff"), 4.4f, 4.6f, 0.18f),
+        AttackFxKind.MortarShell => (Color.FromHtml("#ffe1a0"), Color.FromHtml("#b29368"), 4.2f, 5.6f, 0.19f),
+        AttackFxKind.Rocket => (Color.FromHtml("#fff5d7"), Color.FromHtml("#ff5646"), 4.8f, 4.4f, 0.30f),
+        AttackFxKind.RifleShot => (Color.FromHtml("#fffbd7"), Color.FromHtml("#ffd45f"), 2.4f, 2.4f, 0.20f),
+        _ => (BrightText, SoftText, 2.4f, 3f, 0.16f),
+    };
+
+    private void DrawProjectileFx(BattleSimulation sim, AttackFxEvent attack)
+    {
+        var from = new Vector2((float)attack.FromX, (float)attack.FromY);
+        var target = FxTarget(sim, attack);
+        var delta = target - from;
+        var distance = delta.Length();
+        if (distance < 0.5f || attack.Profile.ProjectileSpeed <= 0.0)
+        {
+            return;
+        }
+
+        var age = MathF.Max(0f, (sim.Tick - attack.Tick) * (float)SimConstants.SecondsPerTick);
+        var duration = (float)attack.Profile.TravelSeconds(distance);
+        if (age > duration + 0.13f)
+        {
+            return;
+        }
+
+        var (core, glow, trailWidth, headRadius, trailFraction) = ProjectileLook(attack.Profile.Kind);
+        var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        if (age <= duration)
+        {
+            var progress = Math.Clamp(age / duration, 0f, 1f);
+            var lift = MathF.Min(distance * (float)attack.Profile.ArcFactor * 0.42f, 110f);
+            var trailProgress = MathF.Max(0f, progress - trailFraction);
+            var trailOffset = new Vector2(0f, -MathF.Sin(MathF.PI * trailProgress) * lift);
+            var positionOffset = new Vector2(0f, -MathF.Sin(MathF.PI * progress) * lift);
+            var trailStart = from.Lerp(target, trailProgress) + trailOffset;
+            var position = from.Lerp(target, progress) + positionOffset;
+
+            if (trailProgress < progress)
+            {
+                DrawLine(trailStart, position, Fade(glow, 0.36f), trailWidth * 2.25f);
+                DrawLine(trailStart, position, Fade(glow, 0.92f), trailWidth);
+                DrawLine(
+                    trailStart.Lerp(position, 0.32f),
+                    position,
+                    Fade(core, 0.92f),
+                    MathF.Max(1.1f, trailWidth * 0.36f));
+            }
+
+            switch (attack.Profile.Kind)
+            {
+                case AttackFxKind.Arrow:
+                    DrawLine(trailStart, position, Fade(core, 0.90f), 1.9f);
+                    DrawCircle(position, headRadius + 2.2f, Fade(glow, 0.28f));
+                    DrawCircle(position, headRadius, core);
+                    break;
+                case AttackFxKind.RifleShot:
+                    DrawCircle(position, headRadius + 2.4f, Fade(glow, 0.30f));
+                    DrawCircle(position, headRadius, core);
+                    break;
+                case AttackFxKind.Rocket:
+                    DrawCircle(trailStart.Lerp(position, 0.35f), headRadius + 5.5f, Fade(glow, 0.22f));
+                    DrawCircle(position, headRadius + 3.8f, Fade(glow, 0.30f));
+                    DrawCircle(position, headRadius, core);
+                    break;
+                case AttackFxKind.MortarShell:
+                    DrawCircle(position, headRadius + 4.6f, Fade(core, 0.15f));
+                    DrawCircle(position, headRadius, Color.FromHtml("#705f4b"));
+                    DrawCircle(position, headRadius - 1.7f, core);
+                    break;
+                default:
+                    DrawCircle(position, headRadius + 3.8f, Fade(glow, 0.25f));
+                    DrawCircle(position, headRadius, glow);
+                    DrawCircle(position, headRadius * 0.58f, core);
+                    break;
+            }
+
+            if (progress < 0.24f)
+            {
+                var flash = 1f - progress / 0.24f;
+                DrawCircle(from, 5.0f + 4f * (1f - flash), Fade(MakeBright(attack.Profile.Kind), 0.68f * flash));
+                DrawArc(from, 9f + 6f * (1f - flash), 0f, MathF.Tau, 20, Fade(ownerColor, 0.72f * flash), 2f, true);
+            }
+
+            return;
+        }
+
+        var impactProgress = Math.Clamp((age - duration) / 0.13f, 0f, 1f);
+        DrawProjectileImpact(target, attack.Profile.Kind, impactProgress);
+    }
+
+    private static Color MakeBright(AttackFxKind kind) => kind switch
+    {
+        AttackFxKind.Fireball => Color.FromHtml("#ffd078"),
+        AttackFxKind.Rocket => Color.FromHtml("#ff9b73"),
+        AttackFxKind.GryphonBolt => Color.FromHtml("#c2f2ff"),
+        AttackFxKind.MortarShell => Color.FromHtml("#ffe2a1"),
+        _ => Color.FromHtml("#fff8d9"),
+    };
+
+    private void DrawProjectileImpact(Vector2 point, AttackFxKind kind, float progress)
+    {
+        var fade = 1f - progress;
+        var big = kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball;
+        var color = kind switch
+        {
+            AttackFxKind.Fireball => Color.FromHtml("#ff8a55"),
+            AttackFxKind.Rocket => Color.FromHtml("#ff634f"),
+            AttackFxKind.GryphonBolt => Color.FromHtml("#79d5ff"),
+            AttackFxKind.MortarShell => Color.FromHtml("#ffd88c"),
+            AttackFxKind.Arrow => Color.FromHtml("#9cebc5"),
+            AttackFxKind.RifleShot => Color.FromHtml("#ffe08a"),
+            _ => Color.FromHtml("#fff4ca"),
+        };
+        var ring = (big ? 15f : 7f) + (big ? 27f : 12f) * progress;
+        if (big)
+        {
+            DrawCircle(point, ring, Fade(color, 0.14f * fade));
+        }
+
+        DrawArc(point, ring, 0f, MathF.Tau, big ? 28 : 16, Fade(color, 0.95f * fade), big ? 3.8f : 2.1f, true);
+        if (big)
+        {
+            DrawArc(point, ring * 0.55f, 0f, MathF.Tau, 20, Fade(BrightText, 0.70f * fade), 1.7f, true);
+        }
+
+        var rays = big ? 6 : 4;
+        for (var index = 0; index < rays; index++)
+        {
+            var angle = index * MathF.Tau / rays + (big ? 0.26f : 0.0f);
+            var direction = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            DrawLine(
+                point + direction * (4f + progress * ring * 0.22f),
+                point + direction * (ring * 0.68f + progress * ring * 0.45f),
+                Fade(BrightText, 0.84f * fade),
+                big ? 2.3f : 1.7f);
+        }
+    }
+
+    private void DrawProjectiles(BattleSimulation sim)
+    {
+        // Generic snapshot-driven marker: BastionCore owns all projectile motion
+        // and hit rules; the view only paints position and ownership.
+        foreach (var projectile in sim.Projectiles)
+        {
+            var center = new Vector2((float)projectile.X, (float)projectile.Y);
+            var rim = projectile.Owner == FactionId.Player ? PlayerUnitRim : EnemyUnitRim;
+            DrawCircle(center, 9f, ProjectileGlow);
+            DrawCircle(center, 5.5f, rim);
+            DrawCircle(center, 4.2f, ProjectileBody);
+            DrawCircle(center, 2f, ProjectileCore);
+        }
+    }
+
+    private void DrawNuclearEffects(BattleSimulation sim, Font font)
+    {
+        // Detonations: three expanding rings for the 400/800/1200
+        // radii, under the in-flight markers and HUD panels.
+        foreach (var blast in sim.RecentNuclearBlasts)
+        {
+            var ageTicks = sim.Tick - blast.Tick;
+            if (ageTicks < 0 || ageTicks > BattleSimulation.NuclearBlastFxTicks)
+            {
+                continue;
+            }
+
+            var progress = Math.Clamp(ageTicks / (float)BattleSimulation.NuclearBlastFxTicks, 0f, 1f);
+            var center = new Vector2((float)blast.X, (float)blast.Y);
+            var fade = 1f - progress;
+            var radii = new[]
+            {
+                (float)BattleSimulation.NuclearBlastOuterRadius,
+                (float)BattleSimulation.NuclearBlastMidRadius,
+                (float)BattleSimulation.NuclearBlastInnerRadius,
+            };
+            foreach (var radius in radii)
+            {
+                var ring = radius * (0.25f + 0.75f * progress);
+                DrawCircle(center, ring, Fade(NuclearAccent, 0.10f * fade));
+                DrawArc(center, ring, 0f, Mathf.Tau, 64, Fade(NuclearHot, 0.85f * fade), radius > 700f ? 4f : 3f, true);
+            }
+
+            var core = MathF.Max(6f, 76f * (1f - progress));
+            DrawCircle(center, core * 2.4f, Fade(NuclearAccent, 0.35f * fade));
+            DrawCircle(center, core * 1.3f, Fade(NuclearHot, 0.65f * fade));
+            DrawCircle(center, core * 0.6f, Fade(BrightText, 0.95f * fade));
+            var label = blast.CastleDamage > 0
+                ? $"核爆 · 单位{blast.UnitHits} 建筑{blast.BuildingHits} 主堡{blast.CastleDamage:0}"
+                : $"核爆 · 单位{blast.UnitHits} 建筑{blast.BuildingHits}";
+            DrawString(
+                font,
+                center + new Vector2(-180f, -150f),
+                label,
+                HorizontalAlignment.Center,
+                360f,
+                14,
+                Fade(BrightText, 0.9f * fade));
+        }
+
+        // Unresolved strikes: danger rings around the rolled target point,
+        // plus the missile once it appears.
+        foreach (var strike in sim.NuclearStrikes)
+        {
+            var target = new Vector2((float)strike.TargetX, (float)strike.TargetY);
+            var accent = strike.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+            var seconds = strike.TicksUntilImpact * (float)SimConstants.SecondsPerTick;
+            var pulse = 0.5f + 0.5f * MathF.Sin(sim.Tick * 0.35f + strike.StrikeId);
+            DrawArc(target, (float)BattleSimulation.NuclearBlastOuterRadius, 0f, Mathf.Tau, 72, Fade(accent, 0.10f), 1f, true);
+            DrawArc(target, (float)BattleSimulation.NuclearBlastMidRadius, 0f, Mathf.Tau, 56, Fade(accent, 0.16f + 0.08f * pulse), 1.2f, true);
+            DrawArc(target, (float)BattleSimulation.NuclearBlastInnerRadius, 0f, Mathf.Tau, 40, Fade(accent, 0.24f + 0.14f * pulse), 1.6f, true);
+            DrawLine(target + new Vector2(-24f, 0f), target + new Vector2(24f, 0f), Fade(NuclearHot, 0.8f), 1.8f);
+            DrawLine(target + new Vector2(0f, -24f), target + new Vector2(0f, 24f), Fade(NuclearHot, 0.8f), 1.8f);
+            DrawCircle(target, 5f + 2f * pulse, Fade(NuclearHot, 0.55f));
+            var countdown = strike.MissileInFlight
+                ? $"核弹来袭 · 命中 {seconds:0.0}s"
+                : $"核弹已发射 · 命中 {seconds:0.0}s";
+            var labelOffset = (strike.StrikeId % 3) * 18f;
+            DrawString(
+                font,
+                target + new Vector2(-110f, -42f - labelOffset),
+                countdown,
+                HorizontalAlignment.Center,
+                220f,
+                14,
+                Fade(NuclearHot, 0.92f));
+
+            if (!strike.MissileInFlight)
+            {
+                continue;
+            }
+
+            var position = new Vector2((float)strike.MissileX, (float)strike.MissileY);
+            var direction = new Vector2((float)strike.DirectionX, (float)strike.DirectionY);
+            var tail = position - direction * 130f;
+            DrawLine(tail, position, Fade(NuclearAccent, 0.35f), 13f);
+            DrawLine(tail, position, Fade(NuclearHot, 0.85f), 4f);
+            DrawCircle(position, 12f, Fade(NuclearAccent, 0.45f));
+            DrawCircle(position, 7f, NuclearHot);
+            DrawCircle(position, 3f, BrightText);
+            DrawString(
+                font,
+                position + new Vector2(-70f, -32f),
+                "核弹",
+                HorizontalAlignment.Center,
+                140f,
+                13,
+                Fade(NuclearHot, 0.9f));
+        }
+    }
+
+    private void DrawUnitStatuses(BattleSimulation sim, UnitState unit, Vector2 center, float radius)
+    {
+        var statuses = sim.GetStatuses(unit.InstanceId);
+        if (statuses.Count == 0)
+        {
+            return;
+        }
+
+        var pipY = center.Y + radius + 10f;
+        var startX = center.X - (statuses.Count - 1) * 7f;
+        for (var index = 0; index < statuses.Count; index++)
+        {
+            var status = statuses[index];
+            var pipCenter = new Vector2(startX + index * 14f, pipY);
+            var color = status.Kind == CombatStatusKind.Burn ? BurnMarker : StunMarker;
+            var remainingFraction = status.TotalTicks > 0
+                ? Math.Clamp((float)status.RemainingTicks / status.TotalTicks, 0f, 1f)
+                : 0f;
+            DrawCircle(pipCenter, 4.5f, Shadow);
+            DrawCircle(pipCenter, 3.8f, color);
+            DrawCircle(pipCenter, 3.8f * remainingFraction, ProjectileCore);
+        }
+    }
+
+    private void DrawLaneLabel(BattleSimulation sim, Font font, BattleLane lane, float centerY)
+    {
+        var owner = sim.GetLaneOwner(lane);
+        var accent = owner switch
+        {
+            FactionId.Player => PlayerBlue,
+            FactionId.Enemy => EnemyRed,
+            _ => DimText,
+        };
+        DrawRect(new Rect2(4f, centerY - 12f, 3f, 26f), accent);
+        DrawString(
+            font,
+            new Vector2(10f, centerY - 3f),
+            LaneName(lane),
+            HorizontalAlignment.Left,
+            38,
+            14,
+            SoftText);
+        DrawString(
+            font,
+            new Vector2(10f, centerY + 14f),
+            owner switch
+            {
+                FactionId.Player => "你方",
+                FactionId.Enemy => "AI",
+                _ => "无主",
+            },
+            HorizontalAlignment.Left,
+            40,
+            13,
+            accent);
+    }
+
+    private static string AiSectionLabel(BattleSimulation sim, BattleLane lane, out Color color)
+    {
+        var built = sim.Enemy.Slots.Count(slot => slot is not null);
+        var baseLabel =
+            $"AI · {LaneName(lane)}建造区 · 已建 {built}/{sim.Data.Slice.BuildingSlots}";
+        color = SoftText;
+        if (sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return baseLabel;
+        }
+
+        var status = sim.GetAiStatus();
+        if (status.NextBuildingId is null)
+        {
+            return $"{baseLabel} · 计划已完成";
+        }
+
+        var next = sim.Data.GetBuilding(status.NextBuildingId);
+        var phase = status.Phase switch
+        {
+            AiEconomyPhase.Opening => "前期",
+            AiEconomyPhase.Growth => "中期",
+            AiEconomyPhase.Late => "后期",
+            _ => string.Empty,
+        };
+        var label = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：{next.Name}");
+        if (status.TargetLane is BattleLane targetLane)
+        {
+            label += $"（{LaneName(targetLane)}）";
+        }
+
+        if (!status.WaitingForResources)
+        {
+            return label;
+        }
+
+        color = InvulnerableText;
+        return $"{label} · 等待资源";
+    }
+
+    private void DrawCastle(BattleSimulation sim, FactionId owner, Font font)
+    {
+        var isPlayer = owner == FactionId.Player;
+        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        var fill = isPlayer ? PlayerCastleFill : EnemyCastleFill;
+        var x = isPlayer ? 50f : 1720f;
+        const float width = 150f;
+        const float top = 382f;
+        const float bottom = 676f;
+        var cx = x + width / 2f;
+
+        DrawLine(new Vector2(cx, 322f), new Vector2(cx, 356f), accent, 3f);
+        DrawRect(new Rect2(cx, 322f, 38f, 22f), accent);
+
+        for (var i = 0; i < 4; i++)
+        {
+            var crenel = new Rect2(x + i * 38f, 352f, 25f, 34f);
+            DrawRect(crenel, fill);
+            DrawRect(crenel, accent, false, 1.5f);
+        }
+
+        var wall = new Rect2(x, top, width, bottom - top);
+        DrawRect(wall, fill);
+        DrawRect(wall, accent, false, 2f);
+        DrawRect(new Rect2(x, bottom - 16f, width, 16f), WindowColor);
+
+        DrawCircle(new Vector2(cx, 590f), 29f, GateColor);
+        DrawRect(new Rect2(cx - 29f, 590f, 58f, bottom - 590f), GateColor);
+        DrawRect(new Rect2(cx - 58f, 462f, 16f, 36f), WindowColor);
+        DrawRect(new Rect2(cx + 42f, 462f, 16f, 36f), WindowColor);
+
+        DrawString(font, new Vector2(x, 438f), "主堡", HorizontalAlignment.Center, width, 22, accent);
+        if (sim.IsCastleInvulnerable(owner))
+        {
+            var remaining = Math.Max(0.0, sim.Data.Slice.Castle.InvulnerableSeconds - sim.ElapsedSeconds);
+            DrawString(
+                font,
+                new Vector2(x, 514f),
+                $"无敌 {remaining:0.0}s",
+                HorizontalAlignment.Center,
+                width,
+                17,
+                InvulnerableText);
+        }
+    }
+
+    private void DrawBuildZones(BattleSimulation sim, Font font)
+    {
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            var slots = sim.GetFaction(owner).Slots;
+            var built = slots.Count(slot => slot is not null);
+            foreach (var lane in new[] { BattleLane.Top, BattleLane.Bottom })
+            {
+                var zone = sim.GetPlacementZone(owner, lane);
+                var rect = new Rect2(
+                    (float)zone.X,
+                    (float)zone.Y,
+                    (float)zone.Width,
+                    (float)zone.Height);
+                var isPlayer = owner == FactionId.Player;
+                var activeLane = Preview is not null && Preview.Lane == lane && isPlayer;
+                var placingPlayerBuilding = isPlayer && PendingPlacementName is not null;
+                var border = activeLane
+                    ? Preview!.Valid ? PlayerBlue : ErrorText
+                    : placingPlayerBuilding
+                        ? GuidanceBadge
+                        : ZoneBorder;
+                DrawRect(rect, isPlayer ? PlayerZoneFill : EnemyZoneFill);
+                DrawRect(rect, border, false, activeLane ? 2.5f : placingPlayerBuilding ? 2.4f : 1.2f);
+
+                string title;
+                Color titleColor;
+                if (isPlayer)
+                {
+                    title = $"你方 · {LaneName(lane)}建造区 · 已建 {built}/{slots.Count}";
+                    titleColor = placingPlayerBuilding ? InvulnerableText : SoftText;
+                }
+                else if (lane == BattleLane.Top)
+                {
+                    title = AiSectionLabel(sim, lane, out titleColor);
+                }
+                else
+                {
+                    title = $"AI · {LaneName(lane)}建造区 · 已建 {built}/{slots.Count}";
+                    titleColor = SoftText;
+                }
+
+                DrawString(
+                    font,
+                    new Vector2(rect.Position.X + 2f, rect.Position.Y - 5f),
+                    title,
+                    HorizontalAlignment.Left,
+                    rect.Size.X - 4f,
+                    14,
+                    titleColor);
+
+                if (isPlayer &&
+                    Preview?.Lane != lane &&
+                    !slots.Any(slot => slot is not null && slot.Lane == lane))
+                {
+                    DrawString(
+                        font,
+                        new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.5f + 5f),
+                        $"拖动布置到{LaneName(lane)}",
+                        HorizontalAlignment.Center,
+                        rect.Size.X,
+                        18,
+                        DimText);
+                }
+            }
+        }
+    }
+
+    private void DrawPendingPlacementGuides(BattleSimulation sim, Font font)
+    {
+        if (PendingPlacementName is null)
+        {
+            return;
+        }
+
+        var label = $"左键点这里 · 放置“{PendingPlacementName}”";
+        const float pillHeight = 38f;
+        var pillWidth = Math.Max(460f, label.Length * 21f + 42f);
+        foreach (var lane in new[] { BattleLane.Top, BattleLane.Bottom })
+        {
+            if (Preview is not null && Preview.Lane == lane)
+            {
+                continue;
+            }
+
+            var zone = sim.GetPlacementZone(FactionId.Player, lane);
+            var zoneRect = new Rect2((float)zone.X, (float)zone.Y, (float)zone.Width, (float)zone.Height);
+            var occupied = sim.Player.Slots
+                .Where(building => building is not null && building.Lane == lane)
+                .Select(building => BuildingRect(sim, building!))
+                .ToList();
+
+            // Prefer the free band under existing cards; if a card was dragged
+            // low, use the band above it; only fall back to an overlay when the
+            // player has completely covered the lane with four buildings.
+            var pillY = zoneRect.Position.Y + zoneRect.Size.Y * 0.5f - pillHeight * 0.5f;
+            if (occupied.Count > 0)
+            {
+                var lowestBottom = occupied.Max(rect => rect.Position.Y + rect.Size.Y);
+                var highestTop = occupied.Min(rect => rect.Position.Y);
+                if (lowestBottom + 10f + pillHeight <= zoneRect.Position.Y + zoneRect.Size.Y)
+                {
+                    pillY = lowestBottom + 10f;
+                }
+                else if (highestTop - 10f - pillHeight >= zoneRect.Position.Y)
+                {
+                    pillY = highestTop - 10f - pillHeight;
+                }
+            }
+
+            var pillX = zoneRect.Position.X + (zoneRect.Size.X - pillWidth) * 0.5f;
+            DrawRect(
+                new Rect2(pillX, pillY, pillWidth, pillHeight),
+                new Color(GuidanceFill.R, GuidanceFill.G, GuidanceFill.B, 0.96f));
+            DrawRect(new Rect2(pillX, pillY, pillWidth, pillHeight), GuidanceBadge, false, 2f);
+            DrawString(
+                font,
+                new Vector2(pillX, pillY + 26f),
+                label,
+                HorizontalAlignment.Center,
+                pillWidth,
+                20,
+                GuidanceBadge);
+        }
+    }
+
+    private void DrawBuilding(BattleSimulation sim, FactionId owner, int index, Font font)
+    {
+        var building = sim.GetFaction(owner).Slots[index];
+        if (building is null)
+        {
+            return;
+        }
+
+        var rect = BuildingRect(sim, building);
+        var isPlayer = owner == FactionId.Player;
+        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        var definition = building.Definition;
+        var isSelected = isPlayer && SelectedSlot == index;
+        var isUpgradeSource = isPlayer &&
+            UpgradeSourceBuildingId is not null &&
+            !building.IsUnderConstruction &&
+            building.Definition.Id == sim.Data.GetBuilding(UpgradeSourceBuildingId).PreviousBuildingId;
+
+        DrawRect(rect, isPlayer ? PlayerCardFill : EnemyCardFill);
+        DrawRect(rect, accent, false, 1.6f);
+        DrawRect(new Rect2(rect.Position.X, rect.Position.Y, rect.Size.X, 3f), accent);
+        if (isSelected || isUpgradeSource)
+        {
+            DrawRect(rect.Grow(3f), InvulnerableText, false, 2.5f);
+        }
+
+        if (isUpgradeSource)
+        {
+            var tagRect = new Rect2(rect.Position.X + rect.Size.X - 138f, rect.Position.Y - 25f, 138f, 22f);
+            DrawRect(tagRect, InvulnerableText);
+            DrawString(
+                font,
+                new Vector2(tagRect.Position.X, tagRect.Position.Y + 17f),
+                "点这里升级",
+                HorizontalAlignment.Center,
+                tagRect.Size.X,
+                15,
+                GuidanceBadgeInk);
+        }
+
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, rect.Position.Y + 25f),
+            ZhHans.Simplify(definition.Name),
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            20,
+            BrightText);
+
+        if (building.IsUnderConstruction)
+        {
+            var phase = definition.PreviousBuildingId is null ? "建造中" : "升级中";
+            var seconds = building.ConstructionRemainingTicks * SimConstants.SecondsPerTick;
+            DrawString(
+                font,
+                new Vector2(rect.Position.X, rect.Position.Y + 46f),
+                $"{phase} · {LaneName(building.Lane)} · 还需 {seconds:0.0}s",
+                HorizontalAlignment.Center,
+                rect.Size.X,
+                14,
+                accent);
+            DrawProgressBar(
+                rect.Position.X + 12f,
+                rect.Position.Y + rect.Size.Y - 17f,
+                rect.Size.X - 24f,
+                8f,
+                building.ConstructionFraction,
+                accent);
+            return;
+        }
+
+        if (sim.IsProduction && definition.SpawnUnitId is null)
+        {
+            var role = definition.Id switch
+            {
+                "h008" => "守护塔 · 多重射击3目标",
+                "h010" => "号角 · 友军+33%攻速",
+                "h001" => "火炮 · 越线攻城",
+                "h05G" => "神殿 · 15%复制非传说",
+                "h012" => "财宝箱 · 收入倍率",
+                "h06K" => "核弹发射器 · 每5秒发射",
+                _ => "功能建筑 · 不产兵",
+            };
+            DrawString(
+                font,
+                new Vector2(rect.Position.X, rect.Position.Y + 45f),
+                role,
+                HorizontalAlignment.Center,
+                rect.Size.X,
+                13,
+                BrightText);
+            DrawString(
+                font,
+                new Vector2(rect.Position.X, rect.Position.Y + 62f),
+                $"生命 {building.Hp:0}/{building.MaxHp:0}",
+                HorizontalAlignment.Center,
+                rect.Size.X,
+                13,
+                SoftText);
+            DrawProgressBar(
+                rect.Position.X + 12f,
+                rect.Position.Y + rect.Size.Y - 17f,
+                rect.Size.X - 24f,
+                8f,
+                building.HealthFraction,
+                HealthGreen);
+            return;
+        }
+
+        var unit = sim.Data.GetUnit(definition.SpawnUnitId!);
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, rect.Position.Y + 45f),
+            ZhHans.Simplify($"→ {unit.Name} · {LaneName(building.Lane)}"),
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            15,
+            BrightText);
+        var remaining = building.SpawnRemainingTicks * SimConstants.SecondsPerTick;
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, rect.Position.Y + 62f),
+            sim.IsProduction
+                ? $"生命 {building.Hp:0}/{building.MaxHp:0} · 下次出兵 {remaining:0.0}s"
+                : $"下次出兵 {remaining:0.0}s",
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            sim.IsProduction ? 12 : 13,
+            SoftText);
+        DrawProgressBar(
+            rect.Position.X + 12f,
+            rect.Position.Y + rect.Size.Y - 17f,
+            rect.Size.X - 24f,
+            8f,
+            building.SpawnFraction,
+            accent);
+    }
+
+    private void DrawPlacementPreview(BattleSimulation sim, PlacementPreview preview, Font font)
+    {
+        var placement = sim.Data.Slice.BuildingPlacement;
+        var rect = new Rect2(
+            (float)(preview.CenterX - placement.Width * 0.5),
+            (float)(preview.CenterY - placement.Height * 0.5),
+            (float)placement.Width,
+            (float)placement.Height);
+        var color = preview.Valid ? PlayerBlue : ErrorText;
+        DrawRect(rect, new Color(color.R, color.G, color.B, 0.20f));
+        DrawRect(rect, color, false, 2.5f);
+        var definition = sim.Data.GetBuilding(preview.BuildingId);
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, rect.Position.Y + 30f),
+            ZhHans.Simplify(definition.Name),
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            19,
+            preview.Valid ? BrightText : ErrorText);
+        var action = preview.IsRelocation ? "拖动到" : "放置到";
+        var confirmation = preview.IsRelocation ? "松手确认" : "左键确认";
+        var label = preview.Valid
+            ? $"{action}{LaneName(preview.Lane)} · {confirmation}"
+            : $"不可放置 · {LaneName(preview.Lane)}";
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, rect.Position.Y + 54f),
+            label,
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            14,
+            preview.Valid ? color : ErrorText);
+    }
+
+    private void DrawScrollPreview(ScrollTargetPreview preview, Font font)
+    {
+        var center = new Vector2((float)preview.CenterX, (float)preview.CenterY);
+        var radius = (float)BattleSimulation.HealingScrollRadius;
+        var color = preview.Valid ? Color.FromHtml("#72d48a") : ErrorText;
+        DrawCircle(center, radius, new Color(color.R, color.G, color.B, 0.10f));
+        DrawArc(center, radius, 0f, Mathf.Tau, 96, color, 3f, true);
+        DrawArc(center, radius - 7f, 0f, Mathf.Tau, 96, new Color(color.R, color.G, color.B, 0.40f), 1.5f, true);
+        DrawLine(center + new Vector2(-18f, 0f), center + new Vector2(18f, 0f), color, 2.5f);
+        DrawLine(center + new Vector2(0f, -18f), center + new Vector2(0f, 18f), color, 2.5f);
+
+        var detail = preview.Valid
+            ? $"友军 {preview.AffectedUnits} 个 · 左键确认（扣治疗卷轴150金）/ 右键取消"
+            : preview.AffectedUnits <= 0
+                ? "半径1000内无友方存活单位 · 左键不扣费"
+                : "金币不足150 · 左键不扣费";
+        const float labelWidth = 470f;
+        const float labelHeight = 58f;
+        var labelX = Math.Clamp(center.X + 26f, 12f, UiLayout.Width - labelWidth - 12f);
+        var labelY = Math.Clamp(
+            center.Y - 96f,
+            UiLayout.TopHudHeight + 10f,
+            UiLayout.BottomPanelTop - labelHeight - 8f);
+        var labelRect = new Rect2(labelX, labelY, labelWidth, labelHeight);
+        DrawRect(labelRect, new Color(0.04f, 0.08f, 0.12f, 0.88f));
+        DrawRect(labelRect, color, false, 2f);
+        DrawString(
+            font,
+            new Vector2(labelX + 12f, labelY + 23f),
+            "治疗卷轴 I005 · 半径1000",
+            HorizontalAlignment.Left,
+            labelWidth - 24f,
+            16,
+            BrightText);
+        DrawString(
+            font,
+            new Vector2(labelX + 12f, labelY + 46f),
+            detail,
+            HorizontalAlignment.Left,
+            labelWidth - 24f,
+            14,
+            color);
+    }
+
+    private static Rect2 BuildingRect(BattleSimulation sim, BuildingState building)
+    {
+        var placement = sim.Data.Slice.BuildingPlacement;
+        return new Rect2(
+            (float)(building.CenterX - placement.Width * 0.5),
+            (float)(building.CenterY - placement.Height * 0.5),
+            (float)placement.Width,
+            (float)placement.Height);
+    }
+
+    private void DrawUnits(BattleSimulation sim, Font font)
+    {
+        foreach (var unit in sim.Units)
+        {
+            if (!unit.IsAlive)
+            {
+                continue;
+            }
+
+            var (glyph, radius) = BadgeFor(unit.Definition.Id);
+            var center = new Vector2((float)unit.X, (float)unit.Y);
+            var isPlayer = unit.Owner == FactionId.Player;
+            var fill = isPlayer ? PlayerUnitFill : EnemyUnitFill;
+            var rim = isPlayer ? PlayerUnitRim : EnemyUnitRim;
+
+            DrawAuraPlaceholders(unit, center, radius);
+            DrawCircle(center + new Vector2(0, 3f), radius + 1.5f, Shadow);
+            DrawCircle(center, radius + 2f, rim);
+            DrawCircle(center, radius, fill);
+            var glyphSize = radius > 25f ? 26 : 18;
+            DrawString(
+                font,
+                new Vector2(center.X - radius, center.Y + glyphSize * 0.36f),
+                glyph,
+                HorizontalAlignment.Center,
+                radius * 2f,
+                glyphSize,
+                GlyphText);
+
+            var barWidth = radius * 2.1f + 4f;
+            const float barHeight = 5f;
+            var barX = center.X - barWidth / 2f;
+            var barY = center.Y - radius - 12f;
+            var fraction = (float)unit.HealthFraction;
+            DrawRect(new Rect2(barX, barY, barWidth, barHeight), BarBackground);
+            DrawRect(new Rect2(barX, barY, barWidth * fraction, barHeight), HealthColor(fraction));
+            DrawRect(new Rect2(barX, barY, barWidth, barHeight), BarBorder, false, 1f);
+
+            DrawUnitStatuses(sim, unit, center, radius);
+        }
+    }
+
+    private void DrawAuraPlaceholders(UnitState unit, Vector2 center, float radius)
+    {
+        // Generic, snapshot-driven aura markers: no unit-id rule checks and no
+        // state writes. Aoar (A0DX) is visual-only — this ring never heals or
+        // changes any core value. A0DW (AHad) is the real core armor aura; the
+        // view only paints its radius so players can see the effective area.
+        var abilities = unit.Definition.Abilities;
+        if (abilities.VisualOnlyAbilityIds.Count > 0)
+        {
+            DrawArc(center, radius + 9f, 0f, Mathf.Tau, 40, VisualAuraRing, 2f, true);
+            DrawArc(center, radius + 15f, 0f, Mathf.Tau, 40, VisualAuraGlow, 1.5f, true);
+        }
+
+        if (abilities.ArmorAura is { } aura)
+        {
+            DrawArc(center, (float)aura.Radius, 0f, Mathf.Tau, 96, ArmorAuraRing, 1f, true);
+        }
+    }
+
+    private void DrawTopHud(BattleSimulation sim, Font font)
+    {
+        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.TopHudHeight), PanelStrong);
+        DrawRect(new Rect2(0, UiLayout.TopHudHeight - 2f, UiLayout.Width, 2f), PanelBorder);
+
+        DrawFactionHud(sim, FactionId.Player, font);
+        DrawFactionHud(sim, FactionId.Enemy, font);
+
+        // Three columns (player | match info | AI) so long resource, treasury
+        // and nuclear lines never run into each other.
+        const float centerX = 648f;
+        const float centerWidth = 624f;
+        var titleText = Simulation?.IsProduction == true
+            ? "堡垒对决 · 正式生产 · 完整人族 17 项 / 13 兵种"
+            : "堡垒对决 · 精简人族机制 MVP";
+        if (sim.IsNuclearModeEnabled)
+        {
+            titleText += " · 核战模式";
+        }
+        DrawString(font, new Vector2(centerX, 21f), titleText, HorizontalAlignment.Center, centerWidth, 18, BrightText);
+        DrawString(
+            font,
+            new Vector2(centerX, 43f),
+            $"对局 {FormatClock(sim.ElapsedSeconds)} · 下次收入 {sim.TimeUntilNextIncomeSeconds:0.0}s",
+            HorizontalAlignment.Center,
+            centerWidth,
+            14,
+            SoftText);
+
+        var dominant = sim.IsLaneDominatedBy(FactionId.Player)
+            ? FactionId.Player
+            : sim.IsLaneDominatedBy(FactionId.Enemy)
+                ? FactionId.Enemy
+                : (FactionId?)null;
+        var dominanceText = dominant switch
+        {
+            FactionId.Player => $"双路主导：你方 +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
+            FactionId.Enemy => $"双路主导：AI +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
+            _ => "双路主导：无",
+        };
+        var dominanceColor = dominant switch
+        {
+            FactionId.Player => PlayerBlue,
+            FactionId.Enemy => EnemyRed,
+            _ => SoftText,
+        };
+        var playerVaults = sim.GetTreasuryVaultCount(FactionId.Player);
+        var enemyVaults = sim.GetTreasuryVaultCount(FactionId.Enemy);
+        var treasuryText = playerVaults > 0 || enemyVaults > 0
+            ? $" · 财宝箱 你{playerVaults}座×{sim.GetTreasuryVaultIncomeMultiplier(FactionId.Player):0.####}" +
+              $"／AI {enemyVaults}座×{sim.GetTreasuryVaultIncomeMultiplier(FactionId.Enemy):0.####}"
+            : string.Empty;
+        DrawString(
+            font,
+            new Vector2(centerX, 64f),
+            dominanceText + treasuryText,
+            HorizontalAlignment.Center,
+            centerWidth,
+            14,
+            dominanceColor);
+
+        string infoText;
+        Color infoColor;
+        if (sim.IsNuclearModeEnabled)
+        {
+            var stock = sim.Player.NuclearLauncherStock;
+            var maxStock = BattleSimulation.NuclearLauncherMaxStock;
+            var stockText = stock >= maxStock
+                ? $"核弹 {stock}/{maxStock}（满仓）"
+                : $"核弹 {stock}/{maxStock}（{sim.GetNuclearLauncherStockRegenSeconds(FactionId.Player):0}s 后+1）";
+            var playerStrikes = sim.NuclearStrikes.Where(strike => strike.Owner == FactionId.Player).ToList();
+            var inFlight = playerStrikes.Count;
+            var nearestImpact = inFlight > 0
+                ? playerStrikes.Min(strike => strike.TicksUntilImpact) * SimConstants.SecondsPerTick
+                : 0.0;
+            infoText = $"{stockText} · 已发射 {sim.NuclearStrikesLaunched} · 在途 {inFlight}" +
+                       (inFlight > 0 ? $"（最近命中 {nearestImpact:0.0}s）" : string.Empty);
+            infoColor = InvulnerableText;
+        }
+        else
+        {
+            infoText = "快捷键 1–9／0／F1–F7 · 右键取消 · 空格暂停 · R 重开";
+            infoColor = DimText;
+        }
+
+        DrawString(font, new Vector2(centerX, 86f), infoText, HorizontalAlignment.Center, centerWidth, 13, infoColor);
+    }
+
+    private void DrawFactionHud(BattleSimulation sim, FactionId owner, Font font)
+    {
+        var isPlayer = owner == FactionId.Player;
+        var faction = sim.GetFaction(owner);
+        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        const float columnWidth = 616f;
+        var columnX = isPlayer ? 24f : UiLayout.Width - 24f - columnWidth;
+        const float barY = 8f;
+        const float barHeight = 30f;
+        const float barWidth = 574f;
+        var barX = isPlayer ? columnX + 42f : columnX;
+
+        if (isPlayer)
+        {
+            DrawString(font, new Vector2(columnX, 33), "你", HorizontalAlignment.Left, 38, 24, accent);
+        }
+        else
+        {
+            DrawString(font, new Vector2(columnX + columnWidth - 38f, 33), "AI", HorizontalAlignment.Right, 38, 24, accent);
+        }
+
+        DrawRect(new Rect2(barX, barY, barWidth, barHeight), BarBackground);
+        var fraction = (float)Math.Clamp(faction.CastleHp / faction.CastleMaxHp, 0.0, 1.0);
+        DrawRect(new Rect2(barX, barY, barWidth * fraction, barHeight), isPlayer ? PlayerBar : EnemyBar);
+        DrawRect(new Rect2(barX, barY, barWidth, barHeight), accent, false, 1.5f);
+
+        var hpText = $"主堡 {Math.Ceiling(faction.CastleHp):0} / {faction.CastleMaxHp}";
+        if (sim.IsCastleInvulnerable(owner))
+        {
+            var remaining = Math.Max(0.0, sim.Data.Slice.Castle.InvulnerableSeconds - sim.ElapsedSeconds);
+            hpText += $" · 无敌 {remaining:0.0}s";
+        }
+
+        DrawString(
+            font,
+            new Vector2(barX, barY + 21f),
+            hpText,
+            HorizontalAlignment.Center,
+            barWidth,
+            16,
+            BrightText);
+
+        var income = sim.GetNextIncomeGold(faction);
+        var resourceText = $"金 {faction.Gold}　木 {faction.Lumber}　击杀 {faction.Kills}";
+        var incomeText = $"收入 +{income}/10秒";
+        if (isPlayer)
+        {
+            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Left, columnWidth, 16, SoftText);
+            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Left, columnWidth, 13, DimText);
+        }
+        else
+        {
+            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Right, columnWidth, 16, SoftText);
+            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Right, columnWidth, 13, DimText);
+        }
+    }
+
+    private void DrawBottomText(BattleSimulation sim, Font font)
+    {
+        DrawRect(new Rect2(0, UiLayout.BottomPanelTop, UiLayout.Width, UiLayout.Height - UiLayout.BottomPanelTop), PanelStrong);
+        DrawRect(new Rect2(0, UiLayout.BottomPanelTop, UiLayout.Width, 2f), PanelBorder);
+        var statusText = StatusText;
+        var playerAttackers = sim.GetProductionCastleAttackers(FactionId.Player);
+        var enemyAttackers = sim.GetProductionCastleAttackers(FactionId.Enemy);
+        if (playerAttackers + enemyAttackers > 0)
+        {
+            // Only units that reached the close castle assault anchor are
+            // counted. Make that order explicit: they are neither idle nor
+            // path-locked, and the castle is taking the usual hit damage.
+            statusText = $"攻城中：你方 {playerAttackers}、AI {enemyAttackers} 已抵达主堡近前并进入攻城状态（不是卡住） · " + statusText;
+        }
+
+        DrawString(
+            font,
+            new Vector2(40, 878),
+            statusText,
+            HorizontalAlignment.Left,
+            UiLayout.Width - 80f,
+            15,
+            StatusIsError ? ErrorText : BrightText);
+        if (sim.IsProduction)
+        {
+            // Production uses the two-row control strip above; the old
+            // single-line long hint collided with the bottom button row.
+            return;
+        }
+        DrawGuidance(sim, font);
+        DrawLineageHints(font);
+        DrawString(
+            font,
+            new Vector2(0, 1070),
+            $"操作：按 1–9 或点下方按钮选择 · 左键落点／点金框来源确认升级 · 拖动已建建筑换位 · 右键取消 · 空格暂停 · R 重开　｜　金框 = 当前推荐 · 蓝框 = 可选其他路线　｜　普攻弹道为表现，伤害仍在出手时结算",
+            HorizontalAlignment.Center,
+            UiLayout.Width,
+            13,
+            DimText);
+    }
+
+    private void DrawGuidance(BattleSimulation sim, Font font)
+    {
+        var x = UiLayout.GuidancePanelX;
+        var y = UiLayout.GuidancePanelY;
+        var width = UiLayout.GuidancePanelWidth;
+        var height = UiLayout.GuidancePanelHeight;
+        DrawRect(new Rect2(x, y, width, height), GuidanceFill);
+        DrawRect(new Rect2(x, y, width, height), InvulnerableText, false, 1.6f);
+        DrawRect(new Rect2(x, y, 5f, height), InvulnerableText);
+
+        const float badgeX = 54f;
+        var badgeWidth = 86f;
+        DrawRect(new Rect2(badgeX, y + 9f, badgeWidth, height - 18f), GuidanceBadge);
+        DrawString(
+            font,
+            new Vector2(badgeX, y + 30f),
+            "指挥台",
+            HorizontalAlignment.Center,
+            badgeWidth,
+            17,
+            GuidanceBadgeInk);
+
+        var contentX = x + 116f;
+        var rightWidth = 440f;
+        var titleWidth = width - 116f - rightWidth - 24f;
+        string title;
+        string reason;
+        var state = string.Empty;
+        var detail = string.Empty;
+        var stateColor = InvulnerableText;
+
+        if (sim.Outcome != BattleOutcome.Ongoing)
+        {
+            title = "本局已结束";
+            reason = "点击结算面板的“再来一局”或“返回主菜单”。";
+            state = string.Empty;
+        }
+        else if (Paused)
+        {
+            title = "对局已暂停";
+            reason = "继续对局后，按指挥台建议操作；也可从暂停面板重开或返回主菜单。";
+            state = "已暂停";
+            detail = "继续后恢复指引";
+            stateColor = SoftText;
+        }
+        else if (PendingPlacementName is not null)
+        {
+            title = $"现在：把“{PendingPlacementName}”放到建造区";
+            reason = "移到己方上路或下路发光的蓝色区域，左键落点；Esc 或右键取消。";
+            state = "等待落点";
+            detail = "左键确认 · 右键取消";
+            stateColor = PlayerBlue;
+        }
+        else if (PendingUpgradeName is not null)
+        {
+            title = $"现在：选择要升级成“{PendingUpgradeName}”的建筑";
+            reason = "场上有金色描边的合格来源建筑；左键点它确认升级，Esc 或右键取消。";
+            state = "等待来源";
+            detail = "点场上金框建筑";
+            stateColor = PlayerBlue;
+        }
+        else if (PendingScrollName is not null)
+        {
+            title = "现在：选择“治疗卷轴”落点";
+            reason = "移到要治疗的友军群，左键确认；Esc 或右键取消。";
+            state = "等待落点";
+            detail = "半径1000 · 左键确认";
+            stateColor = PlayerBlue;
+        }
+        else if (Advice is null)
+        {
+            title = "对局进行中";
+            reason = "选择亮色按钮开始布防。";
+            state = string.Empty;
+        }
+        else if (Advice.IsComplete)
+        {
+            title = Advice.Title;
+            reason = Advice.Reason;
+            state = "路线完成";
+            detail = "可按 R 重开尝试其他开局";
+            stateColor = SoftText;
+        }
+        else
+        {
+            var hotkey = AdviceHotkey > 0 ? $"[{AdviceHotkey}] " : string.Empty;
+            title = $"{(Advice.IsReady ? "现在推荐" : "推荐目标")} {hotkey}{Advice.Title}";
+            reason = Advice.Reason;
+            switch (Advice.Availability)
+            {
+                case PlayerAdviceAvailability.Ready:
+                    state = "现在可执行";
+                    detail = $"按 {Math.Max(1, AdviceHotkey)} 或点金框按钮";
+                    stateColor = HealthGreen;
+                    break;
+                case PlayerAdviceAvailability.NeedGold:
+                    state = $"还差 {Advice.GoldShortfall} 金";
+                    stateColor = InvulnerableText;
+                    var nextIncome = Math.Max(1, sim.GetNextIncomeGold(sim.Player));
+                    var paymentCount = (int)Math.Ceiling(Advice.GoldShortfall / (double)nextIncome);
+                    var intervalTicks = Math.Max(
+                        1,
+                        (int)Math.Round(sim.Data.Slice.IncomeIntervalSeconds / SimConstants.SecondsPerTick));
+                    var etaTicks = sim.TicksUntilNextIncome + Math.Max(0, paymentCount - 1) * intervalTicks;
+                    detail = $"下次收入 +{nextIncome} 金 · 约 {etaTicks * SimConstants.SecondsPerTick:0.0} 秒";
+                    if (Advice.LumberShortfall > 0)
+                    {
+                        detail += $" · 另缺 {Advice.LumberShortfall} 木";
+                    }
+
+                    break;
+                case PlayerAdviceAvailability.NeedLumber:
+                    state = $"还差 {Advice.LumberShortfall} 木";
+                    stateColor = InvulnerableText;
+                    detail = "完工返木或击杀赏金可补足";
+                    break;
+                case PlayerAdviceAvailability.WaitingForConstruction:
+                    state = "等待建成";
+                    stateColor = PlayerBlue;
+                    detail = $"还需 {Advice.WaitTicks * SimConstants.SecondsPerTick:0.0} 秒 · 完成后再点";
+                    break;
+                case PlayerAdviceAvailability.NoFreeSlot:
+                    state = "建筑位已满";
+                    stateColor = InvulnerableText;
+                    detail = "先升级现有建筑";
+                    break;
+                default:
+                    state = "前置未满足";
+                    stateColor = SoftText;
+                    detail = "先完成前置建筑";
+                    break;
+            }
+        }
+
+        DrawString(font, new Vector2(contentX, y + 23f), ZhHans.Simplify(title), HorizontalAlignment.Left, titleWidth, 20, InvulnerableText);
+        DrawString(font, new Vector2(contentX, y + 42f), ZhHans.Simplify(reason), HorizontalAlignment.Left, titleWidth, 14, SoftText);
+        if (state.Length > 0)
+        {
+            DrawString(
+                font,
+                new Vector2(x + width - rightWidth - 8f, y + 23f),
+                state,
+                HorizontalAlignment.Right,
+                rightWidth,
+                19,
+                stateColor);
+        }
+
+        if (detail.Length > 0)
+        {
+            DrawString(
+                font,
+                new Vector2(x + width - rightWidth - 8f, y + 42f),
+                detail,
+                HorizontalAlignment.Right,
+                rightWidth,
+                13,
+                stateColor == HealthGreen ? BrightText : SoftText);
+        }
+    }
+
+    private void DrawLineageHints(Font font)
+    {
+        var arrowY = UiLayout.ActionButtonY + 33f;
+        var firstGapX = UiLayout.ActionButtonX + UiLayout.LineageButtonWidth;
+        var secondGapX = firstGapX + UiLayout.LineageButtonWidth + UiLayout.LineageButtonGap;
+        var rifleGapX = UiLayout.ActionButtonPosition(1).X + UiLayout.LineageButtonWidth;
+        var branchGapX = rifleGapX + UiLayout.LineageButtonWidth + UiLayout.LineageButtonGap;
+
+        foreach (var gapX in new[] { firstGapX, secondGapX, rifleGapX })
+        {
+            DrawString(
+                font,
+                new Vector2(gapX, arrowY),
+                "→",
+                HorizontalAlignment.Center,
+                UiLayout.LineageButtonGap,
+                18,
+                LineageAccent);
+        }
+
+        DrawString(
+            font,
+            new Vector2(branchGapX, arrowY - 1f),
+            "或",
+            HorizontalAlignment.Center,
+            UiLayout.LineageButtonGap,
+            14,
+            SoftText);
+
+        var familyDividerX = UiLayout.ActionButtonPosition(0).X +
+                             3f * UiLayout.LineageButtonWidth + 2f * UiLayout.LineageButtonGap +
+                             UiLayout.LineageFamilyGap * 0.5f;
+        DrawLine(
+            new Vector2(familyDividerX, UiLayout.ActionButtonY + 8f),
+            new Vector2(familyDividerX, UiLayout.ActionButtonY + UiLayout.ActionButtonHeight - 8f),
+            PanelBorder,
+            1.5f);
+
+        var otherDividerX = UiLayout.ActionButtonX + 3f * UiLayout.OtherButtonWidth +
+                            2f * UiLayout.OtherButtonGap + 18f;
+        var otherRowY = UiLayout.ActionButtonY + UiLayout.ActionButtonHeight + UiLayout.ActionButtonRowGap;
+        DrawLine(
+            new Vector2(otherDividerX, otherRowY + 5f),
+            new Vector2(otherDividerX, otherRowY + UiLayout.ActionButtonHeight - 5f),
+            PanelBorder,
+            1.5f);
+        DrawString(
+            font,
+            new Vector2(otherDividerX + 20f, otherRowY + 23f),
+            "其他建筑 · 独立产兵，不接在上方升级线里",
+            HorizontalAlignment.Left,
+            560f,
+            16,
+            SoftText);
+        DrawString(
+            font,
+            new Vector2(otherDividerX + 20f, otherRowY + 44f),
+            "蓝色按钮都可自由选择；金框只代表指挥台的当前建议。",
+            HorizontalAlignment.Left,
+            560f,
+            13,
+            DimText);
+    }
+
+    private void DrawPauseOverlay()
+    {
+        // Shade only: PausePanel owns the real Controls and buttons above the view.
+        DrawRect(
+            new Rect2(0, UiLayout.TopHudHeight, UiLayout.Width, UiLayout.BottomPanelTop - UiLayout.TopHudHeight),
+            PauseShade);
+    }
+
+    private void DrawOutcomeOverlay()
+    {
+        // Shade only: ResultPanel owns the real Controls and buttons above the view.
+        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.Height), OutcomeShade);
+    }
+
+    private void DrawProgressBar(float x, float y, float width, float height, double fraction, Color fill)
+    {
+        DrawRect(new Rect2(x, y, width, height), BarBackground);
+        var fillWidth = width * (float)Math.Clamp(fraction, 0.0, 1.0);
+        if (fillWidth > 0.5f)
+        {
+            DrawRect(new Rect2(x, y, fillWidth, height), fill);
+        }
+
+        DrawRect(new Rect2(x, y, width, height), BarBorder, false, 1f);
+    }
+
+    private static (string Glyph, float Radius) BadgeFor(string unitId) =>
+        unitId switch
+        {
+            "hfoo" => ("步", 18f),
+            "hrif" => ("枪", 18f),
+            "h03A" => ("守", 23f),
+            "h027" => ("永", 30f),
+            "h013" => ("火", 20f),
+            "h016" => ("鹫", 20f),
+            "hmtm" => ("迫", 18f),
+            "h0A2" => ("重", 19f),
+            "h05C" => ("神", 19f),
+            _ => ("?", 18f),
+        };
+
+    private static string LaneName(BattleLane lane) =>
+        lane == BattleLane.Top ? "上路" : "下路";
+
+    private static Color HealthColor(float fraction) =>
+        fraction > 0.6f ? HealthGreen : fraction > 0.3f ? HealthYellow : HealthRed;
+
+    private static string FormatClock(double seconds)
+    {
+        var whole = Math.Max(0, (int)Math.Floor(seconds));
+        return $"{whole / 60:00}:{whole % 60:00}";
+    }
+}

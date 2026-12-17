@@ -1,0 +1,3716 @@
+using System.Globalization;
+using BastionDuel.Core.Data;
+using BastionDuel.Core.Rules;
+using BastionDuel.Core.Simulation;
+using Godot;
+
+namespace BastionDuel.Game;
+
+public enum AppScreen
+{
+    Menu,
+    Battle,
+}
+
+/// <summary>
+/// Product shell host. The Godot layer loads data, forwards intent to
+/// BattleSimulation, and paints the authored state; it makes no rule decisions.
+/// </summary>
+public partial class Main : Control
+{
+    private enum MapInputMode
+    {
+        None,
+        PlaceNew,
+        PickUpgradeSource,
+        PickScrollTarget,
+    }
+
+    private const ulong FirstSeed = 1;
+    // Shell/performance probe only: opens with Fire Mages so the render probe
+    // can reach A0CA tracking projectiles and burn markers under slow pacing.
+    private static readonly string[] ProbeCombatPlan =
+    {
+        "h006", "h006", "h000", "h039", "h000", "h003", "h000", "h0A1",
+    };
+
+    private GameData _gameData = null!;
+    private SliceConfig _slice = null!;
+    private BattleSimulation _sim = null!;
+    private BattleView _view = null!;
+    private Control _battleLayer = null!;
+    private Button[] _actionButtons = Array.Empty<Button>();
+    private ButtonCell[] _actionCells = Array.Empty<ButtonCell>();
+    private UiKit.ActionButtonTone[] _actionButtonTones = Array.Empty<UiKit.ActionButtonTone>();
+    private readonly Dictionary<Button, ButtonCell> _toolCells = new();
+    private readonly Dictionary<Button, string> _toolIds = new();
+    private int[] _actionHotkeyOrder = Array.Empty<int>();
+    private PlayerAdvice? _advice;
+    private int _adviceHotkey;
+    private int _adviceSignature;
+    private bool _adviceCacheValid;
+    private Button _restartButton = null!;
+    private Button? _autoSpawnButton;
+    private Button? _buyFoodButton;
+    private Button? _techButton;
+    private Button? _buyWoodButton;
+    private Button? _itemShopButton;
+    private Button? _lightningButton;
+    private Button? _jadeButton;
+    private Button? _doubleButton;
+    private Button? _quadButton;
+    private Button? _repairButton;
+    private Button? _drumButton;
+    private Button? _itemHornButton;
+    private Button? _manaRuneButton;
+    private Button? _bloodMoonButton;
+    private bool _enableTechMode;
+    private bool _enableNuclearMode;
+    private SystemFont _uiFont = null!;
+    private MenuPanel _menuPanel = null!;
+    private HelpPanel _helpPanel = null!;
+    private EncyclopediaPanel _encyclopediaPanel = null!;
+    private HoverHud _hoverHud = null!;
+    private DisplaySettingsPanel _settingsPanel = null!;
+    private PausePanel _pausePanel = null!;
+    private ResultPanel _resultPanel = null!;
+    private ItemShopPanel _itemShopPanel = null!;
+    private AppScreen _screen = AppScreen.Menu;
+    private double _accumulator;
+    private bool _paused;
+    private bool _itemShopOpen;
+    private bool _resultShown;
+    private bool _smokeRequested;
+    private bool _captureMode;
+    private string? _captureDirectory;
+    private ulong _nextSeed = FirstSeed;
+    private ulong _freshRngState;
+    private int _battleGeneration;
+    private (bool Exists, string Text) _realSettingsBeforeCapture;
+    private MapInputMode _mapInputMode;
+    private string? _pendingBuildingId;
+    private int? _selectedSlot;
+    private int? _pressedSlot;
+    private int? _dragSlot;
+    private bool _leftHeldOnMap;
+    private bool _dragMoved;
+    private Vector2 _pressPointer;
+    private Vector2 _pointerPosition;
+    private Vector2 _hoverPointer;
+    private bool _hoverPointerValid;
+    private double _dragOffsetX;
+    private double _dragOffsetY;
+
+    public AppScreen Screen => _screen;
+
+    public override void _Ready()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        _smokeRequested = args.Contains("--smoke");
+        _captureDirectory = ParseCaptureDirectory(args);
+        _perfDirectory = ParseModeDirectory(args, "--perf=", out var perfRequested, out var perfError);
+        _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
+        _perfMode = perfRequested;
+        _soakMode = soakRequested;
+        _captureMode = _captureDirectory is not null;
+        var developerModeFlags = (_captureMode ? 1 : 0) + (_perfMode ? 1 : 0) + (_soakMode ? 1 : 0);
+        if (perfError is not null || soakError is not null || developerModeFlags > 1)
+        {
+            GD.PrintErr(
+                $"[BastionDuel] invalid developer mode arguments: {perfError ?? soakError ?? "only one of --capture/--perf/--soak may be used"}");
+            GetTree().Quit(1);
+            return;
+        }
+
+        if (_captureMode)
+        {
+            // Capture never writes, seeds, or applies the player's real display
+            // preferences. It only reads the raw settings text for a before/after
+            // integrity snapshot assertion (never parsed or used for behavior);
+            // the probe itself uses the isolated capture ConfigFile path and
+            // seeds the persisted-fullscreen case that previously broke capture.
+            _realSettingsBeforeCapture = ReadRealSettingsSnapshot();
+            DisplaySettingsStore.UseCaptureSettingsPath();
+            var seedError = DisplaySettingsStore.Save(new DisplaySettings(true, 1920, 1080));
+            if (seedError != Error.Ok)
+            {
+                GD.PrintErr($"[BastionDuel] capture settings seed failed: {seedError}");
+            }
+        }
+
+        _gameData = GameDataLoader.LoadProductionFromDirectory(ProjectSettings.GlobalizePath("res://data"));
+        _slice = _gameData.Slice;
+        if (!TryConfigureDeveloperModes(args))
+        {
+            GetTree().Quit(1);
+            return;
+        }
+
+        _uiFont = new SystemFont
+        {
+            FontNames = new[]
+            {
+                "Microsoft YaHei UI",
+                "Microsoft YaHei",
+                "Microsoft JhengHei UI",
+                "SimHei",
+                "Segoe UI",
+            },
+        };
+        Theme = new Theme
+        {
+            DefaultFont = _uiFont,
+            DefaultFontSize = 22,
+        };
+        GetWindow().MinSize = new Vector2I(UiLayout.MinWindowWidth, UiLayout.MinWindowHeight);
+
+        BuildInterface();
+        PrintBootstrap();
+
+        if (_smokeRequested || _captureMode)
+        {
+            // Developer verification keeps the historic auto-start battle behavior.
+            StartMatch();
+        }
+        else if (_perfMode)
+        {
+            ConfigureDevWindow();
+            _nextSeed = _scriptedSeed;
+            StartMatch();
+            try
+            {
+                BeginPerfMode();
+            }
+            catch (Exception exception)
+            {
+                FailPerf($"begin failed: {exception}");
+            }
+        }
+        else if (_soakMode)
+        {
+            ConfigureDevWindow();
+            StartMatch();
+            _ = RunSoakAsync();
+        }
+        else
+        {
+            _settingsPanel.ApplySavedToWindow();
+            ShowMenu();
+            GD.Print("[BastionDuel] main menu shown | screen=Menu (normal launch)");
+        }
+
+        if (_smokeRequested)
+        {
+            GetTree().Quit(0);
+        }
+        else if (_captureDirectory is not null)
+        {
+            _ = RunCaptureAsync();
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        UpdateHoverHud();
+        var perfNowUs = _perfMode && !_perfFinished ? (long)Time.GetTicksUsec() : 0;
+        if (_screen != AppScreen.Battle || _sim is null || _view is null)
+        {
+            return;
+        }
+
+        if (!_captureMode)
+        {
+            AdvanceBattle(delta);
+        }
+
+        if (_sim.Outcome != BattleOutcome.Ongoing && !_resultShown)
+        {
+            ShowResult();
+        }
+
+        _view.Paused = _paused || _itemShopOpen;
+        _view.Simulation = _sim;
+        UpdateButtons();
+        _view.QueueRedraw();
+        if (_perfMode)
+        {
+            AfterPerfProcessFrame(perfNowUs, delta);
+        }
+    }
+
+    /// <summary>
+    /// Production fixed-timestep advance. Paused, menu and finished battles do
+    /// not step and never accumulate elapsed time to catch up later.
+    /// </summary>
+    private void AdvanceBattle(double delta)
+    {
+        _lastAdvanceSteps = 0;
+        _lastAdvanceCapHit = false;
+        if (_screen != AppScreen.Battle || _paused || _itemShopOpen || _sim is null || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        _accumulator += Math.Min(delta, 0.25);
+        var steps = 0;
+        while (_accumulator >= SimConstants.SecondsPerTick &&
+               steps < 8 &&
+               _sim.Outcome == BattleOutcome.Ongoing)
+        {
+            _sim.Step();
+            steps++;
+            TryAdvanceScriptedPlan();
+            _accumulator -= SimConstants.SecondsPerTick;
+        }
+
+        _lastAdvanceSteps = steps;
+        _lastAdvanceCapHit = steps == 8 && _sim.Outcome == BattleOutcome.Ongoing;
+        if (steps == 8 && _accumulator > SimConstants.SecondsPerTick)
+        {
+            _accumulator = 0;
+        }
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is InputEventMouseMotion hoverMotion)
+        {
+            _hoverPointer = hoverMotion.Position;
+            _hoverPointerValid = true;
+        }
+
+        if (_screen != AppScreen.Battle || _sim is null)
+        {
+            return;
+        }
+
+        if (_itemShopOpen)
+        {
+            return;
+        }
+
+        if (@event is InputEventMouseMotion motion)
+        {
+            UpdatePointer(motion.Position);
+            return;
+        }
+
+        if (@event is InputEventMouseButton mouseButton &&
+            mouseButton.ButtonIndex == MouseButton.Left &&
+            !mouseButton.Pressed &&
+            _leftHeldOnMap)
+        {
+            CompleteMapRelease(mouseButton.Position);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseButton pressedButton &&
+            pressedButton.Pressed &&
+            !_paused &&
+            _sim.Outcome == BattleOutcome.Ongoing)
+        {
+            if (pressedButton.ButtonIndex == MouseButton.Left &&
+                IsPointerInField(pressedButton.Position))
+            {
+                HandleMapLeftPressed(pressedButton.Position);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (pressedButton.ButtonIndex == MouseButton.Right &&
+                IsPointerInField(pressedButton.Position))
+            {
+                CancelMapInteraction(clearSelection: true, "已取消当前选择。");
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event is not InputEventKey key || !key.Pressed || key.Echo)
+        {
+            return;
+        }
+
+        if (_screen == AppScreen.Menu)
+        {
+            if (key.Keycode == Key.Escape &&
+                (_helpPanel.Visible || _settingsPanel.Visible || _encyclopediaPanel.Visible))
+            {
+                ShowMenuRoot();
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
+        if (_itemShopOpen)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                CloseItemShop();
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
+        switch (key.Keycode)
+        {
+            case Key.Escape when _mapInputMode != MapInputMode.None || _leftHeldOnMap:
+                CancelMapInteraction(clearSelection: true, "已取消当前选择。");
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.Space:
+            case Key.Escape:
+                TogglePause();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.R:
+                Restart();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.T when _sim is not null && _sim.IsProduction && _sim.IsTechModeEnabled:
+                OnTechPressed();
+                GetViewport().SetInputAsHandled();
+                return;
+        }
+
+        if (_paused || _sim is null || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        var hotkeyOrder = key.Keycode switch
+        {
+            Key.Key1 => 0,
+            Key.Key2 => 1,
+            Key.Key3 => 2,
+            Key.Key4 => 3,
+            Key.Key5 => 4,
+            Key.Key6 => 5,
+            Key.Key7 => 6,
+            Key.Key8 => 7,
+            Key.Key9 => 8,
+            Key.Key0 => 9,
+            Key.F1 => 10,
+            Key.F2 => 11,
+            Key.F3 => 12,
+            Key.F4 => 13,
+            Key.F5 => 14,
+            Key.F6 => 15,
+            Key.F7 => 16,
+            _ => -1,
+        };
+        if (hotkeyOrder < 0 || hotkeyOrder >= _actionHotkeyOrder.Length)
+        {
+            return;
+        }
+
+        var index = _actionHotkeyOrder[hotkeyOrder];
+        if (index < 0 || index >= _actionButtons.Length)
+        {
+            return;
+        }
+
+        OnActionPressed(index);
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void BuildInterface()
+    {
+        _battleLayer = new Control
+        {
+            Name = "BattleLayer",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        AddChild(_battleLayer);
+        _battleLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        _view = new BattleView
+        {
+            Name = "BattleView",
+            UiFont = _uiFont,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _battleLayer.AddChild(_view);
+        _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        _actionButtons = new Button[_slice.Buildings.Count];
+        _actionCells = _slice.IsProduction
+            ? new ButtonCell[_slice.Buildings.Count]
+            : Array.Empty<ButtonCell>();
+        _actionButtonTones = new UiKit.ActionButtonTone[_slice.Buildings.Count];
+        _actionHotkeyOrder = _slice.IsProduction
+            ? UiLayout.ProductionActionHotkeyOrder
+            : UiLayout.ActionHotkeyOrder;
+        if (_actionHotkeyOrder.Length != _actionButtons.Length ||
+            _actionHotkeyOrder.Distinct().Count() != _actionButtons.Length ||
+            _actionHotkeyOrder.Any(index => index < 0 || index >= _actionButtons.Length))
+        {
+            throw new InvalidOperationException("Action hotkey order must cover every action exactly once.");
+        }
+
+        for (var hotkeyIndex = 0; hotkeyIndex < _actionHotkeyOrder.Length; hotkeyIndex++)
+        {
+            var actionIndex = _actionHotkeyOrder[hotkeyIndex];
+            if (actionIndex < 0 || actionIndex >= _actionButtons.Length)
+            {
+                throw new InvalidOperationException($"Hotkey {hotkeyIndex + 1} has no matching action button.");
+            }
+
+            var position = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonPosition(actionIndex)
+                : UiLayout.ActionButtonPosition(actionIndex);
+            var size = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonSize(actionIndex)
+                : UiLayout.ActionButtonSize(actionIndex);
+            var fontSize = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonFontSize
+                : UiLayout.ActionButtonFontSize(actionIndex);
+            var hotkeyLabel = _slice.IsProduction
+                ? UiLayout.ProductionHotkeyLabel(hotkeyIndex)
+                : (hotkeyIndex + 1).ToString();
+            var family = _slice.IsProduction
+                ? UiLayout.ProductionActionFamily(_slice.Buildings[actionIndex])
+                : UiKit.ActionFamily.Default;
+            var buildingId = _slice.IsProduction ? _slice.Buildings[actionIndex] : string.Empty;
+            var button = CreateButton(
+                $"ActionButton{hotkeyIndex + 1}",
+                _slice.IsProduction ? string.Empty : ActionButtonText(actionIndex, hotkeyLabel),
+                position,
+                size,
+                fontSize,
+                accent: false);
+            UiKit.ApplyActionButtonStyle(
+                button,
+                fontSize,
+                UiKit.ActionButtonTone.Standard,
+                family);
+            if (_slice.IsProduction)
+            {
+                _actionCells[actionIndex] = ButtonCell.Attach(
+                    button,
+                    ProductionHudCatalog.EmblemFor(buildingId),
+                    UiKit.ActionFamilyAccent(family),
+                    ProductionHudCatalog.CellTitle(_gameData, buildingId, hotkeyLabel),
+                    ProductionHudCatalog.CellSubtitle(_gameData, buildingId),
+                    14,
+                    12,
+                    32,
+                    16,
+                    marginLeft: 7,
+                    marginRight: 7,
+                    marginTop: 3,
+                    marginBottom: 3,
+                    gap: 6);
+            }
+
+            button.Pressed += () => OnActionPressed(actionIndex);
+            _actionButtons[actionIndex] = button;
+            _actionButtonTones[actionIndex] = UiKit.ActionButtonTone.Standard;
+        }
+
+        if (_slice.IsProduction)
+        {
+            _restartButton = CreateToolCellButton(
+                "RestartButton", "重", UiPalette.Red, "重新开始", "R · 再开一局",
+                5, accentStyle: true, "restart");
+            _restartButton.Pressed += Restart;
+            _itemShopButton = CreateToolCellButton(
+                "ItemShopButton", "店", UiPalette.Accent, "道具商店", "16项 · 卷轴/核弹/爆破",
+                0, accentStyle: true, "shop");
+            _itemShopButton.Pressed += OpenItemShop;
+            _autoSpawnButton = CreateToolCellButton(
+                "AutoSpawnButton", "兵", UiPalette.Blue, "自动出兵", "先选产兵建筑",
+                1, accentStyle: false, "autospawn");
+            _autoSpawnButton.Pressed += OnAutoSpawnPressed;
+            _techButton = CreateToolCellButton(
+                "TechButton", "科", UiPalette.BlueRim, "科技研究", "关 · 主菜单开启",
+                2, accentStyle: false, "tech");
+            _techButton.Pressed += OnTechPressed;
+            _buyWoodButton = CreateToolCellButton(
+                "BuyWoodButton", "木", UiPalette.Green, "金币购木", "金>1000 木<550",
+                3, accentStyle: false, "wood");
+            _buyWoodButton.Pressed += OnBuyWoodPressed;
+            _buyFoodButton = CreateToolCellButton(
+                "BuyFoodButton", "食", UiPalette.Accent, "食物补给", "1000金 → +1上限",
+                4, accentStyle: false, "food");
+            _buyFoodButton.Pressed += OnBuyFoodPressed;
+        }
+        else
+        {
+            _restartButton = CreateButton(
+                "RestartButton",
+                "R\n重新开始",
+                new Vector2(UiLayout.RestartButtonX, UiLayout.ActionButtonY),
+                new Vector2(UiLayout.RestartButtonWidth, UiLayout.RestartButtonHeight),
+                18,
+                accent: true);
+            _restartButton.Pressed += Restart;
+        }
+
+        _pausePanel = AddPanel(new PausePanel { Name = "PausePanel" });
+        _resultPanel = AddPanel(new ResultPanel { Name = "ResultPanel" });
+        _helpPanel = AddPanel(new HelpPanel { Name = "HelpPanel" });
+        _encyclopediaPanel = AddPanel(new EncyclopediaPanel { Name = "EncyclopediaPanel" });
+        _settingsPanel = AddPanel(new DisplaySettingsPanel { Name = "DisplaySettingsPanel" });
+        _menuPanel = AddPanel(new MenuPanel { Name = "MenuPanel" });
+        _itemShopPanel = AddPanel(new ItemShopPanel { Name = "ItemShopPanel" });
+        _hoverHud = new HoverHud { Name = "HoverHud", Visible = false };
+        AddChild(_hoverHud);
+
+        _menuPanel.StartRequested += StartMatch;
+        _itemShopPanel.BuyRequested += OnItemShopBuyRequested;
+        _itemShopPanel.CloseRequested += CloseItemShop;
+        _menuPanel.HelpRequested += ShowHelp;
+        _menuPanel.EncyclopediaRequested += ShowEncyclopedia;
+        _menuPanel.SettingsRequested += ShowDisplaySettings;
+        _menuPanel.QuitRequested += QuitGame;
+        _helpPanel.BackRequested += ShowMenuRoot;
+        _encyclopediaPanel.BackRequested += ShowMenuRoot;
+        _settingsPanel.BackRequested += ShowMenuRoot;
+        _pausePanel.ResumeRequested += OnResumeRequested;
+        _pausePanel.RestartRequested += Restart;
+        _pausePanel.MenuRequested += ShowMenu;
+        _resultPanel.RestartRequested += Restart;
+        _resultPanel.MenuRequested += ShowMenu;
+    }
+
+    private T AddPanel<T>(T panel) where T : Control
+    {
+        panel.Visible = false;
+        AddChild(panel);
+        panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        panel.Visible = false;
+        return panel;
+    }
+
+    /// <summary>Main menu. Returning here always starts from a brand-new battle state.</summary>
+    public void ShowMenu()
+    {
+        ResetBattle();
+        _screen = AppScreen.Menu;
+        _hoverHud?.Dismiss();
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _menuPanel.Visible = true;
+        _battleLayer.Visible = false;
+        _view.Paused = false;
+        _view.QueueRedraw();
+    }
+
+    /// <summary>Starts a fresh match with a new explicit seed and shows the battle screen.</summary>
+    public void StartMatch()
+    {
+        _enableTechMode = _menuPanel.TechModeEnabled;
+        _enableNuclearMode = _menuPanel.NuclearModeEnabled;
+        ResetBattle();
+        _screen = AppScreen.Battle;
+        _hoverHud?.Dismiss();
+        _menuPanel.Visible = false;
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _battleLayer.Visible = true;
+        _view.Paused = false;
+        _view.QueueRedraw();
+    }
+
+    public void ShowHelp()
+    {
+        if (_screen != AppScreen.Menu)
+        {
+            return;
+        }
+
+        _hoverHud?.Dismiss();
+        _settingsPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _menuPanel.Visible = false;
+        _helpPanel.Visible = true;
+    }
+
+    public void ShowEncyclopedia()
+    {
+        if (_screen != AppScreen.Menu)
+        {
+            return;
+        }
+
+        _hoverHud?.Dismiss();
+        _helpPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _menuPanel.Visible = false;
+        _encyclopediaPanel.Visible = true;
+    }
+
+    public void ShowDisplaySettings()
+    {
+        if (_screen != AppScreen.Menu)
+        {
+            return;
+        }
+
+        _hoverHud?.Dismiss();
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _menuPanel.Visible = false;
+        _settingsPanel.ReloadFromDisk();
+        _settingsPanel.Visible = true;
+    }
+
+    private void ShowMenuRoot()
+    {
+        if (_screen != AppScreen.Menu)
+        {
+            return;
+        }
+
+        _hoverHud?.Dismiss();
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _menuPanel.Visible = true;
+    }
+
+    private void QuitGame() => GetTree().Quit(0);
+
+    private void OnResumeRequested()
+    {
+        if (_screen == AppScreen.Battle && _paused)
+        {
+            TogglePause();
+        }
+    }
+
+    private Button CreateButton(
+        string name,
+        string text,
+        Vector2 position,
+        Vector2 size,
+        int fontSize,
+        bool accent)
+    {
+        var button = UiKit.CreateButton(name, text, fontSize, accent);
+        button.Position = position;
+        button.Size = size;
+        _battleLayer.AddChild(button);
+        return button;
+    }
+
+    private Button CreateToolCellButton(
+        string name,
+        string emblem,
+        Color accent,
+        string title,
+        string subtitle,
+        int slot,
+        bool accentStyle,
+        string toolId)
+    {
+        var button = CreateButton(
+            name,
+            string.Empty,
+            UiLayout.ProductionToolButtonPosition(slot),
+            UiLayout.ProductionToolButtonSize(),
+            UiLayout.ProductionToolFontSize,
+            accentStyle);
+        _toolCells[button] = ButtonCell.Attach(
+            button,
+            emblem,
+            accent,
+            title,
+            subtitle,
+            14,
+            12,
+            32,
+            16,
+            marginLeft: 7,
+            marginRight: 7,
+            marginTop: 3,
+            marginBottom: 3,
+            gap: 6);
+        _toolIds[button] = toolId;
+        return button;
+    }
+
+    private string ActionButtonText(int actionIndex, string hotkeyLabel)
+    {
+        var buildingId = _slice.Buildings[actionIndex];
+        var definition = _gameData.GetBuilding(buildingId);
+        var cost = definition.LumberCost > 0
+            ? $"{definition.GoldCost}金+{definition.LumberCost}木"
+            : $"{definition.GoldCost}金";
+        var role = buildingId switch
+        {
+            "h000" => "近战前排 · 可升2次",
+            "h039" => "升级 军营 · 更耐打的守护者",
+            "h036" => "升级 据点 · 600范围减速敌军",
+            "h003" => "远程后排 · 可选2条分支",
+            "h05D" => "升级 执枪手 · 重炮范围溅射",
+            "h0A1" => "升级 执枪手 · 对空暴击",
+            "h006" => "远程法术 · 火球／燃烧",
+            "h015" => "飞行 · 重击／连锁闪电",
+            "h004" => "迫击炮 · 远程分档溅射",
+            "h037" => "十字军 · 分裂／治疗／祝福",
+            "h038" => "圣骑士 · 复活／祝福／护甲",
+            "h09J" => "升级 狮鹫岩 · 传说雷霆骑士",
+            "h00K" => "术士 · 魔法爆／辉煌光环",
+            "h008" => "守护塔 · 同时射击3目标",
+            "h010" => "号角 · 附近友军+33%攻速",
+            "h001" => "远程火炮 · 越线轰击基地",
+            "h05G" => "传说 · 15%复制非传说单位",
+            _ => definition.PreviousBuildingId is null ? "建造 · 产兵" : "升级建筑",
+        };
+        return ZhHans.Simplify($"[{hotkeyLabel}] {definition.Name} · {cost}\n{role}");
+    }
+
+    /// <summary>Creates a fresh BattleSimulation and clears all per-battle host state.</summary>
+    private void ResetBattle()
+    {
+        _sim = new BattleSimulation(_gameData, _nextSeed, enableAi: true, enableTechMode: _enableTechMode, enableNuclearMode: _enableNuclearMode);
+        _freshRngState = _sim.RngState;
+        _nextSeed++;
+        _battleGeneration++;
+        _scriptedPlanIndex = 0;
+        _paused = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+        var productionHint = "正式生产 · 完整人族：17 项建筑/升级、13 种产兵。按 1–9／0／F1–F7 或点下方格子，再选己方发光建造区；鼠标悬停格子看悬浮 HUD 详情。";
+        if (_sim.IsProduction && _sim.IsNuclearModeEnabled)
+        {
+            productionHint += " 核战模式：开 —— 道具商店已上架核弹发射器 I00B（1200金/库存10/每120秒恢复1；施工20秒；完工每5秒发射，落地三环400/800/1200各600英雄伤害）。";
+        }
+
+        SetStatus(
+            _sim.IsProduction
+                ? productionHint
+                : "提示：金框是指挥台的当前推荐，蓝框仍可自由选择。按 1–9 或点下方按钮，再到己方上路／下路建造区左键放置。",
+            isError: false);
+        UpdateButtons();
+        _view.QueueRedraw();
+        RecordSoakResetAudit();
+    }
+
+    private void Restart()
+    {
+        if (_screen != AppScreen.Battle)
+        {
+            return;
+        }
+
+        StartMatch();
+    }
+
+    private void OnActionPressed(int index)
+    {
+        if (_screen != AppScreen.Battle ||
+            _paused ||
+            _sim.Outcome != BattleOutcome.Ongoing ||
+            index < 0 ||
+            index >= _slice.Buildings.Count)
+        {
+            return;
+        }
+
+        // Pressing another action replaces any transient placement/selection
+        // prompt without discarding the currently selected building.
+        CancelMapInteraction(clearSelection: false, status: null);
+        var action = _sim.GetPlayerActions()[index];
+        if (!action.Enabled)
+        {
+            SetStatus(action.Reason, isError: true);
+            UpdateButtons();
+            _view.QueueRedraw();
+            return;
+        }
+
+        if (action.IsUpgrade)
+        {
+            BeginUpgradeSelection(action.BuildingId);
+        }
+        else
+        {
+            BeginPlacement(action.BuildingId);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnAutoSpawnPressed()
+    {
+        if (_sim is null || !_sim.IsProduction || _selectedSlot is not int slot ||
+            slot < 0 || slot >= _sim.Player.Slots.Count || _sim.Player.Slots[slot] is not { } building)
+        {
+            SetStatus("先左键点选一座己方已建成的产兵建筑，再切换自动出兵。", isError: true);
+            UpdateButtons();
+            return;
+        }
+
+        var enabled = !building.IsAutoSpawnEnabled;
+        var ok = _sim.TrySetPlayerAutoSpawn(slot, enabled, out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnBuyFoodPressed()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerBuyFoodIncrease(out var message);
+        SetStatus(message + $" 当前食物 {_sim.Player.FoodUsed}/{_sim.Player.FoodCap}。", isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnTechPressed()
+    {
+        if (_sim is null || !_sim.IsProduction || !_sim.IsTechModeEnabled || _paused ||
+            _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerAdvanceTechnology(out var message);
+        SetStatus(message + $" 当前科技 {_sim.Player.TechLevel}/3。", isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnBuyWoodPressed()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerPurchaseWood(out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnLightningBallPressed()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerUseLightningBall(out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnLightningJadePressed()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerUseLightningJade(out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnTimedAttackItemPressed(string itemId)
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerBuyTimedAttackItem(itemId, out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnRepairSongPressed()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerBuyRepairSong(out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OpenItemShop()
+    {
+        if (_screen != AppScreen.Battle || _sim is null || !_sim.IsProduction ||
+            _paused || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        CancelMapInteraction(clearSelection: false, status: null);
+        _itemShopOpen = true;
+        _itemShopPanel.UpdateView(_sim);
+        _itemShopPanel.Visible = true;
+        _view.Paused = true;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void CloseItemShop()
+    {
+        if (!_itemShopOpen)
+        {
+            return;
+        }
+
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _view.Paused = _paused;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnItemShopBuyRequested(string itemId)
+    {
+        if (!_itemShopOpen || _sim is null)
+        {
+            return;
+        }
+
+        if (itemId == "I00B")
+        {
+            if (!_sim.IsNuclearModeEnabled)
+            {
+                SetStatus("核弹发射器 I00B 仅在主菜单开启“核战模式”后上架；本局未开启核战模式。", isError: true);
+                _itemShopPanel.UpdateView(_sim);
+                UpdateButtons();
+                _view.QueueRedraw();
+                return;
+            }
+
+            if (_sim.Player.NuclearLauncherStock <= 0)
+            {
+                var waitSeconds = _sim.GetNuclearLauncherStockRegenSeconds(FactionId.Player);
+                SetStatus($"核弹发射器库存不足（0/{BattleSimulation.NuclearLauncherMaxStock}），约 {waitSeconds:0} 秒后恢复 1 枚。", isError: true);
+                _itemShopPanel.UpdateView(_sim);
+                UpdateButtons();
+                _view.QueueRedraw();
+                return;
+            }
+
+            // Do not spend gold or stock yet: reuse the normal glowing
+            // map-zone placement flow, then confirm through
+            // TryPlayerPlace("h06K", ...).
+            CloseItemShop();
+            BeginPlacement(BattleSimulation.NuclearLauncherBuildingId);
+            return;
+        }
+
+        if (itemId == "h012")
+        {
+            // Do not spend anything yet: reuse the normal glowing map-zone
+            // placement flow, then confirm through TryPlayerPlace(h012,...).
+            CloseItemShop();
+            BeginPlacement("h012");
+            return;
+        }
+
+        if (itemId == "I005")
+        {
+            // Adopted point-target entry for I005: close the paused shop,
+            // preview the 1000-radius area on the map, then charge only after
+            // TryPlayerUseHealingScroll confirms a valid friendly target.
+            CloseItemShop();
+            BeginHealingScrollTargeting();
+            return;
+        }
+
+        bool ok;
+        string message;
+        switch (itemId)
+        {
+            case "I006":
+                ok = _sim.TryPlayerUseLightningBall(out message);
+                break;
+            case "I00J":
+                ok = _sim.TryPlayerUseLightningJade(out message);
+                break;
+            case "I008":
+            case "I007":
+                ok = _sim.TryPlayerBuyTimedAttackItem(itemId, out message);
+                break;
+            case "I009":
+                ok = _sim.TryPlayerBuyRepairSong(out message);
+                break;
+            case "I00C":
+                ok = _sim.TryPlayerBuyMine(out message);
+                break;
+            case "I00F":
+                ok = _sim.TryPlayerUseSpellbook(out message);
+                break;
+            case "I001":
+            case "I002":
+                ok = _sim.TryPlayerBuyExplosiveStaff(itemId, out message);
+                break;
+            case "I003":
+            case "I00A":
+            case "I00E":
+            case "I00G":
+                ok = _sim.TryPlayerBuyPassiveItem(itemId, out message);
+                break;
+            default:
+                ok = false;
+                message = "商店不提供该道具。";
+                break;
+        }
+
+        SetStatus(message, isError: !ok);
+        _itemShopPanel.UpdateView(_sim);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private Button CreatePassiveItemButton(string name, string text, int column)
+    {
+        var button = CreateButton(
+            name,
+            text,
+            new Vector2(253f + (column + 6) * 115f, 1010f),
+            new Vector2(111f, 44f),
+            9,
+            accent: false);
+        var itemId = column switch
+        {
+            0 => "I003",
+            1 => "I00A",
+            2 => "I00E",
+            _ => "I00G",
+        };
+        button.Pressed += () => OnBuyPassiveItemPressed(itemId);
+        return button;
+    }
+
+    private Button CreateTimedAttackButton(string name, string text, int column)
+    {
+        var button = CreateButton(
+            name,
+            text,
+            new Vector2(253f + column * 115f, 1010f),
+            new Vector2(111f, 44f),
+            9,
+            accent: false);
+        var itemId = column == 10 ? "I008" : "I007";
+        button.Pressed += () => OnTimedAttackItemPressed(itemId);
+        return button;
+    }
+
+    private void OnBuyPassiveItemPressed(string itemId)
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerBuyPassiveItem(itemId, out var message);
+        SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void BeginPlacement(string buildingId)
+    {
+        _mapInputMode = MapInputMode.PlaceNew;
+        _pendingBuildingId = buildingId;
+        _leftHeldOnMap = false;
+        _pressedSlot = null;
+        _dragSlot = null;
+        _dragMoved = false;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = null;
+        if (!_captureMode)
+        {
+            _pointerPosition = GetLocalMousePosition();
+        }
+
+        _view.ScrollPreview = null;
+        RefreshPlacementPreview();
+        var definition = _gameData.GetBuilding(buildingId);
+        SetStatus(
+            $"布置“{definition.Name}”：点己方上路或下路发光的蓝色建造区，左键落点；Esc 或右键取消。",
+            isError: false);
+    }
+
+    private void BeginHealingScrollTargeting()
+    {
+        if (_sim is null)
+        {
+            return;
+        }
+
+        _mapInputMode = MapInputMode.PickScrollTarget;
+        _pendingBuildingId = null;
+        _leftHeldOnMap = false;
+        _pressedSlot = null;
+        _dragSlot = null;
+        _dragMoved = false;
+        _view.Preview = null;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = null;
+        if (!_captureMode)
+        {
+            _pointerPosition = GetLocalMousePosition();
+        }
+
+        RefreshScrollPreview();
+        if (!IsPointerInField(_pointerPosition))
+        {
+            _view.ScrollPreview = null;
+            SetStatus(
+                $"治疗卷轴 I005：在战场内左键选择落点，半径{BattleSimulation.HealingScrollRadius:0}内己方存活单位回复" +
+                $"{BattleSimulation.HealingScrollHeal:0}生命、{BattleSimulation.HealingScrollMana:0}法力并+{BattleSimulation.HealingScrollArmorBonus:0}护甲" +
+                $"{BattleSimulation.HealingScrollDurationSeconds:0}秒；确认成功扣{BattleSimulation.HealingScrollGoldCost}金；Esc 或右键取消。",
+                isError: false);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void RefreshScrollPreview()
+    {
+        if (_mapInputMode != MapInputMode.PickScrollTarget || _sim is null)
+        {
+            return;
+        }
+
+        if (!IsPointerInField(_pointerPosition))
+        {
+            _view.ScrollPreview = null;
+            _view.QueueRedraw();
+            return;
+        }
+
+        var affected = _sim.CountPlayerUnitsInHealingScrollArea(_pointerPosition.X, _pointerPosition.Y);
+        var canPay = _sim.Player.Gold >= BattleSimulation.HealingScrollGoldCost;
+        _view.ScrollPreview = new ScrollTargetPreview(
+            _pointerPosition.X,
+            _pointerPosition.Y,
+            affected,
+            affected > 0 && canPay);
+        if (affected <= 0)
+        {
+            SetStatus(
+                $"治疗卷轴落点：半径{BattleSimulation.HealingScrollRadius:0}内没有己方存活单位；左键不会扣费，Esc 或右键取消。",
+                isError: true);
+        }
+        else if (!canPay)
+        {
+            SetStatus(
+                $"治疗卷轴落点：半径{BattleSimulation.HealingScrollRadius:0}内{affected}个友方单位，但金币不足（需{BattleSimulation.HealingScrollGoldCost}金）；左键不会扣费。",
+                isError: true);
+        }
+        else
+        {
+            SetStatus(
+                $"治疗卷轴落点：半径{BattleSimulation.HealingScrollRadius:0}内{affected}个友方单位 · 左键确认（扣{BattleSimulation.HealingScrollGoldCost}金，+400生命/+150法力/+8护甲30秒）；Esc 或右键取消。",
+                isError: false);
+        }
+
+        _view.QueueRedraw();
+    }
+
+    private void ConfirmScrollTarget(Vector2 position)
+    {
+        if (_sim is null)
+        {
+            return;
+        }
+
+        var ok = _sim.TryPlayerUseHealingScroll(position.X, position.Y, out var message);
+        SetStatus(message, isError: !ok);
+        if (ok)
+        {
+            _mapInputMode = MapInputMode.None;
+            _pendingBuildingId = null;
+            _leftHeldOnMap = false;
+            _view.ScrollPreview = null;
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void BeginUpgradeSelection(string upgradeId)
+    {
+        var eligible = EligibleUpgradeSlots(upgradeId);
+        var upgrade = _gameData.GetBuilding(upgradeId);
+        if (_selectedSlot is int selected && eligible.Contains(selected))
+        {
+            CompleteUpgrade(upgradeId, selected);
+            return;
+        }
+
+        if (eligible.Count == 1)
+        {
+            CompleteUpgrade(upgradeId, eligible[0]);
+            return;
+        }
+
+        if (eligible.Count == 0)
+        {
+            var previous = upgrade.PreviousBuildingId is null
+                ? string.Empty
+                : _gameData.GetBuilding(upgrade.PreviousBuildingId).Name;
+            SetStatus($"需要一座已完工、可升级的{previous}。", isError: true);
+            return;
+        }
+
+        _mapInputMode = MapInputMode.PickUpgradeSource;
+        _pendingBuildingId = upgradeId;
+        _view.Preview = null;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = upgradeId;
+        var sourceName = _gameData.GetBuilding(upgrade.PreviousBuildingId!).Name;
+        SetStatus(
+            $"选择升级来源：点击金边的{sourceName}升级为{upgrade.Name}；Esc 或右键取消。",
+            isError: false);
+    }
+
+    private List<int> EligibleUpgradeSlots(string upgradeId)
+    {
+        var result = new List<int>();
+        var previousId = _gameData.GetBuilding(upgradeId).PreviousBuildingId;
+        if (previousId is null)
+        {
+            return result;
+        }
+
+        for (var index = 0; index < _sim.Player.Slots.Count; index++)
+        {
+            var building = _sim.Player.Slots[index];
+            if (building is not null &&
+                !building.IsUnderConstruction &&
+                building.Definition.Id == previousId)
+            {
+                result.Add(index);
+            }
+        }
+
+        return result;
+    }
+
+    private void CompleteUpgrade(string upgradeId, int sourceSlot)
+    {
+        var ok = _sim.TryPlayerUpgrade(upgradeId, sourceSlot, out var message);
+        SetStatus(message, isError: !ok);
+        _mapInputMode = MapInputMode.None;
+        _pendingBuildingId = null;
+        _view.Preview = null;
+        _view.ScrollPreview = null;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = null;
+        if (ok)
+        {
+            _selectedSlot = sourceSlot;
+        }
+
+        _view.SelectedSlot = _selectedSlot;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void HandleMapLeftPressed(Vector2 position)
+    {
+        UpdatePointer(position);
+        if (_mapInputMode == MapInputMode.PlaceNew && _pendingBuildingId is not null)
+        {
+            ConfirmPlacement(position);
+            return;
+        }
+
+        if (_mapInputMode == MapInputMode.PickUpgradeSource && _pendingBuildingId is not null)
+        {
+            TryPickUpgradeSource(position);
+            return;
+        }
+
+        if (_mapInputMode == MapInputMode.PickScrollTarget)
+        {
+            ConfirmScrollTarget(position);
+            return;
+        }
+
+        _leftHeldOnMap = true;
+        _pressPointer = position;
+        _dragMoved = false;
+        _pressedSlot = FindPlayerBuildingAt(position);
+        if (_pressedSlot is int slot)
+        {
+            var building = _sim.Player.Slots[slot]!;
+            _selectedSlot = slot;
+            _dragOffsetX = building.CenterX - position.X;
+            _dragOffsetY = building.CenterY - position.Y;
+            SetStatus(
+                _sim.IsProduction
+                    ? $"已选中 {building.Definition.Name}：可直接升级（无需先停出兵）；右上按钮仅切换自动出兵；拖动可换位。"
+                    : $"已选中 {building.Definition.Name}：拖动可换位；按升级按钮后再点金边建筑可指定升级对象。",
+                isError: false);
+        }
+        else
+        {
+            _selectedSlot = null;
+            SetStatus("点击己方建筑可选中；拖动建筑可调整落点。", isError: false);
+        }
+
+        _view.SelectedSlot = _selectedSlot;
+        _view.QueueRedraw();
+        UpdateButtons();
+    }
+
+    private void UpdatePointer(Vector2 position)
+    {
+        _pointerPosition = position;
+        if (_screen != AppScreen.Battle ||
+            _sim is null ||
+            _paused ||
+            _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        if (_mapInputMode == MapInputMode.PlaceNew && _pendingBuildingId is not null)
+        {
+            RefreshPlacementPreview();
+        }
+        else if (_mapInputMode == MapInputMode.PickScrollTarget)
+        {
+            RefreshScrollPreview();
+        }
+        else if (_leftHeldOnMap && _pressedSlot is int slot)
+        {
+            TryStartDrag(slot, position);
+        }
+    }
+
+    private void TryStartDrag(int slot, Vector2 position)
+    {
+        if (_dragMoved)
+        {
+            RefreshDragPreview(slot, position);
+            return;
+        }
+
+        var dx = position.X - _pressPointer.X;
+        var dy = position.Y - _pressPointer.Y;
+        if (dx * dx + dy * dy < 16f)
+        {
+            return;
+        }
+
+        _dragMoved = true;
+        _dragSlot = slot;
+        _view.DraggingSlot = slot;
+        var building = _sim.Player.Slots[slot]!;
+        SetStatus(
+            $"正在移动 {building.Definition.Name}：移到己方建造区松手确认；Esc 或右键取消。",
+            isError: false);
+        RefreshDragPreview(slot, position);
+    }
+
+    private void RefreshDragPreview(int slot, Vector2 pointer)
+    {
+        var building = _sim.Player.Slots[slot];
+        if (building is null)
+        {
+            return;
+        }
+
+        var centerX = pointer.X + _dragOffsetX;
+        var centerY = pointer.Y + _dragOffsetY;
+        var placement = _sim.CheckPlacement(FactionId.Player, centerX, centerY, movingSlot: slot);
+        var inField = IsPointerInField(pointer);
+        _view.Preview = inField
+            ? new PlacementPreview(
+                building.Definition.Id,
+                centerX,
+                centerY,
+                placement.Valid,
+                placement.Lane,
+                placement.Reason,
+                IsRelocation: true)
+            : null;
+        if (inField)
+        {
+            SetStatus(
+                placement.Valid
+                    ? $"移动到{LaneName(placement.Lane)} · 松手确认；Esc 或右键取消。"
+                    : placement.Reason,
+                isError: !placement.Valid);
+        }
+
+        _view.QueueRedraw();
+    }
+
+    private void RefreshPlacementPreview()
+    {
+        if (_mapInputMode != MapInputMode.PlaceNew || _pendingBuildingId is null)
+        {
+            return;
+        }
+
+        var placement = _sim.CheckPlacement(
+            FactionId.Player,
+            _pointerPosition.X,
+            _pointerPosition.Y);
+        var inField = IsPointerInField(_pointerPosition);
+        _view.Preview = inField
+            ? new PlacementPreview(
+                _pendingBuildingId,
+                _pointerPosition.X,
+                _pointerPosition.Y,
+                placement.Valid,
+                placement.Lane,
+                placement.Reason,
+                IsRelocation: false)
+            : null;
+        if (inField)
+        {
+            SetStatus(
+                placement.Valid
+                    ? $"落点 {LaneName(placement.Lane)} · 左键放置；Esc 或右键取消。"
+                    : placement.Reason,
+                isError: !placement.Valid);
+        }
+
+        _view.QueueRedraw();
+    }
+
+    private void ConfirmPlacement(Vector2 position)
+    {
+        if (_pendingBuildingId is null || _sim is null)
+        {
+            return;
+        }
+
+        var buildingId = _pendingBuildingId;
+        var placement = _sim.CheckPlacement(FactionId.Player, position.X, position.Y);
+        if (!placement.Valid)
+        {
+            _pointerPosition = position;
+            RefreshPlacementPreview();
+            SetStatus(placement.Reason, isError: true);
+            return;
+        }
+
+        var ok = _sim.TryPlayerPlace(buildingId, position.X, position.Y, out var message);
+        SetStatus(message, isError: !ok);
+        if (!ok)
+        {
+            return;
+        }
+
+        _mapInputMode = MapInputMode.None;
+        _pendingBuildingId = null;
+        _view.Preview = null;
+        _view.ScrollPreview = null;
+        _view.UpgradeSourceBuildingId = null;
+        _selectedSlot = FindPlayerBuildingAt(position);
+        _view.SelectedSlot = _selectedSlot;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void TryPickUpgradeSource(Vector2 position)
+    {
+        if (_pendingBuildingId is null)
+        {
+            return;
+        }
+
+        var slot = FindPlayerBuildingAt(position);
+        if (slot is null || !EligibleUpgradeSlots(_pendingBuildingId).Contains(slot.Value))
+        {
+            SetStatus("请点击场上金边高亮的可升级来源建筑；Esc 或右键取消。", isError: true);
+            return;
+        }
+
+        CompleteUpgrade(_pendingBuildingId, slot.Value);
+    }
+
+    private void CompleteMapRelease(Vector2 position)
+    {
+        if (!_leftHeldOnMap)
+        {
+            return;
+        }
+
+        _leftHeldOnMap = false;
+        var slot = _pressedSlot;
+        var wasDragging = _dragMoved;
+        _pressedSlot = null;
+        _dragMoved = false;
+        _dragSlot = null;
+        _view.DraggingSlot = null;
+        _view.Preview = null;
+        if (wasDragging && slot is int movingSlot)
+        {
+            var centerX = position.X + _dragOffsetX;
+            var centerY = position.Y + _dragOffsetY;
+            var ok = _sim.TryPlayerMove(movingSlot, centerX, centerY, out var message);
+            SetStatus(message, isError: !ok);
+            if (ok)
+            {
+                _selectedSlot = movingSlot;
+            }
+        }
+
+        _view.SelectedSlot = _selectedSlot;
+        _view.QueueRedraw();
+        UpdateButtons();
+    }
+
+    private int? FindPlayerBuildingAt(Vector2 position)
+    {
+        var placement = _sim.Data.Slice.BuildingPlacement;
+        var halfWidth = placement.Width * 0.5;
+        var halfHeight = placement.Height * 0.5;
+        for (var index = _sim.Player.Slots.Count - 1; index >= 0; index--)
+        {
+            var building = _sim.Player.Slots[index];
+            if (building is not null &&
+                Math.Abs(position.X - building.CenterX) <= halfWidth &&
+                Math.Abs(position.Y - building.CenterY) <= halfHeight)
+            {
+                return index;
+            }
+        }
+
+        return null;
+    }
+
+    private void CancelMapInteraction(bool clearSelection, string? status)
+    {
+        _mapInputMode = MapInputMode.None;
+        _pendingBuildingId = null;
+        _pressedSlot = null;
+        _dragSlot = null;
+        _leftHeldOnMap = false;
+        _dragMoved = false;
+        _view.Preview = null;
+        _view.ScrollPreview = null;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = null;
+        if (clearSelection)
+        {
+            _selectedSlot = null;
+        }
+
+        _view.SelectedSlot = _selectedSlot;
+        if (status is not null)
+        {
+            SetStatus(status, isError: false);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void ResetMapInteraction()
+    {
+        _mapInputMode = MapInputMode.None;
+        _pendingBuildingId = null;
+        _selectedSlot = null;
+        _pressedSlot = null;
+        _dragSlot = null;
+        _leftHeldOnMap = false;
+        _dragMoved = false;
+        _dragOffsetX = 0;
+        _dragOffsetY = 0;
+        _view.Preview = null;
+        _view.ScrollPreview = null;
+        _view.DraggingSlot = null;
+        _view.UpgradeSourceBuildingId = null;
+        _view.SelectedSlot = null;
+    }
+
+    private static bool IsPointerInField(Vector2 pointer) =>
+        pointer.X >= 0f &&
+        pointer.X <= UiLayout.Width &&
+        pointer.Y >= UiLayout.TopHudHeight &&
+        pointer.Y < UiLayout.BottomPanelTop;
+
+    private static string LaneName(BattleLane lane) =>
+        lane == BattleLane.Top ? "上路" : "下路";
+
+    private void TogglePause()
+    {
+        if (_screen != AppScreen.Battle || _sim is null || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        if (!_paused)
+        {
+            CancelMapInteraction(clearSelection: false, status: null);
+        }
+
+        _paused = !_paused;
+        if (_paused)
+        {
+            _pausePanel.UpdateStats(_sim);
+        }
+
+        _pausePanel.Visible = _paused;
+        _view.Paused = _paused;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void ShowResult()
+    {
+        if (_sim is null || _resultShown || _sim.Outcome == BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        _resultShown = true;
+        _paused = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        CancelMapInteraction(clearSelection: true, status: null);
+        _view.Paused = false;
+        _pausePanel.Visible = false;
+        _resultPanel.ShowResult(_sim);
+        _resultPanel.Visible = true;
+        if (_sim.Outcome == BattleOutcome.PlayerWin)
+        {
+            SetStatus("胜利！敌方主堡已被摧毁。点击“再来一局”或“返回主菜单”。", isError: false);
+        }
+        else
+        {
+            SetStatus("战败：你的主堡已被摧毁。点击“再来一局”或“返回主菜单”。", isError: true);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void UpdateHoverHud()
+    {
+        if (_hoverHud is null || _sim is null || !_hoverPointerValid)
+        {
+            _hoverHud?.Dismiss();
+            return;
+        }
+
+        Button? hovered = null;
+        var menuMode = false;
+        if (_screen == AppScreen.Menu &&
+            _menuPanel.Visible &&
+            !_helpPanel.Visible &&
+            !_settingsPanel.Visible &&
+            !_encyclopediaPanel.Visible)
+        {
+            foreach (var menuButton in _menuPanel.HoverButtons)
+            {
+                if (menuButton.IsVisibleInTree() &&
+                    new Rect2(menuButton.GlobalPosition, menuButton.Size).HasPoint(_hoverPointer))
+                {
+                    hovered = menuButton;
+                    menuMode = true;
+                    break;
+                }
+            }
+        }
+        else if (_screen == AppScreen.Battle &&
+                 _battleLayer.Visible &&
+                 !_itemShopOpen &&
+                 !_pausePanel.Visible &&
+                 !_resultPanel.Visible &&
+                 _sim.Outcome == BattleOutcome.Ongoing)
+        {
+            foreach (var actionButton in _actionButtons)
+            {
+                if (new Rect2(actionButton.GlobalPosition, actionButton.Size).HasPoint(_hoverPointer))
+                {
+                    hovered = actionButton;
+                    break;
+                }
+            }
+
+            if (hovered is null)
+            {
+                foreach (var toolButton in _toolCells.Keys)
+                {
+                    if (new Rect2(toolButton.GlobalPosition, toolButton.Size).HasPoint(_hoverPointer))
+                    {
+                        hovered = toolButton;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (hovered is null)
+        {
+            _hoverHud.Dismiss();
+            return;
+        }
+
+        var rect = new Rect2(hovered.GlobalPosition, hovered.Size);
+        if (menuMode)
+        {
+            var card = _menuPanel.CardRect;
+            var anchor = new Rect2(card.End.X, rect.Position.Y, 0, rect.Size.Y);
+            _hoverHud.ShowContent(
+                _menuPanel.GetHoverContent(hovered),
+                anchor,
+                UiLayout.Width,
+                UiLayout.Height);
+            return;
+        }
+
+        var actionIndex = Array.IndexOf(_actionButtons, hovered);
+        HoverHudContent? content = null;
+        if (actionIndex >= 0)
+        {
+            var actions = _sim.GetPlayerActions();
+            if (actionIndex < actions.Count)
+            {
+                var action = actions[actionIndex];
+                var locked = _paused || _sim.Outcome != BattleOutcome.Ongoing;
+                var recommended = _advice?.BuildingId == action.BuildingId;
+                var pending = _mapInputMode != MapInputMode.None && _pendingBuildingId == action.BuildingId;
+                content = ProductionHudCatalog.BuildBuilding(
+                    _gameData,
+                    _sim,
+                    action.BuildingId,
+                    HotkeyLabelForAction(actionIndex),
+                    action,
+                    locked,
+                    _paused,
+                    recommended,
+                    pending);
+            }
+        }
+        else if (_toolIds.TryGetValue(hovered, out var toolId))
+        {
+            var locked = _paused || _sim.Outcome != BattleOutcome.Ongoing;
+            content = ProductionHudCatalog.BuildTool(
+                _gameData,
+                _sim,
+                toolId,
+                _selectedSlot,
+                locked,
+                _paused);
+        }
+
+        if (content is null)
+        {
+            _hoverHud.Dismiss();
+            return;
+        }
+
+        // Floating HUD for bottom-bar cells sits above the whole bar so it
+        // never covers another cell or the status line.
+        var barAnchor = new Rect2(rect.Position.X, UiLayout.ProductionButtonY, rect.Size.X, 0);
+        _hoverHud.ShowContent(content, barAnchor, UiLayout.Width, UiLayout.Height);
+    }
+
+    private void UpdateButtons()
+    {
+        if (_sim is null || _actionButtons.Length == 0)
+        {
+            return;
+        }
+
+        var actions = _sim.GetPlayerActions();
+        var locked = _paused || _sim.Outcome != BattleOutcome.Ongoing;
+        var signature = AdviceSignature(_sim);
+        if (_sim.IsProduction)
+        {
+            _advice = null;
+            _adviceHotkey = 0;
+            _adviceCacheValid = false;
+        }
+        else if (!_adviceCacheValid || signature != _adviceSignature)
+        {
+            _advice = _sim.Outcome == BattleOutcome.Ongoing ? PlayerAdvisor.Recommend(_sim) : null;
+            _adviceHotkey = 0;
+            if (_advice?.BuildingId is string adviceBuildingId)
+            {
+                _adviceHotkey = HotkeyNumberForAction(ActionIndexForBuildingId(adviceBuildingId));
+            }
+
+            _adviceSignature = signature;
+            _adviceCacheValid = true;
+        }
+
+        _view.Advice = _advice;
+        _view.AdviceHotkey = _adviceHotkey;
+        _view.PendingPlacementName = _mapInputMode == MapInputMode.PlaceNew &&
+                                     _pendingBuildingId is not null
+            ? _gameData.GetBuilding(_pendingBuildingId).Name
+            : null;
+        _view.PendingUpgradeName = _mapInputMode == MapInputMode.PickUpgradeSource &&
+                                   _pendingBuildingId is not null
+            ? _gameData.GetBuilding(_pendingBuildingId).Name
+            : null;
+        _view.PendingScrollName = _mapInputMode == MapInputMode.PickScrollTarget
+            ? "治疗卷轴"
+            : null;
+
+        for (var index = 0; index < _actionButtons.Length && index < actions.Count; index++)
+        {
+            var action = actions[index];
+            var button = _actionButtons[index];
+            var disabled = !action.Enabled || locked;
+            button.Disabled = disabled;
+            var recommended = _advice?.BuildingId == action.BuildingId;
+            var pending = _mapInputMode != MapInputMode.None && _pendingBuildingId == action.BuildingId;
+            var tone = locked
+                ? UiKit.ActionButtonTone.Standard
+                : pending
+                    ? UiKit.ActionButtonTone.Pending
+                    : recommended
+                        ? action.Enabled
+                            ? UiKit.ActionButtonTone.RecommendedReady
+                            : UiKit.ActionButtonTone.RecommendedWaiting
+                        : UiKit.ActionButtonTone.Standard;
+            if (_actionButtonTones[index] != tone)
+            {
+                UiKit.ApplyActionButtonStyle(
+                    button,
+                    _sim.IsProduction ? UiLayout.ProductionActionButtonFontSize : UiLayout.ActionButtonFontSize(index),
+                    tone,
+                    _sim.IsProduction
+                        ? UiLayout.ProductionActionFamily(action.BuildingId)
+                        : UiKit.ActionFamily.Default);
+                _actionButtonTones[index] = tone;
+            }
+
+            if (_sim.IsProduction && _actionCells[index] is { } cell)
+            {
+                cell.SetDimmed(disabled);
+                button.TooltipText = string.Empty;
+            }
+            else
+            {
+                var hotkey = _sim.IsProduction ? HotkeyLabelForAction(index) : HotkeyNumberForAction(index).ToString();
+                var recommendationPrefix = recommended ? "指挥台推荐：" : string.Empty;
+                button.TooltipText = locked
+                    ? _paused
+                        ? "已暂停：继续后才能建造或升级"
+                        : "对局已结束：请再来一局或返回主菜单"
+                    : action.Enabled
+                        ? $"{recommendationPrefix}点击或按 {hotkey}：{(action.IsUpgrade ? "升级" : "建造")} {action.Name}"
+                        : recommendationPrefix + action.Reason;
+            }
+        }
+
+        if (_autoSpawnButton is not null)
+        {
+            var selected = _selectedSlot is int slot && slot >= 0 && slot < _sim.Player.Slots.Count
+                ? _sim.Player.Slots[slot]
+                : null;
+            var canToggle = !locked && selected is { IsUnderConstruction: false } &&
+                            selected.Definition.SpawnUnitId is not null;
+            _autoSpawnButton.Disabled = !canToggle;
+            UpdateToolCell(
+                _autoSpawnButton,
+                "自动出兵",
+                canToggle
+                    ? ZhHans.Simplify($"{selected!.Definition.Name} · {(selected.IsAutoSpawnEnabled ? "开" : "关")}")
+                    : "先选产兵建筑",
+                !canToggle);
+        }
+
+        if (_buyFoodButton is not null)
+        {
+            var canBuy = !locked && _sim.Player.Gold > 500 && _sim.Player.FoodPurchases < 9;
+            _buyFoodButton.Disabled = !canBuy;
+            UpdateToolCell(
+                _buyFoodButton,
+                "食物补给",
+                ZhHans.Simplify($"{_sim.Player.FoodUsed}/{_sim.Player.FoodCap} → {_sim.Player.FoodCap + 1} · 1000金"),
+                !canBuy);
+        }
+
+        if (_techButton is not null)
+        {
+            bool techDisabled;
+            string techSubtitle;
+            if (!_sim.IsTechModeEnabled)
+            {
+                techDisabled = true;
+                techSubtitle = "关 · 主菜单开启";
+            }
+            else if (_sim.Player.TechStructure is { IsBusy: true } structure)
+            {
+                techDisabled = true;
+                techSubtitle = ZhHans.Simplify(
+                    $"研究中 {structure.RemainingTicks * SimConstants.SecondsPerTick:0.0}s");
+            }
+            else
+            {
+                var next = _sim.GetNextTechUpgrade(_sim.Player);
+                var canTech = !locked && next is not null &&
+                              _sim.Player.Gold >= next.GoldCost && _sim.Player.Lumber >= next.LumberCost;
+                techDisabled = !canTech;
+                techSubtitle = next is null
+                    ? "3/3 已完成"
+                    : ZhHans.Simplify($"{_sim.Player.TechLevel}/3 · {next.GoldCost}金{next.LumberCost}木");
+            }
+
+            _techButton.Disabled = techDisabled;
+            UpdateToolCell(_techButton, "科技研究", techSubtitle, techDisabled);
+        }
+
+        if (_buyWoodButton is not null)
+        {
+            var canBuyWood = !locked && _sim.IsProduction &&
+                             ((_sim.Player.Gold > 1000 && _sim.Player.Lumber < 550) ||
+                              (_sim.Player.Gold > 2000 && _sim.Player.Lumber < 1500));
+            _buyWoodButton.Disabled = !canBuyWood;
+            var woodSubtitle = _sim.Player.Gold > 1000 && _sim.Player.Lumber < 550
+                ? "250金 → 500木"
+                : _sim.Player.Gold > 2000 && _sim.Player.Lumber < 1500
+                    ? "750金 → 1500木"
+                    : "金>1000 木<550";
+            UpdateToolCell(_buyWoodButton, "金币购木", woodSubtitle, !canBuyWood);
+        }
+
+        var hasHostileUnit = _sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy);
+        UpdateOrbButton(_lightningButton, useJade: false, hasHostileUnit, locked);
+        UpdateOrbButton(_jadeButton, useJade: true, hasHostileUnit, locked);
+
+        UpdatePassiveItemButton(_drumButton, "I003", BattleSimulation.AttackDrumGoldCost,
+            "A02F/AOae：全图友军攻击伤害+33%，同名不可叠加；购买后永久生效。", locked);
+        UpdatePassiveItemButton(_itemHornButton, "I00A", BattleSimulation.ItemSpeedHornGoldCost,
+            "A03T/AOae：全图友军移速+15%、攻速+30%，同名不可叠加；购买后永久生效。", locked);
+        UpdatePassiveItemButton(_manaRuneButton, "I00E", BattleSimulation.ManaRuneGoldCost,
+            "A09X/Aarm：友方有法力的单位回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
+        UpdatePassiveItemButton(_bloodMoonButton, "I00G", BattleSimulation.BloodMoonGoldCost,
+            "A0BN/AHad：所有敌方单位护甲-5，同名不可叠加；购买后永久生效。", locked);
+        UpdateTimedAttackButton(_doubleButton, "I008", locked);
+        UpdateTimedAttackButton(_quadButton, "I007", locked);
+        if (_repairButton is not null)
+        {
+            var stacks = _sim.Player.RepairSongStacks;
+            _repairButton.Disabled = locked || _sim.Player.Gold < BattleSimulation.RepairSongGoldCost;
+            _repairButton.Text = stacks > 0
+                ? $"修理之歌 {stacks}层\n再购500金·+3.5HP/s"
+                : "修理之歌 500金\n建筑+3.5HP/s·可叠";
+            _repairButton.TooltipText =
+                "I009 修理之歌：对友方建筑每秒治疗3.5生命，可叠加，不可主动使用，永久光环；每次购买500金增加一层，无硬上限。" +
+                "没有持有者站位，按全局友方建筑（含施工中）治疗接入，并与已完工建筑自身回血相加；范围与施工中建筑口径为本作设定。";
+        }
+        if (_itemShopButton is not null)
+        {
+            _itemShopButton.Disabled = locked;
+            UpdateToolCell(_itemShopButton, "道具商店", "16项 · 卷轴/核弹/爆破", locked);
+        }
+        if (_itemShopPanel.Visible && _sim is not null)
+        {
+            _itemShopPanel.UpdateView(_sim);
+        }
+
+        _restartButton.Disabled = locked;
+        if (_toolCells.ContainsKey(_restartButton))
+        {
+            UpdateToolCell(_restartButton, "重新开始", "R · 再开一局", locked);
+        }
+        else
+        {
+            _restartButton.TooltipText = _paused
+                ? "已暂停：请使用暂停面板中的按钮"
+                : _sim!.Outcome != BattleOutcome.Ongoing
+                    ? "对局已结束：请使用结算面板中的按钮"
+                    : "再开一局（快捷键 R）";
+        }
+    }
+
+    private void UpdateToolCell(Button button, string title, string subtitle, bool disabled)
+    {
+        if (_toolCells.TryGetValue(button, out var cell))
+        {
+            cell.SetText(title, subtitle);
+            cell.SetDimmed(disabled);
+        }
+
+        button.TooltipText = string.Empty;
+    }
+
+    private void UpdatePassiveItemButton(Button? button, string itemId, int cost, string effectTooltip, bool locked)
+    {
+        if (button is null)
+        {
+            return;
+        }
+
+        var owned = _sim.Player.HasItemAura(itemId);
+        button.Disabled = locked || owned || _sim.Player.Gold < cost;
+        if (owned)
+        {
+            var heading = button.Text.Split('\n')[0];
+            button.Text = heading + "\n已启用 · 不可叠加";
+        }
+
+        button.TooltipText = owned
+            ? effectTooltip + " 已拥有，或四件套合成后由合作力量I00I提供。"
+            : effectTooltip + $" 价格{cost}金；只需购买一次。本界面没有六格背包，但四件全部购入会自动消耗并合成合作力量I00I，额外赠送神奇法珠I00J。";
+    }
+
+    private void UpdateOrbButton(Button? button, bool useJade, bool hasTarget, bool locked)
+    {
+        if (button is null)
+        {
+            return;
+        }
+
+        var cooldown = useJade
+            ? _sim.Player.LightningJadeCooldownTicksRemaining
+            : _sim.Player.LightningCooldownTicksRemaining;
+        var owned = useJade ? _sim.Player.HasLightningJadeItem : _sim.Player.HasLightningBallItem;
+        var cooldownSeconds = cooldown * SimConstants.SecondsPerTick;
+        button.Disabled = locked || cooldown > 0 || !hasTarget || (!owned && _sim.Player.Gold < 550);
+        button.Text = cooldown > 0
+            ? $"{(useJade ? "法珠I00J" : "闪电球I006")}冷却 {cooldownSeconds:0.0}s\n已拥有·可免费再用"
+            : owned
+                ? $"{(useJade ? "法珠I00J" : "闪电球I006")}已拥有\n免费释放·60s冷却"
+                : hasTarget
+                    ? $"{(useJade ? "法珠" : "闪电球")} 首次550金\n1000伤·{(useJade ? "独立" : "")}60s冷却"
+                    : $"{(useJade ? "法珠I00J" : "闪电球I006")} 首次550金\n等待敌方单位目标";
+        button.TooltipText = (useJade
+            ? "I00J神奇法珠：可独立花550金首次买入，也可由四件套合成免费获得；冷却组ANef。"
+            : "I006闪电球：首次购买550金后永久持有；冷却组AOcl。") +
+            " 两者都使用A02H：1000法术伤害，最多10目标、每次衰减10%、半径600、各自60秒冷却(1500 ticks)，可分别释放。手动选首目标；本界面自动选最早生成存活敌方单位，再跳最近目标。";
+    }
+
+    private void UpdateTimedAttackButton(Button? button, string itemId, bool locked)
+    {
+        if (button is null)
+        {
+            return;
+        }
+
+        var isDouble = itemId == "I008";
+        var cost = isDouble ? BattleSimulation.DoubleAttackGoldCost : BattleSimulation.QuadAttackGoldCost;
+        var expires = isDouble ? _sim.Player.DoubleAttackExpiresAtTick : _sim.Player.QuadAttackExpiresAtTick;
+        var active = expires > _sim.Tick;
+        var remaining = active ? (expires - _sim.Tick) * SimConstants.SecondsPerTick : 0.0;
+        button.Disabled = locked || _sim.Player.Gold < cost;
+        button.Text = active
+            ? $"{(isDouble ? "双倍" : "四倍")}攻击 生效{remaining:0.0}s\n再购{cost}金可延长"
+            : $"{(isDouble ? "双倍" : "四倍")}攻击 {cost}金\n29秒·伤害+{(isDouble ? "100" : "300")}%";
+        button.TooltipText = (isDouble
+            ? "I008 双倍攻击：一次性消耗品，使用后由A06D光环提供+100%伤害，实际持续29秒（不是卡面30秒）。"
+            : "I007 四倍攻击：一次性消耗品，使用后由A06C光环提供+300%伤害，实际持续29秒（不是卡面30秒）。") +
+            " 只作用友方地面/空中单位，不作用建筑；同来源重复使用不叠加，只延长生效窗口。I003战鼓+33%、I008+100%、I007+300%按加法合计(本作采用值)，再与既有远程增伤A0BR乘算。";
+    }
+
+    private static int HotkeyNumberForAction(int actionIndex)
+    {
+        var hotkeyOrder = Array.IndexOf(UiLayout.ActionHotkeyOrder, actionIndex);
+        return hotkeyOrder < 0 ? 0 : hotkeyOrder + 1;
+    }
+
+    private string HotkeyLabelForAction(int actionIndex)
+    {
+        var hotkeyOrder = Array.IndexOf(_actionHotkeyOrder, actionIndex);
+        return hotkeyOrder < 0 ? "?" : UiLayout.ProductionHotkeyLabel(hotkeyOrder);
+    }
+
+    private int ActionIndexForBuildingId(string buildingId)
+    {
+        for (var index = 0; index < _slice.Buildings.Count; index++)
+        {
+            if (_slice.Buildings[index] == buildingId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int AdviceSignature(BattleSimulation sim)
+    {
+        var hash = new HashCode();
+        hash.Add(sim.Tick);
+        hash.Add(sim.Outcome);
+        hash.Add(sim.Player.Gold);
+        hash.Add(sim.Player.Lumber);
+        foreach (var slot in sim.Player.Slots)
+        {
+            hash.Add(slot?.Definition.Id);
+            hash.Add(slot?.IsUnderConstruction ?? false);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        _view.StatusText = ZhHans.Simplify(message);
+        _view.StatusIsError = isError;
+        _view.QueueRedraw();
+    }
+
+    private void PrintBootstrap()
+    {
+        var siegeVsFort = _gameData.GetDamageMultiplier(AttackType.Siege, ArmorType.Fort);
+        var probe = string.Create(
+            CultureInfo.InvariantCulture,
+            $"ticks={SimConstants.TicksPerSecond} siege_fort={siegeVsFort:0.00}");
+        GD.Print("[BastionDuel] bootstrap ok | " + probe);
+        GD.Print(
+            $"[BastionDuel] slice loaded | schema={_slice.Schema} buildings={_slice.Buildings.Count} base_income={_slice.BaseIncomeRate:0.###} castle_hp={_slice.Castle.MaxHp}");
+    }
+
+    private static string? ParseCaptureDirectory(string[] args)
+    {
+        const string prefix = "--capture=";
+        foreach (var arg in args)
+        {
+            if (arg.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                var value = arg[prefix.Length..];
+                return string.IsNullOrWhiteSpace(value) ? null : Path.GetFullPath(value);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Developer-only render check. It drives the real UI through a scripted
+    /// player sequence, saves viewport PNGs, and exits. It is not a game mode.
+    /// </summary>
+    private async Task RunCaptureAsync()
+    {
+        try
+        {
+            var directory = _captureDirectory!;
+            Directory.CreateDirectory(directory);
+            ShowMenu();
+            await CaptureFrameAsync(directory, "00-menu");
+            if (_sim.IsProduction)
+            {
+                await ProbeProductionMenuAsync(directory);
+            }
+            _nextSeed = FirstSeed;
+            StartMatch();
+            await CaptureFrameAsync(directory, "01-start");
+            OpenItemShop();
+            await CaptureFrameAsync(directory, "02-item-shop");
+            CloseItemShop();
+
+            // Nuclear-mode developer showcase: exercises the painted warning,
+            // missile and blast layers on a rich fixture. Capture-only.
+            if (_sim.IsProduction)
+            {
+                var nuclearFixture = _gameData.WithSlice(_slice with { StartingGold = 3000 });
+                _sim = new BattleSimulation(
+                    nuclearFixture,
+                    FirstSeed,
+                    enableAi: true,
+                    enableTechMode: false,
+                    enableNuclearMode: true);
+                _view.Simulation = _sim;
+                _view.Paused = false;
+                _paused = false;
+                _accumulator = 0;
+                _resultShown = false;
+                _itemShopOpen = false;
+                _itemShopPanel.Visible = false;
+                _adviceCacheValid = false;
+                ResetMapInteraction();
+                if (!_sim.TryPlayerPlace("h06K", 576, 718, out var nuclearPlaceMessage))
+                {
+                    throw new InvalidOperationException("capture could not place nuclear launcher: " + nuclearPlaceMessage);
+                }
+                SetStatus("核战模式截图：下路核子发射器（h06K），完工后每5秒发射，落地按400/800/1200三环结算。", isError: false);
+                UpdateButtons();
+                _view.QueueRedraw();
+                while (_sim.Tick < 650 && _sim.Outcome == BattleOutcome.Ongoing)
+                {
+                    _sim.Step();
+                }
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "03-nuclear-warning");
+                while (_sim.Tick < 800 && _sim.Outcome == BattleOutcome.Ongoing)
+                {
+                    _sim.Step();
+                }
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "04-nuclear-missile");
+                while (_sim.Tick < 915 && _sim.Outcome == BattleOutcome.Ongoing)
+                {
+                    _sim.Step();
+                }
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "05-nuclear-blast");
+                _enableNuclearMode = false;
+                StartMatch();
+                await ProbeProductionUiAsync(directory);
+                GD.Print(
+                    "[BastionDuel] production capture complete | frames=00-menu,00b-menu-hover,00c-encyclopedia," +
+                    "00d-help,01-start,02-item-shop,03-nuclear-warning,04-nuclear-missile,05-nuclear-blast," +
+                    "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast");
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            await ProbeInputAsync();
+            // The input probe consumes several R restarts. Use the fixed seed
+            // that the showcase was calibrated on so its staged timings stay
+            // reproducible; this affects only developer capture.
+            _nextSeed = FirstSeed;
+            StartMatch();
+
+            // A deterministic showcase that fits the restored slow opening.
+            // It builds a barracks in the lower zone first, a rifle range in
+            // the upper zone second, then upgrades each through its own branch.
+            var plan = new[] { "h000", "h003", "h039", "h0A1" };
+            var stage = 0;
+            const long tickLimit = 15L * 60L * 25L;
+            var didTwoLanesShot = false;
+            var didFirstUpgradeShot = false;
+            var didUpgradedBothShot = false;
+            var didAttackFxShot = false;
+            var didMeleeFxShot = false;
+            var didGuidanceWaitShot = false;
+            var didLateShot = false;
+            long lateTargetTick = 0;
+            int ActionIndex(string id) => Array.IndexOf(_slice.Buildings.ToArray(), id);
+
+            while (_sim.Outcome == BattleOutcome.Ongoing && _sim.Tick < tickLimit)
+            {
+                _sim.Step();
+                var actions = _sim.GetPlayerActions();
+                if (stage == 0 && actions[ActionIndex(plan[0])].Enabled)
+                {
+                    OnActionPressed(ActionIndex(plan[0]));
+                    _pointerPosition = ShowcasePoint(BattleLane.Top, 0.34);
+                    RefreshPlacementPreview();
+                    ConfirmPlacement(_pointerPosition);
+                    if (_mapInputMode != MapInputMode.None)
+                    {
+                        throw new InvalidOperationException("capture could not confirm the top barracks.");
+                    }
+
+                    stage = 1;
+                }
+                else if (stage == 1 && actions[ActionIndex(plan[1])].Enabled)
+                {
+                    OnActionPressed(ActionIndex(plan[1]));
+                    var bottom = ShowcasePoint(BattleLane.Bottom, 0.66);
+                    _pointerPosition = bottom;
+                    RefreshPlacementPreview();
+                    await CaptureFrameAsync(directory, "02-bottom-placement-preview");
+                    ConfirmPlacement(bottom);
+                    if (_mapInputMode != MapInputMode.None)
+                    {
+                        throw new InvalidOperationException("capture could not confirm the bottom rifle range.");
+                    }
+
+                    stage = 2;
+                }
+                else if (stage == 2 && actions[ActionIndex(plan[2])].Enabled)
+                {
+                    OnActionPressed(ActionIndex(plan[2]));
+                    stage = 3;
+                }
+                else if (stage == 3 && actions[ActionIndex(plan[3])].Enabled)
+                {
+                    OnActionPressed(ActionIndex(plan[3]));
+                    stage = 4;
+                }
+
+                if (!didGuidanceWaitShot &&
+                    _advice is { Availability: PlayerAdviceAvailability.WaitingForConstruction })
+                {
+                    await CaptureFrameAsync(directory, "01b-guidance-wait-upgrade");
+                    didGuidanceWaitShot = true;
+                    GD.Print(
+                        $"[BastionDuel] guidance wait capture | tick={_sim.Tick} " +
+                        $"goal={_advice.BuildingId} wait_ticks={_advice.WaitTicks}");
+                }
+
+                if (!didTwoLanesShot && stage >= 2 && _sim.Tick >= 30)
+                {
+                    await CaptureFrameAsync(directory, "03-two-lanes");
+                    didTwoLanesShot = true;
+                }
+
+                if (!didAttackFxShot)
+                {
+                    var activeFx = _sim.RecentAttackFx
+                        .Where(attack => !attack.Profile.IsMelee)
+                        .Select(attack => (Attack: attack, Age: _sim.Tick - attack.Tick,
+                            Distance: Math.Sqrt(
+                                (attack.ToX - attack.FromX) * (attack.ToX - attack.FromX) +
+                                (attack.ToY - attack.FromY) * (attack.ToY - attack.FromY))))
+                        .Where(item =>
+                        {
+                            var durationTicks = item.Attack.Profile.DurationTicks(item.Distance);
+                            return item.Distance >= 220.0 &&
+                                   item.Age >= Math.Max(2, durationTicks * 2 / 5 + 1) &&
+                                   item.Age <= durationTicks - 1;
+                        })
+                        .OrderByDescending(item => item.Age)
+                        .ToList();
+                    if (activeFx.Count > 0)
+                    {
+                        await CaptureFrameAsync(directory, "03b-attack-trails");
+                        didAttackFxShot = true;
+                        GD.Print(
+                            $"[BastionDuel] attack fx capture | tick={_sim.Tick} " +
+                            $"units={string.Join(",", activeFx.Select(item => item.Attack.UnitId).Distinct())} " +
+                            $"kinds={string.Join(",", activeFx.Select(item => item.Attack.Profile.Kind).Distinct())} " +
+                            $"in_flight={activeFx.Count} age_ticks={activeFx[0].Age} " +
+                            $"distance={activeFx[0].Distance:0.0} duration_ticks={activeFx[0].Attack.Profile.DurationTicks(activeFx[0].Distance)}");
+                    }
+                }
+
+                if (!didMeleeFxShot)
+                {
+                    var meleeFx = _sim.RecentAttackFx
+                        .Where(attack => attack.Profile.IsMelee && attack.Owner == FactionId.Player)
+                        .Where(attack => _sim.Tick - attack.Tick is >= 2 and <= 3)
+                        .ToList();
+                    if (meleeFx.Count > 0)
+                    {
+                        await CaptureFrameAsync(directory, "03c-melee-slash");
+                        didMeleeFxShot = true;
+                        GD.Print(
+                            $"[BastionDuel] melee fx capture | tick={_sim.Tick} " +
+                            $"units={string.Join(",", meleeFx.Select(item => item.UnitId).Distinct())} " +
+                            $"in_flight={meleeFx.Count}");
+                    }
+                }
+
+                if (!didFirstUpgradeShot &&
+                    stage >= 3 &&
+                    _sim.Player.Slots[0]?.Definition.Id == "h039" &&
+                    !_sim.Player.Slots[0]!.IsUnderConstruction)
+                {
+                    await CaptureFrameAsync(directory, "04-first-upgrade");
+                    didFirstUpgradeShot = true;
+                }
+
+                if (!didUpgradedBothShot &&
+                    stage >= 4 &&
+                    _sim.Player.Slots[0]?.Definition.Id == "h039" &&
+                    _sim.Player.Slots[1]?.Definition.Id == "h0A1" &&
+                    !_sim.Player.Slots[0]!.IsUnderConstruction &&
+                    !_sim.Player.Slots[1]!.IsUnderConstruction)
+                {
+                    await CaptureFrameAsync(directory, "05-upgraded-both");
+                    TogglePause();
+                    await CaptureFrameAsync(directory, "06-paused");
+                    TogglePause();
+                    didUpgradedBothShot = true;
+                    lateTargetTick = _sim.Tick + 250;
+                }
+
+                if (didUpgradedBothShot && !didLateShot && _sim.Tick >= lateTargetTick)
+                {
+                    await CaptureFrameAsync(directory, "07-late");
+                    didLateShot = true;
+                }
+            }
+
+            if (_sim.Outcome == BattleOutcome.Ongoing)
+            {
+                GD.PrintErr("[BastionDuel] capture timed out before the battle ended.");
+                GetTree().Quit(1);
+                return;
+            }
+
+            ShowResult();
+            await CaptureFrameAsync(directory, "08-result");
+            var legacyOutcome = _sim.Outcome;
+            var legacyTicks = _sim.Tick;
+
+            await ProbeShellFlowAsync(directory);
+            await SetWindowSizeAsync(UiLayout.MinWindowWidth, UiLayout.MinWindowHeight);
+
+            GD.Print(
+                $"[BastionDuel] capture complete | outcome={legacyOutcome} ticks={legacyTicks} " +
+                $"showcase_plan={stage}/{plan.Length} attack_fx_shot={didAttackFxShot} " +
+                $"melee_fx_shot={didMeleeFxShot} guidance_wait_shot={didGuidanceWaitShot} late_shot={didLateShot}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(0);
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr($"[BastionDuel] capture failed: {exception}");
+            GetTree().Quit(1);
+        }
+    }
+
+    /// <summary>
+    /// Feeds synthetic events through the real Godot viewport input pipeline:
+    /// 1 hotkey, pause/resume, R restart, and one real Button mouse click.
+    /// It leaves a fresh battle ready for the legacy 01..07 capture.
+    /// </summary>
+    private async Task ProbeInputAsync()
+    {
+        var startGold = _slice.StartingGold;
+        var bottomCenter = PlacementPoint(BattleLane.Bottom);
+        var topCenter = PlacementPoint(BattleLane.Top);
+
+        await PushKeyAsync(Key.Key1);
+        var pendingHotkeyOk =
+            _mapInputMode == MapInputMode.PlaceNew &&
+            _sim.Player.Slots.All(slot => slot is null) &&
+            _sim.Player.Gold == startGold;
+        await ClickMapAsync(bottomCenter);
+        var hotkeyOk =
+            pendingHotkeyOk &&
+            _sim.Player.Slots[0]?.Definition.Id == "h000" &&
+            _sim.Player.Slots[0]!.Lane == BattleLane.Bottom &&
+            _sim.Player.Gold == startGold - 100;
+
+        await PushKeyAsync(Key.Space);
+        var pausedOk = _paused && _view.Paused && _pausePanel.IsVisibleInTree();
+        await PushKeyAsync(Key.Space);
+        var resumedOk = !_paused && !_view.Paused && !_pausePanel.IsVisibleInTree();
+
+        await PushKeyAsync(Key.R);
+        var restartOk =
+            _sim.Tick == 0 &&
+            _sim.Player.Slots.All(slot => slot is null) &&
+            _sim.Player.Gold == startGold &&
+            _mapInputMode == MapInputMode.None;
+
+        await ClickControlAsync(_actionButtons[1]);
+        var pendingMouseOk =
+            _mapInputMode == MapInputMode.PlaceNew &&
+            _sim.Player.Slots.All(slot => slot is null) &&
+            _sim.Player.Gold == startGold;
+        await ClickMapAsync(topCenter);
+        var mouseOk =
+            pendingMouseOk &&
+            _sim.Player.Slots[0]?.Definition.Id == "h003" &&
+            _sim.Player.Slots[0]!.Lane == BattleLane.Top &&
+            _sim.Player.Gold == startGold - 140;
+
+        await DragMapAsync(topCenter, bottomCenter);
+        var dragOk =
+            _sim.Player.Slots[0]?.Definition.Id == "h003" &&
+            _sim.Player.Slots[0]!.Lane == BattleLane.Bottom &&
+            _sim.Player.Gold == startGold - 140 &&
+            _leftHeldOnMap == false &&
+            _view.Preview is null;
+
+        await PushKeyAsync(Key.Key1);
+        var pendingBeforeRightClick = _mapInputMode == MapInputMode.PlaceNew;
+        await RightClickMapAsync(topCenter);
+        var rightClickOk =
+            pendingBeforeRightClick &&
+            _mapInputMode == MapInputMode.None &&
+            _sim.Player.Slots.Count(slot => slot is not null) == 1 &&
+            _sim.Player.Gold == startGold - 140;
+
+        await PushKeyAsync(Key.R);
+        var restartAfterMouseOk =
+            _sim.Tick == 0 &&
+            _sim.Player.Slots.All(slot => slot is null);
+
+        var allOk =
+            pendingHotkeyOk &&
+            hotkeyOk &&
+            pausedOk &&
+            resumedOk &&
+            restartOk &&
+            pendingMouseOk &&
+            mouseOk &&
+            dragOk &&
+            rightClickOk &&
+            restartAfterMouseOk;
+        GD.Print(
+            $"[BastionDuel] input probe hotkey_place={hotkeyOk} pause={pausedOk && resumedOk} " +
+            $"mouse_place={mouseOk} drag_move={dragOk} right_click_cancel={rightClickOk} " +
+            $"restart={restartOk && restartAfterMouseOk} viewport={GetViewport().GetVisibleRect().Size}");
+        if (!allOk)
+        {
+            throw new InvalidOperationException("Synthetic UI input probe failed.");
+        }
+
+        await ProbeUpgradeSourceChoiceAsync();
+    }
+
+    private async Task ProbeProductionMenuAsync(string directory)
+    {
+        Require(_screen == AppScreen.Menu && _menuPanel.IsVisibleInTree(), "production menu probe requires the main menu.");
+        RequireControlVisible(_menuPanel.StartButton, "production menu start button");
+        RequireControlVisible(_menuPanel.EncyclopediaButton, "production menu encyclopedia button");
+        RequireControlVisible(_menuPanel.HelpButton, "production menu help button");
+
+        await HoverControlAsync(_menuPanel.EncyclopediaButton);
+        Require(
+            _hoverHud.Visible &&
+            _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("图鉴"),
+            $"hovering the encyclopedia menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "00b-menu-hover");
+
+        await ClickControlAsync(_menuPanel.EncyclopediaButton);
+        Require(
+            _screen == AppScreen.Menu &&
+            _encyclopediaPanel.IsVisibleInTree() &&
+            !_menuPanel.IsVisibleInTree(),
+            "menu encyclopedia button must open the placeholder encyclopedia page.");
+        RequireControlVisible(_encyclopediaPanel.BackButton, "encyclopedia back button");
+        await CaptureFrameAsync(directory, "00c-encyclopedia");
+        await PushKeyAsync(Key.Escape);
+        Require(
+            _menuPanel.IsVisibleInTree() && !_encyclopediaPanel.IsVisibleInTree(),
+            "Esc must return from the encyclopedia placeholder to the main menu.");
+
+        await ClickControlAsync(_menuPanel.HelpButton);
+        Require(
+            _screen == AppScreen.Menu &&
+            _helpPanel.IsVisibleInTree() &&
+            !_menuPanel.IsVisibleInTree(),
+            "menu help button must open the concise help page.");
+        RequireControlVisible(_helpPanel.BackButton, "help back button");
+        await CaptureFrameAsync(directory, "00d-help");
+        await ClickControlAsync(_helpPanel.BackButton);
+        Require(
+            _menuPanel.IsVisibleInTree() && !_helpPanel.IsVisibleInTree(),
+            "help back button must return to the main menu.");
+
+        await MovePointerAsync(new Vector2(24, 24));
+        Require(!_hoverHud.Visible, "floating hover HUD must dismiss after leaving the menu cell.");
+        GD.Print("[BastionDuel] production menu probe menu_hud_ok=True encyclopedia_ok=True help_ok=True");
+    }
+
+    /// <summary>
+    /// Production capture probe: verifies every bottom-panel control fits
+    /// inside the panel without overlap, then exercises a real button click,
+    /// a real map placement, the shop button and the restart tool button.
+    /// </summary>
+    private async Task ProbeProductionUiAsync(string directory)
+    {
+        Require(_sim.IsProduction, "production UI probe requires the production slice.");
+        Require(
+            _itemShopButton is not null &&
+            _autoSpawnButton is not null &&
+            _techButton is not null &&
+            _buyWoodButton is not null &&
+            _buyFoodButton is not null,
+            "production tool buttons are missing.");
+
+        var controls = new List<(string Name, Control Control)>
+        {
+            ("RestartButton", _restartButton),
+            ("ItemShopButton", _itemShopButton!),
+            ("AutoSpawnButton", _autoSpawnButton!),
+            ("TechButton", _techButton!),
+            ("BuyWoodButton", _buyWoodButton!),
+            ("BuyFoodButton", _buyFoodButton!),
+        };
+        for (var i = 0; i < _actionButtons.Length; i++)
+        {
+            controls.Add(($"ActionButton{i + 1}", _actionButtons[i]));
+        }
+
+        var rects = new List<(string Name, Rect2 Rect)>();
+        foreach (var (name, control) in controls)
+        {
+            RequireControlVisible(control, "production battle control");
+            var rect = new Rect2(control.Position, control.Size);
+            Require(
+                rect.Position.X >= 0 &&
+                rect.Position.Y >= UiLayout.BottomPanelTop + 20f &&
+                rect.End.X <= UiLayout.Width &&
+                rect.End.Y <= UiLayout.Height,
+                $"production control '{name}' is outside the bottom panel: {rect}.");
+            rects.Add((name, rect));
+        }
+
+        for (var i = 0; i < rects.Count; i++)
+        {
+            for (var j = i + 1; j < rects.Count; j++)
+            {
+                Require(
+                    !rects[i].Rect.Intersects(rects[j].Rect),
+                    $"production controls '{rects[i].Name}' and '{rects[j].Name}' overlap: " +
+                    $"{rects[i].Rect} / {rects[j].Rect}.");
+            }
+        }
+
+        GD.Print(
+            $"[BastionDuel] production ui probe layout_ok=True controls={rects.Count} " +
+            $"min_y={rects.Min(entry => entry.Rect.Position.Y):0} max_y={rects.Max(entry => entry.Rect.End.Y):0} " +
+            $"action_sizes={string.Join(",", _actionButtons.Select(button => $"{button.Size.X:0}x{button.Size.Y:0}").Distinct())} " +
+            $"tool_sizes={string.Join(",", new[] { _itemShopButton!, _autoSpawnButton!, _techButton!, _buyWoodButton!, _buyFoodButton!, _restartButton }.Select(button => $"{button.Size.X:0}x{button.Size.Y:0}").Distinct())}");
+
+        Color NormalColor(Button button) =>
+            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
+        Color FamilyColor(string buildingId)
+        {
+            var index = ActionIndexForBuildingId(buildingId);
+            Require(index >= 0, $"family probe is missing building '{buildingId}'.");
+            return NormalColor(_actionButtons[index]);
+        }
+
+        var familyChecks = new (string Id, string Group)[]
+        {
+            ("h000", "army"), ("h039", "army"), ("h036", "army"),
+            ("h003", "rifle"), ("h05D", "rifle"), ("h0A1", "rifle"),
+            ("h037", "church"), ("h038", "church"),
+            ("h015", "griffin"), ("h09J", "griffin"),
+            ("h006", "fireMage"), ("h00K", "arcaneSanctum"), ("h004", "weaponLab"),
+            ("h008", "support"), ("h010", "support"), ("h001", "support"), ("h05G", "support"),
+        };
+        foreach (var group in familyChecks.GroupBy(entry => entry.Group))
+        {
+            Require(
+                group.Select(entry => FamilyColor(entry.Id)).Distinct().Count() == 1,
+                $"same-line family '{group.Key}' must share one button colour.");
+        }
+
+        Require(
+            FamilyColor("h000") != FamilyColor("h003") &&
+            FamilyColor("h003") != FamilyColor("h037") &&
+            FamilyColor("h037") != FamilyColor("h015") &&
+            FamilyColor("h015") != FamilyColor("h006") &&
+            FamilyColor("h006") != FamilyColor("h00K") &&
+            FamilyColor("h00K") != FamilyColor("h004") &&
+            FamilyColor("h004") != FamilyColor("h008"),
+            "distinct building families must use distinct button colours.");
+        GD.Print("[BastionDuel] production ui probe families_ok=True colors=9");
+
+        Color DisabledColor(Button button) =>
+            ((StyleBoxFlat)button.GetThemeStylebox("disabled")).BgColor;
+        bool IsGray(Color color) =>
+            Math.Abs(color.R - color.G) < 0.08f && Math.Abs(color.G - color.B) < 0.08f;
+        var griffinIndex = ActionIndexForBuildingId("h015");
+        var shrineIndex = ActionIndexForBuildingId("h05G");
+        Require(griffinIndex >= 0 && shrineIndex >= 0, "affordability probe is missing h015 or h05G.");
+        Require(
+            !_actionButtons[griffinIndex].Disabled &&
+            !IsGray(NormalColor(_actionButtons[griffinIndex])) &&
+            IsGray(DisabledColor(_actionButtons[griffinIndex])),
+            "affordable h015 should keep its lit family colour and reserve a gray disabled style.");
+        Require(
+            _actionButtons[shrineIndex].Disabled &&
+            IsGray(DisabledColor(_actionButtons[shrineIndex])) &&
+            DisabledColor(_actionButtons[shrineIndex]) != NormalColor(_actionButtons[shrineIndex]),
+            "unaffordable h05G should render with a distinct gray disabled style.");
+        GD.Print("[BastionDuel] production ui probe affordability_ok=True gray_disabled=True");
+
+        // Even a disabled cell must expose its floating HUD (with the
+        // unavailable reason), and it must dismiss after the pointer leaves.
+        await HoverControlAsync(_actionButtons[shrineIndex]);
+        Require(
+            _hoverHud.Visible &&
+            _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("英雄神殿"),
+            $"hovering the disabled shrine cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "06b-production-hover");
+        GD.Print("[BastionDuel] production ui probe hover_ok=True disabled_hover=True");
+        await MovePointerAsync(new Vector2(960, 300));
+        Require(!_hoverHud.Visible, "floating hover HUD must dismiss after leaving the bottom bar.");
+
+        var rifleIndex = ActionIndexForBuildingId("h003");
+        Require(rifleIndex >= 0, "production slice is missing h003.");
+        Require(!_actionButtons[rifleIndex].Disabled, "h003 button must be enabled at match start.");
+        await ClickControlAsync(_actionButtons[rifleIndex]);
+        Require(
+            _mapInputMode == MapInputMode.PlaceNew && _pendingBuildingId == "h003",
+            "clicking the h003 button must enter placement mode.");
+        var topPoint = ShowcasePoint(BattleLane.Top, 0.34);
+        _pointerPosition = topPoint;
+        RefreshPlacementPreview();
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "06-production-select");
+
+        var goldBefore = _sim.Player.Gold;
+        await ClickMapAsync(topPoint);
+        Require(
+            _sim.Player.Slots.Count(slot => slot is not null) == 1 &&
+            _sim.Player.Gold == goldBefore - 140 &&
+            _mapInputMode == MapInputMode.None,
+            "clicking the top placement point must build h003.");
+        UpdateButtons();
+        Require(
+            _actionButtons[griffinIndex].Disabled &&
+            IsGray(DisabledColor(_actionButtons[griffinIndex])),
+            "h015 must switch to gray-disabled once spending drops gold below its 250 cost.");
+        var barracksIndex = ActionIndexForBuildingId("h000");
+        Require(
+            barracksIndex >= 0 &&
+            !_actionButtons[barracksIndex].Disabled &&
+            !IsGray(NormalColor(_actionButtons[barracksIndex])),
+            "h000 must stay lit while 110 gold still covers its 100 cost.");
+        await CaptureFrameAsync(directory, "07-production-placed");
+
+        await ClickControlAsync(_itemShopButton!);
+        Require(_itemShopOpen && _itemShopPanel.IsVisibleInTree(), "item shop button must open the shop.");
+        CloseItemShop();
+        Require(!_itemShopOpen && !_itemShopPanel.Visible, "closing the item shop must hide it.");
+
+        await ClickControlAsync(_restartButton);
+        Require(
+            _sim.Tick == 0 &&
+            _sim.Player.Slots.All(slot => slot is null) &&
+            _mapInputMode == MapInputMode.None,
+            "restart tool button must start a fresh battle.");
+
+        // I005 scroll flow: capture-only rich fixture, wait for a real spawned
+        // friendly unit, open the shop, click the I005 card, preview and
+        // confirm on the map. Only a successful confirmation charges gold.
+        var scrollFixture = _gameData.WithSlice(_slice with { StartingGold = 3000 });
+        _sim = new BattleSimulation(scrollFixture, seed: 27, enableAi: false);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+        var scrollSpawnPoint = ShowcasePoint(BattleLane.Top, 0.34);
+        Require(
+            _sim.TryPlayerPlace("h037", scrollSpawnPoint.X, scrollSpawnPoint.Y, out var scrollPlaceMessage),
+            "scroll fixture must place h037: " + scrollPlaceMessage);
+        for (var tick = 0;
+             tick < 125 && !_sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player);
+             tick++)
+        {
+            _sim.Step();
+        }
+
+        var scrollUnit = _sim.Units.FirstOrDefault(unit => unit.IsAlive && unit.Owner == FactionId.Player);
+        Require(scrollUnit is not null, "scroll fixture must spawn a friendly unit.");
+        var scrollTargetPoint = new Vector2((float)scrollUnit!.X, (float)scrollUnit.Y);
+        UpdateButtons();
+        OpenItemShop();
+        Require(
+            _itemShopOpen && _itemShopPanel.ItemButtons["I005"] is { Disabled: false },
+            "I005 shop card must be enabled when a friendly unit exists.");
+        await WaitCaptureFramesAsync(2);
+        await ClickControlAsync(_itemShopPanel.ItemButtons["I005"]);
+        Require(
+            !_itemShopOpen &&
+            _mapInputMode == MapInputMode.PickScrollTarget &&
+            _view.PendingScrollName == "治疗卷轴",
+            "clicking I005 must close the shop and enter scroll targeting.");
+        _pointerPosition = scrollTargetPoint;
+        RefreshScrollPreview();
+        Require(
+            _view.ScrollPreview is { Valid: true, AffectedUnits: >= 1 },
+            "scroll preview must report the friendly unit inside radius 1000.");
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "08-scroll-preview");
+        var scrollGoldBefore = _sim.Player.Gold;
+        var scrollUsesBefore = _sim.Player.HealingScrollUses;
+        await ClickMapAsync(scrollTargetPoint);
+        Require(
+            _mapInputMode == MapInputMode.None &&
+            _sim.Player.Gold == scrollGoldBefore - BattleSimulation.HealingScrollGoldCost &&
+            _sim.Player.HealingScrollUses == scrollUsesBefore + 1 &&
+            _view.ScrollPreview is null,
+            "confirming the scroll point must charge 150 gold and leave targeting.");
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "09-scroll-cast");
+        GD.Print("[BastionDuel] production ui probe clicks_ok=True shop_ok=True restart_ok=True scroll_ok=True");
+    }
+
+    private async Task ProbeUpgradeSourceChoiceAsync()
+    {
+        // UI-state probe only: use a rich fixture so the test exercises the
+        // multiple-source selection path without waiting through the slow
+        // opening economy. Normal capture/showcase below resets this state.
+        var fixture = _gameData.WithSlice(_slice with { StartingGold = 1000 });
+        _sim = new BattleSimulation(fixture, seed: 77, enableAi: false);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        ResetMapInteraction();
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        var top = ShowcasePoint(BattleLane.Top, 0.32);
+        var bottom = ShowcasePoint(BattleLane.Bottom, 0.68);
+        var empty = ShowcasePoint(BattleLane.Top, 0.90);
+        await PushKeyAsync(Key.Key1);
+        await ClickMapAsync(top);
+        await PushKeyAsync(Key.Key1);
+        await ClickMapAsync(bottom);
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        // Clear the selected-building shortcut, then ask to upgrade h039
+        // (visible hotkey 2, immediately after its parent 军营).
+        await ClickMapAsync(empty);
+        var selectionCleared = _selectedSlot is null && _mapInputMode == MapInputMode.None;
+        await PushKeyAsync(Key.Key2);
+        var pickModeOk =
+            selectionCleared &&
+            _mapInputMode == MapInputMode.PickUpgradeSource &&
+            _view.UpgradeSourceBuildingId == "h039" &&
+            _sim.Player.Slots[0]?.Definition.Id == "h000" &&
+            _sim.Player.Slots[1]?.Definition.Id == "h000";
+        await CaptureFrameAsync(_captureDirectory!, "02b-guidance-upgrade-source");
+
+        await ClickMapAsync(top);
+        var choiceOk =
+            pickModeOk &&
+            _mapInputMode == MapInputMode.None &&
+            _sim.Player.Slots[0]?.Definition.Id == "h039" &&
+            _sim.Player.Slots[0]!.Lane == BattleLane.Top &&
+            Math.Abs(_sim.Player.Slots[0]!.CenterX - top.X) < 0.01 &&
+            _sim.Player.Slots[1]?.Definition.Id == "h000" &&
+            _sim.Player.Slots[1]!.Lane == BattleLane.Bottom &&
+            _sim.Player.Gold == 625;
+        GD.Print(
+            $"[BastionDuel] upgrade source probe multiple_sources=True pick_mode={pickModeOk} " +
+            $"chosen_top={choiceOk} gold={_sim.Player.Gold}");
+        if (!choiceOk)
+        {
+            throw new InvalidOperationException("Synthetic upgrade-source selection probe failed.");
+        }
+    }
+
+    /// <summary>
+    /// Full product-shell probe: real menu/help/settings/start/pause/resume/
+    /// restart/result/play-again/menu Controls at both required resolutions.
+    /// </summary>
+    private async Task ProbeShellFlowAsync(string directory)
+    {
+        Require(
+            DisplaySettingsStore.SettingsPath == DisplaySettingsStore.CaptureSettingsPath,
+            $"capture must use the isolated settings path, got {DisplaySettingsStore.SettingsPath}.");
+        var seeded = DisplaySettingsStore.Load();
+        Require(
+            seeded == new DisplaySettings(true, 1920, 1080),
+            $"capture isolated settings must be pre-seeded with fullscreen 1920x1080, got {seeded}.");
+        GD.Print(
+            $"[BastionDuel] shell settings seed isolated=True path={DisplaySettingsStore.SettingsPath} " +
+            $"fullscreen=True width=1920 height=1080 real_path={DisplaySettingsStore.DefaultSettingsPath}");
+
+        Require(_screen == AppScreen.Battle && _sim.Outcome != BattleOutcome.Ongoing, "shell probe must begin at the legacy result.");
+        Require(_resultPanel.IsVisibleInTree(), "result panel is not visible in tree at shell start.");
+        RequireControlVisible(_resultPanel.PlayAgainButton, "result play-again button");
+        RequireControlVisible(_resultPanel.MenuButton, "result menu button");
+
+        var finishedSim = _sim;
+        var finishedRng = _sim.RngState;
+        await ClickControlAsync(_resultPanel.MenuButton);
+        Require(!_resultPanel.IsVisibleInTree(), "result panel must hide after its menu button.");
+        RequireFreshBattle("result-menu", finishedSim, finishedRng, expectBattle: false);
+        Require(_menuPanel.IsVisibleInTree(), "main menu must be visible in tree after the result menu button.");
+
+        await ProbeShellPassAsync(directory, 1280, 720);
+        await ProbeShellPassAsync(directory, 1920, 1080);
+
+        // Leave the developer probe with the windowed 1280x720 default persisted.
+        await SetWindowSizeAsync(1280, 720);
+        await ClickControlAsync(_menuPanel.SettingsButton);
+        Require(_settingsPanel.IsVisibleInTree(), "settings panel must be visible for probe cleanup.");
+        await ClickControlAsync(_settingsPanel.Resolution1280Button);
+        await ClickControlAsync(_settingsPanel.ApplyButton);
+        await VerifyAppliedSettingsAsync("cleanup", 1280, 720, false);
+        await ClickControlAsync(_settingsPanel.BackButton);
+        Require(_menuPanel.IsVisibleInTree(), "main menu must be visible after probe cleanup.");
+
+        await ProbeSettingsSaveFailureAsync();
+
+        var realAfter = ReadRealSettingsSnapshot();
+        Require(
+            realAfter == _realSettingsBeforeCapture,
+            $"capture modified the real {DisplaySettingsStore.DefaultSettingsPath} (before={_realSettingsBeforeCapture.Exists}/{_realSettingsBeforeCapture.Text.Length} chars, after={realAfter.Exists}/{realAfter.Text.Length} chars).");
+        GD.Print(
+            $"[BastionDuel] shell settings real_config_unchanged=True path={DisplaySettingsStore.DefaultSettingsPath} exists={realAfter.Exists}");
+        DisplaySettingsStore.UseDefaultSettingsPath();
+
+        GD.Print("[BastionDuel] shell probe complete shell_flow=True passes=2 resolutions=1280x720,1920x1080");
+    }
+
+    private async Task ProbeShellPassAsync(string directory, int width, int height)
+    {
+        var label = $"{width}x{height}";
+        await SetWindowSizeAsync(width, height);
+        if (_screen != AppScreen.Menu)
+        {
+            ShowMenu();
+        }
+
+        Require(_screen == AppScreen.Menu && _menuPanel.IsVisibleInTree() && !_battleLayer.IsVisibleInTree(), $"[{label}] menu screen is not active.");
+        RequireControlVisible(_menuPanel.StartButton, "menu start button");
+        RequireControlVisible(_menuPanel.HelpButton, "menu help button");
+        RequireControlVisible(_menuPanel.SettingsButton, "menu settings button");
+        RequireControlVisible(_menuPanel.QuitButton, "menu quit button");
+        await CaptureShellFrameAsync(directory, $"shell-{label}-menu", width, height);
+
+        // Help (static).
+        await ClickControlAsync(_menuPanel.HelpButton);
+        Require(_screen == AppScreen.Menu && _helpPanel.IsVisibleInTree() && !_menuPanel.IsVisibleInTree(), $"[{label}] help panel is not visible in tree.");
+        RequireControlVisible(_helpPanel.BackButton, "help back button");
+        await CaptureShellFrameAsync(directory, $"shell-{label}-help", width, height);
+        await ClickControlAsync(_helpPanel.BackButton);
+        Require(_menuPanel.IsVisibleInTree() && !_helpPanel.IsVisibleInTree(), $"[{label}] help back must return to the menu.");
+
+        // Encyclopedia placeholder: entry is visible, returns through Esc and
+        // through the real back button, and never pretends to be filled data.
+        await ClickControlAsync(_menuPanel.EncyclopediaButton);
+        Require(
+            _screen == AppScreen.Menu && _encyclopediaPanel.IsVisibleInTree() && !_menuPanel.IsVisibleInTree(),
+            $"[{label}] encyclopedia panel is not visible in tree.");
+        RequireControlVisible(_encyclopediaPanel.BackButton, "encyclopedia back button");
+        await ClickControlAsync(_encyclopediaPanel.BackButton);
+        Require(
+            _menuPanel.IsVisibleInTree() && !_encyclopediaPanel.IsVisibleInTree(),
+            $"[{label}] encyclopedia back must return to the menu.");
+
+        // Display settings: persisted state reloads, both resolutions apply through
+        // real controls, and (on the 1920 pass) fullscreen applies and reverts.
+        var savedBefore = DisplaySettingsStore.Load();
+        await ClickControlAsync(_menuPanel.SettingsButton);
+        Require(_settingsPanel.IsVisibleInTree() && !_menuPanel.IsVisibleInTree(), $"[{label}] settings panel is not visible in tree.");
+        RequireControlVisible(_settingsPanel.WindowedButton, "settings windowed button");
+        RequireControlVisible(_settingsPanel.FullscreenButton, "settings fullscreen button");
+        RequireControlVisible(_settingsPanel.Resolution1280Button, "settings 1280x720 button");
+        RequireControlVisible(_settingsPanel.Resolution1600Button, "settings 1600x900 button");
+        RequireControlVisible(_settingsPanel.Resolution1920Button, "settings 1920x1080 button");
+        RequireControlVisible(_settingsPanel.ApplyButton, "settings apply button");
+        RequireControlVisible(_settingsPanel.BackButton, "settings back button");
+        Require(_settingsPanel.SavedSettings == savedBefore, $"[{label}] settings panel disk state mismatch on entry.");
+        RequirePersistedSelection(_settingsPanel, savedBefore, label);
+
+        if (savedBefore.Fullscreen)
+        {
+            // The capture seed (and a real player who previously saved fullscreen)
+            // loads pending fullscreen from disk. Normalise to windowed with the
+            // real Windowed toggle before the first Apply, not by hand-editing state.
+            Require(
+                _settingsPanel.FullscreenButton.ButtonPressed && !_settingsPanel.WindowedButton.ButtonPressed,
+                $"[{label}] persisted fullscreen must be selected on settings entry.");
+            await ClickControlAsync(_settingsPanel.WindowedButton);
+            Require(
+                !_settingsPanel.FullscreenButton.ButtonPressed && _settingsPanel.WindowedButton.ButtonPressed,
+                $"[{label}] Windowed button must select windowed mode.");
+            Require(
+                DisplaySettingsStore.Load().Fullscreen && _settingsPanel.SavedSettings.Fullscreen,
+                $"[{label}] selecting Windowed must not write the saved state before Apply.");
+            Require(
+                GetWindow().Mode == Window.ModeEnum.Windowed,
+                $"[{label}] selecting Windowed must not change the live window before Apply.");
+            GD.Print(
+                $"[BastionDuel] shell settings {label} persisted_fullscreen_normalized=True via=WindowedButton " +
+                $"saved_before_apply={DisplaySettingsStore.Describe(savedBefore)}");
+        }
+
+        await ClickControlAsync(width == 1280 ? _settingsPanel.Resolution1920Button : _settingsPanel.Resolution1280Button);
+        await ClickControlAsync(_settingsPanel.ApplyButton);
+        await VerifyAppliedSettingsAsync(label, width == 1280 ? 1920 : 1280, width == 1280 ? 1080 : 720, false);
+
+        await ClickControlAsync(width == 1280 ? _settingsPanel.Resolution1280Button : _settingsPanel.Resolution1920Button);
+        await ClickControlAsync(_settingsPanel.ApplyButton);
+        await VerifyAppliedSettingsAsync(label, width, height, false);
+
+        if (width == 1920)
+        {
+            await ClickControlAsync(_settingsPanel.FullscreenButton);
+            await ClickControlAsync(_settingsPanel.ApplyButton);
+            await VerifyAppliedSettingsAsync(label + "-fullscreen", width, height, true);
+
+            // Exercise the normal-launch apply path: disturb the live window
+            // without saving, then re-apply the persisted fullscreen setting.
+            await SetWindowSizeAsync(1280, 720);
+            Require(DisplaySettingsStore.Load() == new DisplaySettings(true, 1920, 1080), $"[{label}] fullscreen setting must remain persisted on disk.");
+            _settingsPanel.ApplySavedToWindow();
+            await WaitCaptureFramesAsync(3);
+            Require(
+                GetWindow().Mode == Window.ModeEnum.Fullscreen && DisplaySettingsStore.Load() == new DisplaySettings(true, 1920, 1080),
+                $"[{label}] startup settings apply must restore persisted fullscreen (mode={GetWindow().Mode}).");
+            GD.Print($"[BastionDuel] shell settings {label} reload persisted=True fullscreen=True after_restart_apply={DisplaySettingsStore.SettingsPath}");
+
+            await ClickControlAsync(_settingsPanel.WindowedButton);
+            await ClickControlAsync(_settingsPanel.ApplyButton);
+            await VerifyAppliedSettingsAsync(label + "-windowed", width, height, false);
+        }
+
+        await WaitCaptureFramesAsync(2);
+        await CaptureShellFrameAsync(directory, $"shell-{label}-settings", width, height);
+        await ClickControlAsync(_settingsPanel.BackButton);
+        Require(_menuPanel.IsVisibleInTree() && !_settingsPanel.IsVisibleInTree(), $"[{label}] settings back must return to the menu.");
+
+        // Start a fresh battle from the menu.
+        var beforeStartSim = _sim;
+        var beforeStartRng = _sim.RngState;
+        await ClickControlAsync(_menuPanel.StartButton);
+        Require(_screen == AppScreen.Battle && _battleLayer.IsVisibleInTree() && !_menuPanel.IsVisibleInTree(), $"[{label}] start button did not enter the battle.");
+        foreach (var button in _actionButtons)
+        {
+            RequireControlVisible(button, "battle action button");
+        }
+
+        RequireControlVisible(_restartButton, "battle HUD restart button");
+        RequireFreshBattle("start", beforeStartSim, beforeStartRng, expectBattle: true);
+        await CaptureShellFrameAsync(directory, $"shell-{label}-battle", width, height);
+
+        // Space opens the real pause panel; paused input and time are frozen.
+        await PushKeyAsync(Key.Space);
+        Require(_paused && _view.Paused && _pausePanel.IsVisibleInTree(), $"[{label}] Space must open the pause panel.");
+        Require(_screen == AppScreen.Battle, $"[{label}] pause must stay on the battle screen.");
+        RequireControlVisible(_pausePanel.ResumeButton, "pause resume button");
+        RequireControlVisible(_pausePanel.RestartButton, "pause restart button");
+        RequireControlVisible(_pausePanel.MenuButton, "pause menu button");
+        Require(_actionButtons.All(button => button.Disabled), $"[{label}] battle action buttons must be disabled while paused.");
+        var pausedSim = _sim;
+        var tickAtPause = _sim.Tick;
+        var accumulatorAtPause = _accumulator;
+        var goldAtPause = _sim.Player.Gold;
+        await PushKeyAsync(Key.Key1);
+        Require(ReferenceEquals(_sim, pausedSim) && _sim.Player.Slots[0] is null && _sim.Player.Gold == goldAtPause, $"[{label}] gameplay hotkey must be ignored while paused.");
+        AdvanceBattle(0.5);
+        Require(_sim.Tick == tickAtPause && _accumulator == accumulatorAtPause && _sim.Player.Gold == goldAtPause, $"[{label}] paused battle must not advance or accumulate time.");
+        await ClickControlAsync(_pausePanel.ResumeButton);
+        Require(!_paused && !_view.Paused && !_pausePanel.IsVisibleInTree(), $"[{label}] resume button must close the pause panel.");
+        Require(_accumulator == accumulatorAtPause, $"[{label}] resume must not catch up paused time.");
+        Require(!_actionButtons[0].Disabled, $"[{label}] action buttons must re-enable after resume.");
+        var tickAtResume = _sim.Tick;
+        AdvanceBattle(0.2);
+        Require(
+            _sim.Tick > tickAtResume && _accumulator < SimConstants.SecondsPerTick,
+            $"[{label}] resumed battle must continue advancing for 0.2s (advanced {_sim.Tick - tickAtResume} ticks, accumulator={_accumulator}).");
+
+        // Escape opens the very same pause panel; the real button resumes again.
+        await PushKeyAsync(Key.Escape);
+        Require(_paused && _view.Paused && _pausePanel.IsVisibleInTree(), $"[{label}] Esc must open the same pause panel.");
+        await ClickControlAsync(_pausePanel.ResumeButton);
+        Require(!_paused && !_pausePanel.IsVisibleInTree(), $"[{label}] Esc pause must resume through the real button.");
+
+        // Play until units, projectiles and statuses are dirty, then pause+restart.
+            var plan = ProbeCombatPlan;
+        var planIndex = 0;
+        var dirty = false;
+        // With the slower opening economy a fire mage needs time to
+        // become affordable. Keep stepping in this developer probe until the
+        // first projectile + burn state is visible (or the battle ends).
+        while (_sim.Outcome == BattleOutcome.Ongoing && _sim.Tick < 5000)
+        {
+            _sim.Step();
+            if (planIndex < plan.Length && _sim.TryPlayerAction(plan[planIndex], out var message))
+            {
+                planIndex++;
+                SetStatus(message, isError: false);
+            }
+
+            var statusCount = _sim.Units.Sum(unit => _sim.GetStatuses(unit.InstanceId).Count);
+            if (_sim.Projectiles.Count > 0 && statusCount > 0 && _sim.Units.Count > 0)
+            {
+                dirty = true;
+                break;
+            }
+        }
+
+        Require(dirty, $"[{label}] shell probe never reached a dirty battle state.");
+        Require(_sim.Player.Slots.Any(slot => slot is not null), $"[{label}] dirty battle has no buildings.");
+        var dirtyTick = _sim.Tick;
+        var dirtyUnits = _sim.Units.Count;
+        var dirtyProjectiles = _sim.Projectiles.Count;
+        var dirtyStatuses = _sim.Units.Sum(unit => _sim.GetStatuses(unit.InstanceId).Count);
+        var dirtyGold = _sim.Player.Gold;
+        var preRestartSim = _sim;
+        var preRestartRng = _sim.RngState;
+        GD.Print(
+            $"[BastionDuel] shell dirty {label} tick={dirtyTick} units={dirtyUnits} projectiles={dirtyProjectiles} statuses={dirtyStatuses} gold={dirtyGold} plan={planIndex}/{plan.Length}");
+
+        await PushKeyAsync(Key.Space);
+        Require(_paused && _pausePanel.IsVisibleInTree(), $"[{label}] Space must pause the dirty battle.");
+        await CaptureShellFrameAsync(directory, $"shell-{label}-pause", width, height);
+        Require(_paused && _pausePanel.IsVisibleInTree(), $"[{label}] pause panel must stay visible for the pause frame.");
+        await ClickControlAsync(_pausePanel.RestartButton);
+        RequireFreshBattle("pause-restart", preRestartSim, preRestartRng, expectBattle: true);
+        Require(!_pausePanel.IsVisibleInTree() && !_resultPanel.IsVisibleInTree(), $"[{label}] restart must close pause and result panels.");
+
+        // Finish a whole battle, show the real result panel, play again, return to menu.
+        planIndex = 0;
+        const long tickLimit = 15L * 60L * 25L;
+        while (_sim.Outcome == BattleOutcome.Ongoing && _sim.Tick < tickLimit)
+        {
+            _sim.Step();
+            if (planIndex < plan.Length && _sim.TryPlayerAction(plan[planIndex], out var message))
+            {
+                planIndex++;
+                SetStatus(message, isError: false);
+            }
+        }
+
+        Require(_sim.Outcome != BattleOutcome.Ongoing, $"[{label}] scripted battle did not reach a result.");
+        ShowResult();
+        await WaitCaptureFramesAsync(3);
+        Require(_resultShown && _resultPanel.IsVisibleInTree() && !_pausePanel.IsVisibleInTree(), $"[{label}] result panel must be visible in tree.");
+        RequireControlVisible(_resultPanel.PlayAgainButton, "result play-again button");
+        RequireControlVisible(_resultPanel.MenuButton, "result menu button");
+        Require(_actionButtons.All(button => button.Disabled), $"[{label}] battle action buttons must be disabled after the result.");
+        GD.Print(
+            $"[BastionDuel] shell result {label} outcome={_sim.Outcome} ticks={_sim.Tick} kills={_sim.Player.Kills} lost={_sim.Player.UnitsLost} bounty={_sim.Player.BountyGoldEarned}");
+        await CaptureShellFrameAsync(directory, $"shell-{label}-result", width, height);
+
+        var reachedResultSim = _sim;
+        var reachedResultRng = _sim.RngState;
+        await ClickControlAsync(_resultPanel.PlayAgainButton);
+        RequireFreshBattle("result-again", reachedResultSim, reachedResultRng, expectBattle: true);
+        Require(_battleLayer.IsVisibleInTree() && !_resultPanel.IsVisibleInTree(), $"[{label}] play-again must return to a fresh battle.");
+
+        await PushKeyAsync(Key.Space);
+        Require(_paused && _pausePanel.IsVisibleInTree(), $"[{label}] Space must pause the replay battle.");
+        var beforeMenuSim = _sim;
+        var beforeMenuRng = _sim.RngState;
+        await ClickControlAsync(_pausePanel.MenuButton);
+        RequireFreshBattle("pause-menu", beforeMenuSim, beforeMenuRng, expectBattle: false);
+        Require(_screen == AppScreen.Menu && _menuPanel.IsVisibleInTree() && !_battleLayer.IsVisibleInTree(), $"[{label}] pause-menu must return to the main menu.");
+        Require(!_helpPanel.IsVisibleInTree() && !_settingsPanel.IsVisibleInTree() && !_pausePanel.IsVisibleInTree() && !_resultPanel.IsVisibleInTree(), $"[{label}] only the menu must be visible after pause-menu.");
+
+        GD.Print(
+            $"[BastionDuel] shell probe pass {label} shell_flow=True menu=True help=True settings=True start=True space_pause=True esc_pause=True resume_button=True restart_reset=True result=True play_again_reset=True menu_reset=True");
+    }
+
+    private async Task VerifyAppliedSettingsAsync(string label, int width, int height, bool fullscreen)
+    {
+        await WaitCaptureFramesAsync(3);
+        var window = GetWindow();
+        var saved = DisplaySettingsStore.Load();
+        var modeOk = fullscreen
+            ? window.Mode == Window.ModeEnum.Fullscreen
+            : window.Mode == Window.ModeEnum.Windowed;
+        var sizeOk = fullscreen || window.Size == new Vector2I(width, height);
+        var savedOk = saved.Fullscreen == fullscreen && saved.Width == width && saved.Height == height;
+        var selectedOk = fullscreen
+            ? _settingsPanel.FullscreenButton.ButtonPressed && !_settingsPanel.WindowedButton.ButtonPressed
+            : !_settingsPanel.FullscreenButton.ButtonPressed && _settingsPanel.WindowedButton.ButtonPressed;
+        var panelSavedOk = _settingsPanel.SavedSettings == saved && _settingsPanel.LastApplySucceeded;
+        if (!modeOk || !sizeOk || !savedOk || !selectedOk || !panelSavedOk)
+        {
+            throw new InvalidOperationException(
+                $"[{label}] settings apply mismatch: expected fullscreen={fullscreen} {width}x{height}; " +
+                $"window mode={window.Mode} size={window.Size}; saved={saved}; selected_mode_ok={selectedOk}; " +
+                $"panel_saved_ok={panelSavedOk}; last_apply_ok={_settingsPanel.LastApplySucceeded}; status='{_settingsPanel.StatusText}'.");
+        }
+
+        GD.Print(
+            $"[BastionDuel] shell settings {label} applied=True fullscreen={fullscreen} window={window.Mode} size={window.Size} saved={DisplaySettingsStore.SettingsPath}:{saved.Width}x{saved.Height}:{saved.Fullscreen}");
+    }
+
+    /// <summary>
+    /// Exercises a genuine ConfigFile.Save failure (the target path is a
+    /// directory). The panel must not advance its saved state on failure.
+    /// </summary>
+    private async Task ProbeSettingsSaveFailureAsync()
+    {
+        const string failPath = "user://task6-save-failure-probe/settings.cfg";
+        var failAbsolute = ProjectSettings.GlobalizePath(failPath);
+        await ClickControlAsync(_menuPanel.SettingsButton);
+        Require(_settingsPanel.IsVisibleInTree(), "settings panel must be visible for the save-failure probe.");
+        if (File.Exists(failAbsolute))
+        {
+            File.Delete(failAbsolute);
+        }
+
+        if (Directory.Exists(failAbsolute))
+        {
+            Directory.Delete(failAbsolute, false);
+        }
+
+        // A directory at the target file path makes ConfigFile.Save fail.
+        Directory.CreateDirectory(failAbsolute);
+        try
+        {
+            DisplaySettingsStore.UseSettingsPath(failPath);
+            _settingsPanel.ReloadFromDisk();
+            var baseline = DisplaySettingsStore.Default;
+            Require(
+                DisplaySettingsStore.Load() == baseline && _settingsPanel.SavedSettings == baseline,
+                $"save-failure baseline must fall back to defaults, got panel={_settingsPanel.SavedSettings}.");
+            Require(
+                _settingsPanel.Resolution1280Button.ButtonPressed && _settingsPanel.WindowedButton.ButtonPressed,
+                "save-failure baseline must select windowed 1280x720.");
+            await ClickControlAsync(_settingsPanel.Resolution1920Button);
+            await ClickControlAsync(_settingsPanel.ApplyButton);
+            await WaitCaptureFramesAsync(2);
+            var diskAfter = DisplaySettingsStore.Load();
+            Require(!_settingsPanel.LastApplySucceeded, "save-failure probe must report a failed save.");
+            Require(
+                _settingsPanel.SavedSettings == baseline && diskAfter == baseline,
+                $"[save-failure] failed save must keep the saved state consistent with disk " +
+                $"(panel={_settingsPanel.SavedSettings}, disk={diskAfter}, baseline={baseline}).");
+            Require(
+                _settingsPanel.PendingSettings == new DisplaySettings(false, 1920, 1080),
+                $"[save-failure] failed save must keep the pending choice for retry, got {_settingsPanel.PendingSettings}.");
+            Require(
+                _settingsPanel.StatusText.Contains("失败") && _settingsPanel.StatusText.Contains("已保存仍为"),
+                $"save-failure status must explain that saved state stayed unchanged: '{_settingsPanel.StatusText}'");
+            Require(
+                GetWindow().Size == new Vector2I(1920, 1080),
+                "save failure must still apply the chosen window size to this session.");
+            GD.Print(
+                $"[BastionDuel] shell settings save_failure probe=True apply_ok=False saved_unchanged=True " +
+                $"disk={diskAfter.Width}x{diskAfter.Height}:{diskAfter.Fullscreen} " +
+                $"panel_saved={DisplaySettingsStore.Describe(_settingsPanel.SavedSettings)} pending=1920x1080 status_has_saved=True");
+        }
+        finally
+        {
+            DisplaySettingsStore.UseCaptureSettingsPath();
+            if (File.Exists(failAbsolute))
+            {
+                File.Delete(failAbsolute);
+            }
+
+            if (Directory.Exists(failAbsolute))
+            {
+                Directory.Delete(failAbsolute, false);
+            }
+
+            // Remove the now-empty probe parent directory as well, so the
+            // capture probe leaves no task6-save-failure-probe/ residue.
+            var failParent = Path.GetDirectoryName(failAbsolute);
+            if (failParent is not null &&
+                Directory.Exists(failParent) &&
+                Directory.GetFileSystemEntries(failParent).Length == 0)
+            {
+                Directory.Delete(failParent, false);
+            }
+
+            _settingsPanel.ReloadFromDisk();
+        }
+
+        await ClickControlAsync(_settingsPanel.BackButton);
+        Require(_menuPanel.IsVisibleInTree() && !_settingsPanel.IsVisibleInTree(), "save-failure probe must return to the menu.");
+    }
+
+    private static (bool Exists, string Text) ReadRealSettingsSnapshot()
+    {
+        var path = ProjectSettings.GlobalizePath(DisplaySettingsStore.DefaultSettingsPath);
+        return File.Exists(path) ? (true, File.ReadAllText(path)) : (false, string.Empty);
+    }
+
+    private static void RequirePersistedSelection(DisplaySettingsPanel panel, DisplaySettings saved, string label)
+    {
+        var modeOk = saved.Fullscreen
+            ? panel.FullscreenButton.ButtonPressed && !panel.WindowedButton.ButtonPressed
+            : !panel.FullscreenButton.ButtonPressed && panel.WindowedButton.ButtonPressed;
+        var resolutionOk = saved.Width switch
+        {
+            1280 => panel.Resolution1280Button.ButtonPressed,
+            1600 => panel.Resolution1600Button.ButtonPressed,
+            1920 => panel.Resolution1920Button.ButtonPressed,
+            _ => false,
+        };
+        Require(modeOk && resolutionOk, $"[{label}] settings buttons do not reflect the persisted values {saved}.");
+    }
+
+    private async Task SetWindowSizeAsync(int width, int height)
+    {
+        var window = GetWindow();
+        if (window.Mode != Window.ModeEnum.Windowed)
+        {
+            window.Mode = Window.ModeEnum.Windowed;
+            await WaitCaptureFramesAsync(2);
+        }
+
+        window.Size = new Vector2I(width, height);
+        // TextServer autowrap and container layout settle over several frames
+        // in the exported runtime after a resize. Let the help page
+        // finish reflowing before it is captured or its footer is clicked.
+        await WaitCaptureFramesAsync(12);
+        Require(window.Size == new Vector2I(width, height), $"Window size {width}x{height} was requested but is {window.Size}.");
+    }
+
+    private async Task CaptureShellFrameAsync(string directory, string name, int expectedWidth, int expectedHeight)
+    {
+        await WaitCaptureFramesAsync(4);
+        var image = GetViewport().GetTexture().GetImage();
+        if (image.IsEmpty())
+        {
+            throw new InvalidOperationException($"Viewport image for '{name}' is empty.");
+        }
+
+        if (image.GetWidth() != expectedWidth || image.GetHeight() != expectedHeight)
+        {
+            throw new InvalidOperationException(
+                $"Shell frame '{name}' is {image.GetWidth()}x{image.GetHeight()}, expected {expectedWidth}x{expectedHeight}.");
+        }
+
+        var path = Path.Combine(directory, name + ".png");
+        var error = image.SavePng(path);
+        if (error != Error.Ok)
+        {
+            throw new IOException($"Could not save {path}: {error}");
+        }
+
+        GD.Print(
+            $"[BastionDuel] shell frame {name}.png {image.GetWidth()}x{image.GetHeight()} screen={_screen} " +
+            $"menu={_menuPanel.IsVisibleInTree()} help={_helpPanel.IsVisibleInTree()} settings={_settingsPanel.IsVisibleInTree()} " +
+            $"battle={_battleLayer.IsVisibleInTree()} pause={_pausePanel.IsVisibleInTree()} result={_resultPanel.IsVisibleInTree()} " +
+            $"paused={_paused} tick={_sim.Tick}");
+    }
+
+    private void RequireFreshBattle(string label, BattleSimulation previousSim, ulong previousRngState, bool expectBattle)
+    {
+        var sim = _sim;
+        var player = sim.Player;
+        var enemy = sim.Enemy;
+        var slotsEmpty = player.Slots.All(slot => slot is null) && enemy.Slots.All(slot => slot is null);
+        var actions = sim.GetPlayerActions();
+        var actionInputReset = _actionButtons.Length == actions.Count &&
+            _actionButtons.Select((button, index) => button.Disabled == !actions[index].Enabled).All(ok => ok) &&
+            !_restartButton.Disabled;
+        var statuses = sim.Units.Sum(unit => sim.GetStatuses(unit.InstanceId).Count);
+        var ok =
+            !ReferenceEquals(sim, previousSim) &&
+            sim.Tick == 0 &&
+            sim.Outcome == BattleOutcome.Ongoing &&
+            sim.Units.Count == 0 &&
+            sim.Projectiles.Count == 0 &&
+            statuses == 0 &&
+            sim.RngState == _freshRngState &&
+            sim.RngState != previousRngState &&
+            player.Gold == _slice.StartingGold &&
+            player.Lumber == _slice.StartingLumber &&
+            player.CastleHp == _slice.Castle.MaxHp &&
+            player.Kills == 0 &&
+            player.UnitsLost == 0 &&
+            player.UnitsSpawned == 0 &&
+            player.BountyGoldEarned == 0 &&
+            slotsEmpty &&
+            enemy.Gold == _slice.StartingGold &&
+            enemy.Lumber == _slice.StartingLumber &&
+            enemy.CastleHp == _slice.Castle.MaxHp &&
+            enemy.Kills == 0 &&
+            enemy.UnitsLost == 0 &&
+            enemy.UnitsSpawned == 0 &&
+            enemy.BountyGoldEarned == 0 &&
+            sim.GetLaneOwner(BattleLane.Top) is null &&
+            sim.GetLaneOwner(BattleLane.Bottom) is null &&
+            !_paused &&
+            !_view.Paused &&
+            _accumulator == 0 &&
+            !_resultShown &&
+            !_pausePanel.IsVisibleInTree() &&
+            !_resultPanel.IsVisibleInTree() &&
+            ReferenceEquals(_view.Simulation, sim) &&
+            actionInputReset &&
+            (expectBattle
+                ? _screen == AppScreen.Battle && _battleLayer.IsVisibleInTree() && !_menuPanel.IsVisibleInTree()
+                : _screen == AppScreen.Menu && _menuPanel.IsVisibleInTree() && !_battleLayer.IsVisibleInTree());
+        if (!ok)
+        {
+            throw new InvalidOperationException(
+                $"Fresh battle check failed after {label}. new_sim={!ReferenceEquals(sim, previousSim)} tick={sim.Tick} outcome={sim.Outcome} " +
+                $"units={sim.Units.Count} projectiles={sim.Projectiles.Count} statuses={statuses} rng_fresh={sim.RngState == _freshRngState} rng_changed={sim.RngState != previousRngState} " +
+                $"player_gold={player.Gold} player_lumber={player.Lumber} player_hp={player.CastleHp} player_kills={player.Kills} player_lost={player.UnitsLost} " +
+                $"player_spawned={player.UnitsSpawned} player_bounty={player.BountyGoldEarned} enemy_gold={enemy.Gold} enemy_hp={enemy.CastleHp} slots_empty={slotsEmpty} " +
+                $"paused={_paused} view_paused={_view.Paused} accumulator={_accumulator} result_shown={_resultShown} action_input_reset={actionInputReset} screen={_screen}");
+        }
+
+        GD.Print(
+            $"[BastionDuel] shell reset {label} fresh=True new_sim=True generation={_battleGeneration} tick=0 outcome=Ongoing " +
+            $"player_gold={player.Gold} player_lumber={player.Lumber} player_hp={player.CastleHp:0} kills={player.Kills} lost={player.UnitsLost} " +
+            $"spawned={player.UnitsSpawned} bounty={player.BountyGoldEarned} enemy_gold={enemy.Gold} enemy_hp={enemy.CastleHp:0} " +
+            $"slots=null/{player.Slots.Count + enemy.Slots.Count} projectiles=0 statuses=0 rng_initial=True paused=False accumulator=0");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private static void RequireControlVisible(Control control, string description)
+    {
+        Require(control.IsVisibleInTree(), $"{description} '{control.Name}' is not visible in tree.");
+    }
+
+    private async Task HoverControlAsync(Control control)
+    {
+        if (!control.IsVisibleInTree())
+        {
+            throw new InvalidOperationException($"Cannot hover hidden control '{control.Name}'.");
+        }
+
+        var center = control.GlobalPosition + control.Size / 2f;
+        GetViewport().PushInput(
+            new InputEventMouseMotion { Position = center, GlobalPosition = center },
+            true);
+        await WaitCaptureFramesAsync(2);
+        UpdateHoverHud();
+        await WaitCaptureFramesAsync(1);
+    }
+
+    private async Task MovePointerAsync(Vector2 point)
+    {
+        GetViewport().PushInput(
+            new InputEventMouseMotion { Position = point, GlobalPosition = point },
+            true);
+        await WaitCaptureFramesAsync(2);
+        UpdateHoverHud();
+        await WaitCaptureFramesAsync(1);
+    }
+
+    private async Task ClickControlAsync(Control control)
+    {
+        if (!control.IsVisibleInTree())
+        {
+            throw new InvalidOperationException($"Cannot click hidden control '{control.Name}'.");
+        }
+
+        if (control is BaseButton { Disabled: true })
+        {
+            throw new InvalidOperationException($"Cannot click disabled control '{control.Name}'.");
+        }
+
+        var center = control.GlobalPosition + control.Size / 2f;
+        GetViewport().PushInput(
+            new InputEventMouseMotion { Position = center, GlobalPosition = center },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = center,
+                GlobalPosition = center,
+                ButtonIndex = MouseButton.Left,
+                ButtonMask = MouseButtonMask.Left,
+                Pressed = true,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = center,
+                GlobalPosition = center,
+                ButtonIndex = MouseButton.Left,
+                Pressed = false,
+            },
+            true);
+        await WaitCaptureFramesAsync(2);
+    }
+
+    private Vector2 PlacementPoint(BattleLane lane)
+    {
+        var zone = _sim.GetPlacementZone(FactionId.Player, lane);
+        return new Vector2(
+            (float)(zone.X + zone.Width * 0.5),
+            (float)(zone.Y + zone.Height * 0.5));
+    }
+
+    private Vector2 ShowcasePoint(BattleLane lane, double horizontalFraction)
+    {
+        var zone = _sim.GetPlacementZone(FactionId.Player, lane);
+        return new Vector2(
+            (float)(zone.X + zone.Width * horizontalFraction),
+            (float)(zone.Y + zone.Height * 0.5));
+    }
+
+    private async Task ClickMapAsync(Vector2 point)
+    {
+        GetViewport().PushInput(
+            new InputEventMouseMotion
+            {
+                Position = point,
+                GlobalPosition = point,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Left,
+                ButtonMask = MouseButtonMask.Left,
+                Pressed = true,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Left,
+                Pressed = false,
+            },
+            true);
+        await WaitCaptureFramesAsync(2);
+    }
+
+    private async Task RightClickMapAsync(Vector2 point)
+    {
+        GetViewport().PushInput(
+            new InputEventMouseMotion
+            {
+                Position = point,
+                GlobalPosition = point,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Right,
+                ButtonMask = MouseButtonMask.Right,
+                Pressed = true,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Right,
+                Pressed = false,
+            },
+            true);
+        await WaitCaptureFramesAsync(2);
+    }
+
+    private async Task DragMapAsync(Vector2 from, Vector2 to)
+    {
+        var midpoint = from.Lerp(to, 0.5f);
+        GetViewport().PushInput(
+            new InputEventMouseMotion
+            {
+                Position = from,
+                GlobalPosition = from,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = from,
+                GlobalPosition = from,
+                ButtonIndex = MouseButton.Left,
+                ButtonMask = MouseButtonMask.Left,
+                Pressed = true,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseMotion
+            {
+                Position = midpoint,
+                GlobalPosition = midpoint,
+                ButtonMask = MouseButtonMask.Left,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseMotion
+            {
+                Position = to,
+                GlobalPosition = to,
+                ButtonMask = MouseButtonMask.Left,
+            },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventMouseButton
+            {
+                Position = to,
+                GlobalPosition = to,
+                ButtonIndex = MouseButton.Left,
+                Pressed = false,
+            },
+            true);
+        await WaitCaptureFramesAsync(2);
+    }
+
+    private async Task PushKeyAsync(Key key)
+    {
+        GetViewport().PushInput(
+            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true },
+            true);
+        await WaitCaptureFramesAsync(1);
+        GetViewport().PushInput(
+            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false },
+            true);
+        await WaitCaptureFramesAsync(1);
+    }
+
+    private async Task WaitCaptureFramesAsync(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
+    private async Task CaptureFrameAsync(string directory, string name)
+    {
+        await WaitCaptureFramesAsync(2);
+        var image = GetViewport().GetTexture().GetImage();
+        if (image.IsEmpty())
+        {
+            throw new InvalidOperationException($"Viewport image for '{name}' is empty.");
+        }
+
+        var path = Path.Combine(directory, name + ".png");
+        var error = image.SavePng(path);
+        if (error != Error.Ok)
+        {
+            throw new IOException($"Could not save {path}: {error}");
+        }
+
+        var topOwner = _sim.GetLaneOwner(BattleLane.Top)?.ToString() ?? "none";
+        var bottomOwner = _sim.GetLaneOwner(BattleLane.Bottom)?.ToString() ?? "none";
+        var burning = _sim.Units.Count(unit => _sim.GetStatuses(unit.InstanceId)
+            .Any(status => status.Kind == CombatStatusKind.Burn));
+        GD.Print(
+            $"[BastionDuel] capture {name}.png {image.GetWidth()}x{image.GetHeight()} tick={_sim.Tick} " +
+            $"lanes={topOwner}/{bottomOwner} " +
+            $"dominant={_sim.IsLaneDominatedBy(FactionId.Player)}/{_sim.IsLaneDominatedBy(FactionId.Enemy)} " +
+            $"next_income={_sim.GetNextIncomeGold(_sim.Player)}/{_sim.GetNextIncomeGold(_sim.Enemy)} " +
+            $"projectiles={_sim.Projectiles.Count} burning={burning}");
+    }
+}

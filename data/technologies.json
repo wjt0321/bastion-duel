@@ -1,0 +1,27 @@
+{
+  "schema": "bastionduel.canonical.technologies.v1",
+  "record_count": 3,
+  "records": [
+    {
+      "id": "tec1",
+      "name": "技術水平 1",
+      "raw_tip": "训练牧师(|cffffcc00P|r)",
+      "raw_ubertip": "一开始就拥有强大的医疗能力，随后还能学习到驱逐魔法和心灵之火这两项技能。|n|n|cffffcc00能攻击地面和空中单位。|r",
+      "raw_hotkey": "P"
+    },
+    {
+      "id": "tec2",
+      "name": "技術水平 2",
+      "raw_tip": "训练牧师(|cffffcc00P|r)",
+      "raw_ubertip": "一开始就拥有强大的医疗能力，随后还能学习到驱逐魔法和心灵之火这两项技能。|n|n|cffffcc00能攻击地面和空中单位。|r",
+      "raw_hotkey": "P"
+    },
+    {
+      "id": "tec3",
+      "name": "技術水平 3",
+      "raw_tip": "训练牧师(|cffffcc00P|r)",
+      "raw_ubertip": "一开始就拥有强大的医疗能力，随后还能学习到驱逐魔法和心灵之火这两项技能。|n|n|cffffcc00能攻击地面和空中单位。|r",
+      "raw_hotkey": "P"
+    }
+  ]
+}

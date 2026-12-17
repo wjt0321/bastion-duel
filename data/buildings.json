@@ -1,0 +1,4326 @@
+{
+  "schema": "bastionduel.canonical.buildings.v1",
+  "record_count": 165,
+  "records": [
+    {
+      "id": "h008",
+      "name": "城堡守護塔",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "VC",
+      "cost": {
+        "gold": 250,
+        "lumber": 300
+      },
+      "build_time_seconds": 6,
+      "hp": 1500,
+      "armor": 10,
+      "armor_type": "fort",
+      "hotkey": "C",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 城堡守護塔 [C]",
+      "ubertip": "基地防禦:\n這是一個保護關鍵位置的防禦塔。\n\n攻擊類型: 混亂\n射程: 600\n平均傷害: 50\n\n能力:\n-多重射擊 (5 目標)"
+    },
+    {
+      "id": "h037",
+      "name": "教堂",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h03B",
+      "is_p_flagged": false,
+      "tip": "建造 教堂 [A]",
+      "ubertip": "訓練: 十字軍\n升級: 1\n\n十字軍:\n攻擊: 英雄 (近戰, 42 dps)\n裝甲: 重甲 (6)\n生命值: 600\n能力:\n-擴散攻擊 (25%)\n-重擊 (20%, 25傷害, 2秒)\n-祝福 (+6 裝甲, +16 hp/秒)"
+    },
+    {
+      "id": "h038",
+      "name": "教會",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 245,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h037",
+      "spawn_unit_id": "h03C",
+      "is_p_flagged": false,
+      "tip": "升級成 教會 [R]",
+      "ubertip": "訓練: 聖騎士\n\n聖騎士:\n攻擊: 英雄 (近戰, 67 dps)\n裝甲: 重甲 (9)\n生命值: 850\n能力:\n-擴散攻擊 (25%)\n-重擊 (20%, 25傷害, 2秒)\n-復活\n-祝福 (+9 裝甲, +24 hp/秒)\n-裝甲光環 (+3)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h015",
+      "name": "獅鷲岩",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 250,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h016",
+      "is_p_flagged": false,
+      "tip": "建造 獅鷲岩 [R]",
+      "ubertip": "訓練: 獅鷲騎士\n升級: 1\n\n獅鷲騎士:\n攻擊: 魔法 (450 rng, 23 dps)\n裝甲: 中甲 (2)\n生命值: 500\n能力:\n-飛行\n-重擊 (15%, 25傷害, 2秒)\n-連鎖閃電 (10%, 150傷害)"
+    },
+    {
+      "id": "h09J",
+      "name": "獅鷲雷電岩",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 480,
+        "lumber": 395
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h015",
+      "spawn_unit_id": "h00Y",
+      "is_p_flagged": true,
+      "tip": "升級成 獅鷲雷電岩 [R]",
+      "ubertip": "傳說建築\n訓練: 雷霆獅鷲騎士\n\n雷霆獅鷲騎士:\n攻擊: 英雄 (450 rng, 90 dps)\n裝甲: 英雄 (5)\n生命值: 1000\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-分叉閃電 (4個敵人,80傷害)\n-雷霆之心\n-雷霆之軀 (20%閃避)\n-雷霆加持 (遠距單位+40%傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h00K",
+      "name": "魔法密室",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 300,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n005",
+      "is_p_flagged": false,
+      "tip": "建造 魔法密室 [S]",
+      "ubertip": "訓練: 術士\n\n術士:\n攻擊: 混亂 (160 rng, 17 dps)\n裝甲: 無裝甲 (1)\n生命值: 320\n能力:\n-魔法爆 (270傷害)"
+    },
+    {
+      "id": "h004",
+      "name": "武器實驗室",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "oC",
+      "cost": {
+        "gold": 210,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "hmtm",
+      "is_p_flagged": false,
+      "tip": "建造 武器實驗室 [E]",
+      "ubertip": "訓練: 迫擊砲\n\n迫擊砲:\n攻擊: 攻城 (1000 rng, 21 dps)\n裝甲: 輕甲 (0)\n生命值: 280\n能力:\n-無法攻擊飛行單位\n-濺射傷害"
+    },
+    {
+      "id": "h003",
+      "name": "執槍手訓練營",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 140,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "hrif",
+      "is_p_flagged": false,
+      "tip": "建造 執槍手訓練營 [W]",
+      "ubertip": "訓練: 執槍手\n升級: 2\n\n執槍手:\n攻擊: 穿刺 (500 rng, 22 dps)\n裝甲: 中甲 (0)\n生命值: 270\n能力:\n-致命一擊 (10%, 1.5x)"
+    },
+    {
+      "id": "h0A1",
+      "name": "神槍手大廳",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 160,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h003",
+      "spawn_unit_id": "h05C",
+      "is_p_flagged": false,
+      "tip": "升級成 神槍手大廳 [R]",
+      "ubertip": "訓練: 神槍手\n\n神槍手:\n攻擊: 穿刺 (800 rng, 46 dps)\n裝甲: 中甲 (1)\n生命值: 450\n能力:\n-無法攻擊地面部隊\n-防空專精 (40%, 3x)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05D",
+      "name": "女砲手大廳",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 180,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h003",
+      "spawn_unit_id": "h0A2",
+      "is_p_flagged": false,
+      "tip": "升級成 女砲手大廳 [E]",
+      "ubertip": "訓練: 重砲手\n\n重砲手:\n攻擊: 穿刺 (550 rng, 53 dps)\n裝甲: 中甲 (3)\n生命值: 500\n能力:\n-無法攻擊飛行單位\n-濺射傷害\n-致命一擊 (20%, 2x)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h000",
+      "name": "軍營",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 100,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "hfoo",
+      "is_p_flagged": false,
+      "tip": "建造 軍營 [Q]",
+      "ubertip": "訓練: 步兵\n升級: 2\n\n步兵:\n攻擊: 普通 (近戰, 18 dps)\n裝甲: 重甲 (4)\n生命值: 250\n能力:\n-迴避 (10%)"
+    },
+    {
+      "id": "h039",
+      "name": "據點",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 175,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h000",
+      "spawn_unit_id": "h03A",
+      "is_p_flagged": false,
+      "tip": "升級成 據點 [R]",
+      "ubertip": "訓練: 守護者\n升級: 1\n\n守護者:\n攻擊: 普通 (近戰, 38 dps)\n裝甲: 重甲 (7)\n生命值: 575\n能力:\n-迴避 (15%)\n-防守\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h036",
+      "name": "永恆守護",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "EC",
+      "cost": {
+        "gold": 475,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h039",
+      "spawn_unit_id": "h027",
+      "is_p_flagged": true,
+      "tip": "升級成 永恆守護 [R]",
+      "ubertip": "傳說建築\n訓練: 永恆守護者\n\n永恆守護者:\n攻擊: 普通 (近戰, 125 dps)\n裝甲: 重甲 (8)\n生命值: 1500\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-固守\n-強韌\n-高傷抵抗\n-守護 (+5)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h006",
+      "name": "火法師塔",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h013",
+      "is_p_flagged": false,
+      "tip": "建造 火法師塔 [Z]",
+      "ubertip": "訓練: 火法師\n\n火法師:\n攻擊: 魔法 (400 rng, 42 dps)\n裝甲: 重甲 (4)\n生命值: 525\n能力:\n-火焰吐息 (70燒害)\n-火球 (25傷害,每秒6傷害持續6秒)"
+    },
+    {
+      "id": "h05G",
+      "name": "英雄神殿",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "rC",
+      "cost": {
+        "gold": 700,
+        "lumber": 1800
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 英雄神殿 [X]",
+      "ubertip": "傳說建築\n\n能力: 武裝召喚\n每當友方建築訓練一個單位時，有 15% 的機率會立即訓練一個額外的此類單位，為神殿所有者而戰。 無法訓練傳奇單位。"
+    },
+    {
+      "id": "h010",
+      "name": "加速號角",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "rC",
+      "cost": {
+        "gold": 225,
+        "lumber": 750
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 加速號角 [D]",
+      "ubertip": "能力: 神聖力量\n為附近友方單位增加 33% 攻擊速度。\n\n冷卻時間: 7 秒"
+    },
+    {
+      "id": "h001",
+      "name": "遠程火砲",
+      "race_index": 0,
+      "race": "人類",
+      "kind": "rC",
+      "cost": {
+        "gold": 300,
+        "lumber": 600
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 遠程火砲 [F]",
+      "ubertip": "能力: 遠程火砲\n對敵人基地發射火砲。撞擊地面時造成 400-530 攻城傷害。命中率低，但如果被擊中，則具有破壞性。造成重大飛濺傷害。\n\n範圍: 320\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h01Z",
+      "name": "娜迦之泉",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "Wc",
+      "cost": {
+        "gold": 350,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00S",
+      "is_p_flagged": false,
+      "tip": "建造 娜迦之泉 [S]",
+      "ubertip": "訓練: 娜迦皇后\n\n娜迦皇后:\n攻擊: 混沌 (375 rng, 50 dps)\n裝甲: 無裝甲 (5)\n生命值: 950\n能力:\n-淨化\n-召喚龍蝦"
+    },
+    {
+      "id": "h00J",
+      "name": "沼澤塘",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "Wc",
+      "cost": {
+        "gold": 175,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n004",
+      "is_p_flagged": false,
+      "tip": "建造 沼澤塘 [W]",
+      "ubertip": "訓練: 毒蜥蜴\n升級: 2\n\n毒蜥蜴:\n攻擊: 普通 (375 rng, 30 dps)\n裝甲: 中甲 (3)\n生命值: 350\n能力:\n-毒唾液 (12 dps, -36% 攻擊速度)"
+    },
+    {
+      "id": "h02X",
+      "name": "沼澤潭",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 175,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": "h00J",
+      "spawn_unit_id": "n02Y",
+      "is_p_flagged": false,
+      "tip": "升級成 沼澤潭 [W]",
+      "ubertip": "訓練: 赤蛇\n\n赤蛇:\n攻擊: 普通 (480 rng, 50 dps)\n裝甲: 中甲 (5)\n生命值: 600\n能力:\n-音浪 (70點傷害)\n-水護盾"
+    },
+    {
+      "id": "h05F",
+      "name": "勒奈噴泉",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 525,
+        "lumber": 550
+      },
+      "build_time_seconds": 1,
+      "hp": 2100,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h00J",
+      "spawn_unit_id": "n01P",
+      "is_p_flagged": true,
+      "tip": "升級成 勒奈噴泉 [R]",
+      "ubertip": "傳說建築\n訓練: 遠古九頭蛇\n\n遠古九頭蛇:\n攻擊: 混亂 (500 rng, 133 dps)\n裝甲: 中甲 (9)\n生命值: 1750\n能力:\n-濺射傷害\n-傳奇法術抗性 (70%)\n-免疫\n-毒素攻擊 (35% slow)\n-分裂 (2 - 4 九頭蛇)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01B",
+      "name": "龍龜池",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "oC",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n007",
+      "is_p_flagged": false,
+      "tip": "建造 龍龜池 [A]",
+      "ubertip": "訓練: 龍龜 \n\n龍龜 :\n攻擊: 攻城 (550 rng, 54 dps)\n裝甲: 重甲 (8)\n生命值: 650\n能力:\n-重擊 (15%, 30傷害, 2秒)\n-刺殼 (只承受80%傷害)"
+    },
+    {
+      "id": "h02W",
+      "name": "海龜神殿",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 220,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01B",
+      "spawn_unit_id": "n02X",
+      "is_p_flagged": false,
+      "tip": "升級成 海龜神殿 [R]",
+      "ubertip": "訓練: 深海巨龜  \n\n深海巨龜  :\n攻擊: 攻城 (550 rng, 74 dps)\n裝甲: 重甲 (10)\n生命值: 900\n能力:\n-重擊 (20%, 40傷害, 2秒)\n-硬殼 (只承受70%傷害,增加2點裝甲)\n-海波石 ( 100傷害,暈 2秒)"
+    },
+    {
+      "id": "h00H",
+      "name": "魚人小屋",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "Wc",
+      "cost": {
+        "gold": 150,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n003",
+      "is_p_flagged": false,
+      "tip": "建造 魚人小屋 [Q]",
+      "ubertip": "訓練: 魚人\n升級: 2\n\n魚人:\n兩個魚人同時訓練\n攻擊: 普通 (近戰, 14 dps)\n裝甲: 無裝甲 (3)\n生命值: 260\n能力:\n-致命一擊 (10%, 2x)"
+    },
+    {
+      "id": "h020",
+      "name": "魚人營地",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 150,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h00H",
+      "spawn_unit_id": "n00I",
+      "is_p_flagged": false,
+      "tip": "升級成 魚人營地 [R]",
+      "ubertip": "訓練: 魚人戰士\n升級: 1\n\n魚人戰士:\n兩個魚人同時訓練\n攻擊: 普通 (近戰, 31 dps)\n裝甲: 無裝甲 (5)\n生命值: 560\n能力:\n-誘捕\n-重擊 (15%, 25傷害, 2秒)\n-致命一擊 (15%, 2x)\n-迴避 (10%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h022",
+      "name": "魚人要塞",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 450,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 1700,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h020",
+      "spawn_unit_id": "n00K",
+      "is_p_flagged": true,
+      "tip": "升級成 魚人要塞 [R]",
+      "ubertip": "傳說建築\n訓練: 魚人泰坦\n\n魚人泰坦:\n兩個魚人同時訓練\n攻擊: 普通 (近戰,100 dps)\n裝甲: 英雄 (10)\n生命值: 850\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-天網\n-重擊 (30%, 50傷害, 2秒)\n-致命一擊 (30%, 2x)\n-迴避 (15%)\n-反饋 (80法力,x2)\n-擴散攻擊 (30%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01Y",
+      "name": "翼蛇廟",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "Wc",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00H",
+      "is_p_flagged": false,
+      "tip": "建造 翼蛇廟 [E]",
+      "ubertip": "訓練: 翼蛇\n\n翼蛇:\n攻擊: 魔法 (420 rng, 33 dps)\n裝甲: 輕甲 (2)\n生命值: 410\n能力:\n-飛行\n-彈跳攻擊 (3 目標)"
+    },
+    {
+      "id": "h00F",
+      "name": "產卵場",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "Wc",
+      "cost": {
+        "gold": 250,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n002",
+      "is_p_flagged": false,
+      "tip": "建造 產卵場 [R]",
+      "ubertip": "訓練: 娜迦守護者\n升級: 1\n\n娜迦守護者:\n攻擊: 穿刺 (近戰, 51 dps)\n裝甲: 重甲 (6)\n生命值: 625\n能力:\n-擴散攻擊 (35%)"
+    },
+    {
+      "id": "h032",
+      "name": "皇家產卵場",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "EC",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h00F",
+      "spawn_unit_id": "n00X",
+      "is_p_flagged": false,
+      "tip": "升級成 皇家產卵場 [R]",
+      "ubertip": "訓練: 娜迦皇家衛隊 \n\n娜迦皇家衛隊 :\n攻擊: 穿刺 (近戰, 78 dps)\n裝甲: 重甲 (9)\n生命值: 1100\n能力:\n-致命一擊 (10%, x2)\n-擴散攻擊 (50%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h00N",
+      "name": "潮汐衛士",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "rC",
+      "cost": {
+        "gold": 750,
+        "lumber": 1500
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 潮汐衛士 [X]",
+      "ubertip": "傳說建築\n\n能力:海嘯\n向隨機的敵方單位噴出巨大的波浪。 波浪擊中所有地面單位，造成 270 點傷害。\n\n冷卻時間: 15 秒"
+    },
+    {
+      "id": "h00M",
+      "name": "塞壬神諭",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "rC",
+      "cost": {
+        "gold": 310,
+        "lumber": 625
+      },
+      "build_time_seconds": 2,
+      "hp": 800,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 塞壬神諭 [F]",
+      "ubertip": "能力: 控制敵人\n獲得隨機敵方單位的控制權。\n\n冷卻時間: 18 秒"
+    },
+    {
+      "id": "h00I",
+      "name": "古代金字塔",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "rC",
+      "cost": {
+        "gold": 360,
+        "lumber": 600
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 古代金字塔 [D]",
+      "ubertip": "能力: 地震\n在一個隨機敵方單位下方分裂地球，對該區域內的所有敵方地面單位造成傷害並使其減速。 造成 40 點法術傷害，減速 50%，持續 10 秒。\n\n冷卻時間: 7 秒"
+    },
+    {
+      "id": "h00G",
+      "name": "珊瑚雕像",
+      "race_index": 1,
+      "race": "納迦",
+      "kind": "rC",
+      "cost": {
+        "gold": 250,
+        "lumber": 480
+      },
+      "build_time_seconds": 2,
+      "hp": 800,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Y",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 珊瑚雕像 [Y]",
+      "ubertip": "能力: 恢復區\n 使附近友方單位的生命恢復速度提高 7.5 hp/秒，附近建築物的生命恢復速度提高 3.5 hp/秒。 珊瑚雕像可以恢復可以疊加效果."
+    },
+    {
+      "id": "h025",
+      "name": "紅龍巢穴",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 350,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n001",
+      "is_p_flagged": false,
+      "tip": "建造 紅龍巢穴 [A]",
+      "ubertip": "訓練: 紅焱之龍\n\n紅焱之龍:\n攻擊: 混亂 (400 rng, 60 dps)\n裝甲: 重甲 (6)\n生命值: 900\n能力:\n-飛行\n-濺射傷害"
+    },
+    {
+      "id": "h01I",
+      "name": "小惡魔牢籠",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 120,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00A",
+      "is_p_flagged": false,
+      "tip": "建造 小惡魔牢籠 [Q]",
+      "ubertip": "訓練: 小惡魔\n升級: 2\n\n小惡魔:\n攻擊: 普通 (21 dps, 275 range)\n裝甲: 輕甲 (3)\n生命值: 250\n能力:\n-吸血 (10%)"
+    },
+    {
+      "id": "h026",
+      "name": "惡魔獵人牢籠",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01I",
+      "spawn_unit_id": "z000",
+      "is_p_flagged": false,
+      "tip": "升級成 惡魔獵人牢籠 [R]",
+      "ubertip": "訓練: 惡魔獵人\n\n惡魔獵人:\n攻擊: 普通 (310 rng, 57 dps)\n裝甲: 輕甲 (4)\n生命值: 700\n能力:\n-彈跳攻擊 (3 目標)\n-吸血 (15%)\n-誘捕\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02T",
+      "name": "異型深淵",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01I",
+      "spawn_unit_id": "z001",
+      "is_p_flagged": false,
+      "tip": "升級成 異型深淵 [E]",
+      "ubertip": "訓練: 惡魔變異體\n\n惡魔變異體:\n攻擊: 普通 (310 rng, 57 dps)\n裝甲: 輕甲 (4)\n生命值: 700\n能力:\n-暗影擊 (50傷害)\n-寄生\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01C",
+      "name": "貪婪祭壇",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n008",
+      "is_p_flagged": false,
+      "tip": "建造 貪婪祭壇 [E]",
+      "ubertip": "訓練: 魅魔\n升級: 1\n\n魅魔:\n攻擊: 魔法 (380 rng, 42 dps)\n裝甲: 輕甲 (2)\n生命值: 450\n能力:\n-魅力 (33% miss)"
+    },
+    {
+      "id": "h01P",
+      "name": "幻惑深淵",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 500,
+        "lumber": 395
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": null
+        }
+      ],
+      "previous_building_id": "h01C",
+      "spawn_unit_id": "n02D",
+      "is_p_flagged": true,
+      "tip": "升級成 幻惑深淵 [R]",
+      "ubertip": "傳說建築\n訓練: 幻惑女帝\n\n幻惑女帝:\n攻擊: 混沌 (650 rng, 65 dps)\n裝甲: 輕甲 (4)\n生命值: 1200\n能力:\n-傳奇法術抗性 (70%)\n-免疫\n-失神枷鎖 (70%失手,20秒)\n-慾火 (280範圍, 200傷害,-15%移動速度)\n-亢奮(增加3%生命回復,10%移動速度)\n-俘虜 (15% )\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01D",
+      "name": "混沌堡壘",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 160,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n009",
+      "is_p_flagged": false,
+      "tip": "建造 混沌堡壘 [W]",
+      "ubertip": "訓練: 混沌戰士\n升級: 2\n\n混沌戰士:\n攻擊: 普通 (近戰, 27 dps)\n裝甲: 中甲 (5)\n生命值: 400\n能力:\n-擴散攻擊 (25%)"
+    },
+    {
+      "id": "h03G",
+      "name": "混沌大堡壘",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 190,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01D",
+      "spawn_unit_id": "n00Z",
+      "is_p_flagged": false,
+      "tip": "升級成 混沌大堡壘 [R]",
+      "ubertip": "訓練: 混沌冠軍\n升級: 1\n\n混沌冠軍:\n攻擊: 普通 (近戰, 59 dps)\n裝甲: 中甲 (8)\n生命值: 850\n能力:\n-混沌傷害增幅 (600範圍友軍傷害增加15%)\n-擴散攻擊 (35%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01X",
+      "name": "混沌至尊堡壘",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 400,
+        "lumber": 350
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03G",
+      "spawn_unit_id": "n011",
+      "is_p_flagged": true,
+      "tip": "升級成 混沌至尊堡壘 [R]",
+      "ubertip": "傳說建築\n訓練: 混沌至尊\n\n混沌至尊:\n攻擊: 普通 (近戰, 120 dps)\n裝甲: 中甲 (8)\n生命值: 1800\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-致命一擊 (20%, x2)\n-至尊怒吼 (+60%傷害,5點防禦)\n-擴散攻擊 (50%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h009",
+      "name": "混沌地獄犬祭壇",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 240,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n029",
+      "is_p_flagged": false,
+      "tip": "建造 混沌地獄犬祭壇 [R]",
+      "ubertip": "訓練: 混沌地獄犬\n升級: 1\n\n混沌地獄犬:\n攻擊: 穿刺 (近戰, 42 dps)\n裝甲: 中甲 (6)\n生命值: 800\n能力:\n-血液融合\n-擴散攻擊\n-灼甲光環"
+    },
+    {
+      "id": "h02V",
+      "name": "混沌狂人祭壇",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "EC",
+      "cost": {
+        "gold": 260,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h009",
+      "spawn_unit_id": "n02W",
+      "is_p_flagged": false,
+      "tip": "升級成 混沌狂人祭壇 [R]",
+      "ubertip": "訓練: 混沌狂人\n\n混沌狂人:\n攻擊: 穿刺 (近戰, 65 dps)\n裝甲: 重甲 (6)\n生命值: 1200\n能力:\n-血脈變異融合\n-嗜血術\n-灼甲光環"
+    },
+    {
+      "id": "h007",
+      "name": "魔門",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 500,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n000",
+      "is_p_flagged": false,
+      "tip": "建造 魔門 [S]",
+      "ubertip": "訓練: 炎魔領主\n\n炎魔領主:\n攻擊: 混亂 (近戰, 70 dps)\n裝甲: 重甲 (12)\n生命值: 1500\n能力:\n-拆除 (150%)\n-燃燒光環 (66 dps, 350 rng)"
+    },
+    {
+      "id": "h05I",
+      "name": "惡魔之地",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n02F",
+      "is_p_flagged": false,
+      "tip": "建造 惡魔之地 [Z]",
+      "ubertip": "訓練: 惡魔666\n\n惡魔666:\n攻擊: 混沌 (近戰, 66 dps)\n裝甲: 隨機 (6)\n生命值: 666\n能力:\n-技能666\n-混亂現身"
+    },
+    {
+      "id": "h01M",
+      "name": "噩夢方尖碑",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "rC",
+      "cost": {
+        "gold": 400,
+        "lumber": 660
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 噩夢方尖碑 [D]",
+      "ubertip": "能力: 噩夢瘋狂\n燃燒一個地面的敵人(機器,攻城車免疫)，每秒造成 150 點傷害，持續 15 秒。 如果敵人死亡，會從它身上生成一個神性裝甲怪物\n\n冷卻時間: 20 秒"
+    },
+    {
+      "id": "h01F",
+      "name": "火山",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "rC",
+      "cost": {
+        "gold": 340,
+        "lumber": 660
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 火山 [F]",
+      "ubertip": "能力: 噴發\n對隨機敵方單位周圍區域造成傷害，造成 100 dps 法術傷害，持續 2.75 秒。不能同時損壞超過 6 個單位。僅對建築物造成 40% 的傷害。\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h01E",
+      "name": "毀滅之塔",
+      "race_index": 2,
+      "race": "混亂",
+      "kind": "rC",
+      "cost": {
+        "gold": 750,
+        "lumber": 1500
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造毀滅之塔 [X]",
+      "ubertip": "傳說建築\n\n能力: 地獄之拳\n隨機摧毀敵方建築。無法摧毀傳說建築或主城。 你不會因為被摧毀的建築而獲得金幣。\n\n冷卻時間: 50 秒"
+    },
+    {
+      "id": "h09X",
+      "name": "魔法學校",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 360,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h07B",
+      "is_p_flagged": false,
+      "tip": "建造 魔法學校 [S]",
+      "ubertip": "訓練: 女巫\n升級: 2\n\n女巫:\n攻擊: 魔法 (500 rng, 27 dps)\n裝甲: 無裝甲 (2)\n生命值: 550\n能力:\n-治療波 (200hp, 2 目標)\n-連鎖閃電 (25%, 150傷害)"
+    },
+    {
+      "id": "h02S",
+      "name": "幽玄夢境",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 140,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h09X",
+      "spawn_unit_id": "h02M",
+      "is_p_flagged": false,
+      "tip": "升級成 幽玄夢境 [E]",
+      "ubertip": "訓練: 夢境女巫\n\n夢境女巫:\n攻擊: 魔法 (500 rng, 32 dps)\n裝甲: 無裝甲 (4)\n生命值: 850\n能力:\n-治療波 (200hp, 2 目標)\n-夢境 (10秒)"
+    },
+    {
+      "id": "h00X",
+      "name": "至尊魔法塔",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 390,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h09X",
+      "spawn_unit_id": "h00W",
+      "is_p_flagged": true,
+      "tip": "升級成 至尊魔法塔 [R]",
+      "ubertip": "傳說建築\n訓練: 巫師\n\n巫師:\n攻擊: 混亂 (650 rng, 55 dps)\n裝甲: 無裝甲 (4)\n生命值: 1200\n能力:\n-傳奇法術抗性 (70%)\n-免疫\n-治療波 (900hp, 6 目標)\n-連鎖閃電 (40%, 230傷害)\n-火球 (75 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h00V",
+      "name": "血精靈戰爭學院",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 275,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h00U",
+      "is_p_flagged": false,
+      "tip": "建造 血精靈戰爭學院 [E]",
+      "ubertip": "訓練: 嗜血者\n\n嗜血者:\n攻擊: 魔法 (360 rng, 38 dps)\n裝甲: 中甲 (3)\n生命值: 525\n能力:\n-彈跳攻擊 (3 目標)\n-吸血 (20%)\n-精靈之火 (-5 裝甲)"
+    },
+    {
+      "id": "h00T",
+      "name": "榮譽殿堂",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 220,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n006",
+      "is_p_flagged": false,
+      "tip": "建造 榮譽殿堂 [W]",
+      "ubertip": "訓練: 精靈戰士\n升級: 1\n\n精靈戰士:\n攻擊: 普通 (近戰, 39 dps)\n裝甲: 重甲 (7)\n生命值: 400\n能力:\n-法術抗性 (20%)\n-迴避 (15%)\n-致命一擊 (25%, 2.5x)"
+    },
+    {
+      "id": "h03F",
+      "name": "長者殿",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h00T",
+      "spawn_unit_id": "n00Y",
+      "is_p_flagged": false,
+      "tip": "升級成 長者殿 [R]",
+      "ubertip": "訓練: 精靈長老戰士\n\n精靈長老戰士:\n攻擊: 普通 (近戰, 90 dps)\n裝甲: 重甲 (10)\n生命值: 1000\n能力:\n-法術抗性 (40%)\n-致命一擊 (30%, 3x)\n-迴避 (25%)\n-反饋 (40 法力)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h08X",
+      "name": "射箭場",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 180,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n022",
+      "is_p_flagged": false,
+      "tip": "建造 射箭場 [Q]",
+      "ubertip": "訓練: 射手 \n升級: 2\n\n射手 :\n攻擊: 穿刺 (450 rng, 28 dps)\n裝甲: 無裝甲 (2)\n生命值: 320\n能力:\n-爆頭 (10%, 50傷害)\n-迴避 (15%)"
+    },
+    {
+      "id": "h08Y",
+      "name": "精靈神射手",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h08X",
+      "spawn_unit_id": "n023",
+      "is_p_flagged": false,
+      "tip": "升級成 精靈神射手 [R]",
+      "ubertip": "訓練: 精靈神射手 \n升級: 1\n\n精靈神射手:\n攻擊: 穿刺 (500 rng, 84 dps)\n裝甲: 無裝甲 (4)\n生命值: 525\n能力:\n-爆頭 (20%, 125傷害)\n-迴避 (25%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02D",
+      "name": "鳳凰居所",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 370,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h08Y",
+      "spawn_unit_id": "n02H",
+      "is_p_flagged": true,
+      "tip": "升級成 鳳凰居所 [R]",
+      "ubertip": "傳說建築\n訓練: 鳳凰精靈使\n\n鳳凰精靈使:\n攻擊: 穿刺 (650 rng, 100 dps)\n裝甲: 無裝甲 (6)\n生命值: 1000\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-鳳凰一擊 (200傷害)\n-天空霸主 (30%,200傷害)\n-鳳凰印記\n-鳳凰靈氣 (25%法力恢復)\n-鳳凰感知 (40%迴避)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h070",
+      "name": "高等精靈攻城工廠",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "oC",
+      "cost": {
+        "gold": 350,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "e005",
+      "is_p_flagged": false,
+      "tip": "建造 高等精靈攻城工廠 [A]",
+      "ubertip": "訓練: 弩砲\n\n弩砲:\n攻擊: 攻城 (950 rng, 31 dps)\n裝甲: 中甲 (3)\n生命值: 500\n能力:\n-無法攻擊飛行單位\n-直線傷害"
+    },
+    {
+      "id": "h06Y",
+      "name": "龍鷹傳送門",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 310,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01Y",
+      "is_p_flagged": false,
+      "tip": "建造 龍鷹傳送門 [R]",
+      "ubertip": "訓練: 龍鷹騎士\n\n龍鷹騎士:\n攻擊: 穿刺 (450 rng, 46 dps)\n裝甲: 重甲 (1)\n生命值: 650\n能力:\n-飛行\n-日光突擊"
+    },
+    {
+      "id": "h014",
+      "name": "幻影虛光",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n02A",
+      "is_p_flagged": false,
+      "tip": "建造 幻影虛光 [Z]",
+      "ubertip": "訓練: 幻影戰士\n升級: 1\n\n幻影戰士:\n攻擊: 英雄 (近戰, 90 dps)\n裝甲: 輕甲 (5)\n生命值: 800\n能力:\n-幻影迴避 (50%)\n-幻影攻擊 (20%,3倍傷害)"
+    },
+    {
+      "id": "h02Q",
+      "name": "幻影極光",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 210,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h014",
+      "spawn_unit_id": "n02U",
+      "is_p_flagged": false,
+      "tip": "升級成 幻影虛光 [Z]",
+      "ubertip": "訓練: 幻影長老戰士\n\n幻影長老戰士:\n攻擊: 英雄 (近戰, 80 dps)\n裝甲: 輕甲 (8)\n生命值: 1200\n能力:\n-幻影迴避 (55%)\n-幻影攻擊 (30%,3倍傷害)\n-相移"
+    },
+    {
+      "id": "h059",
+      "name": "正義的金色神殿",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 650,
+        "lumber": 1800
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 正義的金色神殿 [X]",
+      "ubertip": "傳說建築\n\n能力: 恩典光環\n每當一個友方單位死亡時，該單位有 15% 的機率在 2 秒後復活。 光環不可疊加。"
+    },
+    {
+      "id": "h00Z",
+      "name": "魔法之城",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 240,
+        "lumber": 420
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 魔法之城 [D]",
+      "ubertip": "能力: 綿羊\n將隨機敵方單位變為羊，持續 45 秒.\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h005",
+      "name": "光之塔",
+      "race_index": 3,
+      "race": "精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 235,
+        "lumber": 450
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 光之塔 [F]",
+      "ubertip": "能力: 光束\n向隨機敵方單位發射一束光束，對其造成 160 點傷害。\n\n冷卻時間: 3.5 秒"
+    },
+    {
+      "id": "h01K",
+      "name": "骨廟",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 210,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "u005",
+      "is_p_flagged": false,
+      "tip": "建造 骨廟 [W]",
+      "ubertip": "訓練: 死靈法師\n升級: 2\n\n死靈法師:\n攻擊: 魔法 (380 rng, 30 dps)\n裝甲: 無裝甲 (1)\n生命值: 300\n能力:\n-復活死者"
+    },
+    {
+      "id": "h04B",
+      "name": "亡靈神殿",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 170,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01K",
+      "spawn_unit_id": "u009",
+      "is_p_flagged": false,
+      "tip": "升級成 亡靈神殿 [R]",
+      "ubertip": "訓練: 暗黑術士\n升級: 1\n\n暗黑術士:\n攻擊: 魔法 (450 rng, 46 dps)\n裝甲: 無裝甲 (3)\n生命值: 550\n能力:\n-腐肉群 (20%, 70傷害)\n-復活大死者\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h055",
+      "name": "亡靈高塔",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 370,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04B",
+      "spawn_unit_id": "u00D",
+      "is_p_flagged": true,
+      "tip": "升級成 亡靈高塔 [R]",
+      "ubertip": "傳說建築\n訓練: 巫妖王\n\n巫妖王:\n攻擊: 魔法 (500 rng, 66 dps)\n裝甲: 無裝甲 (5)\n生命值: 1000\n能力:\n-傳奇法術抗性 (70%)\n-免疫\n-衰減攻擊\n-復活終極死亡\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01T",
+      "name": "屠宰場",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "oC",
+      "cost": {
+        "gold": 370,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00E",
+      "is_p_flagged": false,
+      "tip": "建造 屠宰場 [A]",
+      "ubertip": "訓練: 血肉傀儡 \n\n血肉傀儡 :\n攻擊: 攻城 (近戰, 78 dps)\n裝甲: 中甲 (10)\n生命值: 1200\n能力:\n-拆除 (x1.5)\n-粉碎 (35%, 125 傷害)\n-血肉爆破 (200傷害,200範圍;100傷害,400範圍)"
+    },
+    {
+      "id": "h01N",
+      "name": "地底洞穴",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h01U",
+      "is_p_flagged": false,
+      "tip": "建造 地底洞穴 [E]",
+      "ubertip": "訓練: 吸血鬼\n升級: 2\n\n吸血鬼:\n攻擊: 穿刺 (近戰, 35 dps)\n裝甲: 重甲 (6)\n生命值: 425\n能力:\n-製造吸血鬼\n-昏迷 (15%,1秒)\n-吸血光環 (15%)\n-吸血鬼攻擊 (50%)\n-血咒 (10傷害,4毒素)"
+    },
+    {
+      "id": "h054",
+      "name": "墓地",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 245,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01N",
+      "spawn_unit_id": "h05H",
+      "is_p_flagged": false,
+      "tip": "升級成 墓地 [R]",
+      "ubertip": "訓練: 吸血鬼武士\n\n吸血鬼武士:\n攻擊: 穿刺 (近戰, 53 dps)\n裝甲: 重甲 (8)\n生命值: 800\n能力:\n-轉化吸血鬼\n-昏迷 (20%,1秒)\n-吸血光環 (25%)\n-吸血鬼攻擊 (100%)\n-血咒厄 (35傷害,18毒素)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02C",
+      "name": "墓地之巔",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 355,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h054",
+      "spawn_unit_id": "h02A",
+      "is_p_flagged": false,
+      "tip": "升級成 墓地之巔 [R]",
+      "ubertip": "傳說建築\n訓練: 德古拉\n\n德古拉:\n攻擊: 穿刺 (近戰, 130 dps)\n裝甲: 重甲 (10)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-無盡眷屬\n-窒息 (25%,1.5秒)\n-魔皇飢渴 (150%)\n-吸血結界 (50%)\n-流血 (-3%生命恢復)\n-高等血咒 (3發35傷害,18毒素)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01L",
+      "name": "鬧鬼礦坑",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "u001",
+      "is_p_flagged": false,
+      "tip": "建造 鬧鬼礦坑 [R]",
+      "ubertip": "訓練: 女妖\n\n女妖:\n攻擊: 魔法 (350 rng, 48 dps)\n裝甲: 神聖 (2)\n生命值: 310\n能力:\n-恐懼光環 (-15% 傷害)\n-妖之鎖鏈 (30% 緩速)"
+    },
+    {
+      "id": "h01S",
+      "name": "龍之墓",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 500,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "u000",
+      "is_p_flagged": false,
+      "tip": "建造 龍之墓 [S]",
+      "ubertip": "訓練: 冰霜巨龍\n\n冰霜巨龍:\n攻擊: 普通 (325 rng, 77 dps)\n裝甲: 輕甲 (5)\n生命值: 1200\n能力:\n-飛行\n-濺射傷害\n-冰冷攻擊"
+    },
+    {
+      "id": "h01R",
+      "name": "腐爛的乾草車",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 120,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00B",
+      "is_p_flagged": false,
+      "tip": "建造 腐爛的乾草車 [Q]",
+      "ubertip": "訓練: 殭屍\n升級: 2\n\n殭屍：\n攻擊: 混亂 (近戰, 15 dps)\n裝甲: 中甲 (3)\n生命值: 265\n能力:\n-法術抗性 (20%)\n-腐爛 (8 dps)"
+    },
+    {
+      "id": "h04Z",
+      "name": "被污染的農場",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 100,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h01R",
+      "spawn_unit_id": "n01K",
+      "is_p_flagged": false,
+      "tip": "升級成 被污染的農場 [R]",
+      "ubertip": "訓練: 窒息殭屍\n升級: 1\n\n窒息殭屍:\n攻擊: 混亂 (近戰, 27 dps)\n裝甲: 中甲 (5)\n生命值: 500\n能力:\n-法術抗性 (30%)\n-瘟疫攻擊 (8 dps)\n-腐爛 (12 dps)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03M",
+      "name": "骯髒的糧倉",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "EC",
+      "cost": {
+        "gold": 205,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04Z",
+      "spawn_unit_id": "u007",
+      "is_p_flagged": false,
+      "tip": "升級成 骯髒的糧倉 [R]",
+      "ubertip": "訓練: 瘟疫攜帶者\n\n瘟疫攜帶者:\n攻擊: 混亂 (近戰, 52 dps)\n裝甲: 中甲 (6)\n生命值: 1050\n能力:\n-法術抗性 (40%)\n-瘟疫攻擊 (15 dps)\n-腐爛 (25 dps)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01O",
+      "name": "地獄之塔",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "Wc",
+      "cost": {
+        "gold": 270,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "u00H",
+      "is_p_flagged": false,
+      "tip": "建造 地獄之塔 [Z]",
+      "ubertip": "訓練: 地獄射手\n\n地獄射手:\n攻擊: 穿刺 (425 rng, 57 dps)\n裝甲: 輕甲 (4)\n生命值: 475\n能力:\n-烈焰箭(30傷害,5秒)\n-生命奪取(15%回血)\n-迴避(15%)"
+    },
+    {
+      "id": "h01Q",
+      "name": "腐朽之城",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "rC",
+      "cost": {
+        "gold": 650,
+        "lumber": 1500
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 腐朽之城 [X]",
+      "ubertip": "傳說建築\n\n能力: 腐朽\n每秒對所有非機械敵方單位造成 10 點傷害並減少10%移動速度。不堆疊傷害與減速，所以不要建造兩次！"
+    },
+    {
+      "id": "h056",
+      "name": "骷髏神殿",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "rC",
+      "cost": {
+        "gold": 250,
+        "lumber": null
+      },
+      "build_time_seconds": 2,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 骷髏神殿 [F]",
+      "ubertip": "能力: 復活死者\n從隨機屍體中復活隨機類型的怪物。可以提升普通或大骷髏和將軍。\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h00A",
+      "name": "死亡坑",
+      "race_index": 4,
+      "race": "不死",
+      "kind": "rC",
+      "cost": {
+        "gold": 360,
+        "lumber": 575
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 死亡坑 [D]",
+      "ubertip": "能力: 即死\n立即殺死一個隨機的敵方單位。\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h02P",
+      "name": "獵鷹族營地",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 240,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "o009",
+      "is_p_flagged": false,
+      "tip": "建造 獵鷹族營地 [R]",
+      "ubertip": "訓練: 獵鷹狙擊手騎士\n\n獵鷹狙擊手騎士:\n攻擊: 穿刺 (750 rng, 40 dps)\n裝甲: 無裝甲 (0)\n生命值: 400\n能力:\n-飛行\n-遠距離狙擊\n-毒素攻擊 (20% slow)"
+    },
+    {
+      "id": "h02K",
+      "name": "科多農場",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 260,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "o007",
+      "is_p_flagged": false,
+      "tip": "建造 科多農場 [A]",
+      "ubertip": "訓練: 科多\n升級: 2\n\n科多:\n攻擊: 穿刺 (近戰, 24 dps)\n裝甲: 輕甲 (6)\n生命值: 1100"
+    },
+    {
+      "id": "h092",
+      "name": "破法者科多農場",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 60,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h02K",
+      "spawn_unit_id": "o00B",
+      "is_p_flagged": false,
+      "tip": "升級成 破法者科多農場 [R]",
+      "ubertip": "訓練: 破法者科多騎士\n\n破法者科多騎士:\n攻擊: 穿刺 (200 rng, 33 dps)\n裝甲: 輕甲 (7)\n生命值: 1200\n能力:\n-法術抗性 (80%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h035",
+      "name": "攻防科多農場",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h02K",
+      "spawn_unit_id": "o008",
+      "is_p_flagged": false,
+      "tip": "升級成 攻防科多農場 [E]",
+      "ubertip": "訓練: 攻防科多騎士\n\n攻防科多騎士:\n攻擊: 穿刺 (200 rng, 33 dps)\n裝甲: 輕甲 (7)\n生命值: 1200\n能力:\n-近戰傷害光環 (+20%)\n-裝甲光環 (+3)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h029",
+      "name": "戰士大廳",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 110,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "o002",
+      "is_p_flagged": false,
+      "tip": "建造 戰士大廳 [Q]",
+      "ubertip": "訓練: 戰士\n升級: 2\n\n戰士:\n攻擊: 普通 (近戰, 18 dps)\n裝甲: 重甲 (4)\n生命值: 325\n能力:\n-致命一擊 (10%, 2x)"
+    },
+    {
+      "id": "h02U",
+      "name": "進階戰士大廳",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 100,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h029",
+      "spawn_unit_id": "o004",
+      "is_p_flagged": false,
+      "tip": "升級成 進階戰士大廳 [R]",
+      "ubertip": "訓練: 進階戰士\n升級: 1\n\n進階戰士:\n攻擊: 普通 (近戰, 30 dps)\n裝甲: 重甲 (6)\n生命值: 575\n能力:\n-致命一擊 (25%, 2x)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h031",
+      "name": "超級戰士大廳",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 240,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h02U",
+      "spawn_unit_id": "o005",
+      "is_p_flagged": false,
+      "tip": "升級成 超級戰士大廳 [R]",
+      "ubertip": "訓練: 斧王\n\n斧王:\n攻擊: 普通 (近戰, 65 dps)\n裝甲: 重甲 (10)\n生命值: 900\n能力:\n-致命一擊 (30%, 3x)\n-粉碎 (35%, 130 傷害)\n-迴避 (15%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02B",
+      "name": "薩滿帳篷",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 170,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "o003",
+      "is_p_flagged": false,
+      "tip": "建造 薩滿帳篷 [W]",
+      "ubertip": "訓練: 薩滿\n升級: 1\n\n薩滿:\n攻擊: 魔法 (350 rng, 26 dps)\n裝甲: 無裝甲 (1)\n生命值: 340\n能力:\n-祝福 (+4裝甲, +33%傷害, +3hp/秒)"
+    },
+    {
+      "id": "h02J",
+      "name": "降神殿",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 580,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h02B",
+      "spawn_unit_id": "h06U",
+      "is_p_flagged": true,
+      "tip": "升級成 降神殿 [R]",
+      "ubertip": "傳說建築\n訓練: 古爾丹\n\n古爾丹:\n攻擊: 魔法 (520 rng, 74 dps)\n裝甲: 無裝甲 (5)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-巫毒\n-靈視\n-療癒結界\n-妖風結界\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02I",
+      "name": "獸人攻城工廠",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "oC",
+      "cost": {
+        "gold": 380,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "o001",
+      "is_p_flagged": false,
+      "tip": "建造 獸人攻城工廠 [S]",
+      "ubertip": "訓練: 攻城車\n\n彈射:\n攻擊: 攻城 (1000 rng, 27 dps)\n裝甲: 中甲 (5)\n生命值: 475\n能力:\n-無法攻擊飛行單位\n-濺射傷害\n-燃燒彈藥 (48dps)"
+    },
+    {
+      "id": "h02H",
+      "name": "巨魔小屋",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n00V",
+      "is_p_flagged": false,
+      "tip": "建造 巨魔小屋 [E]",
+      "ubertip": "訓練: 巨魔獵人\n升級: 1\n\n巨魔獵人:\n攻擊: 普通 (325 rng, 38 dps)\n裝甲: 中甲 (4)\n生命值: 600\n能力:\n-誘捕\n-狂暴 (+200%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05E",
+      "name": "巨魔領地",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "EC",
+      "cost": {
+        "gold": 470,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h02H",
+      "spawn_unit_id": "n01O",
+      "is_p_flagged": false,
+      "tip": "升級成 巨魔領地 [R]",
+      "ubertip": "傳說建築\n訓練: 森林巨魔領主\n\n森林巨魔領主:\n攻擊: 普通 (525 rng, 80 dps)\n裝甲: 中甲 (6)\n生命值: 1500\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-弱點攻擊\n-巨魔再生\n-天羅地網\n-狂暴 (+200%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "o000",
+      "name": "獸之魂殿",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "o00E",
+      "is_p_flagged": false,
+      "tip": "建造 獸之魂殿 [Z]",
+      "ubertip": "訓練: 靈行者\n\n靈行者:\n攻擊: 魔法 (400 rng, 50 dps)\n裝甲: 英雄 (2)\n生命值: 400\n能力:\n-靈魂收割 (8%, 即死)\n-靈魂吸取 (50法力)"
+    },
+    {
+      "id": "h02R",
+      "name": "儀式圖騰",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "rC",
+      "cost": {
+        "gold": 250,
+        "lumber": 540
+      },
+      "build_time_seconds": 2,
+      "hp": 800,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 儀式圖騰 [F]",
+      "ubertip": "能力: 部落祝福\n為隨機友方單位永久提供+20 傷害、+20% 攻擊速度、3 點護甲和200 點生命值。 並隨機給出以下能力：\n- 摧毀 (x1.5)\n- 暴擊 (25%, x2)\n- 迴避 (30%)\n\n冷卻時間: 8 秒"
+    },
+    {
+      "id": "h02O",
+      "name": "靜止圖騰",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "rC",
+      "cost": {
+        "gold": 475,
+        "lumber": 1600
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 靜止圖騰 [X]",
+      "ubertip": "傳說建築\n\n能力: 全球停滯\n眩暈所有敵方單位3秒。\n\n冷卻時間: 50 秒"
+    },
+    {
+      "id": "h02N",
+      "name": "蛇岩",
+      "race_index": 5,
+      "race": "獸人",
+      "kind": "rC",
+      "cost": {
+        "gold": 350,
+        "lumber": 750
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 蛇岩 [D]",
+      "ubertip": "能力: 毒區\n使一個隨機敵方單位周圍的區域中毒，每秒造成 27 點傷害並使其減速 5%。 持續 6 秒\n\n冷卻時間: 8 秒"
+    },
+    {
+      "id": "h049",
+      "name": "雪狼巖",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 115,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n017",
+      "is_p_flagged": false,
+      "tip": "建造 雪狼巖 [Q]",
+      "ubertip": "訓練: 霜狼\n升級: 2\n\n霜狼:\n攻擊: 普通 (近戰, 20 dps)\n裝甲: 無裝甲 (4)\n生命值: 280\n能力:\n-致命一擊 (10%, 1.5x)"
+    },
+    {
+      "id": "h04F",
+      "name": "冰岩",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 125,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h049",
+      "spawn_unit_id": "n018",
+      "is_p_flagged": false,
+      "tip": "升級成 冰岩 [R]",
+      "ubertip": "訓練: 北極熊\n升級: 1\n\n北極熊:\n攻擊: 普通 (近戰, 43 dps)\n裝甲: 無裝甲 (5)\n生命值: 550\n能力:\n-擴散攻擊 (27%)\n-致命一擊 (10%, x2)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03W",
+      "name": "冰川",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04F",
+      "spawn_unit_id": "n016",
+      "is_p_flagged": false,
+      "tip": "升級成 冰川 [R]",
+      "ubertip": "訓練: 狼人騎士\n\n狼人騎士:\n攻擊: 普通 (近戰, 90 dps)\n裝甲: 無裝甲 (8)\n生命值: 1200\n能力:\n-動地跺 (3.5秒, 75傷害)\n-致命一擊 (15%, 3x)\n-擴散攻擊 (40%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03T",
+      "name": "霜爪之岩",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 275,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n012",
+      "is_p_flagged": false,
+      "tip": "建造 霜爪之岩 [R]",
+      "ubertip": "訓練: 冰霜雪人\n升級: 1\n\n冰霜雪人:\n攻擊: 穿刺 (近戰, 46 dps)\n裝甲: 中甲 (5)\n生命值: 800\n能力:\n-粉碎 (25%, 80 傷害)"
+    },
+    {
+      "id": "h043",
+      "name": "冰霜之爪",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 225,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03T",
+      "spawn_unit_id": "n013",
+      "is_p_flagged": false,
+      "tip": "升級成 冰霜之爪 [R]",
+      "ubertip": "訓練: 古代雪人\n\n古代雪人:\n攻擊: 穿刺 (近戰, 78 dps)\n裝甲: 中甲 (7)\n生命值: 1500\n能力:\n-粉碎 (30%, 140 傷害)\n-怒吼 (-4 裝甲, -30% 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03S",
+      "name": "冬宮",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 420,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n014",
+      "is_p_flagged": false,
+      "tip": "建造 冬宮 [S]",
+      "ubertip": "訓練: 寒冬騎士\n\n寒冬騎士:\n攻擊: 混亂 (近戰 rng, 66 dps)\n裝甲: 神聖 (4)\n生命值: 600\n能力:\n-冰凍光環 (-16%)\n-粉碎 (40%, 80 傷害)\n-重擊 (10%, 120 傷害, 2s)"
+    },
+    {
+      "id": "h03K",
+      "name": "冰之聖殿",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 175,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n015",
+      "is_p_flagged": false,
+      "tip": "建造 冰之聖殿 [E]",
+      "ubertip": "訓練: 冰霜法師學徒\n升級: 2\n\n冰霜法師學徒：\n攻擊: 魔法 (375 rng, 27 dps)\n裝甲: 輕甲 (1)\n生命值: 350\n能力:\n-冰霜攻擊 (10%, 7秒, 15dps)\n-冰霜裝甲 (+3.5)"
+    },
+    {
+      "id": "h03J",
+      "name": "冰霜聖殿",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 150,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03K",
+      "spawn_unit_id": "o00A",
+      "is_p_flagged": false,
+      "tip": "升級成 冰霜聖殿 [R]",
+      "ubertip": "訓練: 冰霜法師\n升級: 1\n\n冰霜法師:\n攻擊: 魔法 (400 rng, 48 dps)\n裝甲: 輕甲 (3)\n生命值: 550\n能力:\n-冰冷攻擊\n-冰霜攻擊 (10%, 10秒, 20dps)\n-冰霜裝甲 (+6)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h021",
+      "name": "冰雪之旅店",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 425,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03J",
+      "spawn_unit_id": "o00D",
+      "is_p_flagged": true,
+      "tip": "升級成 冰雪之旅店 [R]",
+      "ubertip": "傳說建築\n訓練: 冰雪女王\n\n冰雪女王:\n攻擊: 魔法 (650 rng, 55 dps)\n裝甲: 無裝甲 (4)\n生命值: 1200\n能力:\n-傳奇法術抗性 (70%)\n-免疫\n-冰雪限制 (60%,凍結目標4秒)\n-寒冰爆裂 (350範圍,320傷害)\n-耀目法光 (800範圍內,友軍法力恢復+30%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h02E",
+      "name": "圓頂冰屋",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 160,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n02J",
+      "is_p_flagged": false,
+      "tip": "建造 圓頂冰屋[W]",
+      "ubertip": "訓練: 冰巨人\n升級: 2\n\n冰巨人:\n攻擊: 穿刺 (380 rng, 33 dps)\n裝甲: 重甲 (2)\n生命值: 325\n能力:\n-霜凍攻擊(5%，7秒，15dps)"
+    },
+    {
+      "id": "h03U",
+      "name": "弒空堡壘",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 160,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [],
+      "previous_building_id": "h02E",
+      "spawn_unit_id": "o00C",
+      "is_p_flagged": false,
+      "tip": "升級成 弒空堡壘 [R]",
+      "ubertip": "訓練: 弒空法師\n\n弒空法師:\n攻擊: 魔法 (800 rng, 55 dps)\n裝甲: 重甲 (2)\n生命值: 450\n能力:\n-無法攻擊地面部隊\n-空中冷鍊 (30%機率造成50點連鎖法術傷害)"
+    },
+    {
+      "id": "h02F",
+      "name": "尖錐冰屋",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 180,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [],
+      "previous_building_id": "h02E",
+      "spawn_unit_id": "n02L",
+      "is_p_flagged": false,
+      "tip": "升級成 尖錐冰屋 [E]",
+      "ubertip": "訓練: 憤怒的冰巨人\n\n憤怒的冰巨人:\n攻擊: 穿刺 (400 rng, 43 dps)\n裝甲: 重甲 (3)\n生命值: 500\n能力:\n-無法攻擊飛行單位\n-多重射擊 (3 目標)\n-霜凍攻擊(8%,7秒,15傷害)"
+    },
+    {
+      "id": "h03I",
+      "name": "藍龍巢穴",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "Wc",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n010",
+      "is_p_flagged": false,
+      "tip": "建造 藍龍巢穴 [A]",
+      "ubertip": "訓練: 藍霜之龍\n升級: 1\n\n藍霜之龍:\n攻擊: 混亂 (250 rng, 33 dps)\n裝甲: 重甲 (4)\n生命值: 650\n能力:\n-飛行\n-濺射傷害\n-冰冷攻擊"
+    },
+    {
+      "id": "h02G",
+      "name": "寒冰龍殿",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "EC",
+      "cost": {
+        "gold": 470,
+        "lumber": 395
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03I",
+      "spawn_unit_id": "n02M",
+      "is_p_flagged": true,
+      "tip": "升級成 寒冰龍殿 [R]",
+      "ubertip": "傳說建築\n訓練: 寒冰咒龍\n\n寒冰咒龍:\n攻擊: 混沌 (480 rng, 120 dps)\n裝甲: 重甲 (6)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-寒冰吐息 (200傷害)\n-龍族威壓(對空480範圍,-15%速度)\n-魔法抗性\n-絕對零度 (凍結,1.5秒)\n-濺射傷害 (200範圍)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03Q",
+      "name": "猛瑪山穴",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "oC",
+      "cost": {
+        "gold": 320,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n02B",
+      "is_p_flagged": false,
+      "tip": "建造 猛瑪山穴 [Z]",
+      "ubertip": "訓練: 猛瑪象 \n\n猛瑪象 :\n攻擊: 攻城 (近戰, 78 dps)\n裝甲: 重甲 (5)\n生命值: 1000\n能力:\n-猛擊 (對建築x1.5)\n-硬化皮膚 (傷害降低20點, 30%法術抵抗)\n-威壓 (300範圍敵方降傷20%)"
+    },
+    {
+      "id": "h047",
+      "name": "冷凍蘑菇",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "rC",
+      "cost": {
+        "gold": 190,
+        "lumber": 350
+      },
+      "build_time_seconds": 2,
+      "hp": 800,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 冷凍蘑菇 [F]",
+      "ubertip": "能力: 冰凍衝擊\n凍結一個空中單位，使其昏迷 5 秒並造成 300 點傷害。\n\n冷卻時間: 8 秒"
+    },
+    {
+      "id": "h048",
+      "name": "冰霜發射器",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "rC",
+      "cost": {
+        "gold": 210,
+        "lumber": 475
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 冰霜發射器 [D]",
+      "ubertip": "升級: 1\n\n能力: 冰霜之箭\n向隨機敵方建築發射冰霜箭。 撞擊時，此冰箭會凍結建築物 10 秒，並對其造成 50 點混沌傷害。\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h03L",
+      "name": "強效冰霜發射器",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "IC",
+      "cost": {
+        "gold": 290,
+        "lumber": 575
+      },
+      "build_time_seconds": 2,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h048",
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "升級成 強效冰霜發射器 [R]",
+      "ubertip": "能力: 強效冰霜箭\n向隨機敵方建築發射巨大的冰霜箭矢。 受到撞擊時，此冰箭會凍結 250 範圍內的所有內容 12 秒並造成 100 混亂傷害。\n\n冷卻時間: 22 秒"
+    },
+    {
+      "id": "h03O",
+      "name": "零度凍結發射器",
+      "race_index": 6,
+      "race": "北方",
+      "kind": "rC",
+      "cost": {
+        "gold": 600,
+        "lumber": 1350
+      },
+      "build_time_seconds": 2,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 零度凍結發射器 [X]",
+      "ubertip": "傳說建築\n\n能力: 冬天來臨\n向隨機方向發射三個冰霜球，攻擊隨機敵人造成 60 dps 法術傷害，眩暈隨機空中單位，凍結隨機地面單位並使其附近的每個單位冰冷。\n\n冷卻時間: 40 秒"
+    },
+    {
+      "id": "h04V",
+      "name": "墮落古樹",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 125,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01I",
+      "is_p_flagged": false,
+      "tip": "建造 墮落古樹 [Q]",
+      "ubertip": "訓練: 墮落樹民\n升級: 2\n\n墮落樹民:\n攻擊: 普通 (近戰, 19 dps)\n裝甲: 重甲 (4)\n生命值: 320\n能力:\n-削弱攻擊 (-27% 傷害)"
+    },
+    {
+      "id": "h04W",
+      "name": "戰爭墮落古樹",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "EC",
+      "cost": {
+        "gold": 125,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04V",
+      "spawn_unit_id": "n01H",
+      "is_p_flagged": false,
+      "tip": "升級成 戰爭墮落古樹 [R]",
+      "ubertip": "訓練: 墮落樹人\n升級: 1\n\n墮落樹人:\n攻擊: 普通 (近戰, 38 dps)\n裝甲: 重甲 (5)\n生命值: 640\n能力:\n-擴散攻擊 (25%)\n-致命一擊 (10%, x2)\n-虛弱攻擊 (-55% 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h09Y",
+      "name": "殲滅墮落古樹",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "EC",
+      "cost": {
+        "gold": 500,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04W",
+      "spawn_unit_id": "n027",
+      "is_p_flagged": true,
+      "tip": "升級成 殲滅墮落古樹 [R]",
+      "ubertip": "傳說建築\n訓練: 墮落殲滅者\n\n墮落殲滅者:\n攻擊: 普通 (近戰, 111 dps)\n裝甲: 重甲 (10)\n生命值: 1800\n能力:\n-傳奇法術抗性 (70%)\n-免疫\n-擴散攻擊 (40%)\n-致命一擊 (15%, x2)\n-虛弱攻擊 (-100% 傷害)\n-散擊地刺 (250傷害, 4秒)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h04U",
+      "name": "惡魔雕像",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 475,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1600,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h04I",
+      "is_p_flagged": false,
+      "tip": "建造 惡魔雕像 [S]",
+      "ubertip": "訓練: 暗影領主\n\n暗影領主:\n攻擊: 混亂 (480 rng, 100 dps)\n裝甲: 中甲 (5)\n生命值: 1000\n能力:\n-暗影寶珠 (60 傷害)\n-飛濺攻擊"
+    },
+    {
+      "id": "h04S",
+      "name": "地獄犬神殿",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 240,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01G",
+      "is_p_flagged": false,
+      "tip": "建造 地獄犬神殿 [R]",
+      "ubertip": "訓練: 地獄犬\n\n地獄犬:\n攻擊: 穿刺 (近戰, 37 dps)\n裝甲: 中甲 (7)\n生命值: 650\n能力:\n-急速光環 (+18%)"
+    },
+    {
+      "id": "h04Q",
+      "name": "地獄之門",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "oC",
+      "cost": {
+        "gold": 300,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01F",
+      "is_p_flagged": false,
+      "tip": "建造 地獄之門 [A]",
+      "ubertip": "訓練: 地獄火攻城車\n升級: 2\n\n地獄火攻城車:\n攻擊: 攻城 (600 rng, 45 dps)\n裝甲: 重甲 (3)\n生命值: 600\n能力:\n-無法攻擊飛行單位\n-爆炸 (100傷害)"
+    },
+    {
+      "id": "h04P",
+      "name": "地獄之門",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "RC",
+      "cost": {
+        "gold": 150,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04Q",
+      "spawn_unit_id": "n01E",
+      "is_p_flagged": false,
+      "tip": "升級成 地獄之門 [R]",
+      "ubertip": "訓練: 地獄火坦克\n升級: 1\n\n地獄火坦克:\n攻擊: 攻城 (750 rng, 57 dps)\n裝甲: 重甲 (4)\n生命值: 850\n能力:\n-無法攻擊飛行單位\n-直線傷害 (60傷害)\n-爆炸 (150傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h01W",
+      "name": "地獄之堡壘",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "RC",
+      "cost": {
+        "gold": 380,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04P",
+      "spawn_unit_id": "n02E",
+      "is_p_flagged": true,
+      "tip": "升級成 地獄之堡壘 [R]",
+      "ubertip": "傳說建築\n訓練: 紫焱地獄火\n\n紫焱地獄火:\n攻擊: 攻城 (800 rng, 150 dps)\n裝甲: 重甲 (8)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-無法攻擊飛行單位\n-紫焰\n-結構破壞\n-直線傷害 (120傷害)\n-爆炸 (600傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h04O",
+      "name": "虛空之谷",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 235,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01D",
+      "is_p_flagged": false,
+      "tip": "建造 虛空之谷 [E]",
+      "ubertip": "訓練: 虛空影龍\n升級: 1\n\n虛空影龍:\n攻擊: 魔法 (400 rng, 26 dps)\n裝甲: 中甲 (2)\n生命值: 425\n能力:\n-飛行\n-飛濺攻擊 (+20傷害)"
+    },
+    {
+      "id": "h04M",
+      "name": "暗影之谷",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "EC",
+      "cost": {
+        "gold": 165,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04O",
+      "spawn_unit_id": "n01B",
+      "is_p_flagged": false,
+      "tip": "升級成 暗影之谷 [R]",
+      "ubertip": "訓練: 暗影飛龍\n\n暗影飛龍:\n攻擊: 魔法 (400 rng, 45 dps)\n裝甲: 中甲 (4)\n生命值: 700\n能力:\n-飛行\n-飛濺攻擊 (+25傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h04L",
+      "name": "虛空傳送門",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 190,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n019",
+      "is_p_flagged": false,
+      "tip": "建造 虛空傳送門 [W]",
+      "ubertip": "訓練: 虛空行者\n升級: 1\n\n虛空行者:\n攻擊: 魔法 (380 rng, 25 dps)\n裝甲: 輕甲 (2)\n生命值: 375\n能力:\n-偷取魔法\n-吸血 (20%)"
+    },
+    {
+      "id": "h04N",
+      "name": "深淵傳送門",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "EC",
+      "cost": {
+        "gold": 190,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h04L",
+      "spawn_unit_id": "n01A",
+      "is_p_flagged": false,
+      "tip": "升級成 深淵傳送門 [R]",
+      "ubertip": "訓練: 虛空守護者\n\n虛空守護者:\n攻擊: 魔法 (400 rng, 50 dps)\n裝甲: 輕甲 (4)\n生命值: 740\n能力:\n-偷取魔法\n-吸血 (30%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "n01J",
+      "name": "虛空神木",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "Wc",
+      "cost": {
+        "gold": 320,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n02C",
+      "is_p_flagged": false,
+      "tip": "建造 虛空神木 [Z]",
+      "ubertip": "訓練: 虛空大法師\n虛空大法師:\n攻擊: 英雄 (400 rng, 50 dps)\n裝甲: 輕甲 (3)\n生命值: 650\n能力:\n-焚化( +7傷害/每次攻擊)\n-腐蝕光環 (-4防)"
+    },
+    {
+      "id": "h04T",
+      "name": "腐敗之眼",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "rC",
+      "cost": {
+        "gold": 500,
+        "lumber": 1350
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 腐敗之眼 [X]",
+      "ubertip": "傳說建築\n\n能力: 腐化凝視\n降低所有敵方單位護甲12點，持續20秒\n\n冷卻時間: 50 秒"
+    },
+    {
+      "id": "h04R",
+      "name": "遺忘觸手",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "rC",
+      "cost": {
+        "gold": 260,
+        "lumber": 420
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 遺忘觸手 [F]",
+      "ubertip": "能力: 觸手監獄\n在一個隨機敵方單位周圍製造 6 個攻擊性觸手。\n\n冷卻時間: 12 秒"
+    },
+    {
+      "id": "h04K",
+      "name": "痛苦之井",
+      "race_index": 7,
+      "race": "墮落",
+      "kind": "rC",
+      "cost": {
+        "gold": 275,
+        "lumber": 420
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 痛苦之井 [D]",
+      "ubertip": "能力: 痛苦之觸\n對隨機一個敵方單位造成 200 點法術傷害。\n\n冷卻時間: 4 秒"
+    },
+    {
+      "id": "h088",
+      "name": "月亮神殿",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 190,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "e007",
+      "is_p_flagged": false,
+      "tip": "建造 月亮神殿 [W]",
+      "ubertip": "訓練: 德魯伊\n升級: 1\n\n德魯伊:\n攻擊: 混沌 (375 rng, 26 dps)\n裝甲: 無裝甲 (1)\n生命值: 325\n能力:\n-綑綁 (5秒, 15dps)\n-濺射傷害 (30%)"
+    },
+    {
+      "id": "h07D",
+      "name": "月亮祭壇",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 260,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h088",
+      "spawn_unit_id": "e00J",
+      "is_p_flagged": false,
+      "tip": "升級成 月亮祭壇 [R]",
+      "ubertip": "訓練: 大德魯伊長老\n\n大德魯伊長老:\n攻擊: 混亂 (425 rng, 50 dps)\n裝甲: 無裝甲 (3)\n生命值: 550\n能力:\n-質量糾纏 (8秒, 35dps)\n-濺射傷害 (55%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h07M",
+      "name": "陰影之屋",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01Z",
+      "is_p_flagged": false,
+      "tip": "建造 陰影之屋 [E]",
+      "ubertip": "訓練: 刺客\n升級: 2\n\n刺客:\n攻擊: 穿刺 (350 rng, 30 dps)\n裝甲: 中甲 (1)\n生命值: 375\n能力:\n-迴避 (15%)\n-反饋 (40法力, x1.7)\n-背刺 (100 傷害)"
+    },
+    {
+      "id": "h07L",
+      "name": "影之公會",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 175,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h07M",
+      "spawn_unit_id": "n020",
+      "is_p_flagged": false,
+      "tip": "升級成 影之公會 [R]",
+      "ubertip": "訓練: 暗殺者\n升級: 1\n\n暗殺者:\n攻擊: 穿刺 (350 rng, 60 dps)\n裝甲: 中甲 (2)\n生命值: 575\n能力:\n-迴避 (25%)\n-反饋 (60法力, x2.2)\n-背刺 (200 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h028",
+      "name": "暗影庭園",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 455,
+        "lumber": 400
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h07L",
+      "spawn_unit_id": "n02G",
+      "is_p_flagged": false,
+      "tip": "升級成 暗影庭園 [R]",
+      "ubertip": "傳說建築\n訓練: 阿爾法\n\n阿爾法:\n攻擊: 混沌 (550 rng, 120 dps)\n裝甲: 輕甲 (7)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-靈動 (40%閃避)\n-噬魔 (100法力)\n-Atomic (650傷害)\n-影襲 (575傷害)\n-刺心 (20%,2倍傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h07O",
+      "name": "石頭人營",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 230,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "e00B",
+      "is_p_flagged": false,
+      "tip": "建造 石頭人營 [R]",
+      "ubertip": "訓練: 石巨人\n升級: 1\n\n石巨人:\n攻擊: 普通 (近戰, 60 dps)\n裝甲: 中甲 (7)\n生命值: 600\n能力:\n-硬化皮膚 (50%, 抵擋35傷害)"
+    },
+    {
+      "id": "h07N",
+      "name": "山之古",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 280,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h07O",
+      "spawn_unit_id": "e00A",
+      "is_p_flagged": false,
+      "tip": "升級成 山之古 [R]",
+      "ubertip": "訓練: 山地巨人\n\n山地巨人:\n攻擊: 普通 (近戰, 80 dps)\n裝甲: 中甲 (11)\n生命值: 1000\n能力:\n-硬化皮膚 (75%, 抵擋50傷害)\n-粉碎 (25%, 100 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h011",
+      "name": "暗夜精靈攻城工廠",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "oC",
+      "cost": {
+        "gold": 285,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "e002",
+      "is_p_flagged": false,
+      "tip": "建造 暗夜精靈攻城工廠 [S]",
+      "ubertip": "訓練: 擲刃者\n\n擲刃者:\n攻擊: 攻城 (1000 rng, 26 dps)\n裝甲: 重甲 (2)\n生命值: 400\n能力:\n-無法攻擊飛行單位\n-彈跳攻擊 (4 目標)"
+    },
+    {
+      "id": "h00S",
+      "name": "獵人大廳",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 150,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "e001",
+      "is_p_flagged": false,
+      "tip": "建造 獵人大廳 [Q]",
+      "ubertip": "訓練: 女獵手\n升級: 2\n\n女獵手:\n攻擊: 穿刺 (400 rng, 27 dps)\n裝甲: 輕甲 (1)\n生命值: 300\n能力:\n-迴避 (8%)"
+    },
+    {
+      "id": "h03D",
+      "name": "遊俠大廳",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h00S",
+      "spawn_unit_id": "e003",
+      "is_p_flagged": false,
+      "tip": "升級成 遊俠大廳 [R]",
+      "ubertip": "訓練: 遊俠\n升級: 1\n\n遊俠:\n攻擊: 穿刺 (425 rng, 50 dps)\n裝甲: 輕甲 (3)\n生命值: 500\n能力:\n-多重射擊 (3 目標)\n-迴避 (15%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h03E",
+      "name": "亞馬遜大廳",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "EC",
+      "cost": {
+        "gold": 400,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h03D",
+      "spawn_unit_id": "e004",
+      "is_p_flagged": true,
+      "tip": "升級成 亞馬遜大廳 [R]",
+      "ubertip": "傳說建築\n訓練: 亞馬遜女王\n\n亞馬遜女王:\n攻擊: 穿刺 (460 rng, 100 dps)\n裝甲: 輕甲 (5)\n生命值: 900\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-多重射擊 (7 目標)\n-迴避 (25%)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h00B",
+      "name": "奇蹟之泉",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 260,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "e000",
+      "is_p_flagged": false,
+      "tip": "建造 奇蹟之泉 [A]",
+      "ubertip": "訓練: 精靈龍\n\n精靈龍:\n攻擊: 魔法 (350 rng, 28 dps)\n裝甲: 輕甲 (2)\n生命值: 460\n能力:\n-飛行\n-治癒 (175 hp)\n-反饋 (25 法力)"
+    },
+    {
+      "id": "h073",
+      "name": "林精之屋",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 8,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "e00I",
+      "is_p_flagged": false,
+      "tip": "建造 林精之屋 [Z]",
+      "ubertip": "訓練: 林精\n\n林精:\n攻擊: 魔法 (500 rng, 42 dps)\n裝甲: 重甲 (4)\n生命值: 525\n能力:\n-毒素投擲\n-樹藤招喚 (25%機率綑綁3秒)"
+    },
+    {
+      "id": "h07H",
+      "name": "荒野尖碑",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 220,
+        "lumber": 300
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 荒野尖碑 [F]",
+      "ubertip": "能力: 荒野祝福\n祝福一個友方隨機單位，使其永久獲得 55% 的法術傷害減免，並有 50% 的機率將受到的攻擊傷害降低 40。\n\n冷卻時間: 6 秒"
+    },
+    {
+      "id": "h08P",
+      "name": "祝福之井",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 225,
+        "lumber": 600
+      },
+      "build_time_seconds": 2,
+      "hp": 1000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 祝福之井 [D]",
+      "ubertip": "能力: 月光祝福\n祝福一個隨機友方單位周圍的一切被攻擊。 受祝福的單位在 6 秒內恢復 175 點生命值、50 點法力值和 +6 護甲值。\n\n冷卻時間: 20 秒"
+    },
+    {
+      "id": "h07I",
+      "name": "星隕方尖碑",
+      "race_index": 8,
+      "race": "夜精靈",
+      "kind": "rC",
+      "cost": {
+        "gold": 650,
+        "lumber": 1350
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 星隕方尖碑 [X]",
+      "ubertip": "傳說建築\n\n能力: 星落\n星星從天而降，隨機一個敵方單位周圍會對其區域內的所有敵人造成傷害，持續 9 秒，造成 50 dps 的法術傷害。 建築物只受到這種損害的 40%。\n\n冷卻時間: 32 秒"
+    },
+    {
+      "id": "h05T",
+      "name": "火槍駐地",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 220,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "z002",
+      "is_p_flagged": false,
+      "tip": "建造 火槍駐地 [R]",
+      "ubertip": "訓練: 火槍手\n升級: 1\n\n火槍手:\n攻擊: 混亂 (70 rng, 37 dps)\n裝甲: 輕甲 (4)\n生命值: 500\n能力:\n-無法攻擊飛行單位\n-直線傷害\n-爆炸 (75 傷害)"
+    },
+    {
+      "id": "h09P",
+      "name": "兵工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 140,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h05T",
+      "spawn_unit_id": "z003",
+      "is_p_flagged": false,
+      "tip": "升級成 兵工廠 [R]",
+      "ubertip": "訓練: 榴彈火槍手\n\n榴彈火槍手:\n攻擊: 混亂 (70 rng, 66 dps)\n裝甲: 輕甲 (7)\n生命值: 700\n能力:\n-無法攻擊飛行單位\n-直線傷害\n-爆炸 (125 傷害)\n-星界手榴彈\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05U",
+      "name": "鋼彈製造廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 400,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "S",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01T",
+      "is_p_flagged": false,
+      "tip": "建造 鋼彈製造廠 [S]",
+      "ubertip": "訓練: 掠奪者鋼彈\n\n掠奪者鋼彈:\n攻擊: 穿刺 (450 rng, 75 dps)\n裝甲: 中甲 (10)\n生命值: 750\n能力:\n-刺激包\n-濺射傷害 (50%, 15%)\n-震盪殼 (1 s)"
+    },
+    {
+      "id": "h05M",
+      "name": "自爆機甲工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01V",
+      "is_p_flagged": false,
+      "tip": "建造 自爆機甲工廠 [E]",
+      "ubertip": "訓練: 自爆機甲\n\n自爆機甲:\n裝甲: 無裝甲 (5)\n生命值: 225\n能力:\n-自爆 (300 傷害)\n-引爆 (150傷害)"
+    },
+    {
+      "id": "h05J",
+      "name": "戰鬥機工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 190,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Q",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "h06Q",
+      "is_p_flagged": false,
+      "tip": "建造 戰鬥機工廠 [Q]",
+      "ubertip": "訓練: 黑鷹直升機\n升級: 1\n\n黑鷹直升機:\n攻擊: 穿刺 (500 rng, 25 dps)\n攻擊: 攻城 (400 rng, 45 dps)\n裝甲: 輕甲 (4)\n生命值: 300\n能力:\n-飛行\n-雙重攻擊 (攻城, 穿刺)\n-對空飛彈"
+    },
+    {
+      "id": "h09L",
+      "name": "阿帕契直升機工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 180,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h05J",
+      "spawn_unit_id": "h06R",
+      "is_p_flagged": false,
+      "tip": "升級成 阿帕契直升機工廠 [R]",
+      "ubertip": "訓練: 阿帕契直升機\n\n阿帕契直升機:\n攻擊: 穿刺 (500 rng, 42 dps)\n攻擊: 攻城 (400 rng, 60 dps)\n裝甲: 輕甲 (6)\n生命值: 625\n能力:\n-飛行\n-雙重攻擊 (攻城, 穿刺)\n-對空飛彈 \n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05V",
+      "name": "魔像工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 270,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1300,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "A",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "n01X",
+      "is_p_flagged": false,
+      "tip": "建造 魔像工廠 [A]",
+      "ubertip": "訓練: 鐵巨人\n升級: 1\n\n鐵巨人:\n攻擊: 英雄 (近戰, 46 dps)\n裝甲: 中甲 (12)\n生命值: 525\n能力:\n-法術抗性 (30%)\n-粉碎 (25%, 60 傷害)\n-重擊 (25%, 40傷害, 2秒)"
+    },
+    {
+      "id": "h097",
+      "name": "珍貴魔像工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 480,
+        "lumber": 400
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h05V",
+      "spawn_unit_id": "n024",
+      "is_p_flagged": true,
+      "tip": "升級成 珍貴魔像工廠 [R]",
+      "ubertip": "傳說建築\n訓練: 金剛魔像\n\n金剛魔像:\n攻擊: 英雄 (近戰, 92 dps)\n裝甲: 神聖 (15)\n生命值: 1000\n能力:\n-免疫\n-法術抗性 (90%)\n-重擊 (50%, 100傷害, 2秒)\n-粉碎 (50%, 150 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05X",
+      "name": "坦克工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 180,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1200,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "W",
+      "requirements": [],
+      "previous_building_id": null,
+      "spawn_unit_id": "h06T",
+      "is_p_flagged": false,
+      "tip": "建造 坦克工廠 [W]",
+      "ubertip": "訓練: 輕型坦克\n升級: 3\n\n輕型坦克:\n攻擊: 普通 (375 rng, 33 dps)\n裝甲: 重甲 (5)\n生命值: 400\n能力:\n-無法攻擊飛行單位\n-輕型坦克 裝甲 (-12 傷害)"
+    },
+    {
+      "id": "h09I",
+      "name": "突擊坦克工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 200,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "E",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h05X",
+      "spawn_unit_id": "h099",
+      "is_p_flagged": false,
+      "tip": "升級成 突擊坦克工廠 [E]",
+      "ubertip": "訓練: 突擊坦克\n\n突擊坦克:\n攻擊: 混亂 (550 rng, 50 dps)\n裝甲: 重甲 (8)\n生命值: 700\n能力:\n-無法攻擊飛行單位\n-濺射傷害\n-中甲坦克裝甲 (-18 傷害)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h09B",
+      "name": "重型坦克工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 250,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1500,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h05X",
+      "spawn_unit_id": "h06S",
+      "is_p_flagged": false,
+      "tip": "升級成 重型坦克工廠 [R]",
+      "ubertip": "訓練: 重型坦克\n升級: 1\n\n重型坦克:\n攻擊: 普通 (400 rng, 71 dps)\n裝甲: 重甲 (8)\n生命值: 800\n能力:\n-無法攻擊飛行單位\n-重型坦克 裝甲 (-24 傷害)\n-AA火箭炮 (30 dps)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h09H",
+      "name": "M1A2戰車工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "EC",
+      "cost": {
+        "gold": 400,
+        "lumber": 375
+      },
+      "build_time_seconds": 1,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h09B",
+      "spawn_unit_id": "h002",
+      "is_p_flagged": true,
+      "tip": "升級成 M1A2戰車工廠 [R]",
+      "ubertip": "傳說建築\n訓練: M1A2戰車\n\nM1A2戰車:\n攻擊: 普通 (550 rng, 100 dps)\n裝甲: 重甲 (10)\n生命值: 1000\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-合金坦克裝甲 (-28 傷害)\n-對空火箭炮III (100 dps)\n-砲擊擴散傷害\n-燃燒火砲 (24dps)\n\n您必須先關閉單位生產才能升級！"
+    },
+    {
+      "id": "h05L",
+      "name": "電磁坦克工廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "Wc",
+      "cost": {
+        "gold": 290,
+        "lumber": null
+      },
+      "build_time_seconds": 1,
+      "hp": 1400,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "Z",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": "h01H",
+      "is_p_flagged": false,
+      "tip": "建造 電磁坦克工廠 [Z]",
+      "ubertip": "訓練: 電磁坦克\n\n電磁坦克:\n攻擊: 魔法 (400 rng, 50 dps)\n裝甲: 重甲 (6)\n生命值: 600\n能力:\n-電磁干擾 (-12%)\n-電磁脈衝 (25%)\n-電磁裝甲 (-40%法術傷害)"
+    },
+    {
+      "id": "h09T",
+      "name": "發電站",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "rC",
+      "cost": {
+        "gold": 340,
+        "lumber": 1050
+      },
+      "build_time_seconds": 2,
+      "hp": 1100,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "D",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 發電站 [D]",
+      "ubertip": "能力: 電力建築\n為 180 範圍內的所有建築物提供能量，使它們獲得 +4 護甲。 強化建築有機會從它們身上移除負面增益效果。 此外攻擊塔獲得 +20% 傷害，特殊建築能獲得15% 法力恢復。 生產單位建築物可以訓練更強大的單位\n-100 額外生命值\n-2 額外護甲\n-25% 額外傷害"
+    },
+    {
+      "id": "h069",
+      "name": "核電廠",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "rC",
+      "cost": {
+        "gold": 475,
+        "lumber": 1350
+      },
+      "build_time_seconds": 2,
+      "hp": 2000,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "X",
+      "requirements": [
+        {
+          "upgrade_id": "tec3",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": true,
+      "tip": "建造 核電廠 [X]",
+      "ubertip": "傳說建築\n\n能力:\n-核能強化\n為 180 範圍內的建築增加 6 點護甲且有機會移除負面狀態。特殊建築能獲得25% 法力恢復。生產建築可以訓練更強大的單位，額外增加 300 生命值、 15% 攻速、3 點護甲和 35% 傷害。\n-維修技術人員\n每 60 秒維修人員會出廠區巡視建築，持續 120 秒。\n-反應爐保護系統\n為300範圍所有建築提供5點生命恢復。"
+    },
+    {
+      "id": "h06J",
+      "name": "藍盾發電機",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "rC",
+      "cost": {
+        "gold": 190,
+        "lumber": 270
+      },
+      "build_time_seconds": 2,
+      "hp": 900,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "F",
+      "requirements": [
+        {
+          "upgrade_id": "tec1",
+          "count": 1
+        }
+      ],
+      "previous_building_id": null,
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "建造 藍盾發電機 [F]",
+      "ubertip": "升級: 1\n\n能力: 能量護盾\n用能量為隨機友方單位提供護盾，使其+2 護甲。 下次該單位成為負面建築能力的目標時，該能力將不會產生任何效果並且護盾將消失。 有額外的機會瞄準還沒有護盾的單位。\n\n冷卻時間: 7 秒"
+    },
+    {
+      "id": "h05R",
+      "name": "紅盾發電機",
+      "race_index": 9,
+      "race": "機械",
+      "kind": "IC",
+      "cost": {
+        "gold": 140,
+        "lumber": 130
+      },
+      "build_time_seconds": 2,
+      "hp": 1100,
+      "armor": 5,
+      "armor_type": "fort",
+      "hotkey": "R",
+      "requirements": [
+        {
+          "upgrade_id": "tec2",
+          "count": 1
+        }
+      ],
+      "previous_building_id": "h06J",
+      "spawn_unit_id": null,
+      "is_p_flagged": false,
+      "tip": "升級成 紅盾發電機 [R]",
+      "ubertip": "能力: 高級能量護盾\n用能量為隨機友方單位提供護盾，使其 +4 護甲。 在接下來的兩次此單位被負面建築能力作為目標時，該能力將不會產生任何效果。 此外，該單位下次成為負面建築能力的目標時，將獲得 100 點生命值。 有額外的機會瞄準還沒有護盾的單位。\n\n冷卻時間: 7 秒"
+    }
+  ]
+}
