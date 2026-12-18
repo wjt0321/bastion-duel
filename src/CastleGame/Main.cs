@@ -3386,6 +3386,17 @@ public partial class Main : Control
         _adviceCacheValid = false;
         ResetMapInteraction();
         var scrollSpawnPoint = ShowcasePoint(PlacementPlot.Upper, 0.34);
+        // With the adopted 10s h037 cycle a crusader spawns at tick 275, long
+        // before the I005 scroll first goes on sale at 30s (tick 750). Start
+        // the church after the scroll is stocked so the fresh unit and the
+        // enabled shop card are visible in the same frame.
+        for (var tick = 0; tick < 800 && _sim.GetShopStock("I005") is not { Count: > 0 }; tick++)
+        {
+            _sim.Step();
+        }
+        Require(
+            _sim.GetShopStock("I005") is { Count: > 0 },
+            "scroll fixture must wait for I005 to go on sale.");
         Require(
             _sim.TryPlayerPlace("h037", scrollSpawnPoint.X, scrollSpawnPoint.Y, out var scrollPlaceMessage),
             "scroll fixture must place h037: " + scrollPlaceMessage);

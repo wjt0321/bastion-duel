@@ -48,6 +48,20 @@ public class ProductionTornadoSlowAuraTests
         Assert.Equal("hfoo", friendly.Definition.Id);
         Assert.Equal(1.0, sim.GetProductionMoveSpeedFactor(friendly.InstanceId), 6);
 
+        // The 10s production cycle would otherwise feed both sides new waves
+        // every 250 ticks. Isolate the walker: stop the friendly barracks,
+        // freeze the single friendly hfoo at its spawn, and destroy the enemy
+        // barracks so no later wave intercepts the walker before the aura.
+        var friendlyBarracks = Assert.Single(
+            sim.Player.Slots.OfType<BuildingState>(),
+            building => building.Definition.Id == "h000");
+        Assert.True(sim.TrySetPlayerAutoSpawn(friendlyBarracks.SlotIndex, false, out var stopped), stopped);
+        friendly.StunTicksRemaining = 100_000;
+        var enemyBarracks = Assert.Single(
+            sim.Enemy.Slots.OfType<BuildingState>(),
+            building => building.Definition.Id == "h000");
+        SimHarness.DamageProductionBuilding(sim, enemyBarracks, enemyBarracks.MaxHp, FactionId.Player);
+
         var sawOutside = false;
         for (var tick = 0; tick < 1000; tick++)
         {

@@ -261,6 +261,7 @@ public partial class BattleView : Control
     private static readonly Color StunMarker = Color.FromHtml("#ffe08a");
     private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
     private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
+    private static readonly Color SpawnShieldRing = new(0.55f, 0.9f, 1f, 0.9f);
     private static readonly Color VisualAuraRing = new(0.98f, 0.88f, 0.58f, 0.42f);
     private static readonly Color VisualAuraGlow = new(0.98f, 0.88f, 0.58f, 0.14f);
     private static readonly Color ArmorAuraRing = new(0.55f, 0.82f, 1f, 0.16f);
@@ -1390,6 +1391,13 @@ public partial class BattleView : Control
             if (unit.IsStealthed)
             {
                 DrawArc(center, radius + 5f, 0f, Mathf.Tau, 40, StealthRing, 1.5f, true);
+            }
+
+            if (unit.IsSpawnProtected)
+            {
+                // Materializing spawn-protection shield: protected units
+                // hold position and cannot be targeted until the ring fades.
+                DrawArc(center, radius + 4f, 0f, Mathf.Tau, 40, SpawnShieldRing, 2f, true);
             }
 
             if (unit.IsRooted)

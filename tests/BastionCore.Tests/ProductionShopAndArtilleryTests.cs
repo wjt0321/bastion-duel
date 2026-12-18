@@ -39,9 +39,9 @@ public class ProductionShopAndArtilleryTests
     public void ConsumablesDeductStockAndGoldOnlyOnSuccess(string id, int seconds, int capacity, int refill, int cost)
     {
         var sim = Match();
-        SimHarness.StepTicks(sim, seconds * 25 - 526);
+        SimHarness.StepTicks(sim, seconds * 25 - 276);
         Assert.True(sim.TryPlayerAction("h000", out _));
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275);
         var footman = Assert.Single(sim.Units);
         bool Buy() => id == "I005"
             ? sim.TryPlayerUseHealingScroll(footman.X, footman.Y, out _)

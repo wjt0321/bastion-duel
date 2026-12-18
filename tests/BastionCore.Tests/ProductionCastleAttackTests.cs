@@ -197,6 +197,11 @@ public class ProductionCastleAttackTests
 
         Assert.NotNull(rifleman);
         Assert.Equal(BattleLane.Single, rifleman!.Lane);
+        for (var tick = 0; tick < 100 && rifleman.IsSpawnProtected; tick++)
+        {
+            sim.Step();
+        }
+        Assert.False(rifleman.IsSpawnProtected);
 
         // The old ordering stopped this rifleman at x≈523, deep inside the
         // player's half, because the enemy bottom structure edge was 46px
@@ -305,6 +310,11 @@ public class ProductionCastleAttackTests
         Assert.NotNull(victim);
         Assert.Equal(BattleLane.Single, rifleman!.Lane);
         Assert.Equal(BattleLane.Single, victim!.Lane);
+
+        // Both units spawned on the same tick; let the 1.5s spawn
+        // protection expire before staging the duel, otherwise the rifleman
+        // cannot acquire the target and walks past it.
+        SimHarness.StepTicks(sim, 40);
 
         // Stage the end of a duel: the rifleman is at x=500 (still short
         // of weapon range to the enemy structure) and the last enemy melee

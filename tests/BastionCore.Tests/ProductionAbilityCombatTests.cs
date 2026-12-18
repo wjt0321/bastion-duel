@@ -20,20 +20,22 @@ public class ProductionAbilityCombatTests
             Assert.True(sim.TryPlayerUpgrade("h038", index, out _));
         }
 
-        // Synchronize all first spawns so no one is already fighting or healing.
-        SimHarness.StepTicks(sim, 525);
+        // Round 35 paladins use a 22s cycle (complete at 50, first at 600).
+        // Place the three barracks at tick 325 so their 10s-cycle first spawn
+        // lands on that same tick, then wait out the 1.5s spawn protection.
+        SimHarness.StepTicks(sim, 300);
         for (var index = 0; index < 3; index++)
         {
             Assert.True(sim.TryPlayerAction("h000", out _));
         }
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275 + 45);
         foreach (var unit in sim.Units)
         {
             unit.X = 700;
             unit.Y = 492;
         }
         var caster = sim.Units.First(u => u.Definition.Id == "h03C");
-        Assert.InRange(caster.Mana, 200, 200.1);
+        Assert.InRange(caster.Mana, 200, 205);
         return (sim, caster, sim.Units.Where(u => u.Definition.Id == "hfoo").ToArray());
     }
 
@@ -158,14 +160,12 @@ public class ProductionAbilityCombatTests
     {
         var sim = Match();
         Assert.True(sim.TryPlayerAction("h00K", out _));
-        SimHarness.StepTicks(sim, 25);
         Assert.True(sim.TryPlayerAction("h037", out _));
-        SimHarness.StepTicks(sim, 225);
         for (var index = 0; index < 3; index++)
         {
             Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         }
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275 + 45);
         var warlock = sim.Units.Single(u => u.Definition.Id == "n005");
         var crusader = sim.Units.Single(u => u.Definition.Id == "h03B");
         var enemies = sim.Units.Where(u => u.Owner == FactionId.Enemy).ToArray();
@@ -243,9 +243,9 @@ public class ProductionAbilityCombatTests
     public void ManaRuneAppliesOnlyToBuildingsAndTwoHornsRefreshOneBuff()
     {
         var sim = Match();
-        SimHarness.StepTicks(sim, 750);
+        SimHarness.StepTicks(sim, 1225);
         Assert.True(sim.TryPlayerAction("h037", out _));
-        SimHarness.StepTicks(sim, 690);
+        SimHarness.StepTicks(sim, 215);
         Assert.True(sim.TryPlayerPlace("h010", 576, 360, out _));
         Assert.True(sim.TryPlayerPlace("h010", 800, 725, out _));
         SimHarness.StepTicks(sim, 60);
@@ -277,12 +277,20 @@ public class ProductionAbilityCombatTests
             SimHarness.StepTicks(sim, 25);
             Assert.True(sim.TryPlayerUpgrade("h09J", 0, out _));
         }
-        SimHarness.StepTicks(sim, fork ? 775 : 225);
+        // Sync the seven enemy h000 first spawns (place + 25 + 250) with the
+        // single player attacker: h006 spawns at 25 + 250 = 275 (place the
+        // enemy barracks at tick 0), while h09J spawns at 50 + 650 = 700 under
+        // its round 35 26s cycle (place the enemy barracks at tick 425). Then
+        // wait 40 ticks for the 1.5s spawn protection to expire.
+        if (fork)
+        {
+            SimHarness.StepTicks(sim, 400);
+        }
         for (var index = 0; index < 7; index++)
         {
             Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         }
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275 + 40);
         var attacker = sim.Units.Single(u => u.Owner == FactionId.Player);
         attacker.X = 700;
         attacker.Y = 492;

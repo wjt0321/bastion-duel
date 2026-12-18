@@ -1185,6 +1185,33 @@ public static class GameDataLoader
             }
         }
 
+        var spawnProtectionSeconds = dto.SpawnProtectionSeconds ?? 0.0;
+        var unitWeaponDamageMultiplier = dto.UnitWeaponDamageMultiplier ?? 1.0;
+        var maxAliveUnits = dto.MaxAliveUnits ?? 0;
+        if (maxAliveUnits < 0 ||
+            !double.IsFinite(spawnProtectionSeconds) || spawnProtectionSeconds < 0 ||
+            !double.IsFinite(unitWeaponDamageMultiplier) || unitWeaponDamageMultiplier <= 0)
+        {
+            throw new InvalidDataException(
+                $"Production preset has invalid spawn_protection_seconds, unit_weapon_damage_multiplier or max_alive_units values in {path}.");
+        }
+
+        var spawnIntervalByBuilding = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (dto.SpawnIntervalSecondsByBuildingId is not null)
+        {
+            foreach (var (buildingId, seconds) in dto.SpawnIntervalSecondsByBuildingId)
+            {
+                if (string.IsNullOrWhiteSpace(buildingId) ||
+                    !double.IsFinite(seconds) || seconds <= 0)
+                {
+                    throw new InvalidDataException(
+                        $"Production preset has an invalid spawn_interval_seconds_by_building_id entry in {path}.");
+                }
+
+                spawnIntervalByBuilding[buildingId] = seconds;
+            }
+        }
+
         return new ProductionRules(
             dto.StartingFoodCap.Value,
             dto.LegendaryFoodCost.Value,
@@ -1209,6 +1236,10 @@ public static class GameDataLoader
             ReadTechnology(dto.Technology, path))
         {
             ScriptedCasts = new ReadOnlyDictionary<string, ScriptedCastRule>(scriptedCasts),
+            SpawnProtectionSeconds = spawnProtectionSeconds,
+            UnitWeaponDamageMultiplier = unitWeaponDamageMultiplier,
+            MaxAliveUnits = maxAliveUnits,
+            SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(spawnIntervalByBuilding),
         };
     }
 
@@ -1758,6 +1789,10 @@ public static class GameDataLoader
         public int? GuardTowerTargets { get; set; }
         public double? MagicBurstRadius { get; set; }
         public double? MagicBurstDamage { get; set; }
+        public double? SpawnProtectionSeconds { get; set; }
+        public double? UnitWeaponDamageMultiplier { get; set; }
+        public int? MaxAliveUnits { get; set; }
+        public Dictionary<string, double>? SpawnIntervalSecondsByBuildingId { get; set; }
         public Dictionary<string, BuildingCombatDto>? BuildingCombat { get; set; }
         public TechnologyDto? Technology { get; set; }
         public Dictionary<string, ScriptedCastDto>? ScriptedCasts { get; set; }

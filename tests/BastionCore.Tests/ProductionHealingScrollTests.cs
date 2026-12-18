@@ -154,7 +154,9 @@ public class ProductionHealingScrollTests
         Assert.Equal(0, sim.Player.HealingScrollUses);
 
         Assert.True(sim.TryPlayerAction("h000", out var placed), placed);
-        SimHarness.StepTicks(sim, 750);
+        SimHarness.StepTicks(sim, 320);
+        Assert.True(sim.TrySetPlayerAutoSpawn(0, false, out _));
+        SimHarness.StepTicks(sim, 750 - 320);
         var gold = sim.Player.Gold;
         var unit = Assert.Single(sim.Units, candidate => candidate.IsAlive && candidate.Owner == FactionId.Player);
         Assert.Equal(0, unit.Mana);
@@ -184,7 +186,9 @@ public class ProductionHealingScrollTests
         poorData = poorData.WithSlice(poorData.Slice with { StartingGold = 100 });
         var poor = new BattleSimulation(poorData, seed: 5, enableAi: false);
         Assert.True(poor.TryPlayerAction("h000", out var poorPlaced), poorPlaced);
-        SimHarness.StepTicks(poor, 750);
+        SimHarness.StepTicks(poor, 320);
+        Assert.True(poor.TrySetPlayerAutoSpawn(0, false, out _));
+        SimHarness.StepTicks(poor, 750 - 320);
         var balance = poor.Player.Gold;
         var poorUnit = Assert.Single(poor.Units, candidate => candidate.IsAlive && candidate.Owner == FactionId.Player);
         Assert.False(poor.TryPlayerUseHealingScroll(poorUnit.X, poorUnit.Y, out var shortfall));
@@ -199,7 +203,9 @@ public class ProductionHealingScrollTests
     {
         var sim = new BattleSimulation(Profile(), seed: 6, enableAi: false);
         Assert.True(sim.TryPlayerAction("h000", out var placed), placed);
-        SimHarness.StepTicks(sim, 750);
+        SimHarness.StepTicks(sim, 320);
+        Assert.True(sim.TrySetPlayerAutoSpawn(0, false, out _));
+        SimHarness.StepTicks(sim, 750 - 320);
         var unit = Assert.Single(sim.Units, candidate => candidate.IsAlive && candidate.Owner == FactionId.Player);
         var baselineFactor = sim.GetProductionArmorFactor(unit.InstanceId);
         var goldBefore = sim.Player.Gold;

@@ -528,6 +528,7 @@ public class NightElfTests
         var stealthedDamage = stealthedTarget.MaxHp - stealthedTarget.Hp;
         var plainDamage = plainTarget.MaxHp - plainTarget.Hp;
         var expectedBackstab = 100 *
+            Production.Slice.ProductionRules!.UnitWeaponDamageMultiplier *
             AbilityRules.DefenseWeaponFactor(targetDefinition.Abilities.Defense, definition.PrimaryAttack.Type) *
             Production.GetDamageMultiplier(definition.PrimaryAttack.Type, targetDefinition.ArmorType) *
             ArmorFormula.DamageFactor(targetDefinition.Armor);

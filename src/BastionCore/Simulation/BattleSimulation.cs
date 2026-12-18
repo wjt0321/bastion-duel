@@ -284,6 +284,8 @@ public sealed class UnitState
     internal long StealthExpiresAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
     public int AttackCooldownTicksRemaining { get; internal set; }
+    public int SpawnProtectionTicksRemaining { get; internal set; }
+    public bool IsSpawnProtected => SpawnProtectionTicksRemaining > 0;
     public int AbilityCooldownTicksRemaining { get; internal set; }
     public int StunTicksRemaining { get; internal set; }
     public bool IsAlive { get; internal set; } = true;
@@ -1138,6 +1140,7 @@ public sealed partial class BattleSimulation
 
     private void UpdateBuildings(FactionState faction)
     {
+        var maxAliveUnits = SliceOf(faction.Id).ProductionRules?.MaxAliveUnits ?? 0;
         for (var index = 0; index < faction.SlotsMutable.Length; index++)
         {
             var building = faction.SlotsMutable[index];
@@ -1163,6 +1166,13 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
+            if (maxAliveUnits > 0 && CountAliveUnits(faction.Id) >= maxAliveUnits)
+            {
+                // Hold the timer while the field is full so a winning army
+                // cannot bank an unbounded pile at the enemy gate.
+                continue;
+            }
+
             if (building.SpawnRemainingTicks > 0)
             {
                 building.SpawnRemainingTicks--;
@@ -1174,6 +1184,20 @@ public sealed partial class BattleSimulation
                 building.SpawnRemainingTicks = building.SpawnIntervalTicks;
             }
         }
+    }
+
+    private int CountAliveUnits(FactionId owner)
+    {
+        var count = 0;
+        foreach (var unit in _units)
+        {
+            if (unit.IsAlive && unit.Owner == owner)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     public int GetLumberRefund(BuildingDefinition definition)
@@ -1235,6 +1259,13 @@ public sealed partial class BattleSimulation
         var unit = _data.GetUnit(
             definition.SpawnUnitId
             ?? throw new InvalidOperationException($"Building '{definition.Id}' has no spawn unit."));
+        var slice = _data.TryGetRaceSlice(definition.Race, out var raceSlice) ? raceSlice : _slice;
+        if (slice.ProductionRules?.SpawnIntervalSecondsByBuildingId.TryGetValue(definition.Id, out var overrideSeconds) == true &&
+            overrideSeconds > 0)
+        {
+            return ToTicks(overrideSeconds);
+        }
+
         return ToTicks(unit.SpawnIntervalSeconds);
     }
 
@@ -1246,14 +1277,28 @@ public sealed partial class BattleSimulation
                 $"Building '{building.Definition.Id}' has no spawn unit."));
 
         var lane = building.Lane;
+        var production = SliceOf(faction.Id).ProductionRules;
+        var cap = production?.MaxAliveUnits ?? 0;
+        if (cap > 0 && CountAliveUnits(faction.Id) >= cap)
+        {
+            // Immediate construction spawns and temple duplicates must obey
+            // the same field cap as the regular production timer.
+            return;
+        }
+
         var original = SpawnUnitInstance(faction, definition, lane);
-        if (SliceOf(faction.Id).ProductionRules is { } production && !definition.AbilityIds.Contains("A07H"))
+        if (production is not null && !definition.AbilityIds.Contains("A07H"))
         {
             var completedTemples = faction.Slots.Count(
                 slot => slot is { IsUnderConstruction: false } &&
                         slot.Definition.Id == "h05G");
             for (var temple = 0; temple < completedTemples; temple++)
             {
+                if (cap > 0 && CountAliveUnits(faction.Id) >= cap)
+                {
+                    break;
+                }
+
                 if (RollChance(production.HeroTempleDuplicateChancePercent))
                 {
                     SpawnUnitInstance(faction, definition, lane, original);
@@ -1274,6 +1319,11 @@ public sealed partial class BattleSimulation
             : BattleGeometry.EnemySpawnX);
         var y = original?.Y ?? BattleGeometry.SpawnY(lane, _laneSpawnSequence[(int)faction.Id, (int)lane]++);
         var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y);
+        var protectionSeconds = SliceOf(faction.Id).ProductionRules?.SpawnProtectionSeconds ?? 0.0;
+        if (protectionSeconds > 0)
+        {
+            unit.SpawnProtectionTicksRemaining = Math.Max(1, ToTicks(protectionSeconds));
+        }
         if (definition.ManaStart > 0)
         {
             unit.Mana = Math.Min(definition.ManaMax, definition.ManaStart);
@@ -1357,6 +1407,11 @@ public sealed partial class BattleSimulation
                 unit.AttackCooldownTicksRemaining--;
             }
 
+            if (unit.SpawnProtectionTicksRemaining > 0)
+            {
+                unit.SpawnProtectionTicksRemaining--;
+            }
+
             if (unit.RootTicksRemaining > 0)
             {
                 unit.RootTicksRemaining--;
@@ -1375,6 +1430,17 @@ public sealed partial class BattleSimulation
             if (unit.StunTicksRemaining > 0)
             {
                 unit.StunTicksRemaining--;
+                continue;
+            }
+
+            if (unit.SpawnProtectionTicksRemaining > 0)
+            {
+                // Spawn-protected units are still materializing: they hold
+                // position and do not attack or cast until protection reaches
+                // zero. This stops fresh defenders from acting invisibly while
+                // attackers are shelling the castle, and prevents them from
+                // moving out of an attacker's weapon range before the normal
+                // per-tick unit-target pass can reacquire them.
                 continue;
             }
 
@@ -1516,7 +1582,7 @@ public sealed partial class BattleSimulation
             // Stun only suppresses target selection and launch. HP regen is in
             // UpdateUnits and the cooldown above keeps ticking down while
             // stunned, reaching zero and waiting there instead of being reset.
-            if (unit.StunTicksRemaining > 0)
+            if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0)
             {
                 continue;
             }
@@ -1564,6 +1630,7 @@ public sealed partial class BattleSimulation
                 other.Lane != caster.Lane ||
                 !other.IsAlive ||
                 other.IsStealthed ||
+                other.SpawnProtectionTicksRemaining > 0 ||
                 !periodic.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
@@ -1633,7 +1700,8 @@ public sealed partial class BattleSimulation
                 other.Owner == attacker.Owner ||
                 other.Lane != attacker.Lane ||
                 !other.IsAlive ||
-                other.IsStealthed)
+                other.IsStealthed ||
+                other.SpawnProtectionTicksRemaining > 0)
             {
                 continue;
             }
@@ -1770,7 +1838,7 @@ public sealed partial class BattleSimulation
             }
         }
 
-        var rawDamage = RollOutgoingWeaponDamage(attacker, attack);
+        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * UnitWeaponDamageScale(attacker);
         var defense = targetAbilities.Defense;
 
         // 2. Adef reflects ranged pierce back as the base attack hit. Reflected
@@ -1828,7 +1896,7 @@ public sealed partial class BattleSimulation
 
         if (bashBonus > 0 && target.IsAlive)
         {
-            DamageUnit(target, ApplyWeaponFlatDamageRule(target, bashBonus * defenseFactor * multiplier * armorFactor), attacker);
+            DamageUnit(target, ApplyWeaponFlatDamageRule(target, bashBonus * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor), attacker);
             if (target.IsAlive && bashDurationSeconds > 0)
             {
                 _statuses.ApplyStun(
@@ -1843,7 +1911,7 @@ public sealed partial class BattleSimulation
         {
             DamageUnit(
                 target,
-                ApplyWeaponFlatDamageRule(target, backstabDamage * defenseFactor * multiplier * armorFactor),
+                ApplyWeaponFlatDamageRule(target, backstabDamage * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor),
                 attacker);
         }
 
@@ -2053,7 +2121,7 @@ public sealed partial class BattleSimulation
 
     private void DamageUnit(UnitState target, double damage, FactionId attackerOwner)
     {
-        if (!target.IsAlive || damage <= 0)
+        if (!target.IsAlive || damage <= 0 || target.SpawnProtectionTicksRemaining > 0)
         {
             return;
         }
@@ -2091,6 +2159,12 @@ public sealed partial class BattleSimulation
                 : BattleOutcome.EnemyWin;
         }
     }
+
+    /// <summary>
+    /// Scales unit weapon damage without touching castle or spell damage.
+    /// </summary>
+    private double UnitWeaponDamageScale(UnitState attacker) =>
+        SliceOf(attacker.Owner).ProductionRules?.UnitWeaponDamageMultiplier ?? 1.0;
 
     private double RollDamage(AttackProfile attack)
     {

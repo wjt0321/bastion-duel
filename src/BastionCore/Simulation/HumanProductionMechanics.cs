@@ -332,7 +332,8 @@ public sealed partial class BattleSimulation
         {
             var unit = _units[index];
             if (!unit.IsAlive || Outcome != BattleOutcome.Ongoing ||
-                unit.StunTicksRemaining > 0 || unit.AbilityCooldownTicksRemaining > 0)
+                unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0 ||
+                unit.AbilityCooldownTicksRemaining > 0)
             {
                 continue;
             }
@@ -430,6 +431,16 @@ public sealed partial class BattleSimulation
     {
         if (Tick < caster.ResurrectionReadyAt || caster.Mana + 1e-9 < rule.ManaCost)
         {
+            return;
+        }
+
+        var production = SliceOf(caster.Owner).ProductionRules;
+        if (production is not null && production.MaxAliveUnits > 0 &&
+            CountAliveUnits(caster.Owner) >= production.MaxAliveUnits)
+        {
+            // Resurrection adds a unit to the field, so it must obey the same
+            // field cap as training and temple duplication. Leave the corpse,
+            // mana and cooldown untouched when the field is full.
             return;
         }
 

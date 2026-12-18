@@ -112,7 +112,7 @@ public class ProductionHumanTests
         Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
         Assert.Equal(225, sim.Player.Lumber);
         Assert.Equal(0, sim.Player.UnitsSpawned);
-        Assert.Equal(500, sim.Player.Slots[0]!.SpawnRemainingTicks);
+        Assert.Equal(250, sim.Player.Slots[0]!.SpawnRemainingTicks);
         Assert.Equal(420, sim.Player.Gold);
         // IO = 1.0 base + 100 * 0.40 / 100 = 1.4; floor(1.4 * 5) = 7.
         Assert.Equal(7, sim.GetNextIncomeGold(sim.Player));
@@ -165,8 +165,8 @@ public class ProductionHumanTests
         SimHarness.StepTicks(sim, 5);
         Assert.False(upgrading.IsUnderConstruction);
         Assert.True(upgrading.IsAutoSpawnEnabled);
-        Assert.Equal(700, upgrading.SpawnRemainingTicks);
-        SimHarness.StepTicks(sim, 699);
+        Assert.Equal(450, upgrading.SpawnRemainingTicks);
+        SimHarness.StepTicks(sim, 449);
         Assert.DoesNotContain(sim.Units, unit => unit.Definition.Id == "h03A");
         Assert.Equal(1, upgrading.SpawnRemainingTicks);
         sim.Step();
@@ -252,7 +252,7 @@ public class ProductionHumanTests
     {
         var sim = new BattleSimulation(Rich(), seed: 3, enableAi: false);
         Assert.True(sim.TryPlayerAction("h037", out _));
-        SimHarness.StepTicks(sim, 750);
+        SimHarness.StepTicks(sim, 320);
         var crusader = Assert.Single(sim.Units, unit => unit.Definition.Id == "h03B");
         Assert.Equal(0, sim.GetProductionArmorBonus(crusader.InstanceId));
         sim.ApplySpellDamage(crusader, crusader, 100);
@@ -262,7 +262,7 @@ public class ProductionHumanTests
 
         var magic = new BattleSimulation(Rich(), seed: 3, enableAi: false);
         Assert.True(magic.TryPlayerAction("h00K", out _));
-        SimHarness.StepTicks(magic, 775);
+        SimHarness.StepTicks(magic, 320);
         var warlock = Assert.Single(magic.Units, unit => unit.Definition.Id == "n005");
         Assert.Equal(1.0, magic.GetProductionManaRegenBonus(warlock.InstanceId));
     }
@@ -276,7 +276,7 @@ public class ProductionHumanTests
         {
             Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         }
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275);
         Assert.Equal(4, sim.Enemy.UnitsSpawned);
         SimHarness.StepUntil(sim, () => sim.Units.Any(unit => unit.Hp < unit.MaxHp), 600);
         Assert.Equal(3, sim.Units.Count(unit => unit.Hp < unit.MaxHp));
@@ -579,7 +579,8 @@ public class ProductionHumanTests
         });
         var sim = new BattleSimulation(data, seed: 13, enableAi: true);
         for (var tick = 0; tick < 4000 &&
-                            !sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy); tick++)
+                            (!sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy) ||
+                             sim.GetShopStock("I006") is not { Count: > 0 }); tick++)
         {
             sim.Step();
         }
@@ -707,10 +708,15 @@ public class ProductionHumanTests
         Assert.Equal(regenBefore, casterSim.GetProductionManaRegenRate(caster.InstanceId), 6);
 
         var moveSim = new BattleSimulation(Rich(), seed: 5, enableAi: false);
-        SimHarness.StepTicks(moveSim, 225);
+        SimHarness.StepTicks(moveSim, 475);
         Assert.True(moveSim.TryPlayerAction("h000", out var builtMover), builtMover);
-        SimHarness.StepTicks(moveSim, 525);
+        SimHarness.StepTicks(moveSim, 275);
         var mover = moveSim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Player);
+        for (var tick = 0; tick < 100 && mover.IsSpawnProtected; tick++)
+        {
+            moveSim.Step();
+        }
+        Assert.False(mover.IsSpawnProtected);
         var x0 = mover.X;
         moveSim.Step();
         var normalStep = mover.X - x0;
@@ -732,7 +738,9 @@ public class ProductionHumanTests
         });
         var sim = new BattleSimulation(data, seed: 14, enableAi: true);
         for (var tick = 0; tick < 4000 &&
-                            !sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy); tick++)
+                            (!sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy) ||
+                             sim.GetShopStock("I006") is not { Count: > 0 } ||
+                             sim.GetShopStock("I00J") is not { Count: > 0 }); tick++)
         {
             sim.Step();
         }
@@ -839,7 +847,7 @@ public class ProductionHumanTests
         var sim = new BattleSimulation(Rich(), seed: 2, enableAi: false);
         SimHarness.StepTicks(sim, 15000);
         Assert.True(sim.TryPlayerAction("h000", out var built), built);
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275);
         var fighter = Assert.Single(sim.Units);
         Assert.True(sim.TrySetPlayerAutoSpawn(0, false, out _));
         var baseline = sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId);
@@ -1080,7 +1088,7 @@ public class ProductionHumanTests
         SimHarness.StepTicks(sim, 2250);
         Assert.True(sim.TryPlayerPlaceItem("I001", 800, 300, out _));
         Assert.True(sim.TryPlayerAction("h000", out _));
-        SimHarness.StepTicks(sim, 525);
+        SimHarness.StepTicks(sim, 275);
         var unit = Assert.Single(sim.Units);
         unit.X = 1299;
         unit.Y = 300;

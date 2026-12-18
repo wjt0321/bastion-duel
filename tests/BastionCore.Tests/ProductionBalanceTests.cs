@@ -20,19 +20,19 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("h000", "hfoo", 525, 1025)]
-    [InlineData("h003", "hrif", 575, 1125)]
-    [InlineData("h004", "hmtm", 650, 1275)]
-    [InlineData("h015", "h016", 700, 1375)]
-    [InlineData("h037", "h03B", 750, 1475)]
-    [InlineData("h006", "h013", 750, 1475)]
-    [InlineData("h00K", "n005", 775, 1525)]
-    [InlineData("h039", "h03A", 725, 1425)]
-    [InlineData("h036", "h027", 1325, 2625)]
-    [InlineData("h05D", "h0A2", 800, 1575)]
-    [InlineData("h0A1", "h05C", 775, 1525)]
-    [InlineData("h038", "h03C", 1050, 2075)]
-    [InlineData("h09J", "h00Y", 1300, 2575)]
+    [InlineData("h000", "hfoo", 275, 525)]
+    [InlineData("h003", "hrif", 275, 525)]
+    [InlineData("h004", "hmtm", 275, 525)]
+    [InlineData("h015", "h016", 275, 525)]
+    [InlineData("h037", "h03B", 275, 525)]
+    [InlineData("h006", "h013", 275, 525)]
+    [InlineData("h00K", "n005", 275, 525)]
+    [InlineData("h039", "h03A", 475, 925)]
+    [InlineData("h036", "h027", 675, 1325)]
+    [InlineData("h05D", "h0A2", 450, 875)]
+    [InlineData("h0A1", "h05C", 475, 925)]
+    [InlineData("h038", "h03C", 575, 1125)]
+    [InlineData("h09J", "h00Y", 675, 1325)]
     public void BothSidesTrainFullCyclesAfterCompletion(string id, string unitId, int first, int second)
     {
         var sim = Match();
@@ -54,7 +54,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         if (id == "h036")
         {
             Assert.Equal(75, sim.Tick);
-            Assert.Equal(1375, sim.Tick + cycle);
+            Assert.Equal(725, sim.Tick + cycle);
         }
         SimHarness.StepTicks(sim, cycle - 1);
         Assert.Equal(0, sim.Player.UnitsSpawned);
@@ -76,17 +76,17 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var sim = Match();
         Assert.True(sim.TryPlayerAction("h000", out _));
-        SimHarness.StepTicks(sim, 524);
+        SimHarness.StepTicks(sim, 274);
         Assert.Equal(1, sim.Player.Slots[0]!.SpawnRemainingTicks);
         Assert.True(sim.TryPlayerUpgrade("h039", 0, out _));
         sim.Step();
         Assert.Equal(0, sim.Player.UnitsSpawned);
         SimHarness.StepTicks(sim, 24);
-        Assert.Equal(700, sim.Player.Slots[0]!.SpawnRemainingTicks);
-        SimHarness.StepTicks(sim, 699);
+        Assert.Equal(450, sim.Player.Slots[0]!.SpawnRemainingTicks);
+        SimHarness.StepTicks(sim, 449);
         Assert.Equal(0, sim.Player.UnitsSpawned);
         sim.Step();
-        Assert.Equal(1249, sim.Tick);
+        Assert.Equal(749, sim.Tick);
         Assert.Equal("h03A", Assert.Single(sim.Units).Definition.Id);
     }
 
@@ -97,12 +97,12 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(sim.TryPlayerAction("h000", out _));
         SimHarness.StepTicks(sim, 125);
         var building = sim.Player.Slots[0]!;
-        Assert.Equal(400, building.SpawnRemainingTicks);
+        Assert.Equal(150, building.SpawnRemainingTicks);
         Assert.True(sim.TrySetPlayerAutoSpawn(0, false, out _));
         SimHarness.StepTicks(sim, 100);
-        Assert.Equal(400, building.SpawnRemainingTicks);
+        Assert.Equal(150, building.SpawnRemainingTicks);
         Assert.True(sim.TrySetPlayerAutoSpawn(0, true, out _));
-        SimHarness.StepTicks(sim, 399);
+        SimHarness.StepTicks(sim, 149);
         Assert.Equal(1, building.SpawnRemainingTicks);
         Assert.Equal(0, sim.Player.UnitsSpawned);
         sim.Step();
@@ -131,8 +131,8 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(250, 975)]
-    [InlineData(525, 1250)]
+    [InlineData(250, 725)]
+    [InlineData(275, 750)]
     public void OpeningUpgradeTradesInfantryProgressForEarlierGuard(int order, int guardian)
     {
         var sim = new BattleSimulation(Profile, seed: 1, enableAi: false);
@@ -141,7 +141,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         // 500 start - 100 barracks + 20 first-build reward + 7 at ticks 125 and 250.
         Assert.Equal(434, sim.Player.Gold);
         SimHarness.StepTicks(sim, order - 250);
-        var infantry = order == 525 ? 1 : 0;
+        var infantry = order >= 275 ? 1 : 0;
         Assert.Equal(infantry, sim.Player.UnitsSpawned);
         Assert.True(sim.TryPlayerUpgrade("h039", 0, out _));
         SimHarness.StepTicks(sim, guardian - order - 1);
@@ -284,7 +284,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         output.WriteLine($"Opening immediate={immediate} hp={castleHp} first={first} clash={clash} " +
             $"upgrade={upgrade} hit={hit} end={sim.Tick} outcome={sim.Outcome}");
-        Assert.Equal(immediate ? 25L : 525L, first);
+        Assert.Equal(immediate ? 25L : 275L, first);
         // With the 500-gold opening, 175 gold for the first upgrade is already
         // available on tick 1; income rate no longer gates this probe.
         Assert.Equal(1, upgrade);
@@ -329,7 +329,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(sim.TryPlayerAction("h015", out _));
         SimHarness.StepTicks(sim, 25);
         Assert.True(sim.TryPlayerUpgrade("h09J", 3, out _));
-        SimHarness.StepTicks(sim, 500);
+        SimHarness.StepTicks(sim, 250);
         Assert.Equal(3, sim.Player.UnitsSpawned);
         var firstSpawn = sim.Units[0];
         Assert.All(sim.Units, unit =>
@@ -338,7 +338,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal("hfoo", unit.Definition.Id);
             Assert.Equal((firstSpawn.Lane, firstSpawn.X, firstSpawn.Y), (unit.Lane, unit.X, unit.Y));
         });
-        SimHarness.StepTicks(sim, 800);
+        SimHarness.StepTicks(sim, 1050);
         Assert.Single(sim.Units, unit => unit.Definition.Id == "h00Y");
     }
 
@@ -354,8 +354,13 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         var first = sim.Enemy.Slots.First(b => b != null)!;
         var id = first.Definition.Id;
         Assert.NotNull(first.Definition.SpawnUnitId);
-        var expected = placed + first.ConstructionRemainingTicks +
-            (int)(Profile.GetUnit(first.Definition.SpawnUnitId!).SpawnIntervalSeconds * 25);
+        var intervalSeconds = Profile.GetUnit(first.Definition.SpawnUnitId!).SpawnIntervalSeconds;
+        if (Profile.Slice.ProductionRules is { } productionRules &&
+            productionRules.SpawnIntervalSecondsByBuildingId.TryGetValue(id, out var overrideSeconds))
+        {
+            intervalSeconds = overrideSeconds;
+        }
+        var expected = placed + first.ConstructionRemainingTicks + (int)(intervalSeconds * 25);
         SimHarness.StepUntil(sim, () => sim.Enemy.UnitsSpawned > 0, 1500);
         output.WriteLine($"AI seed={seed} site={id} order={placed} expected={expected} first={sim.Tick}");
         Assert.Equal(id, first.Definition.Id);
@@ -390,10 +395,10 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, false, 2)]
-    [InlineData(false, true, 2)]
-    [InlineData(true, false, 3)]
-    [InlineData(true, true, 3)]
+    [InlineData(false, false, 5)]
+    [InlineData(false, true, 3)]
+    [InlineData(true, false, 6)]
+    [InlineData(true, true, 4)]
     public void FirstMinuteProductionIsMeasuredFromTheOrder(bool immediate, bool upgrade, int count)
     {
         var data = Profile.WithSlice(Profile.Slice with { SpawnImmediatelyOnCompletion = immediate, StartingGold = 500 });
@@ -427,10 +432,10 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("h000", barracks.Definition.Id);
         Assert.False(barracks.IsAutoSpawnEnabled);
         SimHarness.StepTicks(sim, 125);
-        Assert.Equal(400, barracks.SpawnRemainingTicks);
+        Assert.Equal(150, barracks.SpawnRemainingTicks);
         Assert.True(sim.TryPlayerUpgrade("h039", 0, out _));
         SimHarness.StepTicks(sim, 25);
         Assert.True(barracks.IsAutoSpawnEnabled);
-        Assert.Equal(700, barracks.SpawnRemainingTicks);
+        Assert.Equal(450, barracks.SpawnRemainingTicks);
     }
 }

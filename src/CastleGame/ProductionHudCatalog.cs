@@ -181,10 +181,15 @@ public static class ProductionHudCatalog
         if (definition.SpawnUnitId is string unitId)
         {
             var unit = data.GetUnit(unitId);
+            var spawnSeconds = production is not null &&
+                production.SpawnIntervalSecondsByBuildingId.TryGetValue(definition.Id, out var overrideSeconds) &&
+                overrideSeconds > 0
+                ? overrideSeconds
+                : unit.SpawnIntervalSeconds;
             sections.Add(new HudSection(
                 $"兵种：{ZhHans.Simplify(unit.Name)}",
                 $"{UnitStatsLine(unit)}\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}" +
-                $"\n完工后首兵及后续周期 {unit.SpawnIntervalSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金" +
+                $"\n完工后首兵及后续周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金" +
                 (unit.IsFlying ? " · 飞行单位" : string.Empty)));
         }
 

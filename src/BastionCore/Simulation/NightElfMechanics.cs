@@ -187,7 +187,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            var rawDamage = RollOutgoingWeaponDamage(attacker, attack);
+            var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * UnitWeaponDamageScale(attacker);
             var defenseFactor = AbilityRules.DefenseWeaponFactor(
                 victim.Definition.Abilities.Defense,
                 attack.Type);

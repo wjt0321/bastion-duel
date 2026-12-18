@@ -54,6 +54,9 @@ internal sealed class TempDataCopy : IDisposable
     public void EditUnits(Action<System.Text.Json.Nodes.JsonObject> edit) =>
         EditDocument("units.json", edit);
 
+    public void EditProduction(string fileName, Action<System.Text.Json.Nodes.JsonObject> edit) =>
+        EditDocument(fileName, edit);
+
     private void EditDocument(string relativePath, Action<System.Text.Json.Nodes.JsonObject> edit)
     {
         var fullPath = System.IO.Path.Combine(Path, relativePath);

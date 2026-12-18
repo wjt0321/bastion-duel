@@ -75,4 +75,30 @@ public sealed record ProductionRules(
 {
     public IReadOnlyDictionary<string, ScriptedCastRule> ScriptedCasts { get; init; } =
         new Dictionary<string, ScriptedCastRule>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Seconds after spawning during which a new unit cannot be targeted or
+    /// damaged. Zero disables spawn protection.
+    /// </summary>
+    public double SpawnProtectionSeconds { get; init; }
+
+    /// <summary>
+    /// Multiplier applied to weapon damage dealt between units. Castle damage
+    /// and spell damage are unaffected. 1.0 keeps the original pacing.
+    /// </summary>
+    public double UnitWeaponDamageMultiplier { get; init; } = 1.0;
+
+    /// <summary>
+    /// Maximum living units this faction may field at once. Production
+    /// timers hold while the cap is reached. Zero disables the cap.
+    /// </summary>
+    public int MaxAliveUnits { get; init; }
+
+    /// <summary>
+    /// Optional per-building spawn interval overrides in seconds, held in the
+    /// hand-written production preset. When present, the effective production
+    /// cadence replaces the canonical unit spawn_interval_seconds.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> SpawnIntervalSecondsByBuildingId { get; init; } =
+        new Dictionary<string, double>(StringComparer.Ordinal);
 }
