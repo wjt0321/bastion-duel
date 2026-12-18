@@ -436,7 +436,7 @@ public sealed partial class BattleSimulation
 
         var production = SliceOf(caster.Owner).ProductionRules;
         if (production is not null && production.MaxAliveUnits > 0 &&
-            CountAliveUnits(caster.Owner) >= production.MaxAliveUnits)
+            GetAliveUnitCount(caster.Owner) >= production.MaxAliveUnits)
         {
             // Resurrection adds a unit to the field, so it must obey the same
             // field cap as training and temple duplication. Leave the corpse,

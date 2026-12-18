@@ -1199,16 +1199,21 @@ public partial class BattleView : Control
         var remaining = Math.Ceiling(building.SpawnRemainingTicks * 10.0 / SimConstants.TicksPerSecond) / 10;
         var spawnLabel = building.IsAutoSpawnEnabled ? "下次出兵" : "已暂停";
         var spawnShort = building.IsAutoSpawnEnabled ? "出兵" : "暂停";
+        var populationBlocked = sim.IsProduction &&
+            building.IsAutoSpawnEnabled &&
+            sim.IsUnitPopulationFull(owner);
         DrawString(
             font,
             new Vector2(rect.Position.X, rect.Position.Y + 60f),
             sim.IsProduction
-                ? $"血 {building.Hp:0}/{building.MaxHp:0} · {spawnShort} {remaining:0.0}s"
+                ? populationBlocked
+                    ? $"血 {building.Hp:0}/{building.MaxHp:0} · 满员暂停"
+                    : $"血 {building.Hp:0}/{building.MaxHp:0} · {spawnShort} {remaining:0.0}s"
                 : $"{spawnLabel} {remaining:0.0}s",
             HorizontalAlignment.Center,
             rect.Size.X,
             sim.IsProduction ? 11 : 13,
-            SoftText);
+            populationBlocked ? InvulnerableText : SoftText);
         DrawProgressBar(
             rect.Position.X + 12f,
             rect.Position.Y + rect.Size.Y - 17f,
@@ -1584,18 +1589,32 @@ public partial class BattleView : Control
             BrightText);
 
         var income = sim.GetNextIncomeGold(faction);
-        var resourceText = $"金 {faction.Gold}　木 {faction.Lumber}　击杀 {faction.Kills}";
+        var aliveUnits = sim.GetAliveUnitCount(owner);
+        var maxAliveUnits = sim.GetMaxAliveUnits(owner);
+        var populationFull = sim.IsUnitPopulationFull(owner);
+        var populationText = maxAliveUnits > 0
+            ? $"人口 {aliveUnits}/{maxAliveUnits}" + (populationFull ? "（已满）" : string.Empty)
+            : string.Empty;
+        var resourceText = $"金 {faction.Gold}　木 {faction.Lumber}　击杀 {faction.Kills}" +
+            (populationText.Length > 0 ? $"　{populationText}" : string.Empty);
         var incomeIntervalSeconds = sim.Data.Slice.IncomeIntervalSeconds;
         var incomeText = $"收入 +{income}/{incomeIntervalSeconds:0.#}秒";
+        if (populationFull)
+        {
+            incomeText += " · 人口已满，出兵计时暂停";
+        }
+
+        var resourceColor = populationFull ? InvulnerableText : SoftText;
+        var incomeColor = populationFull ? InvulnerableText : DimText;
         if (isPlayer)
         {
-            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Left, columnWidth, 16, SoftText);
-            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Left, columnWidth, 13, DimText);
+            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Left, columnWidth, 16, resourceColor);
+            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Left, columnWidth, 13, incomeColor);
         }
         else
         {
-            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Right, columnWidth, 16, SoftText);
-            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Right, columnWidth, 13, DimText);
+            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Right, columnWidth, 16, resourceColor);
+            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Right, columnWidth, 13, incomeColor);
         }
     }
 

@@ -485,4 +485,52 @@ public class ProductionPacingRulesTests
         SimHarness.StepTicks(sim, 60);
         Assert.True(defender.Hp < hpBeforeFight, "Rifleman should damage the reacquired defender.");
     }
+
+    [Fact]
+    public void PopulationQueries_ReportAliveUnitsCapAndFullState()
+    {
+        var data = Rich();
+        data = data.WithSlice(data.Slice with
+        {
+            SpawnImmediatelyOnCompletion = true,
+            ProductionRules = data.Slice.ProductionRules! with { MaxAliveUnits = 2 },
+        });
+        var sim = new BattleSimulation(data, seed: 7, enableAi: false);
+        Assert.Equal(0, sim.GetAliveUnitCount(FactionId.Player));
+        Assert.Equal(0, sim.GetAliveUnitCount(FactionId.Enemy));
+        Assert.Equal(2, sim.GetMaxAliveUnits(FactionId.Player));
+        Assert.Equal(2, sim.GetMaxAliveUnits(FactionId.Enemy));
+        Assert.False(sim.IsUnitPopulationFull(FactionId.Player));
+        Assert.False(sim.IsUnitPopulationFull(FactionId.Enemy));
+
+        for (var index = 0; index < 2; index++)
+        {
+            Assert.True(sim.TryPlayerAction("h000", out _));
+            SimHarness.StepTicks(sim, 25);
+        }
+
+        Assert.Equal(2, sim.GetAliveUnitCount(FactionId.Player));
+        Assert.True(sim.IsUnitPopulationFull(FactionId.Player));
+        Assert.False(sim.IsUnitPopulationFull(FactionId.Enemy));
+
+        // Let spawn protection expire, then kill one unit: the query used by
+        // the HUD must drop below the cap so the full warning clears at once.
+        SimHarness.StepTicks(sim, 40);
+        var units = sim.Units.Where(unit => unit.Owner == FactionId.Player).ToArray();
+        Assert.Equal(2, units.Length);
+        sim.ApplySpellDamage(units[0], units[1], 100_000);
+        Assert.Equal(1, sim.GetAliveUnitCount(FactionId.Player));
+        Assert.False(sim.IsUnitPopulationFull(FactionId.Player));
+
+        // Zero disables the cap entirely (legacy slices).
+        var uncapped = new BattleSimulation(
+            Profile.WithSlice(Profile.Slice with
+            {
+                ProductionRules = Profile.Slice.ProductionRules! with { MaxAliveUnits = 0 },
+            }),
+            seed: 7,
+            enableAi: false);
+        Assert.Equal(0, uncapped.GetMaxAliveUnits(FactionId.Player));
+        Assert.False(uncapped.IsUnitPopulationFull(FactionId.Player));
+    }
 }

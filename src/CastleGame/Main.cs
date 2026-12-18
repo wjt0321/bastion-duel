@@ -112,6 +112,7 @@ public partial class Main : Control
     private Vector2 _pointerPosition;
     private Vector2 _hoverPointer;
     private bool _hoverPointerValid;
+    private bool _pushingSyntheticInput;
     private double _dragOffsetX;
     private double _dragOffsetY;
 
@@ -302,6 +303,18 @@ public partial class Main : Control
 
     public override void _Input(InputEvent @event)
     {
+        if (_captureDirectory is not null && !_pushingSyntheticInput)
+        {
+            // Scripted --capture runs must only see probe-injected input. Live
+            // OS mouse motion (for example the real cursor sitting over the
+            // window at launch) would otherwise overwrite the hover pointer
+            // and dismiss floating HUDs between probe steps, or steal GUI
+            // button focus before a probe click lands. Mark it handled so it
+            // cannot leak into the GUI layer either.
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (@event is InputEventMouseMotion hoverMotion)
         {
             _hoverPointer = hoverMotion.Position;
@@ -360,6 +373,11 @@ public partial class Main : Control
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_captureDirectory is not null && !_pushingSyntheticInput)
+        {
+            return;
+        }
+
         if (@event is not InputEventKey key || !key.Pressed || key.Echo)
         {
             return;
@@ -4251,6 +4269,20 @@ public partial class Main : Control
         Require(control.IsVisibleInTree(), $"{description} '{control.Name}' is not visible in tree.");
     }
 
+    private void PushSyntheticInput(InputEvent @event)
+    {
+        var previous = _pushingSyntheticInput;
+        _pushingSyntheticInput = true;
+        try
+        {
+            GetViewport().PushInput(@event, true);
+        }
+        finally
+        {
+            _pushingSyntheticInput = previous;
+        }
+    }
+
     private async Task HoverControlAsync(Control control)
     {
         if (!control.IsVisibleInTree())
@@ -4259,9 +4291,8 @@ public partial class Main : Control
         }
 
         var center = control.GlobalPosition + control.Size / 2f;
-        GetViewport().PushInput(
-            new InputEventMouseMotion { Position = center, GlobalPosition = center },
-            true);
+        PushSyntheticInput(
+            new InputEventMouseMotion { Position = center, GlobalPosition = center });
         await WaitCaptureFramesAsync(2);
         UpdateHoverHud();
         await WaitCaptureFramesAsync(1);
@@ -4269,9 +4300,8 @@ public partial class Main : Control
 
     private async Task MovePointerAsync(Vector2 point)
     {
-        GetViewport().PushInput(
-            new InputEventMouseMotion { Position = point, GlobalPosition = point },
-            true);
+        PushSyntheticInput(
+            new InputEventMouseMotion { Position = point, GlobalPosition = point });
         await WaitCaptureFramesAsync(2);
         UpdateHoverHud();
         await WaitCaptureFramesAsync(1);
@@ -4290,11 +4320,10 @@ public partial class Main : Control
         }
 
         var center = control.GlobalPosition + control.Size / 2f;
-        GetViewport().PushInput(
-            new InputEventMouseMotion { Position = center, GlobalPosition = center },
-            true);
+        PushSyntheticInput(
+            new InputEventMouseMotion { Position = center, GlobalPosition = center });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = center,
@@ -4302,18 +4331,16 @@ public partial class Main : Control
                 ButtonIndex = MouseButton.Left,
                 ButtonMask = MouseButtonMask.Left,
                 Pressed = true,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = center,
                 GlobalPosition = center,
                 ButtonIndex = MouseButton.Left,
                 Pressed = false,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(2);
     }
 
@@ -4339,15 +4366,14 @@ public partial class Main : Control
     private async Task ClickMapAsync(Vector2 worldPoint)
     {
         var point = UiLayout.WorldToScreen(worldPoint);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseMotion
             {
                 Position = point,
                 GlobalPosition = point,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = point,
@@ -4355,33 +4381,30 @@ public partial class Main : Control
                 ButtonIndex = MouseButton.Left,
                 ButtonMask = MouseButtonMask.Left,
                 Pressed = true,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = point,
                 GlobalPosition = point,
                 ButtonIndex = MouseButton.Left,
                 Pressed = false,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(2);
     }
 
     private async Task RightClickMapAsync(Vector2 worldPoint)
     {
         var point = UiLayout.WorldToScreen(worldPoint);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseMotion
             {
                 Position = point,
                 GlobalPosition = point,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = point,
@@ -4389,18 +4412,16 @@ public partial class Main : Control
                 ButtonIndex = MouseButton.Right,
                 ButtonMask = MouseButtonMask.Right,
                 Pressed = true,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = point,
                 GlobalPosition = point,
                 ButtonIndex = MouseButton.Right,
                 Pressed = false,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(2);
     }
 
@@ -4409,15 +4430,14 @@ public partial class Main : Control
         var from = UiLayout.WorldToScreen(worldFrom);
         var to = UiLayout.WorldToScreen(worldTo);
         var midpoint = from.Lerp(to, 0.5f);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseMotion
             {
                 Position = from,
                 GlobalPosition = from,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = from,
@@ -4425,48 +4445,42 @@ public partial class Main : Control
                 ButtonIndex = MouseButton.Left,
                 ButtonMask = MouseButtonMask.Left,
                 Pressed = true,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseMotion
             {
                 Position = midpoint,
                 GlobalPosition = midpoint,
                 ButtonMask = MouseButtonMask.Left,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseMotion
             {
                 Position = to,
                 GlobalPosition = to,
                 ButtonMask = MouseButtonMask.Left,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
+        PushSyntheticInput(
             new InputEventMouseButton
             {
                 Position = to,
                 GlobalPosition = to,
                 ButtonIndex = MouseButton.Left,
                 Pressed = false,
-            },
-            true);
+            });
         await WaitCaptureFramesAsync(2);
     }
 
     private async Task PushKeyAsync(Key key)
     {
-        GetViewport().PushInput(
-            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true },
-            true);
+        PushSyntheticInput(
+            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
         await WaitCaptureFramesAsync(1);
-        GetViewport().PushInput(
-            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false },
-            true);
+        PushSyntheticInput(
+            new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
         await WaitCaptureFramesAsync(1);
     }
 

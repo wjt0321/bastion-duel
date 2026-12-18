@@ -1166,7 +1166,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (maxAliveUnits > 0 && CountAliveUnits(faction.Id) >= maxAliveUnits)
+            if (maxAliveUnits > 0 && GetAliveUnitCount(faction.Id) >= maxAliveUnits)
             {
                 // Hold the timer while the field is full so a winning army
                 // cannot bank an unbounded pile at the enemy gate.
@@ -1186,7 +1186,8 @@ public sealed partial class BattleSimulation
         }
     }
 
-    private int CountAliveUnits(FactionId owner)
+    /// <summary>Living units currently on the field for the given faction.</summary>
+    public int GetAliveUnitCount(FactionId owner)
     {
         var count = 0;
         foreach (var unit in _units)
@@ -1198,6 +1199,17 @@ public sealed partial class BattleSimulation
         }
 
         return count;
+    }
+
+    /// <summary>Configured living-unit cap for the faction; zero disables the cap.</summary>
+    public int GetMaxAliveUnits(FactionId owner) =>
+        SliceOf(owner).ProductionRules?.MaxAliveUnits ?? 0;
+
+    /// <summary>True while the faction is at its living-unit cap and production timers are held.</summary>
+    public bool IsUnitPopulationFull(FactionId owner)
+    {
+        var maxAliveUnits = GetMaxAliveUnits(owner);
+        return maxAliveUnits > 0 && GetAliveUnitCount(owner) >= maxAliveUnits;
     }
 
     public int GetLumberRefund(BuildingDefinition definition)
@@ -1279,7 +1291,7 @@ public sealed partial class BattleSimulation
         var lane = building.Lane;
         var production = SliceOf(faction.Id).ProductionRules;
         var cap = production?.MaxAliveUnits ?? 0;
-        if (cap > 0 && CountAliveUnits(faction.Id) >= cap)
+        if (cap > 0 && GetAliveUnitCount(faction.Id) >= cap)
         {
             // Immediate construction spawns and temple duplicates must obey
             // the same field cap as the regular production timer.
@@ -1294,7 +1306,7 @@ public sealed partial class BattleSimulation
                         slot.Definition.Id == "h05G");
             for (var temple = 0; temple < completedTemples; temple++)
             {
-                if (cap > 0 && CountAliveUnits(faction.Id) >= cap)
+                if (cap > 0 && GetAliveUnitCount(faction.Id) >= cap)
                 {
                     break;
                 }
