@@ -42,7 +42,7 @@ public class PhoenixAbilityTests
         Assert.Equal(caster.InstanceId, first.CasterInstanceId);
         Assert.Equal(target.InstanceId, first.TargetInstanceId);
         Assert.Equal(FactionId.Player, first.Owner);
-        Assert.Equal(BattleLane.Top, first.Lane);
+        Assert.Equal(BattleLane.Single, first.Lane);
         Assert.Equal(700.0, first.Speed, precision: 12);
         Assert.False(sim.IsCastReady(caster.InstanceId));
         Assert.Equal(75, caster.AbilityCooldownTicksRemaining);
@@ -293,20 +293,28 @@ public class PhoenixAbilityTests
         Assert.True(stunSim.TryIssueAction(FactionId.Player, "h036", out _));
         StepTicks(stunSim, 25);
         var playerGuardian = Assert.Single(stunSim.Units, unit => unit.Definition.Id == "h027");
-        var playerFootman = Assert.Single(stunSim.Units, unit =>
-            unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top);
+        var playerFootmen = stunSim.Units
+            .Where(unit => unit.Definition.Id == "hfoo" && unit.Owner == FactionId.Player)
+            .OrderBy(unit => unit.InstanceId)
+            .ToArray();
+        Assert.Equal(2, playerFootmen.Length);
+        Assert.All(playerFootmen, unit => Assert.Equal(BattleLane.Single, unit.Lane));
         Assert.False(stunSim.IsCastReady(playerGuardian.InstanceId));
 
-        // Observe the baseline 50-tick bash on hfoo first, then remove hfoo so
-        // the gryphon advances to h027 (both are ground targets).
+        // Observe the baseline 50-tick bash on a footman first, then remove
+        // both footmen so the gryphon advances to h027 (both are ground targets).
         var footmanGuard = 0;
-        while (playerFootman.StunTicksRemaining != 50 && footmanGuard++ < 600)
+        while (!playerFootmen.Any(unit => unit.StunTicksRemaining == 50) && footmanGuard++ < 600)
         {
             stunSim.Step();
         }
 
-        Assert.Equal(50, playerFootman.StunTicksRemaining);
-        stunSim.ApplySpellDamage(playerGuardian, playerFootman, 100000);
+        var stunnedFootman = Assert.Single(playerFootmen, unit => unit.StunTicksRemaining == 50);
+        Assert.Equal(50, stunnedFootman.StunTicksRemaining);
+        foreach (var footman in playerFootmen.Where(unit => unit.IsAlive).ToArray())
+        {
+            stunSim.ApplySpellDamage(playerGuardian, footman, 100000);
+        }
 
         var sawGuardian25 = false;
         var guard = 0;
@@ -314,7 +322,11 @@ public class PhoenixAbilityTests
         {
             var xBefore = playerGuardian.X;
             stunSim.Step();
-            if (playerGuardian.StunTicksRemaining == 25)
+            // h027 is later in the unit list than the attacking gryphon on the
+            // single lane, so its stun may already have ticked down to 24 by
+            // the time the step is observed. Any value in 1..25 proves the
+            // 50-tick bash was halved; the status entry records TotalTicks=25.
+            if (playerGuardian.StunTicksRemaining is > 0 and <= 25)
             {
                 sawGuardian25 = true;
                 Assert.Contains(stunSim.GetStatuses(playerGuardian.InstanceId),
@@ -331,7 +343,7 @@ public class PhoenixAbilityTests
     }
 
     [Fact]
-    public void NoTargetOrCrossLaneTarget_DoesNotLaunch()
+    public void NoTargetOrOutOfRangeTarget_DoesNotLaunch()
     {
         using var workspace = new TempDataCopy();
         IsolateWeaponCooldowns(workspace);
@@ -339,44 +351,37 @@ public class PhoenixAbilityTests
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 3, enableAi: false);
 
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _)); // top slot 0
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));  // top slot 0
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));  // bottom slot 1
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         StepTicks(sim, 25);
         var fireMage = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
-        var topFootman = sim.Units.Single(unit =>
-            unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top);
-        var bottomFootman = sim.Units.Single(unit =>
-            unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Bottom);
-        Assert.Equal(BattleLane.Top, fireMage.Lane);
-        Assert.Equal(BattleLane.Bottom, bottomFootman.Lane);
+        var footman = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
+        Assert.Equal(BattleLane.Single, fireMage.Lane);
+        Assert.Equal(BattleLane.Single, footman.Lane);
 
-        // Remove the top-lane footman; h000's next spawn is 500 ticks away.
-        sim.ApplySpellDamage(fireMage, topFootman, 100000);
+        // Remove the only enemy; h000's next spawn is 500 ticks away.
+        sim.ApplySpellDamage(fireMage, footman, 100000);
         StepTicks(sim, 1);
         StepTicks(sim, 100);
         Assert.Empty(sim.Projectiles);
-        Assert.Equal(bottomFootman.MaxHp, bottomFootman.Hp, precision: 12);
         Assert.True(sim.IsCastReady(fireMage.InstanceId));
-        Assert.False(sim.IsCastReady(bottomFootman.InstanceId));
+        Assert.False(sim.IsCastReady(footman.InstanceId));
         // A ready A0CA with no legal target must stay at zero cooldown; it
         // never enters the 75-tick cooldown without a successful launch.
         Assert.Equal(0, fireMage.AbilityCooldownTicksRemaining);
 
-        // Add a same-lane enemy in the top lane via h039 completion: even though
-        // the bottom-lane footman is closer in X, only the top unit may be targeted.
+        // Add an enemy h03A via h039 completion at the enemy spawn point: while
+        // it is outside 700 range the ready A0CA stays at zero cooldown and
+        // launches nothing. On the tick the h03A enters 700, a projectile must
+        // already be in flight with the 75-tick cooldown armed.
         var tickBeforeH039 = sim.Tick;
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h039", out _));
-        // While no living top-lane enemy exists within 700 range, the ready
-        // A0CA must stay at zero cooldown and launch nothing. On the tick the
-        // first h03A is inside 700, a projectile must already be in flight
-        // (asserted below) with the 75-tick cooldown armed.
         var enteredRangeTick = -1L;
         var outOfRangeTicks = 0;
-        for (var guard = 0; guard < 400 && enteredRangeTick < 0; guard++)
+        for (var guard = 0; guard < 600 && enteredRangeTick < 0; guard++)
         {
             var candidate = sim.Units.FirstOrDefault(unit =>
-                unit.Definition.Id == "h03A" && unit.Lane == BattleLane.Top &&
+                unit.Definition.Id == "h03A" &&
                 unit.Owner == FactionId.Enemy && unit.IsAlive);
             if (candidate is null || Distance(fireMage, candidate) > 700.0 + 1e-9)
             {
@@ -392,15 +397,14 @@ public class PhoenixAbilityTests
 
         Assert.True(enteredRangeTick > tickBeforeH039);
         Assert.True(outOfRangeTicks > 0, "h03A should spawn outside 700 range and walk into it.");
-        var topProtector = Assert.Single(sim.Units, unit =>
-            unit.Definition.Id == "h03A" && unit.Lane == BattleLane.Top);
+        var protector = Assert.Single(sim.Units, unit => unit.Definition.Id == "h03A");
         var projectile = Assert.Single(sim.Projectiles);
-        Assert.Equal(topProtector.InstanceId, projectile.TargetInstanceId);
+        Assert.Equal(protector.InstanceId, projectile.TargetInstanceId);
         Assert.True(projectile.ProjectileId > 0);
         Assert.Equal(75, fireMage.AbilityCooldownTicksRemaining);
         StepUntil(sim, () => sim.Projectiles.Count == 0, 100);
-        Assert.Single(sim.GetStatuses(topProtector.InstanceId));
-        Assert.Empty(sim.GetStatuses(bottomFootman.InstanceId));
+        Assert.Single(sim.GetStatuses(protector.InstanceId));
+        Assert.Empty(sim.GetStatuses(footman.InstanceId));
     }
 
     [Fact]
@@ -449,27 +453,38 @@ public class PhoenixAbilityTests
             // may still regenerate living units before the castle falls).
             FindUnit(units, "h013")["hp_regen"] = 0;
             FindUnit(units, "hfoo")["hp_regen"] = 0;
+            // On the single central lane the player footman and an enemy
+            // footman would meet in the middle and fight before the caster is
+            // ever in range. Use a stationary enemy gryphon (an air target)
+            // parked inside A0CA range instead: the ground footman cannot
+            // attack it, so it still reaches the enemy castle first.
+            var gryphon = FindUnit(units, "h016");
+            gryphon["move_speed"] = 0.1;
+            gryphon["hp_regen"] = 0;
+            gryphon["attacks"]![0]!["range"] = 100.0;
         });
         var baseData = GameDataLoader.LoadFromDirectory(workspace.Path);
         var data = baseData.WithSlice(baseData.Slice with
         {
             StartingGold = 5000,
             StartingLumber = 1000,
-            // One hit from the bottom-lane footman ends the battle; the Enemy
+            // One hit from the player footman ends the battle; the Enemy
             // castle has no other attacker, so PlayerWin flips on that hit.
             Castle = baseData.Slice.Castle with { MaxHp = 1, InvulnerableSeconds = 0 },
         });
         const ulong seed = 31;
         var sim = new BattleSimulation(data, seed, enableAi: false);
         Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h015", out _));
         Assert.True(sim.TryIssueAction(FactionId.Player, "h000", out _));
         StepTicks(sim, 25);
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
         var bottomAttacker = Assert.Single(sim.Units, unit =>
             unit.Definition.Id == "hfoo" && unit.Owner == FactionId.Player);
         var target = Assert.Single(sim.Units, unit =>
-            unit.Definition.Id == "hfoo" && unit.Owner == FactionId.Enemy);
+            unit.Definition.Id == "h016" && unit.Owner == FactionId.Enemy);
+        target.X = 1000.0;
+        target.Y = caster.Y;
 
         // Step one tick at a time and keep the full subsystem snapshot from the
         // last ongoing tick. The flip tick itself must not advance any of it
@@ -624,27 +639,27 @@ public class PhoenixAbilityTests
         IsolateWeaponCooldowns(workspace);
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 17, enableAi: false);
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _)); // top lane h013
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 0: top hfoo A
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h015", out _)); // slot 1: bottom h016
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 2: top hfoo B
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo A
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo B
         StepTicks(sim, 25);
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
-        var topFootmen = sim.Units
-            .Where(unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top)
+        var footmen = sim.Units
+            .Where(unit => unit.Definition.Id == "hfoo")
             .OrderBy(unit => unit.InstanceId)
             .ToArray();
-        Assert.Equal(2, topFootmen.Length);
-        var primary = topFootmen[0];
-        var alternative = topFootmen[1];
+        Assert.Equal(2, footmen.Length);
+        Assert.All(footmen, unit => Assert.Equal(BattleLane.Single, unit.Lane));
+        var primary = footmen[0];
+        var alternative = footmen[1];
 
         StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
         var launched = Assert.Single(sim.Projectiles);
         Assert.Equal(primary.InstanceId, launched.TargetInstanceId);
         Assert.True(alternative.IsAlive);
-        Assert.Equal(BattleLane.Top, alternative.Lane);
+        Assert.Equal(BattleLane.Single, alternative.Lane);
         Assert.True(Distance(caster, alternative) <= 700.0 + 1e-9,
-            "The second same-lane footman must be a legal in-range target.");
+            "The second footman on the route must be a legal in-range target.");
 
         // Kill the locked target while the projectile is still in flight.
         sim.ApplySpellDamage(caster, primary, 100000);

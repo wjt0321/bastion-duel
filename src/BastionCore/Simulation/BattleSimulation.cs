@@ -18,55 +18,60 @@ public enum BattleOutcome
 
 public enum BattleLane
 {
-    Top = 0,
-    Bottom = 1,
+    Single = 0,
+}
+
+/// <summary>
+/// Build plots are only construction areas above and below the single central
+/// battlefield. They never choose a combat lane any more.
+/// </summary>
+public enum PlacementPlot
+{
+    Upper = 0,
+    Lower = 1,
 }
 
 /// <summary>
 /// Shared 2D arena coordinates for the slice simulation and its view.
-/// Coordinates are in the 1920x1080 logical viewport.
+/// The 2880-wide logical arena is mapped horizontally into the 1920-wide
+/// viewport, giving one long central march instead of two short lanes.
 /// </summary>
 public static class BattleGeometry
 {
-    public const double ArenaWidth = 1920;
+    public const double ArenaWidth = 2880;
     public const double ArenaHeight = 1080;
     /// <summary>Painted playfield top/bottom (below top HUD, above bottom panel).</summary>
     public const double ArenaPlayfieldTop = 100;
     public const double ArenaPlayfieldBottom = 858;
-    public const int LaneCount = 2;
-    public const double TopLaneCenterY = 492;
-    public const double BottomLaneCenterY = 604;
-    public const double LaneSplitY = (TopLaneCenterY + BottomLaneCenterY) * 0.5;
+    public const int LaneCount = 1;
+    public const double SingleLaneCenterY = 548;
     public const double LaneRowSpacing = 26;
     public const double PlayerSpawnX = 270;
-    public const double EnemySpawnX = 1650;
-    public const double PlayerCastleFrontX = 200;
-    public const double EnemyCastleFrontX = 1720;
-    public static double LaneCenterY(BattleLane lane) =>
-        lane == BattleLane.Top ? TopLaneCenterY : BottomLaneCenterY;
+    public const double EnemySpawnX = ArenaWidth - PlayerSpawnX;
+    public const double PlayerCastleFrontX = 210;
+    public const double EnemyCastleFrontX = ArenaWidth - PlayerCastleFrontX;
+
+    public static double LaneCenterY(BattleLane lane) => SingleLaneCenterY;
 
     /// <summary>
-    /// Default anchors used by the non-positional automation API and the AI:
-    /// even slot numbers use the top zone and odd slots the bottom zone.
-    /// Player-visible placement is free-form and derives the lane from Y.
+    /// All automated slot placement uses the one central battle route.
+    /// Construction plots are chosen by DefaultPlacementCenter instead.
     /// </summary>
-    public static BattleLane LaneForSlot(int slotIndex) =>
-        slotIndex % 2 == 0 ? BattleLane.Top : BattleLane.Bottom;
+    public static BattleLane LaneForSlot(int slotIndex) => BattleLane.Single;
 
-    public static BattleLane LaneForY(double centerY) =>
-        centerY < LaneSplitY ? BattleLane.Top : BattleLane.Bottom;
+    public static BattleLane LaneForY(double centerY) => BattleLane.Single;
 
     public static double SpawnY(BattleLane lane, long laneSequence)
     {
-        // Per-faction, per-lane sequence: center first, then below, then above.
-        // Lane never changes; the three rows just keep units legible.
+        // Per-faction sequence: center row first, then below, then above.
+        // All units still march along the same single battlefield.
         var row = (int)(laneSequence % 3) switch
         {
             0 => 0,
             1 => 1,
             _ => -1,
         };
-        return LaneCenterY(lane) + row * LaneRowSpacing;
+        return SingleLaneCenterY + row * LaneRowSpacing;
     }
 }
 
@@ -308,7 +313,6 @@ public sealed record PlayerActionStatus(
 /// <summary>Read-only result of checking a free building placement.</summary>
 public sealed record PlacementStatus(
     bool Valid,
-    BattleLane Lane,
     string Reason);
 
 public enum AiEconomyPhase
@@ -348,7 +352,6 @@ public sealed partial class BattleSimulation
     private readonly int _invulnerabilityTicks;
     private readonly int _aiDelayTicks;
     private readonly int _aiIntervalTicks;
-    private const double AiLaneSignalWeight = 0.25;
     private DeterministicRng _rng;
     private readonly UnitStatusBoard _statuses = new();
     private readonly ProjectileBoard _projectiles = new();
@@ -490,10 +493,9 @@ public sealed partial class BattleSimulation
     /// Contested or empty bands keep the previous owner, mirroring Qb's
     /// "only flip on exclusive presence" rule.
     /// </summary>
-    public FactionId? GetLaneOwner(BattleLane lane) => _laneOwners[(int)lane];
+    public FactionId? GetLaneOwner() => _laneOwners[0];
 
-    public bool IsLaneDominatedBy(FactionId faction) =>
-        _laneOwners.All(owner => owner == faction);
+    public bool IsLaneDominatedBy(FactionId faction) => _laneOwners[0] == faction;
 
     public double GetIncomeMultiplier(FactionId faction) =>
         IsLaneDominatedBy(faction)
@@ -725,25 +727,35 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>
-    /// The construction zone that controls the selected lane for this faction.
-    /// The view uses the same rectangles for background hints and pointer
-    /// previews, so there is only one placement geometry definition.
+    /// One of the two construction plots for this faction. Both plots sit above
+    /// and below the single central battlefield and feed the same battle route.
+    /// The view uses the same rectangles for background hints and previews.
     /// </summary>
-    public PlacementZoneConfig GetPlacementZone(FactionId faction, BattleLane lane) =>
-        (faction, lane) switch
+    public PlacementZoneConfig GetPlacementZone(FactionId faction, PlacementPlot plot) =>
+        (faction, plot) switch
         {
-            (FactionId.Player, BattleLane.Top) => _slice.BuildingPlacement.PlayerTop,
-            (FactionId.Player, BattleLane.Bottom) => _slice.BuildingPlacement.PlayerBottom,
-            (FactionId.Enemy, BattleLane.Top) => _slice.BuildingPlacement.EnemyTop,
-            (FactionId.Enemy, BattleLane.Bottom) => _slice.BuildingPlacement.EnemyBottom,
+            (FactionId.Player, PlacementPlot.Upper) => _slice.BuildingPlacement.PlayerTop,
+            (FactionId.Player, PlacementPlot.Lower) => _slice.BuildingPlacement.PlayerBottom,
+            (FactionId.Enemy, PlacementPlot.Upper) => _slice.BuildingPlacement.EnemyTop,
+            (FactionId.Enemy, PlacementPlot.Lower) => _slice.BuildingPlacement.EnemyBottom,
             _ => throw new ArgumentOutOfRangeException(nameof(faction)),
         };
 
     /// <summary>
-    /// Checks whether a building footprint may sit here. Y selects the lane;
-    /// the entire footprint must stay in that lane's own-faction zone, must not
-    /// overlap another building, and a new building also needs an empty slot.
-    /// A relocation ignores the moving building's old footprint.
+    /// Both construction plots for the faction, upper first.
+    /// </summary>
+    public IReadOnlyList<PlacementZoneConfig> GetPlacementZones(FactionId faction) =>
+        new[]
+        {
+            GetPlacementZone(faction, PlacementPlot.Upper),
+            GetPlacementZone(faction, PlacementPlot.Lower),
+        };
+
+    /// <summary>
+    /// Checks whether a building footprint may sit here. The entire footprint
+    /// must stay inside either own-faction construction plot, must not overlap
+    /// another building, and a new building also needs an empty slot. A
+    /// relocation ignores the moving building's old footprint.
     /// </summary>
     public PlacementStatus CheckPlacement(
         FactionId faction,
@@ -753,7 +765,7 @@ public sealed partial class BattleSimulation
     {
         if (Outcome != BattleOutcome.Ongoing)
         {
-            return new PlacementStatus(false, BattleLane.Top, "对局已经结束。");
+            return new PlacementStatus(false, "对局已经结束。");
         }
 
         if (!double.IsFinite(centerX) ||
@@ -761,10 +773,9 @@ public sealed partial class BattleSimulation
             centerX < 0 ||
             centerX > BattleGeometry.ArenaWidth)
         {
-            return new PlacementStatus(false, BattleLane.Top, "无效的建造位置。");
+            return new PlacementStatus(false, "无效的建造位置。");
         }
 
-        var lane = BattleGeometry.LaneForY(centerY);
         var state = GetFaction(faction);
         if (movingSlot is int ignored)
         {
@@ -773,27 +784,34 @@ public sealed partial class BattleSimulation
                 state.Slots[ignored] is null ||
                 state.Slots[ignored]!.Owner != faction)
             {
-                return new PlacementStatus(false, lane, "找不到要移动的建筑。");
+                return new PlacementStatus(false, "找不到要移动的建筑。");
             }
         }
         else if (!state.Slots.Any(slot => slot is null))
         {
-            return new PlacementStatus(false, lane, "没有空闲的建筑位。");
+            return new PlacementStatus(false, "没有空闲的建筑位。");
         }
 
-        var zone = GetPlacementZone(faction, lane);
         var halfWidth = _slice.BuildingPlacement.Width * 0.5;
         var halfHeight = _slice.BuildingPlacement.Height * 0.5;
         const double epsilon = 1e-9;
-        if (centerX - halfWidth < zone.X - epsilon ||
-            centerX + halfWidth > zone.X + zone.Width + epsilon ||
-            centerY - halfHeight < zone.Y - epsilon ||
-            centerY + halfHeight > zone.Y + zone.Height + epsilon)
+        var insidePlot = false;
+        foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
         {
-            return new PlacementStatus(
-                false,
-                lane,
-                $"请把建筑完整放在己方的{LaneName(lane)}建造区内。");
+            var zone = GetPlacementZone(faction, plot);
+            if (centerX - halfWidth >= zone.X - epsilon &&
+                centerX + halfWidth <= zone.X + zone.Width + epsilon &&
+                centerY - halfHeight >= zone.Y - epsilon &&
+                centerY + halfHeight <= zone.Y + zone.Height + epsilon)
+            {
+                insidePlot = true;
+                break;
+            }
+        }
+
+        if (!insidePlot)
+        {
+            return new PlacementStatus(false, "请把建筑完整放在己方的建造区内。");
         }
 
         foreach (var pair in state.Slots.Select((building, index) => (building, index)))
@@ -807,14 +825,11 @@ public sealed partial class BattleSimulation
             if (Math.Abs(centerX - other.CenterX) < _slice.BuildingPlacement.Width - epsilon &&
                 Math.Abs(centerY - other.CenterY) < _slice.BuildingPlacement.Height - epsilon)
             {
-                return new PlacementStatus(
-                    false,
-                    lane,
-                    "这里和已有建筑重叠，请换个位置。");
+                return new PlacementStatus(false, "这里和已有建筑重叠，请换个位置。");
             }
         }
 
-        return new PlacementStatus(true, lane, string.Empty);
+        return new PlacementStatus(true, string.Empty);
     }
 
     /// <summary>Starts a root building at an explicit free-form position.</summary>
@@ -986,7 +1001,7 @@ public sealed partial class BattleSimulation
 
         building.CenterX = centerX;
         building.CenterY = centerY;
-        message = $"已将 {building.Definition.Name} 移到{LaneName(placement.Lane)}，之后的新单位从{LaneName(placement.Lane)}出兵。";
+        message = $"已将 {building.Definition.Name} 移到新落点；之后的新单位仍从中央战线出兵。";
         return true;
     }
 
@@ -1000,9 +1015,6 @@ public sealed partial class BattleSimulation
 
         return _data.GetBuilding(buildingId);
     }
-
-    private static string LaneName(BattleLane lane) =>
-        lane == BattleLane.Top ? "上路" : "下路";
 
     public void Step()
     {
@@ -1456,9 +1468,10 @@ public sealed partial class BattleSimulation
         }
         else if (defender is not null)
         {
-            // The painted castle occupies x=50..200 for the player and
-            // x=1720..1870 for the enemy. Aim just inside its front wall.
-            toX = defender.Id == FactionId.Player ? 116.0 : 1804.0;
+            // Aim just inside the painted castle's front wall.
+            toX = defender.Id == FactionId.Player
+                ? BattleGeometry.PlayerCastleFrontX - 84.0
+                : BattleGeometry.EnemyCastleFrontX + 84.0;
             toY = BattleGeometry.LaneCenterY(attacker.Lane);
         }
         else
@@ -2304,9 +2317,8 @@ public sealed partial class BattleSimulation
             .ToList();
     }
 
-    // Upgrades keep the established M2-D global-composition scoring. The first
-    // eligible source slot in slot order receives the upgrade; TargetLane then
-    // reports the lane that slot belongs to.
+    // Upgrades keep the established global-composition scoring. The first
+    // eligible source slot in slot order receives the upgrade.
     private (BuildingDefinition Definition, int TargetSlot)? ChooseUpgrade(
         IReadOnlyList<string> upgradeIds,
         bool allowUnderConstruction = false)
@@ -2356,66 +2368,13 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>
-    /// M2-E lane-aware opening signal. The target slot's lane gets 25% of the
-    /// weight and the whole opposing army gets 75%, so the AI nudges its choice
-    /// toward the composition it will actually meet without ignoring the other
-    /// lane or overturning the established M2-D balance. When that lane has no
-    /// living enemies yet, fall back to the global army (or the usual ground
-    /// baseline when the opponent has no units at all). This is a new
-    /// deterministic heuristic, not a fixed game rule.
+    /// Single-route opening signal: every candidate is scored against the
+    /// opponent's whole living army, which is also what it will meet on the
+    /// one central battlefield.
     /// </summary>
-    private double ScoreUnitForLane(UnitDefinition unit, BattleLane lane)
-    {
-        var laneArmy = CurrentPlayerArmy(lane);
-        var globalArmy = CurrentPlayerArmy();
-        if (laneArmy.Count == 0)
-        {
-            return ScoreUnitAgainstArmy(unit, globalArmy);
-        }
+    private double ScoreUnitForLane(UnitDefinition unit, BattleLane lane) =>
+        ScoreUnitAgainstArmy(unit, CurrentPlayerArmy());
 
-        // If both lanes currently have the same composition, the weighted
-        // blend is mathematically the old global score. Return that exact
-        // value instead of letting floating-point rounding break ties.
-        if (IsHalfOfGlobalArmy(laneArmy, globalArmy))
-        {
-            return ScoreUnitAgainstArmy(unit, globalArmy);
-        }
-
-        return AiLaneSignalWeight * ScoreUnitAgainstArmy(unit, laneArmy) +
-            (1.0 - AiLaneSignalWeight) * ScoreUnitAgainstArmy(unit, globalArmy);
-    }
-
-    private static bool IsHalfOfGlobalArmy(
-        IReadOnlyList<UnitDefinition> laneArmy,
-        IReadOnlyList<UnitDefinition> globalArmy)
-    {
-        if (laneArmy.Count * 2 != globalArmy.Count)
-        {
-            return false;
-        }
-
-        var laneCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var unit in laneArmy)
-        {
-            laneCounts[unit.Id] = laneCounts.GetValueOrDefault(unit.Id) + 1;
-        }
-
-        var globalCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var unit in globalArmy)
-        {
-            globalCounts[unit.Id] = globalCounts.GetValueOrDefault(unit.Id) + 1;
-        }
-
-        foreach (var pair in globalCounts)
-        {
-            if (pair.Value != laneCounts.GetValueOrDefault(pair.Key) * 2)
-            {
-                return false;
-            }
-        }
-
-        return laneCounts.Count == globalCounts.Count;
-    }
 
     /// <summary>
     /// Deterministic matchup score for a candidate unit. The average is taken
@@ -2679,8 +2638,7 @@ public sealed partial class BattleSimulation
                 SpawnIntervalTicks = spawnIntervalTicks,
             };
             faction.SlotsMutable[targetSlot] = building;
-            var laneName = LaneName(BattleGeometry.LaneForY(resolvedY));
-            message = $"开始建造 {definition.Name}（{CostText(definition)}），落点{laneName}，之后从{laneName}出兵。";
+            message = $"开始建造 {definition.Name}（{CostText(definition)}），完工后从中央战线出兵。";
         }
 
         return true;
@@ -2690,30 +2648,27 @@ public sealed partial class BattleSimulation
     {
         if (_slice.IsProduction)
         {
-            var anchorLane = targetSlot < 9 ? BattleLane.Top : BattleLane.Bottom;
-            var productionZone = GetPlacementZone(faction.Id, anchorLane);
+            var plot = targetSlot < 9 ? PlacementPlot.Upper : PlacementPlot.Lower;
+            var productionZone = GetPlacementZone(faction.Id, plot);
             var local = targetSlot < 9 ? targetSlot : targetSlot - 9;
             var column = local % 3;
             var row = local / 3;
             var x = productionZone.X + productionZone.Width * 0.5 + (column - 1) * 220;
-            var y = anchorLane == BattleLane.Top
+            var y = plot == PlacementPlot.Upper
                 ? productionZone.Y + productionZone.Height * 0.5 + (row - 1) * 92
                 : productionZone.Y + productionZone.Height * 0.5 + (row == 0 ? -46 : 46);
             return (x, y);
         }
 
-        var lane = BattleGeometry.LaneForSlot(targetSlot);
-        var zone = GetPlacementZone(faction.Id, lane);
+        var legacyPlot = targetSlot % 2 == 0 ? PlacementPlot.Upper : PlacementPlot.Lower;
+        var zone = GetPlacementZone(faction.Id, legacyPlot);
         var horizontalFraction = targetSlot / 2 == 0 ? 0.32 : 0.68;
         return (
             zone.X + zone.Width * horizontalFraction,
             zone.Y + zone.Height * 0.5);
     }
 
-    private BattleLane DefaultLaneForSlot(int slotIndex) =>
-        _slice.IsProduction
-            ? slotIndex < 9 ? BattleLane.Top : BattleLane.Bottom
-            : BattleGeometry.LaneForSlot(slotIndex);
+    private BattleLane DefaultLaneForSlot(int slotIndex) => BattleLane.Single;
 
     private static FactionId OpponentOf(FactionId faction) =>
         faction == FactionId.Player ? FactionId.Enemy : FactionId.Player;

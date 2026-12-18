@@ -50,8 +50,11 @@ public class ProductionNuclearTests
 
     private static double DistanceToCastleRect(FactionId owner, double x, double y)
     {
-        var minX = owner == FactionId.Player ? 50.0 : 1720.0;
-        var maxX = minX + 150.0;
+        const double width = 204.0;
+        var minX = owner == FactionId.Player
+            ? BattleGeometry.PlayerCastleFrontX - width
+            : BattleGeometry.EnemyCastleFrontX;
+        var maxX = minX + width;
         const double minY = 382.0;
         const double maxY = 676.0;
         var dx = Math.Max(0.0, Math.Max(minX - x, x - maxX));
@@ -65,7 +68,11 @@ public class ProductionNuclearTests
     /// </summary>
     private static (double X, double Y) PointAtDistanceInsideArena(double targetX, double targetY, double distance)
     {
-        var corners = new[] { (230.0, 0.0), (230.0, 1080.0), (1919.0, 0.0), (1919.0, 1080.0) };
+        var corners = new[]
+        {
+            (230.0, 0.0), (230.0, 1080.0),
+            (BattleGeometry.ArenaWidth - 1.0, 0.0), (BattleGeometry.ArenaWidth - 1.0, 1080.0),
+        };
         var best = corners[0];
         var bestDistanceSquared = double.NegativeInfinity;
         foreach (var corner in corners)
@@ -146,7 +153,7 @@ public class ProductionNuclearTests
         Assert.True(sim.TryPlayerPlace("h06K", 576, 718, out var placed), placed);
         var launcher = Assert.IsType<BuildingState>(sim.Player.Slots[0]);
         Assert.Equal("h06K", launcher.Definition.Id);
-        Assert.Equal(BattleLane.Bottom, launcher.Lane);
+        Assert.Equal(BattleLane.Single, launcher.Lane);
         Assert.Equal(576, launcher.CenterX);
         Assert.Equal(718, launcher.CenterY);
         Assert.Equal(1000, launcher.MaxHp);
@@ -214,7 +221,7 @@ public class ProductionNuclearTests
         Assert.Equal(875, strike.ImpactTick);
         Assert.Equal(FactionId.Player, strike.Owner);
         Assert.Equal(0, strike.LauncherSlot);
-        Assert.InRange(strike.TargetX, 960.0, 1920.0);
+        Assert.InRange(strike.TargetX, BattleGeometry.ArenaWidth / 2, BattleGeometry.ArenaWidth - 1);
         Assert.InRange(strike.TargetY, BattleGeometry.ArenaPlayfieldTop, BattleGeometry.ArenaPlayfieldBottom - 1);
         var startToTarget = Math.Sqrt(
             (strike.TargetX - strike.StartX) * (strike.TargetX - strike.StartX) +
@@ -413,7 +420,7 @@ public class ProductionNuclearTests
     {
         var data = RichWithHugeCastle();
         var sim = new BattleSimulation(data, seed: 3, enableAi: false, enableNuclearMode: true);
-        Assert.True(sim.TryPlayerPlace("h06K", 322, 718, out var placed), placed);
+        Assert.True(sim.TryPlayerPlace("h06K", 576, 718, out var placed), placed);
         var launcher = Assert.IsType<BuildingState>(sim.Player.Slots[0]);
 
         SimHarness.StepUntil(sim, () => sim.NuclearStrikesLaunched >= 1, 700);

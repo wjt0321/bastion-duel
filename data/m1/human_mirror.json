@@ -59,33 +59,33 @@
     "invulnerable_seconds": 30.0
   },
   "lane_economy": {
-    "claim_center_x": 960.0,
-    "claim_half_width": 520.0,
+    "claim_center_x": 1440.0,
+    "claim_half_width": 700.0,
     "dominance_income_bonus": 0.05
   },
   "building_placement": {
     "width": 208.0,
     "height": 84.0,
     "player_top": {
-      "x": 218.0,
+      "x": 264.0,
       "y": 128.0,
       "width": 716.0,
       "height": 286.0
     },
     "player_bottom": {
-      "x": 218.0,
+      "x": 264.0,
       "y": 676.0,
       "width": 716.0,
       "height": 176.0
     },
     "enemy_top": {
-      "x": 986.0,
+      "x": 1900.0,
       "y": 128.0,
       "width": 716.0,
       "height": 286.0
     },
     "enemy_bottom": {
-      "x": 986.0,
+      "x": 1900.0,
       "y": 676.0,
       "width": 716.0,
       "height": 176.0
@@ -125,6 +125,6 @@
   "first_ai_action_delay_seconds": 5.0,
   "ai_decision_interval_seconds": 0.5,
   "notes": [
-    "人族镜像 MVP 数据预设：15 个技能 ID、上下两路、自由布防、路权与占路收益；为历史兼容切片保留。"
+    "人族镜像 MVP 数据预设：15 个技能 ID、单路中央战线、自由布防、路权与占路收益；为历史兼容切片保留。"
   ]
 }

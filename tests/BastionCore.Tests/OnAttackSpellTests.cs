@@ -33,8 +33,7 @@ public class OnAttackSpellTests
     private sealed record Volley(
         BattleSimulation Sim,
         UnitState Caster,
-        UnitState[] Top,
-        UnitState[] Bottom,
+        UnitState[] Enemies,
         int GoldBeforeAttack,
         int LumberBeforeAttack);
 
@@ -163,30 +162,32 @@ public class OnAttackSpellTests
         Assert.Equal(50, miss.Caster.AttackCooldownTicksRemaining);
         Assert.Equal(RngStateAfter(108, 2), miss.Sim.RngState);
 
-        // Forced 100% fixture: six same-lane air targets (three spawn waves of
-        // two top-lane buildings); the first attack must hit exactly five with
-        // 150 x 0.75^n and no repeats. Spawn order gives X=1650 and rows:
-        // id1=492, id3=518, id5=466, id7=492, id9=518, id11=466.
+        // Forced 100% fixture: twelve air targets on the single route (three
+        // spawn waves of four labs); the first attack must hit exactly five
+        // with 150 x 0.75^n and no repeats. All units stop at X=2610 with rows
+        // cycling 548/574/522, so id1,id4,7,10 share the caster row (y=548);
+        // the chain visits them at distance 0, then takes id2 (26 away) fifth.
         var volley = RunChainVolley(seed: 7);
-        Assert.Equal(6, volley.Top.Length);
-        Assert.Equal(6, volley.Bottom.Length);
-        Assert.All(volley.Top, unit => Assert.Equal("air", unit.Definition.TargetType));
+        Assert.Equal(12, volley.Enemies.Length);
+        Assert.All(volley.Enemies, unit => Assert.Equal("air", unit.Definition.TargetType));
         Assert.Equal(
-            new[] { 1L, 3L, 5L, 7L, 9L, 11L },
-            volley.Top.Select(unit => unit.InstanceId).ToArray());
+            Enumerable.Range(1, 12).Select(id => (long)id).ToArray(),
+            volley.Enemies.Select(unit => unit.InstanceId).ToArray());
         Assert.Equal(
             new[] { 150.0, 112.5, 84.375, 63.28125, 47.4609375 },
             new[]
             {
-                5000.0 - volley.Top[0].Hp,
-                5000.0 - volley.Top[3].Hp,
-                5000.0 - volley.Top[1].Hp,
-                5000.0 - volley.Top[4].Hp,
-                5000.0 - volley.Top[2].Hp,
+                5000.0 - volley.Enemies[0].Hp,
+                5000.0 - volley.Enemies[3].Hp,
+                5000.0 - volley.Enemies[6].Hp,
+                5000.0 - volley.Enemies[9].Hp,
+                5000.0 - volley.Enemies[1].Hp,
             });
-        // The sixth top-lane target and every bottom-lane target are untouched.
-        Assert.Equal(5000.0, volley.Top[5].Hp, precision: 9);
-        Assert.All(volley.Bottom, unit => Assert.Equal(5000.0, unit.Hp, precision: 9));
+        // The remaining seven legal targets are untouched.
+        foreach (var index in new[] { 2, 4, 5, 7, 8, 10, 11 })
+        {
+            Assert.Equal(5000.0, volley.Enemies[index].Hp, precision: 9);
+        }
         Assert.Equal(volley.Caster.MaxHp, volley.Caster.Hp, precision: 12);
         Assert.Equal(50, volley.Caster.AttackCooldownTicksRemaining);
         Assert.Equal(RngStateAfter(7, 2), volley.Sim.RngState);
@@ -221,7 +222,7 @@ public class OnAttackSpellTests
     }
 
     [Fact]
-    public void Chain_ExcludesCrossLaneDuplicateAndInvalidTargets()
+    public void Chain_HitsEachEligibleTargetOnceAndSkipsFriendlyCaster()
     {
         using var workspace = new TempDataCopy();
         workspace.EditAbilities(abilities =>
@@ -240,37 +241,39 @@ public class OnAttackSpellTests
         });
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 5, enableAi: false);
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _)); // top h016
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 0: top hfoo
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 1: bottom hfoo
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         StepTicks(sim, 25);
 
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
-        var top = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top);
-        var bottom = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Bottom);
-        // The bottom-lane enemy is only 112 away: a tempting cross-lane target.
-        Assert.Equal(112.0, Distance(top, bottom), precision: 9);
+        var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
+            .OrderBy(unit => unit.InstanceId).ToArray();
+        Assert.Equal(2, targets.Length);
+        var primary = targets[0];
+        var secondary = targets[1];
+        // Both footmen stand 26 apart on the single route.
+        Assert.Equal(26.0, Distance(primary, secondary), precision: 9);
 
         StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
 
-        // Only one same-lane legal target exists: it takes the first hit (150)
-        // once. No repeat bounce onto the already-hit primary, no bounce across
-        // the lane, and no hit on the friendly caster.
-        Assert.Equal(5000.0 - 150.0, top.Hp, precision: 9);
-        Assert.Equal(5000.0, bottom.Hp, precision: 9);
+        // Primary takes 150; the chain jumps once to the only other legal
+        // target for 112.5, then stops: no duplicate bounce back onto the
+        // already-hit primary and no hit on the friendly caster.
+        Assert.Equal(5000.0 - 150.0, primary.Hp, precision: 9);
+        Assert.Equal(5000.0 - 112.5, secondary.Hp, precision: 9);
         Assert.Equal(100000.0, caster.Hp, precision: 12);
-        Assert.True(top.IsAlive);
+        Assert.True(primary.IsAlive);
         Assert.Equal(50, caster.AttackCooldownTicksRemaining);
-        Assert.Equal(0, sim.Player.Kills); // the target survived at 4850 HP
+        Assert.Equal(0, sim.Player.Kills);
         Assert.Equal(0, sim.Player.UnitsLost);
 
-        // On the next attack, the same lone target is hit once again (not more),
-        // and the bottom-lane enemy still has not been touched.
-        var hpAfterFirst = 4850.0;
-        Assert.Equal(hpAfterFirst, top.Hp, precision: 9);
-        StepUntil(sim, () => top.Hp < hpAfterFirst, 200);
-        Assert.Equal(hpAfterFirst - 150.0, top.Hp, precision: 9);
-        Assert.Equal(5000.0, bottom.Hp, precision: 9);
+        // On the next attack each target is hit once again (not more).
+        var primaryAfterFirst = primary.Hp;
+        var secondaryAfterFirst = secondary.Hp;
+        StepUntil(sim, () => primary.Hp < primaryAfterFirst, 200);
+        Assert.Equal(primaryAfterFirst - 150.0, primary.Hp, precision: 9);
+        Assert.Equal(secondaryAfterFirst - 112.5, secondary.Hp, precision: 9);
         Assert.Equal(100000.0, caster.Hp, precision: 12);
     }
 
@@ -416,12 +419,11 @@ public class OnAttackSpellTests
             var data = GameDataLoader.LoadFromDirectory(workspace.Path);
             var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 33, enableAi: false);
             Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 0: top hfoo
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 1: bottom filler
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 2: top hfoo
+            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
             StepTicks(sim, 25);
             var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
-            var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top)
+            var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
                 .OrderBy(unit => unit.InstanceId).ToArray();
             Assert.Equal(2, targets.Length);
             var goldBefore = sim.Player.Gold;
@@ -464,12 +466,11 @@ public class OnAttackSpellTests
             var data = GameDataLoader.LoadFromDirectory(workspace.Path);
             var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 33, enableAi: false);
             Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _));
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 0: top hfoo
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 1: bottom filler
-            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 2: top hfoo
+            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
             StepTicks(sim, 25);
             var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
-            var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top)
+            var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
                 .OrderBy(unit => unit.InstanceId).ToArray();
             Assert.Equal(2, targets.Length);
             var goldBefore = sim.Player.Gold;
@@ -688,25 +689,28 @@ public class OnAttackSpellTests
         var volley = RunChainVolley(seed: 7);
         var sim = volley.Sim;
         var caster = volley.Caster;
-        var top = volley.Top;
-        var bottom = volley.Bottom;
+        var enemies = volley.Enemies;
 
-        // Exact rows at X=1650: 492, 518, 466, 492, 518, 466.
-        Assert.All(top, unit => Assert.Equal(1650.0, unit.X, precision: 12));
+        // Twelve enemies stand at X=2610 on the single route with rows cycling
+        // 548, 574, 522: ids 1/4/7/10 share y=548, 2/5/8/11 y=574, 3/6/9/12 y=522.
+        Assert.All(enemies, unit => Assert.Equal(BattleGeometry.EnemySpawnX, unit.X, precision: 12));
         Assert.Equal(
-            new[] { 492.0, 518.0, 466.0, 492.0, 518.0, 466.0 },
-            top.Select(unit => unit.Y).ToArray());
-        // From id1(492): id7(492) is at distance 0; then four targets tie at
-        // exactly 26 (id3/id5/id9/id11) -> smaller InstanceId first; etc.
-        var expected = new[] { top[0], top[3], top[1], top[4], top[2], top[5] };
-        var full = AbilityRules.SelectChainTargets(caster, top[0], 50, 500.0, sim.Units);
+            Enumerable.Range(0, 12).Select(seq => BattleGeometry.SpawnY(BattleLane.Single, seq)).ToArray(),
+            enemies.Select(unit => unit.Y).ToArray());
+        var expected = new[]
+        {
+            enemies[0], enemies[3], enemies[6], enemies[9],
+            enemies[1], enemies[4], enemies[7], enemies[10],
+            enemies[2], enemies[5], enemies[8], enemies[11],
+        };
+        var full = AbilityRules.SelectChainTargets(caster, enemies[0], 50, 500.0, sim.Units);
         Assert.Equal(
             expected.Select(unit => unit.InstanceId).ToArray(),
             full.Select(unit => unit.InstanceId).ToArray());
         Assert.All(full, unit =>
         {
             Assert.Equal(FactionId.Enemy, unit.Owner);
-            Assert.Equal(BattleLane.Top, unit.Lane);
+            Assert.Equal(BattleLane.Single, unit.Lane);
             Assert.True(unit.IsAlive);
         });
         Assert.DoesNotContain(full, unit => ReferenceEquals(unit, caster));
@@ -714,44 +718,51 @@ public class OnAttackSpellTests
         // Max caps the number of targets, including the first target.
         Assert.Equal(
             expected.Take(5).Select(unit => unit.InstanceId).ToArray(),
-            AbilityRules.SelectChainTargets(caster, top[0], 5, 500.0, sim.Units)
+            AbilityRules.SelectChainTargets(caster, enemies[0], 5, 500.0, sim.Units)
                 .Select(unit => unit.InstanceId).ToArray());
         Assert.Equal(
-            new[] { top[0].InstanceId },
-            AbilityRules.SelectChainTargets(caster, top[0], 1, 500.0, sim.Units)
+            new[] { enemies[0].InstanceId },
+            AbilityRules.SelectChainTargets(caster, enemies[0], 1, 500.0, sim.Units)
                 .Select(unit => unit.InstanceId).ToArray());
-        Assert.Empty(AbilityRules.SelectChainTargets(caster, top[0], 0, 500.0, sim.Units));
+        Assert.Empty(AbilityRules.SelectChainTargets(caster, enemies[0], 0, 500.0, sim.Units));
 
         // Radius is inclusive and measured from the previously hit target:
-        // id1 -> id7 is 0; the next legal jump is exactly 26.
+        // same-row hops are 0; the next legal jump is exactly 26.
         Assert.Equal(
-            new[] { top[0].InstanceId, top[3].InstanceId },
-            AbilityRules.SelectChainTargets(caster, top[0], 50, 26.0 - 0.001, sim.Units)
+            new[] { enemies[0], enemies[3], enemies[6], enemies[9] }
+                .Select(unit => unit.InstanceId).ToArray(),
+            AbilityRules.SelectChainTargets(caster, enemies[0], 50, 26.0 - 0.001, sim.Units)
                 .Select(unit => unit.InstanceId).ToArray());
         Assert.Equal(
-            new[] { top[0], top[3], top[1], top[4] }.Select(unit => unit.InstanceId).ToArray(),
-            AbilityRules.SelectChainTargets(caster, top[0], 50, 26.0, sim.Units)
+            new[] { enemies[0], enemies[3], enemies[6], enemies[9], enemies[1], enemies[4], enemies[7], enemies[10] }
+                .Select(unit => unit.InstanceId).ToArray(),
+            AbilityRules.SelectChainTargets(caster, enemies[0], 50, 26.0, sim.Units)
                 .Select(unit => unit.InstanceId).ToArray());
-        // id1 -> id7 -> id3 -> id9 are within 26; id5/id11 are exactly 52 away.
+        // The row-0 units are found within 0; the last row jump is exactly 52.
         Assert.Equal(
             expected.Select(unit => unit.InstanceId).ToArray(),
-            AbilityRules.SelectChainTargets(caster, top[0], 50, 52.0, sim.Units)
+            AbilityRules.SelectChainTargets(caster, enemies[0], 50, 52.0, sim.Units)
                 .Select(unit => unit.InstanceId).ToArray());
 
-        // The first target must itself be a legal chain target: a dead,
-        // friendly/self or cross-lane first target yields no chain at all.
-        Assert.True(bottom[0].IsAlive);
-        Assert.Empty(AbilityRules.SelectChainTargets(caster, bottom[0], 5, 500.0, sim.Units));
+        // The first target must itself be a legal chain target: a dead or
+        // friendly/self first target yields no chain at all.
+        Assert.True(enemies[3].IsAlive);
         Assert.Empty(AbilityRules.SelectChainTargets(caster, caster, 5, 500.0, sim.Units));
-        sim.ApplySpellDamage(caster, top[3], 100000); // kill id7 (the usual second hop)
-        Assert.False(top[3].IsAlive);
-        Assert.Empty(AbilityRules.SelectChainTargets(caster, top[3], 5, 500.0, sim.Units));
-        // Dead candidates are skipped: without id7 the order starts at id3.
-        var withoutDead = AbilityRules.SelectChainTargets(caster, top[0], 50, 500.0, sim.Units);
+        sim.ApplySpellDamage(caster, enemies[3], 100000); // kill id4 (the usual second hop)
+        Assert.False(enemies[3].IsAlive);
+        Assert.Empty(AbilityRules.SelectChainTargets(caster, enemies[3], 5, 500.0, sim.Units));
+        // Dead candidates are skipped: without id4 the remaining y=548 units
+        // (id7, id10) come next, then the other rows in ascending id order.
+        var withoutDead = AbilityRules.SelectChainTargets(caster, enemies[0], 50, 500.0, sim.Units);
         Assert.Equal(
-            new[] { top[0], top[1], top[4], top[2], top[5] }.Select(unit => unit.InstanceId).ToArray(),
+            new[]
+            {
+                enemies[0], enemies[6], enemies[9],
+                enemies[1], enemies[4], enemies[7], enemies[10],
+                enemies[2], enemies[5], enemies[8], enemies[11],
+            }.Select(unit => unit.InstanceId).ToArray(),
             withoutDead.Select(unit => unit.InstanceId).ToArray());
-        Assert.DoesNotContain(withoutDead, unit => ReferenceEquals(unit, top[3]));
+        Assert.DoesNotContain(withoutDead, unit => ReferenceEquals(unit, enemies[3]));
     }
 
     [Fact]
@@ -784,24 +795,24 @@ public class OnAttackSpellTests
         StepTicks(sim, 25);
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
         var fast = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
-        var topHmtm = Assert.Single(
-            sim.Units, unit => unit.Definition.Id == "hmtm" && unit.Lane == BattleLane.Top);
-        var bottomHmtm = Assert.Single(
-            sim.Units, unit => unit.Definition.Id == "hmtm" && unit.Lane == BattleLane.Bottom);
-        Assert.Equal(BattleLane.Top, fast.Lane);
-        Assert.Equal(BattleLane.Top, topHmtm.Lane);
+        var hmtms = sim.Units
+            .Where(unit => unit.Definition.Id == "hmtm")
+            .OrderBy(unit => unit.InstanceId)
+            .ToArray();
+        Assert.Equal(2, hmtms.Length);
+        Assert.Equal(BattleLane.Single, fast.Lane);
+        Assert.All(hmtms, unit => Assert.Equal(BattleLane.Single, unit.Lane));
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
 
         StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 200);
 
         // Only the fast melee runner is within the real 500 jump radius from
-        // the primary at the attack tick; the same-lane stationary hmtm is
-        // still a legal target type but farther than 500 from the primary.
-        Assert.True(Distance(fast, topHmtm) > 500.0);
+        // the primary at the attack tick; both stationary hmtm are still legal
+        // same-route targets but farther than 500 from the primary.
+        Assert.All(hmtms, unit => Assert.True(Distance(fast, unit) > 500.0));
         Assert.Equal(5000.0 - 150.0, fast.Hp, precision: 9);
-        Assert.Equal(5000.0, topHmtm.Hp, precision: 9);
-        Assert.Equal(5000.0, bottomHmtm.Hp, precision: 9);
+        Assert.All(hmtms, unit => Assert.Equal(5000.0, unit.Hp, precision: 9));
         Assert.Equal(100000.0, caster.Hp, precision: 12);
         Assert.Equal(50, caster.AttackCooldownTicksRemaining);
         Assert.Equal(gold, sim.Player.Gold);
@@ -829,17 +840,16 @@ public class OnAttackSpellTests
         });
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed, enableAi: false);
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _)); // slot 0: top h013
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 0: top hfoo A
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 1: bottom filler
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // slot 2: top hfoo B
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo A
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo B
         StepTicks(sim, 25);
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
-        var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top)
+        var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
             .OrderBy(unit => unit.InstanceId).ToArray();
         Assert.Equal(2, targets.Length);
-        Assert.Equal(BattleLane.Top, caster.Lane);
-        Assert.All(targets, unit => Assert.Equal(BattleLane.Top, unit.Lane));
+        Assert.Equal(BattleLane.Single, caster.Lane);
+        Assert.All(targets, unit => Assert.Equal(BattleLane.Single, unit.Lane));
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
         StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
@@ -952,13 +962,12 @@ public class OnAttackSpellTests
             new[] { "A01B", "A0C8" },
             data.GetUnit("h013").Abilities.OnAttackSpells.Select(rule => rule.AbilityId).ToArray());
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed, enableAi: false);
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _)); // top h013
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // top hfoo A
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // bottom filler (slot 1)
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // top hfoo B (slot 2)
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo A
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo B
         StepTicks(sim, 25);
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
-        var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top)
+        var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
             .OrderBy(unit => unit.InstanceId).ToArray();
         Assert.Equal(2, targets.Length);
         if (primaryDamageBeforeAttack > 0)
@@ -997,8 +1006,8 @@ public class OnAttackSpellTests
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed, enableAi: false);
         // Four enemy labs; default hmtm spawn interval is 25s (625 ticks).
-        // Waves spawn at ticks 25, 650 and 1275: two top-lane and two
-        // bottom-lane units per wave, six of each lane after tick 1275.
+        // Waves spawn at ticks 25, 650 and 1275: four units per wave, twelve
+        // units on the one central route after tick 1275.
         for (var slot = 0; slot < 4; slot++)
         {
             Assert.True(sim.TryIssueAction(FactionId.Enemy, "h004", out _));
@@ -1006,22 +1015,19 @@ public class OnAttackSpellTests
 
         StepTicks(sim, 1275);
         Assert.Equal(12, sim.Units.Count);
-        Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _)); // top h016
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _));
         StepTicks(sim, 25);
         var casterUnit = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
-        Assert.Equal(BattleLane.Top, casterUnit.Lane);
-        var top = sim.Units
-            .Where(unit => unit.Owner == FactionId.Enemy && unit.Lane == BattleLane.Top)
+        Assert.Equal(BattleLane.Single, casterUnit.Lane);
+        var enemies = sim.Units
+            .Where(unit => unit.Owner == FactionId.Enemy && unit.Lane == BattleLane.Single)
             .OrderBy(unit => unit.InstanceId).ToArray();
-        var bottom = sim.Units
-            .Where(unit => unit.Owner == FactionId.Enemy && unit.Lane == BattleLane.Bottom)
-            .OrderBy(unit => unit.InstanceId).ToArray();
-        Assert.Equal(6, top.Length);
-        Assert.Equal(6, bottom.Length);
+        Assert.Equal(12, enemies.Length);
+        Assert.All(enemies, unit => Assert.Equal(BattleGeometry.EnemySpawnX, unit.X, precision: 12));
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
         StepUntil(sim, () => casterUnit.AttackCooldownTicksRemaining > 0, 300);
-        return new Volley(sim, casterUnit, top, bottom, gold, lumber);
+        return new Volley(sim, casterUnit, enemies, gold, lumber);
     }
 
     private static string RunReplayFingerprint(bool withOrbs, ulong seed)

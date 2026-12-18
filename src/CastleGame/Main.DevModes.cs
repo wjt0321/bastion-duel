@@ -281,8 +281,7 @@ public partial class Main
             enemy.UnitsLost == 0 &&
             enemy.UnitsSpawned == 0 &&
             enemy.BountyGoldEarned == 0 &&
-            sim.GetLaneOwner(BattleLane.Top) is null &&
-            sim.GetLaneOwner(BattleLane.Bottom) is null &&
+            sim.GetLaneOwner() is null &&
             !_paused &&
             !_view.Paused &&
             _accumulator == 0 &&
@@ -302,7 +301,7 @@ public partial class Main
                 $"player_stats={player.Kills}/{player.UnitsLost}/{player.UnitsSpawned}/{player.BountyGoldEarned} " +
                 $"enemy_gold={enemy.Gold} enemy_lumber={enemy.Lumber} enemy_hp={enemy.CastleHp:0} " +
                 $"enemy_stats={enemy.Kills}/{enemy.UnitsLost}/{enemy.UnitsSpawned}/{enemy.BountyGoldEarned} " +
-                $"slots_empty={slotsEmpty} lane_owners_initial={sim.GetLaneOwner(BattleLane.Top) is null && sim.GetLaneOwner(BattleLane.Bottom) is null} " +
+                $"slots_empty={slotsEmpty} lane_owner_initial={sim.GetLaneOwner() is null} " +
                 $"paused={_paused} view_paused={_view.Paused} accumulator={_accumulator} result_shown={_resultShown} " +
                 $"panels_hidden={!_pausePanel.Visible && !_resultPanel.Visible} view_simulation_matches={ReferenceEquals(_view.Simulation, sim)} " +
                 $"action_input_reset={actionInputReset}",

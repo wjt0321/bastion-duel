@@ -6,6 +6,9 @@ namespace BastionDuel.Game;
 /// <summary>
 /// Dedicated item counter. The compact bottom toolbar had reached 9px type;
 /// this panel owns every direct-buy item button while battle ticking is held.
+/// Every card is state-driven: bright and clickable only when its rule gate
+/// passes, stock is available and the player can pay the core shop price;
+/// otherwise it stays neutral gray and names the shortfall or restock time.
 /// </summary>
 public partial class ItemShopPanel : Control
 {
@@ -17,6 +20,7 @@ public partial class ItemShopPanel : Control
 
     public Button CloseButton { get; private set; } = null!;
     public readonly Dictionary<string, Button> ItemButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _itemLit = new(StringComparer.Ordinal);
     private Label _eyebrow = null!;
     private Label _resources = null!;
     private Label _staffStatus = null!;
@@ -98,7 +102,7 @@ public partial class ItemShopPanel : Control
         content.AddChild(CloseButton);
         content.AddChild(UiKit.CreateLabel(
             "Footer",
-            "库存按对局时间恢复。关闭商店后继续计时，灰色道具的上架或补货时间显示在卡片上。",
+            "库存按对局时间恢复。亮蓝 = 买得起且可立即使用；灰色 = 买不起、售罄或条件未满足（差额与补货时间见卡片）。",
             17,
             UiPalette.DimText,
             wrap: true,
@@ -111,6 +115,8 @@ public partial class ItemShopPanel : Control
         button.CustomMinimumSize = new Vector2(392, 84);
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         button.Pressed += () => EmitSignal(SignalName.BuyRequested, id);
+        UiKit.ApplyShopItemStyle(button, 19, available: false);
+        _itemLit[id] = false;
         grid.AddChild(button);
         ItemButtons[id] = button;
     }
@@ -131,64 +137,48 @@ public partial class ItemShopPanel : Control
             "射程 750 · 护甲半径 500 · 修理半径 700";
         _highStaffInfo.Text =
             $"至尊爆破法杖 I00H ×{p.ExplosiveStaffI00HCount}\n2×I001 → I002，I001+I002 → I00H\n每0.8秒200伤 · 范围护甲+4";
+
+        var hasEnemy = sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy);
+        var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == p.Id);
         UpdateOrb(sim, "I006", "闪电球 I006", p.HasLightningBallItem,
-            p.LightningCooldownTicksRemaining, sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy));
+            p.LightningCooldownTicksRemaining, hasEnemy);
         UpdateOrb(sim, "I00J", "神奇法珠 I00J", p.HasLightningJadeItem,
-            p.LightningJadeCooldownTicksRemaining, sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy));
+            p.LightningJadeCooldownTicksRemaining, hasEnemy);
         var remainingDouble = Math.Max(0, p.DoubleAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
-        SetItem("I008", "双倍攻击 I008 · 600金", true,
+        SetItem(sim, "I008", "双倍攻击 I008 · 600金", true,
             remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
         var remainingQuad = Math.Max(0, p.QuadAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
-        SetItem("I007", "四倍攻击 I007 · 1400金", true,
+        SetItem(sim, "I007", "四倍攻击 I007 · 1400金", true,
             remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
-        UpdatePassive(sim, "I003", "攻击战鼓 I003 · 650金", 650, "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00A", "加速号角 I00A · 600金", 600, "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00E", "法力恢复符文 I00E · 500金", 500, "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
-        UpdatePassive(sim, "I00G", "血月之心 I00G · 620金", 620, "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
-        SetItem("I009", $"修理之歌 I009 · 500金 · 已购{p.RepairSongStacks}层", true,
+        UpdatePassive(sim, "I003", "攻击战鼓 I003 · 650金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00A", "加速号角 I00A · 600金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00E", "法力恢复符文 I00E · 500金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I00G", "血月之心 I00G · 620金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
+        SetItem(sim, "I009", $"修理之歌 I009 · 500金 · 已购{p.RepairSongStacks}层", true,
             "700范围友方建筑每秒回复3.5生命\n在己方半场选点，可叠加");
-        SetItem("I001", "爆破法杖 I001 · 150金/200木", true,
+        SetItem(sim, "I001", "爆破法杖 I001 · 150金/200木", true,
             "每秒60伤 · 护甲+2 · 选点放置\n两把合成 I002，和 I002 合成 I00H");
-        SetItem("I002", "强效爆破法杖 I002 · 300金/600木", true,
+        SetItem(sim, "I002", "强效爆破法杖 I002 · 300金/600木", true,
             "每秒140伤 · 护甲+3 · 选点放置\n和 I001 合成 I00H");
-        SetItem("I00C", "地雷 I00C · 400金", !p.HasMineItem,
+        SetItem(sim, "I00C", "地雷 I00C · 400金", !p.HasMineItem,
             p.HasMineItem
                 ? "已生效 · 武器基础伤害 +9\n全图友军生效；爆炸效果不实装"
                 : "友方单位武器伤害 +9\n全图友军生效；爆炸效果不实装");
-        var hasEnemy = sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy);
-        SetItem("I00F", "RS-魔法 I00F · 325金", hasEnemy,
+        SetItem(sim, "I00F", "RS-魔法 I00F · 325金", hasEnemy,
             hasEnemy ? "自动对最早的敌兵释放3波范围伤害\n法术池仅 A0BH"
                      : "暂无敌军目标\n购买时释放3波范围伤害");
-        var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == p.Id);
-        SetItem("I005", "治疗卷轴 I005 · 150金", hasFriendlyUnit,
+        SetItem(sim, "I005", "治疗卷轴 I005 · 150金", hasFriendlyUnit,
             hasFriendlyUnit
                 ? "范围1000 · +400血 +150蓝 +8甲30秒\n选定有友军的落点后消耗"
                 : "尚无存活友方单位\n+400生命 +150法力 +8护甲30秒");
         if (hasVault)
         {
             var vaults = sim.GetTreasuryVaultCount(p.Id);
-            SetItem("h012", $"财宝箱 h012 · 350金/500木 · 已建{vaults}", true,
-                $"点此进入选路落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需tec3 · 1秒650HP · 完工才计入，被毁即回落");
+            SetItem(sim, "h012", $"财宝箱 h012 · 350金/500木 · 已建{vaults}", true,
+                $"点此进入地图落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需tec3 · 1秒650HP · 完工才计入，被毁即回落");
         }
-        UpdateNuclearLauncher(sim);
-        foreach (var (id, button) in ItemButtons)
-        {
-            if (sim.GetShopStock(id) is not { } stock ||
-                (id == "I006" && p.HasLightningBallItem) || (id == "I00J" && p.HasLightningJadeItem) ||
-                p.HasItemAura(id) || (id == "I00C" && p.HasMineItem))
-            {
-                continue;
-            }
 
-            var lines = button.Text.Split('\n');
-            var seconds = (int)Math.Ceiling(stock.NextSupplyTicks * SimConstants.SecondsPerTick);
-            var supply = stock.AwaitingFirstSale
-                ? $"{seconds} 秒后上架"
-                : $"库存 {stock.Count}/{stock.Capacity}" + (seconds > 0 ? $" · {seconds} 秒后补货" : "");
-            button.Disabled |= stock.Count == 0;
-            button.Text = $"{lines[0]}\n{lines[1]}\n{supply}";
-            button.TooltipText += "\n" + supply;
-        }
+        UpdateNuclearLauncher(sim);
     }
 
     private void UpdateNuclearLauncher(BattleSimulation sim)
@@ -197,8 +187,8 @@ public partial class ItemShopPanel : Control
         var max = BattleSimulation.NuclearLauncherMaxStock;
         if (!sim.IsNuclearModeEnabled)
         {
-            SetItem("I00B", "核弹发射器 I00B · 1200金 · 核战未开启", false,
-                "需在主菜单开启“核战模式”后上架\nI00B：库存10 · 每120秒恢复1 · 20秒施工");
+            SetItem(sim, "I00B", "核弹发射器 I00B · 1200金 · 核战未开启", false,
+                "需在主菜单开启“核战模式”后上架\n库存10 · 每120秒恢复1 · 20秒施工");
             return;
         }
 
@@ -211,43 +201,136 @@ public partial class ItemShopPanel : Control
                 ? $"库存 {stock}/{max} · 下一枚 {regenSeconds:0}秒"
                 : $"库存 {stock}/{max} · 已满";
         var info = stock <= 0
-            ? "核战模式 · 部署点在此进入选路落点\n库存恢复后可再次部署"
-            : $"核战模式 · 已部署 {built} 座\n点此进入选路落点 · 确认后扣1200金与1库存\n20秒建成1000HP · 完工每5秒发射 · 被毁不取消已发射导弹";
-        SetItem("I00B", $"核弹发射器 I00B · 1200金 · {status}", stock > 0, info);
+            ? "核战模式 · 点此进入地图部署落点\n库存恢复后可再次部署"
+            : $"核战模式 · 已部署 {built} 座\n点此进入地图落点 · 确认后扣1200金与1库存\n20秒建成1000HP · 完工每5秒发射 · 被毁不取消已发射导弹";
+        SetItem(sim, "I00B", $"核弹发射器 I00B · 1200金 · {status}", stock > 0, info);
     }
 
     private void UpdateOrb(BattleSimulation sim, string id, string name, bool owned, int cooldown, bool hasTarget)
     {
         var seconds = cooldown * SimConstants.SecondsPerTick;
-        // Leave insufficient-gold buttons clickable so the core returns the
-        // exact shortfall message and the bright label remains legible.
         var enabled = hasTarget && cooldown <= 0;
-        var description = cooldown > 0 ? $"冷却中 {seconds:0.0} 秒 · 已拥有\n冷却完毕可免费再用"
-            : owned ? "已拥有 · 免费释放\n1000法伤/10目标/半径600 · 各自60秒冷却"
-            : "1000法伤 · 10目标 · 半径600\n首次购买时释放，之后每60秒免费再用";
+        var description = cooldown > 0
+            ? $"冷却中 {seconds:0.0} 秒 · 已拥有\n冷却完毕可免费再用"
+            : owned
+                ? "已拥有 · 免费释放\n1000法伤/10目标/半径600 · 各自60秒冷却"
+                : "1000法伤 · 10目标 · 半径600\n首次购买时释放，之后每60秒免费再用";
         if (!hasTarget && cooldown <= 0)
         {
             description = "暂无敌军目标\n1000法伤 · 10目标 · 半径600";
         }
-        SetItem(id, name + (owned ? " · 已拥有" : " · 首次550金"), enabled, description);
+
+        SetItem(sim, id, name + (owned ? " · 已拥有" : " · 首次550金"), enabled, description);
     }
 
-    private void UpdatePassive(BattleSimulation sim, string id, string name, int cost, string normal)
+    private void UpdatePassive(BattleSimulation sim, string id, string name, string normal)
     {
         var owned = sim.Player.HasItemAura(id);
-        SetItem(id, name, !owned,
+        SetItem(sim, id, name, !owned,
             owned ? "已生效（可能由合作力量 I00I 提供）\n永久 · 同名不可叠加" : normal);
     }
 
-    private void SetItem(string id, string name, bool enabled, string description)
+    /// <summary>
+    /// Final card state for one shop item. Rule eligibility comes from the
+    /// caller; price, ownership exemption and stock come from BastionCore so
+    /// the UI never duplicates economy values.
+    /// </summary>
+    private void SetItem(BattleSimulation sim, string id, string title, bool ruleEnabled, string description)
     {
         if (!ItemButtons.TryGetValue(id, out var button))
         {
             return;
         }
 
+        var p = sim.Player;
+        var ownedOrb = id switch
+        {
+            "I006" => p.HasLightningBallItem,
+            "I00J" => p.HasLightningJadeItem,
+            _ => false,
+        };
+        var ownedSkip = ownedOrb ||
+            (id is "I003" or "I00A" or "I00E" or "I00G" && p.HasItemAura(id)) ||
+            (id == "I00C" && p.HasMineItem);
+        var price = sim.GetShopPrice(id);
+        var shortGold = 0;
+        var shortLumber = 0;
+        if (!ownedOrb && price is { } priceValue)
+        {
+            shortGold = Math.Max(0, priceValue.Gold - p.Gold);
+            shortLumber = Math.Max(0, priceValue.Lumber - p.Lumber);
+        }
+
+        var affordable = shortGold == 0 && shortLumber == 0;
+        var stock = sim.GetShopStock(id);
+        var stockOk = ownedOrb || stock is null || stock.Value.Count > 0;
+        var enabled = ruleEnabled && affordable && stockOk;
+
+        string? supply = null;
+        if (stock is { } stockValue && !ownedSkip)
+        {
+            var seconds = (int)Math.Ceiling(stockValue.NextSupplyTicks * SimConstants.SecondsPerTick);
+            supply = stockValue.AwaitingFirstSale
+                ? $"{seconds} 秒后上架"
+                : $"库存 {stockValue.Count}/{stockValue.Capacity}" +
+                  (seconds > 0 ? $" · {seconds} 秒后补货" : string.Empty);
+        }
+
+        var descriptionLines = description.Split('\n');
+        var line1 = descriptionLines.Length > 0 ? descriptionLines[0] : string.Empty;
+        var line2 = descriptionLines.Length > 1 ? descriptionLines[1] : string.Empty;
+        if (supply is not null)
+        {
+            line2 = supply;
+        }
+
+        if (ruleEnabled && !affordable && (stock is null || ownedSkip || stockOk))
+        {
+            line2 = ShortfallText(shortGold, shortLumber);
+        }
+
         button.Disabled = !enabled;
-        button.Text = name + "\n" + description;
-        button.TooltipText = description;
+        button.Text = string.IsNullOrEmpty(line2)
+            ? title + "\n" + line1
+            : title + "\n" + line1 + "\n" + line2;
+
+        var tooltip = description;
+        if (price is { } priceTextValue)
+        {
+            tooltip += $"\n价格：{priceTextValue.Gold}金" +
+                       (priceTextValue.Lumber > 0 ? $" + {priceTextValue.Lumber}木" : string.Empty);
+        }
+
+        if (ruleEnabled && !affordable)
+        {
+            tooltip += "\n" + ShortfallText(shortGold, shortLumber);
+        }
+        else if (!enabled && supply is not null)
+        {
+            tooltip += "\n" + supply;
+        }
+
+        button.TooltipText = tooltip;
+        if (!_itemLit.TryGetValue(id, out var lit) || lit != enabled)
+        {
+            UiKit.ApplyShopItemStyle(button, 19, enabled);
+            _itemLit[id] = enabled;
+        }
+    }
+
+    private static string ShortfallText(int shortGold, int shortLumber)
+    {
+        var parts = new List<string>();
+        if (shortGold > 0)
+        {
+            parts.Add($"还差 {shortGold} 金");
+        }
+
+        if (shortLumber > 0)
+        {
+            parts.Add($"还差 {shortLumber} 木");
+        }
+
+        return string.Join(" · ", parts);
     }
 }

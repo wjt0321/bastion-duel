@@ -107,7 +107,7 @@ public partial class EncyclopediaPanel : Control
             "治疗卷轴、闪电球 / 神奇法珠、被动光环四件套、双倍 / 四倍攻击、修理之歌、爆破法杖、地雷、RS-魔法、财宝箱与核弹发射器。后续迁入价格、冷却、合成与采用边界。");
         AddCategory(
             grid, "制", Color.FromHtml("#e58ad8"), "机制", "规则与采用口径",
-            "经济与双路、自由布防、升级规则、科技模式、核战模式、双路主导、溅射/光环/法力与已排除项。后续从现有规则文档整理成可查阅条目。");
+            "经济与单路、自由布防、升级规则、科技模式、核战模式、战线主导、溅射/光环/法力与已排除项。后续从现有规则文档整理成可查阅条目。");
 
         var footer = new HBoxContainer { Name = "Footer" };
         footer.AddThemeConstantOverride("separation", 22);

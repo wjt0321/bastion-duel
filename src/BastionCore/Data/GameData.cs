@@ -119,10 +119,10 @@ public sealed record AiEconomyConfig(
 public sealed record AiPlanConfig(string FallbackRootId, IReadOnlyList<string> RootPlan);
 
 /// <summary>
-/// The slice's lane-ownership rule. Ground units inside the central claim band
-/// can claim their lane; owning both lanes multiplies the final income payout.
-/// The center and width are layout values for this compressed arena, while
-/// the 0.05 dominance bonus is the configured lane-dominance income bonus.
+/// The slice's lane-ownership rule. Ground units inside the single central
+/// claim band can claim the lane; dominating it multiplies the final income
+/// payout. The center and width are layout values for this arena, while the
+/// 0.05 dominance bonus is the configured lane-dominance income bonus.
 /// </summary>
 public sealed record LaneEconomyConfig(
     double ClaimCenterX,
@@ -131,8 +131,8 @@ public sealed record LaneEconomyConfig(
 
 /// <summary>
 /// A rectangular construction area in logical arena coordinates. A building
-/// may be placed anywhere its full footprint fits inside the zone, and the
-/// zone determines whether future spawns use the top or bottom lane.
+/// may be placed anywhere its full footprint fits inside the zone; all spawns
+/// still use the single central lane.
 /// </summary>
 public sealed record PlacementZoneConfig(
     double X,

@@ -87,8 +87,8 @@ public partial class HelpPanel : Control
             BuildCardText(PlayerActionCount));
         AddCard(grid, "升", Color.FromHtml("#e5bc5f"), "升级：有钱即可直接升",
             "资源够且来源已建成就能直接升级。旧读条取消，场上部队保留。新建与升级完工后，首兵均要训练完整周期。执枪手两条分支二选一。");
-        AddCard(grid, "路", Color.FromHtml("#5fe0cb"), "两路与经济",
-            $"双路共用一座主堡，部队只攻击敌兵与主堡。首建奖励先后为20和15金。每{IncomeIntervalSeconds:0.#}秒结算收入，每25金逐档加税，双路主导再加5%。");
+        AddCard(grid, "路", Color.FromHtml("#5fe0cb"), "单路战线与经济",
+            $"单路中央战线：所有部队沿同一条长战线推进，只攻击敌兵与主堡。首建奖励先后为20和15金。每{IncomeIntervalSeconds:0.#}秒结算收入，每25金逐档加税，占住中央战线主导再加5%。");
         AddCard(grid, "兵", Color.FromHtml("#b89df2"), "兵种与功能建筑",
             "守护塔最多攻击3个目标。号角使附近友军攻速提高33%，持续60秒。远程火炮向敌方区域随机炮击。神殿有15%概率复制非传奇新兵。");
         AddCard(grid, "店", UiPalette.Green, "商店 · 模式 · 快捷键",
@@ -124,7 +124,7 @@ public partial class HelpPanel : Control
     }
 
     private static string BuildCardText(int actionCount) =>
-        $"按 {UiLayout.HotkeyHint(actionCount)} 或点底部建筑格，再在己方发光建造区左键落点。拖动建筑可换位/换路，只影响之后新出的兵。";
+        $"按 {UiLayout.HotkeyHint(actionCount)} 或点底部建筑格，再在己方发光建造区左键落点。拖动建筑只改布防位置，所有建筑共用中央战线，不影响出兵路线。";
 
     private static Label AddCard(
         GridContainer grid,

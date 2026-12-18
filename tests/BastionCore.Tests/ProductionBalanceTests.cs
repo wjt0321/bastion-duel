@@ -181,14 +181,14 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, 27)]
+    [InlineData(false, 29)]
     [InlineData(true, 29)]
-    public void VaultTruncatesBeforeTaxAndLaneRewardPrecedesFinalTruncation(bool both, int paid)
+    public void VaultTruncatesBeforeTaxAndSingleLaneRewardPrecedesFinalTruncation(bool earlyVault, int paid)
     {
         var sim = Match();
         for (var index = 0; index < 10; index++)
         {
-            if (index == (both ? 8 : 9))
+            if (index == (earlyVault ? 8 : 9))
             {
                 Assert.True(sim.TryPlayerBuildTreasuryVault(out _));
             }
@@ -200,7 +200,9 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         SimHarness.StepTicks(sim, 749);
         Assert.Equal(20, sim.Player.FirstConstructionReward);
         Assert.Equal(27.7m, BattleSimulation.IncomeAfterTax(28));
-        Assert.Equal(both, sim.IsLaneDominatedBy(FactionId.Player));
+        // Every barracks feeds the one central route, so the player holds the
+        // lane regardless of which slot the vault took.
+        Assert.True(sim.IsLaneDominatedBy(FactionId.Player));
         Assert.Equal(paid, sim.GetNextIncomeGold(sim.Player));
         var before = sim.Player.Gold;
         sim.Step();
@@ -233,7 +235,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData(false, 14000)]
     [InlineData(true, 5000)]
     [InlineData(false, 5000)]
-    public void TwoLaneOpeningComparison(bool immediate, int castleHp)
+    public void SingleRouteOpeningComparison(bool immediate, int castleHp)
     {
         var data = Profile.WithSlice(Profile.Slice with
         {
@@ -243,7 +245,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         var sim = new BattleSimulation(data, seed: 31, enableAi: false);
         Assert.True(sim.TryPlayerAction("h000", out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
-        long? first = null, top = null, bottom = null, upgrade = null, hit = null;
+        long? first = null, clash = null, upgrade = null, hit = null;
         while (sim.Outcome == BattleOutcome.Ongoing && sim.Tick < 25000)
         {
             sim.Step();
@@ -268,18 +270,11 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
             {
                 Assert.True(sim.TryPlayerAction("h000", out _));
             }
-            if (top == null || bottom == null)
+            if (clash == null)
             {
                 foreach (var attack in sim.RecentAttackFx.Where(a => a.TargetInstanceId != null))
                 {
-                    if (BattleGeometry.LaneForY(attack.FromY) == BattleLane.Top)
-                    {
-                        top ??= attack.Tick;
-                    }
-                    else
-                    {
-                        bottom ??= attack.Tick;
-                    }
+                    clash ??= attack.Tick;
                 }
             }
             if (sim.Enemy.CastleHp < castleHp || sim.Player.CastleHp < castleHp)
@@ -287,13 +282,13 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
                 hit ??= sim.Tick;
             }
         }
-        output.WriteLine($"Opening immediate={immediate} hp={castleHp} first={first} top={top} bottom={bottom} " +
+        output.WriteLine($"Opening immediate={immediate} hp={castleHp} first={first} clash={clash} " +
             $"upgrade={upgrade} hit={hit} end={sim.Tick} outcome={sim.Outcome}");
         Assert.Equal(immediate ? 25L : 525L, first);
         // With the 500-gold opening, 175 gold for the first upgrade is already
         // available on tick 1; income rate no longer gates this probe.
         Assert.Equal(1, upgrade);
-        Assert.True(first < top && top < bottom && bottom < hit && hit < sim.Tick);
+        Assert.True(first < clash && clash < hit && hit < sim.Tick);
         Assert.Equal(BattleOutcome.PlayerWin, sim.Outcome);
     }
 

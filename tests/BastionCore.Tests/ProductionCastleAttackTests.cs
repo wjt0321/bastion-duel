@@ -24,13 +24,13 @@ public class ProductionCastleAttackTests
     }
 
     [Fact]
-    public void BottomLaneMage_HoldsAtWeaponRange_AndKeepsDamagingCastle()
+    public void LowerPlotMage_HoldsAtWeaponRange_AndKeepsDamagingCastle()
     {
         var data = NoCastleInvulnerability();
         var sim = new BattleSimulation(data, seed: 3, enableAi: false);
         Assert.True(sim.TryPlayerPlace("h006", 576, 718, out var placed), placed);
         var building = Assert.Single(sim.Player.Slots, slot => slot is not null)!;
-        Assert.Equal(BattleLane.Bottom, building.Lane);
+        Assert.Equal(BattleLane.Single, building.Lane);
 
         UnitState? mage = null;
         for (var tick = 0; tick < 1000 && mage is null; tick++)
@@ -42,14 +42,14 @@ public class ProductionCastleAttackTests
         }
 
         Assert.NotNull(mage);
-        Assert.Equal(BattleLane.Bottom, mage!.Lane);
+        Assert.Equal(BattleLane.Single, mage!.Lane);
         for (var tick = 0; tick < 3000 && !mage.IsBombardingCastle; tick++)
         {
             sim.Step();
         }
 
         Assert.True(mage.IsAlive);
-        Assert.True(mage.IsBombardingCastle, "The lower-lane mage never selected the enemy castle.");
+        Assert.True(mage.IsBombardingCastle, "The mage never selected the enemy castle.");
         // h013 has a 400-range weapon. It must stop at its outer weapon range
         // (x=1320) and fire from there instead of walking up to the old
         // 100-unit castle anchor like a melee unit.
@@ -78,7 +78,7 @@ public class ProductionCastleAttackTests
     }
 
     [Fact]
-    public void AiLowerLaneRangedUnits_WithNoUnitOrBuildingTarget_AreFlaggedAsAttackingCastle()
+    public void AiRangedUnits_WithNoUnitOrBuildingTarget_AreFlaggedAsAttackingCastle()
     {
         var baseData = NoCastleInvulnerability();
         var data = baseData.WithSlice(baseData.Slice with
@@ -88,7 +88,7 @@ public class ProductionCastleAttackTests
         var sim = new BattleSimulation(data, seed: 2, enableAi: true);
         var lastX = new Dictionary<long, double>();
         var stationaryTicks = new Dictionary<long, int>();
-        var sawLowerLaneAttacker = false;
+        var sawAttacker = false;
         for (var tick = 0; tick < 3000; tick++)
         {
             sim.Step();
@@ -138,7 +138,7 @@ public class ProductionCastleAttackTests
                         castleDistance + 1e-6 >= castleAttack.MinRange,
                         $"{unit.Owner} {unit.Definition.Id} bombarded from distance={castleDistance:0.###} " +
                         $"outside [{castleAttack.MinRange}, {castleAttack.Range}] at x={unit.X}.");
-                    sawLowerLaneAttacker |= unit.Lane == BattleLane.Bottom;
+                    sawAttacker = true;
                     continue;
                 }
 
@@ -158,13 +158,13 @@ public class ProductionCastleAttackTests
             }
         }
 
-        Assert.True(sawLowerLaneAttacker, "The seed-2 AI run did not reach a lower-lane castle volley.");
+        Assert.True(sawAttacker, "The seed-2 AI run did not reach a castle volley.");
         Assert.True(sim.GetProductionCastleAttackers(FactionId.Enemy) > 0);
         Assert.True(sim.Player.CastleHp < sim.Player.CastleMaxHp);
     }
 
     [Fact]
-    public void BottomLaneRifleman_IgnoresEnemyBottomBuilding_ThenAttacksCastleFromRange()
+    public void LowerPlotRifleman_IgnoresEnemyLowerBuilding_ThenAttacksCastleFromRange()
     {
         var sim = new BattleSimulation(NoCastleInvulnerability(), seed: 5, enableAi: false);
         // Eleven support structures fill slots 0..10 so the twelfth lands in
@@ -181,8 +181,8 @@ public class ProductionCastleAttackTests
         var target = sim.Enemy.Slots[11];
         Assert.NotNull(target);
         Assert.Equal("h010", target!.Definition.Id);
-        Assert.Equal(BattleLane.Bottom, target.Lane);
-        Assert.Equal(1564, target.CenterX);
+        Assert.Equal(BattleLane.Single, target.Lane);
+        Assert.Equal(2478, target.CenterX);
         Assert.Equal(718, target.CenterY);
 
         Assert.True(sim.TryPlayerPlace("h003", 576, 718, out var placed), placed);
@@ -196,7 +196,7 @@ public class ProductionCastleAttackTests
         }
 
         Assert.NotNull(rifleman);
-        Assert.Equal(BattleLane.Bottom, rifleman!.Lane);
+        Assert.Equal(BattleLane.Single, rifleman!.Lane);
 
         // The old ordering stopped this rifleman at x≈523, deep inside the
         // player's half, because the enemy bottom structure edge was 46px
@@ -225,7 +225,7 @@ public class ProductionCastleAttackTests
 
             lastX = rifleman.X;
             Assert.True(stalledTicks < 20,
-                $"Bottom-lane rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} before the assault anchor x={anchorX}.");
+                $"Lower-plot rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} before the assault anchor x={anchorX}.");
         }
 
         Assert.True(rifleman.IsAlive);
@@ -241,30 +241,34 @@ public class ProductionCastleAttackTests
         Assert.True(sim.Enemy.CastleHp < castleBefore, "The anchored rifleman did not damage the enemy castle.");
         Assert.Equal(buildingHpBefore, target.Hp, 5);
         Assert.True(rifleman.IsBombardingCastle,
-            "The anchored rifleman should attack the castle, not the adjacent lower-lane building.");
+            "The anchored rifleman should attack the castle, not the nearby enemy building.");
         var castleHit = sim.RecentAttackFx.LastOrDefault(fx =>
             fx.Owner == FactionId.Player && fx.UnitId == "hrif" && fx.TargetInstanceId is null &&
-            Math.Abs(fx.ToX - 1804.0) < 1e-6 &&
-            Math.Abs(fx.ToY - BattleGeometry.LaneCenterY(BattleLane.Bottom)) < 1e-6);
+            Math.Abs(fx.ToX - (BattleGeometry.EnemyCastleFrontX + 84.0)) < 1e-6 &&
+            Math.Abs(fx.ToY - BattleGeometry.LaneCenterY(BattleLane.Single)) < 1e-6);
         Assert.NotNull(castleHit);
         Assert.Equal(AttackFxKind.Arrow, castleHit!.Profile.Kind);
     }
 
     [Fact]
-    public void BottomAndTopLaneRiflemen_AfterDuelKill_KeepMarchingToAssaultAnchorThenDamageCastle()
+    public void RiflemenInBothPlots_AfterDuelKill_KeepMarchingToAssaultAnchorThenDamageCastle()
     {
-        RunDuelThenAdvance(BattleLane.Bottom, fillTopWithDecoys: true, placeY: 718);
-        RunDuelThenAdvance(BattleLane.Top, fillTopWithDecoys: false, placeY: 271);
+        RunDuelThenAdvance("lower-plot", fillUpperWithDecoys: true, placeY: 718, PlacementPlot.Lower);
+        RunDuelThenAdvance("upper-plot", fillUpperWithDecoys: false, placeY: 271, PlacementPlot.Upper);
     }
 
-    private static void RunDuelThenAdvance(BattleLane lane, bool fillTopWithDecoys, double placeY)
+    private static void RunDuelThenAdvance(
+        string label,
+        bool fillUpperWithDecoys,
+        double placeY,
+        PlacementPlot plot)
     {
         var sim = new BattleSimulation(NoCastleInvulnerability(), seed: 5, enableAi: false);
-        if (fillTopWithDecoys)
+        if (fillUpperWithDecoys)
         {
-            // Nine decoys fill the enemy top-row slots so the barracks lands
-            // in slot 9 on the lower lane, whose structure edge is only ~72px
-            // from the bottom lane rows (the old freeze geometry).
+            // Nine decoys fill the enemy upper-plot slots so the barracks lands
+            // in slot 9 on the lower plot, whose structure edge sits near the
+            // lower assault rows (the old freeze geometry).
             for (var i = 0; i < 9; i++)
             {
                 Assert.True(sim.TryIssueAction(FactionId.Enemy, "h010", out var decoyBuilt), decoyBuilt);
@@ -275,12 +279,14 @@ public class ProductionCastleAttackTests
         var enemyBuilding = sim.Enemy.Slots.FirstOrDefault(slot =>
             slot is { IsDestroyed: false } && slot.Definition.Id == "h000");
         Assert.NotNull(enemyBuilding);
-        Assert.Equal(lane, enemyBuilding!.Lane);
+        Assert.Equal(BattleLane.Single, enemyBuilding!.Lane);
 
         Assert.True(sim.TryPlayerPlace("h003", 576, placeY, out var placed), placed);
         var playerBuilding = sim.Player.Slots.FirstOrDefault(slot => slot is not null);
         Assert.NotNull(playerBuilding);
-        Assert.Equal(lane, playerBuilding!.Lane);
+        Assert.Equal(BattleLane.Single, playerBuilding!.Lane);
+        var plotZone = sim.GetPlacementZone(FactionId.Player, plot);
+        Assert.InRange(playerBuilding.CenterY, plotZone.Y, plotZone.Y + plotZone.Height);
 
         UnitState? rifleman = null;
         UnitState? victim = null;
@@ -297,10 +303,10 @@ public class ProductionCastleAttackTests
 
         Assert.NotNull(rifleman);
         Assert.NotNull(victim);
-        Assert.Equal(lane, rifleman!.Lane);
-        Assert.Equal(lane, victim!.Lane);
+        Assert.Equal(BattleLane.Single, rifleman!.Lane);
+        Assert.Equal(BattleLane.Single, victim!.Lane);
 
-        // Stage the end of a lane duel: the rifleman is at x=500 (still short
+        // Stage the end of a duel: the rifleman is at x=500 (still short
         // of weapon range to the enemy structure) and the last enemy melee
         // unit is one hit from falling.
         typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(rifleman, 500.0);
@@ -313,9 +319,9 @@ public class ProductionCastleAttackTests
             sim.Step();
         }
 
-        Assert.False(victim.IsAlive, $"{lane} duel victim did not die.");
-        Assert.True(rifleman.IsAlive, $"{lane} rifleman died in the staged duel.");
-        Assert.True(sim.Player.Kills > killsBefore, $"{lane} duel kill was not credited to the player.");
+        Assert.False(victim.IsAlive, $"{label} duel victim did not die.");
+        Assert.True(rifleman.IsAlive, $"{label} rifleman died in the staged duel.");
+        Assert.True(sim.Player.Kills > killsBefore, $"{label} duel kill was not credited to the player.");
 
         // Old behavior: immediately after the unit target died, the pre-move
         // building search locked onto the enemy structure (~x=525 on the
@@ -324,7 +330,7 @@ public class ProductionCastleAttackTests
         // firing line (x=1220).
         var anchorX = BattleGeometry.EnemyCastleFrontX - 500;
         sim.Step();
-        Assert.True(rifleman.X > 500.0, $"{lane} rifleman did not resume marching after the duel kill.");
+        Assert.True(rifleman.X > 500.0, $"{label} rifleman did not resume marching after the duel kill.");
         var lastX = rifleman.X;
         var stalledTicks = 0;
         for (var tick = 0; tick < 2500 && rifleman.X < anchorX - 1e-6; tick++)
@@ -346,10 +352,10 @@ public class ProductionCastleAttackTests
 
             lastX = rifleman.X;
             Assert.True(stalledTicks < 20,
-                $"{lane} rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} after winning a duel before the assault anchor x={anchorX}.");
+                $"{label} rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} after winning a duel before the assault anchor x={anchorX}.");
         }
 
-        Assert.True(rifleman.IsAlive, $"{lane} rifleman died while marching after the duel.");
+        Assert.True(rifleman.IsAlive, $"{label} rifleman died while marching after the duel.");
         Assert.Equal(anchorX, rifleman.X, 4);
         Assert.False(rifleman.IsBombardingCastle);
 
@@ -361,13 +367,13 @@ public class ProductionCastleAttackTests
         }
 
         Assert.True(sim.Enemy.CastleHp < castleBefore,
-            $"{lane} anchored rifleman did not damage the enemy castle.");
+            $"{label} anchored rifleman did not damage the enemy castle.");
         Assert.Equal(buildingHpBefore, enemyBuilding.Hp, 5);
         Assert.True(rifleman.IsBombardingCastle);
         var hit = sim.RecentAttackFx.LastOrDefault(fx =>
             fx.Owner == FactionId.Player && fx.UnitId == "hrif" && fx.TargetInstanceId is null &&
-            Math.Abs(fx.ToX - 1804.0) < 1e-6 &&
-            Math.Abs(fx.ToY - BattleGeometry.LaneCenterY(lane)) < 1e-6);
+            Math.Abs(fx.ToX - (BattleGeometry.EnemyCastleFrontX + 84.0)) < 1e-6 &&
+            Math.Abs(fx.ToY - BattleGeometry.LaneCenterY(BattleLane.Single)) < 1e-6);
         Assert.NotNull(hit);
         Assert.Equal(AttackFxKind.Arrow, hit!.Profile.Kind);
     }
@@ -388,7 +394,7 @@ public class ProductionCastleAttackTests
 
         Assert.NotNull(mortar);
         Assert.True(mortar!.IsAlive && mortar.IsBombardingCastle);
-        Assert.Equal(BattleLane.Bottom, mortar.Lane);
+        Assert.Equal(BattleLane.Single, mortar.Lane);
         var anchorDistance = BattleGeometry.EnemyCastleFrontX - mortar.X;
         // hmtm has range 1000 and minimum range 250. On approach it now holds
         // at its outer weapon range (x=720), firing from artillery distance
@@ -404,11 +410,12 @@ public class ProductionCastleAttackTests
         // Simulate a duel ending inside the minimum-range dead zone (which
         // can happen while chasing a unit). The mortar must step back to its
         // firing anchor rather than walking into the wall and freezing.
-        typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(mortar, 1500.0);
+        var deadZoneX = BattleGeometry.EnemyCastleFrontX - 170.0;
+        typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(mortar, deadZoneX);
         Assert.True(BattleGeometry.EnemyCastleFrontX - mortar.X < 250);
         sim.Step();
         Assert.False(mortar.IsBombardingCastle);
-        Assert.True(mortar.X < 1500, "The too-close mortar did not back out of its dead zone.");
+        Assert.True(mortar.X < deadZoneX, "The too-close mortar did not back out of its dead zone.");
         for (var tick = 0; tick < 10 && !mortar.IsBombardingCastle; tick++)
         {
             sim.Step();
@@ -458,14 +465,14 @@ public class ProductionCastleAttackTests
         }
 
         Assert.NotNull(huntress);
-        Assert.Equal(BattleLane.Bottom, huntress!.Lane);
+        Assert.Equal(BattleLane.Single, huntress!.Lane);
         for (var tick = 0; tick < 3000 && !huntress.IsBombardingCastle; tick++)
         {
             sim.Step();
         }
 
         Assert.True(huntress.IsAlive && huntress.IsBombardingCastle,
-            "The lower-lane huntress never selected the enemy castle.");
+            "The huntress never selected the enemy castle.");
         var huntressRange = CombatTargeting.FirstAttackAgainstType(huntress.Definition, "structure")!.Range;
         Assert.Equal(400, huntressRange, 6);
         Assert.Equal(BattleGeometry.EnemyCastleFrontX - huntressRange, huntress.X, 6);
@@ -499,7 +506,7 @@ public class ProductionCastleAttackTests
 
         Assert.NotNull(thrower);
         Assert.True(thrower!.IsAlive && thrower.IsBombardingCastle);
-        Assert.Equal(BattleLane.Bottom, thrower.Lane);
+        Assert.Equal(BattleLane.Single, thrower.Lane);
         var attack = CombatTargeting.FirstAttackAgainstType(thrower.Definition, "structure")!;
         Assert.Equal(1000, attack.Range, 6);
         Assert.Equal(250, attack.MinRange, 6);
@@ -511,11 +518,12 @@ public class ProductionCastleAttackTests
         }
 
         Assert.True(sim.Enemy.CastleHp < hpBefore, "The glaive thrower did not damage the castle from range.");
-        typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(thrower, 1500.0);
+        var deadZoneX = BattleGeometry.EnemyCastleFrontX - 170.0;
+        typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(thrower, deadZoneX);
         Assert.True(BattleGeometry.EnemyCastleFrontX - thrower.X < attack.MinRange);
         sim.Step();
         Assert.False(thrower.IsBombardingCastle);
-        Assert.True(thrower.X < 1500, "The too-close glaive thrower did not back out of its dead zone.");
+        Assert.True(thrower.X < deadZoneX, "The too-close glaive thrower did not back out of its dead zone.");
         for (var tick = 0; tick < 20 && !thrower.IsBombardingCastle; tick++)
         {
             sim.Step();

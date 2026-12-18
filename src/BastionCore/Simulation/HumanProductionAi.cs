@@ -291,22 +291,7 @@ public sealed partial class BattleSimulation
         int? planIndex)
     {
         var needsFood = definition.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-        var isProducer = definition.SpawnUnitId is not null;
-        var topLoad = Enemy.Slots.Count(slot =>
-            slot is not null && (!isProducer || slot.Definition.SpawnUnitId is not null) &&
-            slot.Lane == BattleLane.Top);
-        var bottomLoad = Enemy.Slots.Count(slot =>
-            slot is not null && (!isProducer || slot.Definition.SpawnUnitId is not null) &&
-            slot.Lane == BattleLane.Bottom);
-        if (!isProducer)
-        {
-            topLoad = Enemy.Slots.Count(slot => slot is not null && slot.Lane == BattleLane.Top);
-            bottomLoad = Enemy.Slots.Count(slot => slot is not null && slot.Lane == BattleLane.Bottom);
-        }
-
-        var preferredLane = topLoad <= bottomLoad ? BattleLane.Top : BattleLane.Bottom;
-        var slot = FirstEmptyProductionAiSlot(preferredLane) ?? FirstEmptyProductionAiSlot(
-            preferredLane == BattleLane.Top ? BattleLane.Bottom : BattleLane.Top);
+        var slot = FirstEmptyProductionAiSlot();
         if (slot is null)
         {
             return null;
@@ -334,11 +319,9 @@ public sealed partial class BattleSimulation
                (Enemy.Gold > FoodPurchaseCost && Enemy.FoodPurchases < FoodPurchaseLimit);
     }
 
-    private int? FirstEmptyProductionAiSlot(BattleLane lane)
+    private int? FirstEmptyProductionAiSlot()
     {
-        var start = lane == BattleLane.Top ? 0 : 9;
-        var end = lane == BattleLane.Top ? 9 : 15;
-        for (var index = start; index < end; index++)
+        for (var index = 0; index < Enemy.Slots.Count; index++)
         {
             if (Enemy.Slots[index] is null)
             {

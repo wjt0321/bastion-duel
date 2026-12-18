@@ -4,6 +4,10 @@ namespace BastionDuel.Core.Simulation;
 
 public readonly record struct ShopStock(int Count, int Capacity, long NextSupplyTicks, bool AwaitingFirstSale);
 
+/// <summary>Gold/lumber price of one shop card before stock or ownership rules.</summary>
+public readonly record struct ShopPrice(int Gold, int Lumber);
+
+
 // A fixed carrier for items purchased via map placement. Synthesis consumes the
 // old source, so its attack and armor coverage disappear together.
 public sealed record PlacedItem(string Id, double X, double Y)
@@ -40,6 +44,31 @@ public sealed partial class BattleSimulation
     };
 
     private readonly Dictionary<string, long> _fullStockAt = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shop display price for one item. Owned orb reuse is free and is handled
+    /// by the caller; this table mirrors the core purchase costs so the UI
+    /// never hardcodes economy values.
+    /// </summary>
+    public ShopPrice? GetShopPrice(string itemId) => itemId switch
+    {
+        "I006" or "I00J" => new ShopPrice(LightningBallGoldCost, 0),
+        "I008" => new ShopPrice(DoubleAttackGoldCost, 0),
+        "I007" => new ShopPrice(QuadAttackGoldCost, 0),
+        "I003" => new ShopPrice(AttackDrumGoldCost, 0),
+        "I00A" => new ShopPrice(ItemSpeedHornGoldCost, 0),
+        "I00E" => new ShopPrice(ManaRuneGoldCost, 0),
+        "I00G" => new ShopPrice(BloodMoonGoldCost, 0),
+        "I009" => new ShopPrice(RepairSongGoldCost, 0),
+        "I001" => new ShopPrice(ExplosiveStaffI001GoldCost, ExplosiveStaffI001LumberCost),
+        "I002" => new ShopPrice(ExplosiveStaffI002GoldCost, ExplosiveStaffI002LumberCost),
+        "I00C" => new ShopPrice(MineItemGoldCost, 0),
+        "I00F" => new ShopPrice(SpellbookI00FGoldCost, 0),
+        "I005" => new ShopPrice(HealingScrollGoldCost, 0),
+        "h012" => new ShopPrice(_data.GetBuilding("h012").GoldCost, _data.GetBuilding("h012").LumberCost),
+        "I00B" => new ShopPrice(NuclearLauncherGoldCost, 0),
+        _ => null,
+    };
 
     public ShopStock? GetShopStock(string itemId)
     {

@@ -131,9 +131,9 @@ public static class UiKit
     /// buttons take their upgrade-line family colour (same line = same
     /// colour) while they are actually purchasable; when disabled (not
     /// enough gold/lumber, missing prerequisite, full slots, paused, etc.)
-    /// they switch to a neutral gray disabled box so affordable buttons stand
-    /// out clearly. Legacy buttons keep the blue when no family is
-    /// supplied.
+    /// they switch to a neutral gray box with a thin family-coloured border
+    /// so affordable buttons stand out while the upgrade line stays visible.
+    /// Legacy buttons keep the blue when no family is supplied.
     /// </summary>
     public static void ApplyActionButtonStyle(
         Button button,
@@ -197,16 +197,55 @@ public static class UiKit
         button.AddThemeColorOverride("font_hover_pressed_color", Color.FromHtml("#ffffff"));
         button.AddThemeColorOverride(
             "font_disabled_color",
-            Color.FromHtml(grayWhenDisabled ? "#7c8288" : disabledText));
+            Color.FromHtml(grayWhenDisabled ? "#98a2ab" : disabledText));
         button.AddThemeStyleboxOverride("normal", ActionBox(normal, border, width));
         button.AddThemeStyleboxOverride("hover", ActionBox(hover, hoverBorder, width));
         button.AddThemeStyleboxOverride("pressed", ActionBox("#132433", hoverBorder, width));
         button.AddThemeStyleboxOverride("hover_pressed", ActionBox("#132433", hoverBorder, width));
+        // Disabled production cells stay clearly gray (so affordable cells
+        // stand out) while keeping a thinner outline in their family colour:
+        // the upgrade line remains readable even when a button is dimmed.
         button.AddThemeStyleboxOverride(
             "disabled",
             grayWhenDisabled
-                ? ActionBox("#24272a", "#41464b", 1)
+                ? ActionBox("#24272a", border, 2)
                 : ActionBox(normal, border, width));
+    }
+
+    /// <summary>
+    /// Item-shop card style: affordable and currently usable items glow with
+    /// a bright blue frame; anything unaffordable, sold out or otherwise
+    /// unavailable stays flat neutral gray so the shop reads at a glance.
+    /// </summary>
+    public static void ApplyShopItemStyle(Button button, int fontSize, bool available)
+    {
+        button.AddThemeFontSizeOverride("font_size", fontSize);
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        if (available)
+        {
+            button.AddThemeColorOverride("font_color", Color.FromHtml("#f2faff"));
+            button.AddThemeColorOverride("font_hover_color", Color.FromHtml("#ffffff"));
+            button.AddThemeColorOverride("font_pressed_color", Color.FromHtml("#ffffff"));
+            button.AddThemeColorOverride("font_hover_pressed_color", Color.FromHtml("#ffffff"));
+            button.AddThemeColorOverride("font_disabled_color", Color.FromHtml("#8b949c"));
+            button.AddThemeStyleboxOverride("normal", MakeButtonBox("#1c3a52", "#7cc9f7", 2));
+            button.AddThemeStyleboxOverride("hover", MakeButtonBox("#28506f", "#c4e9ff", 2));
+            button.AddThemeStyleboxOverride("pressed", MakeButtonBox("#142c40", "#8fd3ff", 2));
+            button.AddThemeStyleboxOverride("hover_pressed", MakeButtonBox("#142c40", "#8fd3ff", 2));
+            button.AddThemeStyleboxOverride("disabled", MakeButtonBox("#1d2024", "#3c4247", 1));
+            return;
+        }
+
+        button.AddThemeColorOverride("font_color", Color.FromHtml("#8b949c"));
+        button.AddThemeColorOverride("font_hover_color", Color.FromHtml("#8b949c"));
+        button.AddThemeColorOverride("font_pressed_color", Color.FromHtml("#8b949c"));
+        button.AddThemeColorOverride("font_hover_pressed_color", Color.FromHtml("#8b949c"));
+        button.AddThemeColorOverride("font_disabled_color", Color.FromHtml("#8b949c"));
+        button.AddThemeStyleboxOverride("normal", MakeButtonBox("#1d2024", "#3c4247", 1));
+        button.AddThemeStyleboxOverride("hover", MakeButtonBox("#1d2024", "#3c4247", 1));
+        button.AddThemeStyleboxOverride("pressed", MakeButtonBox("#1d2024", "#3c4247", 1));
+        button.AddThemeStyleboxOverride("hover_pressed", MakeButtonBox("#1d2024", "#3c4247", 1));
+        button.AddThemeStyleboxOverride("disabled", MakeButtonBox("#1d2024", "#3c4247", 1));
     }
 
     public static StyleBoxFlat MakePanelBox(string border = "#223a4f", int borderWidth = 2, int margin = 40, string background = "#101f2f")

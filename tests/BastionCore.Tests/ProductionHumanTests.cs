@@ -769,6 +769,51 @@ public class ProductionHumanTests
     }
 
     [Fact]
+    public void OwnedOrb_ReusesFreeAtZeroGold_WithoutShopStockOrCharge()
+    {
+        var data = Rich(1000, 0);
+        data = data.WithSlice(data.Slice with
+        {
+            Castle = data.Slice.Castle with { MaxHp = 1_000_000_000, InvulnerableSeconds = 0 },
+        });
+        var sim = new BattleSimulation(data, seed: 14, enableAi: false);
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        for (var tick = 0; tick < 2000 &&
+                            (sim.Tick < 750 ||
+                             !sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy)); tick++)
+        {
+            sim.Step();
+        }
+
+        Assert.True(sim.Tick >= 750);
+        Assert.Contains(sim.Units, unit => unit.IsAlive && unit.Owner == FactionId.Enemy);
+        Assert.True(sim.GetShopStock("I006") is { Count: > 0 });
+        Assert.Equal(new ShopPrice(550, 0), sim.GetShopPrice("I006"));
+        Assert.True(sim.TryPlayerUseLightningBall(out var first), first);
+        Assert.Equal(1, sim.Player.LightningBallPurchases);
+        Assert.True(sim.Player.HasLightningBallItem);
+        sim.Player.Gold = 0;
+        sim.Player.Lumber = 0;
+
+        SimHarness.StepTicks(sim, 60 * SimConstants.TicksPerSecond);
+        Assert.Equal(0, sim.Player.LightningCooldownTicksRemaining);
+        Assert.Contains(sim.Units, unit => unit.IsAlive && unit.Owner == FactionId.Enemy);
+        Assert.True(sim.GetShopStock("I006") is { Count: 0 });
+        var goldBeforeReuse = sim.Player.Gold;
+        var lumberBeforeReuse = sim.Player.Lumber;
+        var bountyBeforeReuse = sim.Player.BountyGoldEarned;
+        Assert.True(goldBeforeReuse < 550);
+        Assert.True(sim.TryPlayerUseLightningBall(out var second), second);
+        Assert.Contains("免费", second);
+        Assert.Equal(1, sim.Player.LightningBallPurchases);
+        Assert.Equal(2, sim.Player.LightningBallUses);
+        // The strike kills the only target; the only gold change allowed is its kill bounty,
+        // never a second 550-gold charge for reusing an owned orb.
+        Assert.Equal(goldBeforeReuse + (sim.Player.BountyGoldEarned - bountyBeforeReuse), sim.Player.Gold);
+        Assert.Equal(lumberBeforeReuse, sim.Player.Lumber);
+    }
+
+    [Fact]
     public void TimedAttackItems_RespectRestockAndUse29SecondsAdditiveBonus()
     {
         // 7500 ticks (300s) pays 60 x +5 = 300 gold at the 5-second cadence,
@@ -939,6 +984,43 @@ public class ProductionHumanTests
         Assert.Contains("需要 150 金", poorLumberMessage);
         Assert.Equal(10000, poorLumber.Player.Gold);
         Assert.Equal(199, poorLumber.Player.Lumber);
+    }
+
+    [Fact]
+    public void ExplosiveStaffI001_AffordabilityBoundaries_At150GoldAnd200Lumber()
+    {
+        Assert.Equal(new ShopPrice(150, 200), new BattleSimulation(Rich(), seed: 1, enableAi: false).GetShopPrice("I001"));
+        var cases = new[]
+        {
+            (StartGold: 119, StartLumber: 200, Gold: 149, Lumber: 200, CanBuy: false),
+            (StartGold: 120, StartLumber: 199, Gold: 150, Lumber: 199, CanBuy: false),
+            (StartGold: 120, StartLumber: 200, Gold: 150, Lumber: 200, CanBuy: true),
+        };
+        foreach (var item in cases)
+        {
+            var sim = new BattleSimulation(Rich(item.StartGold, item.StartLumber), seed: 3, enableAi: false);
+            SimHarness.StepTicks(sim, 750);
+            Assert.True(sim.GetShopStock("I001") is { Count: > 0 });
+            Assert.Equal(item.Gold, sim.Player.Gold);
+            Assert.Equal(item.Lumber, sim.Player.Lumber);
+            var ok = sim.TryPlayerBuyExplosiveStaff("I001", out var message);
+            Assert.Equal(item.CanBuy, ok);
+            if (item.CanBuy)
+            {
+                Assert.Equal(1, sim.Player.ExplosiveStaffI001Count);
+                Assert.Equal(0, sim.Player.Gold);
+                Assert.Equal(0, sim.Player.Lumber);
+                Assert.True(sim.GetShopStock("I001") is { Count: 0 });
+            }
+            else
+            {
+                Assert.Equal("需要 150 金、200 木。", message);
+                Assert.Equal(item.Gold, sim.Player.Gold);
+                Assert.Equal(item.Lumber, sim.Player.Lumber);
+                Assert.Equal(0, sim.Player.ExplosiveStaffI001Count);
+                Assert.True(sim.GetShopStock("I001") is { Count: > 0 });
+            }
+        }
     }
 
     [Theory]

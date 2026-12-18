@@ -1,3 +1,4 @@
+using BastionDuel.Core.Data;
 using BastionDuel.Core.Rules;
 using BastionDuel.Core.Simulation;
 using Godot;
@@ -42,17 +43,11 @@ public static class UiLayout
     public static int[] ProductionHotkeyOrder(int actionCount) =>
         Enumerable.Range(0, actionCount).ToArray();
 
-    // Production bottom panel: 6 columns of building buttons on the left
-    // (rows 1-2 hold the 12 upgrade-tree slots, row 3 spreads the 5
-    // independent buildings across the same total width) and a 2x3 tool
-    // column on the right (shop, auto-spawn, tech, buy wood, food, restart).
-    public const float ProductionButtonX = 24f;
+    // Production bottom panel: the left 1388 px hold data-driven upgrade-line
+    // rows built by ProductionBarLayout (3-node chains, 2-node chains beside
+    // the legend, then standalone buildings); the right 2x3 column holds the
+    // six production tools (shop, auto-spawn, tech, buy wood, food, restart).
     public const float ProductionButtonY = 900f;
-    public const float ProductionButtonWidth = 225.6f;
-    public const float ProductionButtonWideWidth = 272f;
-    public const float ProductionButtonHeight = 54f;
-    public const float ProductionButtonGapX = 6f;
-    public const float ProductionButtonGapY = 4f;
     public const float ProductionToolX = 1424f;
     public const float ProductionToolY = 900f;
     public const float ProductionToolWidth = 232f;
@@ -60,23 +55,44 @@ public static class UiLayout
     public const float ProductionToolGapX = 8f;
     public const float ProductionToolGapY = 4f;
 
-    public static Vector2 ProductionActionButtonPosition(int index)
+    /// <summary>World (2880-wide arena) to 1920 viewport horizontal scale.</summary>
+    public static float WorldScaleX => Width / (float)BattleGeometry.ArenaWidth;
+
+    public static float WorldX(double x) => (float)(x * WorldScaleX);
+    public static float WorldY(double y) => (float)y;
+    public static Vector2 WorldPoint(double x, double y) => new(WorldX(x), WorldY(y));
+    public static Rect2 WorldRect(double x, double y, double w, double h) =>
+        new(WorldX(x), WorldY(y), WorldX(w), WorldY(h));
+    public static Vector2 WorldToScreen(Vector2 world) => new(WorldX(world.X), WorldY(world.Y));
+    public static Vector2 ScreenToWorld(Vector2 screen) =>
+        new((float)(screen.X * (BattleGeometry.ArenaWidth / Width)), screen.Y);
+
+    /// <summary>Which construction plot a world point belongs to (nearest on ties).</summary>
+    public static PlacementPlot PlotForPoint(BattleSimulation sim, FactionId faction, double x, double y)
     {
-        var row = index / 6;
-        if (row >= 2)
+        var upper = sim.GetPlacementZone(faction, PlacementPlot.Upper);
+        var lower = sim.GetPlacementZone(faction, PlacementPlot.Lower);
+        bool Contains(PlacementZoneConfig zone) =>
+            x >= zone.X && x <= zone.X + zone.Width && y >= zone.Y && y <= zone.Y + zone.Height;
+        if (Contains(upper))
         {
-            return new Vector2(
-                ProductionButtonX + (index - 12) * (ProductionButtonWideWidth + ProductionButtonGapX),
-                ProductionButtonY + 2 * (ProductionButtonHeight + ProductionButtonGapY));
+            return PlacementPlot.Upper;
         }
 
-        return new Vector2(
-            ProductionButtonX + (index % 6) * (ProductionButtonWidth + ProductionButtonGapX),
-            ProductionButtonY + row * (ProductionButtonHeight + ProductionButtonGapY));
+        if (Contains(lower))
+        {
+            return PlacementPlot.Lower;
+        }
+
+        var upperCenter = upper.Y + upper.Height * 0.5;
+        var lowerCenter = lower.Y + lower.Height * 0.5;
+        return Math.Abs(y - upperCenter) <= Math.Abs(y - lowerCenter)
+            ? PlacementPlot.Upper
+            : PlacementPlot.Lower;
     }
 
-    public static Vector2 ProductionActionButtonSize(int index) =>
-        new(index < 12 ? ProductionButtonWidth : ProductionButtonWideWidth, ProductionButtonHeight);
+    public static string PlotName(PlacementPlot plot) =>
+        plot == PlacementPlot.Upper ? "上部" : "下部";
 
     public static Vector2 ProductionToolButtonPosition(int slot) =>
         new(
@@ -173,7 +189,7 @@ public sealed record PlacementPreview(
     double CenterX,
     double CenterY,
     bool Valid,
-    BattleLane Lane,
+    PlacementPlot Plot,
     string Reason,
     bool IsRelocation);
 
@@ -193,7 +209,7 @@ public sealed record ScrollTargetPreview(
 public partial class BattleView : Control
 {
     private const float LaneTop = 420f;
-    private const float LaneBottom = 664f;
+    private const float LaneBottom = 676f;
 
     private static readonly Color Background = Color.FromHtml("#08121b");
     private static readonly Color FieldBackground = Color.FromHtml("#0c1b25");
@@ -201,7 +217,6 @@ public partial class BattleView : Control
     private static readonly Color PanelStrong = Color.FromHtml("#101f2f");
     private static readonly Color PanelBorder = Color.FromHtml("#223a4f");
     private static readonly Color LaneBackground = Color.FromHtml("#12313a");
-    private static readonly Color LaneBackgroundAlt = Color.FromHtml("#103039");
     private static readonly Color LaneLine = Color.FromHtml("#1d4a56");
     private static readonly Color LaneCenterLine = Color.FromHtml("#2a5c68");
 
@@ -263,6 +278,7 @@ public partial class BattleView : Control
     public bool StatusIsError { get; set; }
     public Font? UiFont { get; set; }
     public PlacementPreview? Preview { get; set; }
+    public ProductionBarLayout? ProductionLayout { get; set; }
     public int? SelectedSlot { get; set; }
     public int? DraggingSlot { get; set; }
     public string? UpgradeSourceBuildingId { get; set; }
@@ -309,24 +325,18 @@ public partial class BattleView : Control
         DrawRect(
             new Rect2(0, UiLayout.TopHudHeight, UiLayout.Width, UiLayout.BottomPanelTop - UiLayout.TopHudHeight),
             FieldBackground);
-        var topLaneY = (float)BattleGeometry.TopLaneCenterY;
-        var bottomLaneY = (float)BattleGeometry.BottomLaneCenterY;
-        var laneSplitY = (topLaneY + bottomLaneY) * 0.5f;
-        DrawRect(new Rect2(0, LaneTop, UiLayout.Width, laneSplitY - LaneTop), LaneBackground);
-        DrawRect(new Rect2(0, laneSplitY, UiLayout.Width, LaneBottom - laneSplitY), LaneBackgroundAlt);
+        var centerY = (float)BattleGeometry.SingleLaneCenterY;
+        DrawRect(new Rect2(0, LaneTop, UiLayout.Width, LaneBottom - LaneTop), LaneBackground);
         DrawLine(new Vector2(0, LaneTop), new Vector2(UiLayout.Width, LaneTop), LaneLine, 1.5f);
-        DrawLine(new Vector2(0, laneSplitY), new Vector2(UiLayout.Width, laneSplitY), LaneLine, 1.5f);
         DrawLine(new Vector2(0, LaneBottom), new Vector2(UiLayout.Width, LaneBottom), LaneLine, 1.5f);
         for (var x = 12f; x < UiLayout.Width; x += 32f)
         {
-            DrawLine(new Vector2(x, topLaneY), new Vector2(x + 16, topLaneY), LaneCenterLine, 1.5f);
-            DrawLine(new Vector2(x, bottomLaneY), new Vector2(x + 16, bottomLaneY), LaneCenterLine, 1.5f);
+            DrawLine(new Vector2(x, centerY), new Vector2(x + 16, centerY), LaneCenterLine, 1.5f);
         }
 
         DrawCastle(sim, FactionId.Player, font);
         DrawCastle(sim, FactionId.Enemy, font);
-        DrawLaneLabel(sim, font, BattleLane.Top, topLaneY);
-        DrawLaneLabel(sim, font, BattleLane.Bottom, bottomLaneY);
+        DrawLaneLabel(sim, font);
 
         DrawBuildZones(sim, font);
         for (var index = 0; index < sim.Player.Slots.Count; index++)
@@ -341,7 +351,7 @@ public partial class BattleView : Control
 
         foreach (var item in sim.Player.PlacedItems)
         {
-            var center = new Vector2((float)item.X, (float)item.Y);
+            var center = UiLayout.WorldPoint(item.X, item.Y);
             var tint = item.Id == "I009" ? UiPalette.Green : UiPalette.Accent;
             DrawCircle(center, 13, new Color(0.04f, 0.09f, 0.13f));
             DrawArc(center, 13, 0, Mathf.Tau, 24, tint, 2, true);
@@ -407,10 +417,54 @@ public partial class BattleView : Control
     private static Color Fade(Color color, float alpha) =>
         new(color.R, color.G, color.B, Math.Clamp(alpha, 0f, 1f));
 
+    private void DrawEllipseArc(Vector2 center, float radiusX, float radiusY, Color color, float width, int segments = 72)
+    {
+        if (radiusX <= 0.01f || radiusY <= 0.01f)
+        {
+            return;
+        }
+
+        var points = new Vector2[segments + 1];
+        for (var index = 0; index <= segments; index++)
+        {
+            var angle = MathF.Tau * index / segments;
+            points[index] = center + new Vector2(MathF.Cos(angle) * radiusX, MathF.Sin(angle) * radiusY);
+        }
+
+        DrawPolyline(points, color, width, true);
+    }
+
+    private void DrawEllipseDisc(Vector2 center, float radiusX, float radiusY, Color color, int segments = 56)
+    {
+        if (radiusX <= 0.01f || radiusY <= 0.01f)
+        {
+            return;
+        }
+
+        var points = new Vector2[segments];
+        for (var index = 0; index < segments; index++)
+        {
+            var angle = MathF.Tau * index / segments;
+            points[index] = center + new Vector2(MathF.Cos(angle) * radiusX, MathF.Sin(angle) * radiusY);
+        }
+
+        DrawColoredPolygon(points, color);
+    }
+
     private void DrawMeleeFx(BattleSimulation sim, AttackFxEvent attack)
     {
-        var from = new Vector2((float)attack.FromX, (float)attack.FromY);
-        var to = FxTarget(sim, attack);
+        var fromWorld = new Vector2((float)attack.FromX, (float)attack.FromY);
+        var toWorld = FxTarget(sim, attack);
+        var worldDistance = (toWorld - fromWorld).Length();
+        if (worldDistance < 0.5f)
+        {
+            return;
+        }
+
+        // Combat timing and reach use world units; only the painted points are
+        // mapped from the 2880-wide arena into the 1920 viewport.
+        var from = UiLayout.WorldToScreen(fromWorld);
+        var to = UiLayout.WorldToScreen(toWorld);
         var delta = to - from;
         var distance = delta.Length();
         if (distance < 0.5f)
@@ -419,7 +473,7 @@ public partial class BattleView : Control
         }
 
         var age = MathF.Max(0f, (sim.Tick - attack.Tick) * (float)SimConstants.SecondsPerTick);
-        var duration = (float)attack.Profile.TravelSeconds(distance);
+        var duration = (float)attack.Profile.TravelSeconds(worldDistance);
         if (age > duration + 0.12f)
         {
             return;
@@ -488,17 +542,25 @@ public partial class BattleView : Control
 
     private void DrawProjectileFx(BattleSimulation sim, AttackFxEvent attack)
     {
-        var from = new Vector2((float)attack.FromX, (float)attack.FromY);
-        var target = FxTarget(sim, attack);
+        var fromWorld = new Vector2((float)attack.FromX, (float)attack.FromY);
+        var targetWorld = FxTarget(sim, attack);
+        var worldDistance = (targetWorld - fromWorld).Length();
+        if (worldDistance < 0.5f || attack.Profile.ProjectileSpeed <= 0.0)
+        {
+            return;
+        }
+
+        var from = UiLayout.WorldToScreen(fromWorld);
+        var target = UiLayout.WorldToScreen(targetWorld);
         var delta = target - from;
         var distance = delta.Length();
-        if (distance < 0.5f || attack.Profile.ProjectileSpeed <= 0.0)
+        if (distance < 0.5f)
         {
             return;
         }
 
         var age = MathF.Max(0f, (sim.Tick - attack.Tick) * (float)SimConstants.SecondsPerTick);
-        var duration = (float)attack.Profile.TravelSeconds(distance);
+        var duration = (float)attack.Profile.TravelSeconds(worldDistance);
         if (age > duration + 0.13f)
         {
             return;
@@ -623,8 +685,8 @@ public partial class BattleView : Control
         // and hit rules; the view only paints position and ownership.
         foreach (var shot in sim.CannonShots)
         {
-            var from = new Vector2((float)shot.OriginX, (float)shot.OriginY);
-            var to = new Vector2((float)shot.X, (float)shot.Y);
+            var from = UiLayout.WorldPoint(shot.OriginX, shot.OriginY);
+            var to = UiLayout.WorldPoint(shot.X, shot.Y);
             var progress = (float)(sim.Tick - shot.FiredAt) / (shot.ImpactAt - shot.FiredAt);
             var position = from.Lerp(to, progress);
             DrawLine(from.Lerp(to, Mathf.Max(0f, progress - 0.12f)), position, UiPalette.Accent, 3f);
@@ -633,7 +695,7 @@ public partial class BattleView : Control
 
         foreach (var projectile in sim.Projectiles)
         {
-            var center = new Vector2((float)projectile.X, (float)projectile.Y);
+            var center = UiLayout.WorldPoint(projectile.X, projectile.Y);
             var rim = projectile.Owner == FactionId.Player ? PlayerUnitRim : EnemyUnitRim;
             DrawCircle(center, 9f, ProjectileGlow);
             DrawCircle(center, 5.5f, rim);
@@ -655,7 +717,7 @@ public partial class BattleView : Control
             }
 
             var progress = Math.Clamp(ageTicks / (float)BattleSimulation.NuclearBlastFxTicks, 0f, 1f);
-            var center = new Vector2((float)blast.X, (float)blast.Y);
+            var center = UiLayout.WorldPoint(blast.X, blast.Y);
             var fade = 1f - progress;
             var radii = new[]
             {
@@ -666,8 +728,9 @@ public partial class BattleView : Control
             foreach (var radius in radii)
             {
                 var ring = radius * (0.25f + 0.75f * progress);
-                DrawCircle(center, ring, Fade(NuclearAccent, 0.10f * fade));
-                DrawArc(center, ring, 0f, Mathf.Tau, 64, Fade(NuclearHot, 0.85f * fade), radius > 700f ? 4f : 3f, true);
+                var ringX = ring * UiLayout.WorldScaleX;
+                DrawEllipseDisc(center, ringX, ring, Fade(NuclearAccent, 0.10f * fade));
+                DrawEllipseArc(center, ringX, ring, Fade(NuclearHot, 0.85f * fade), radius > 700f ? 4f : 3f, 64);
             }
 
             var core = MathF.Max(6f, 76f * (1f - progress));
@@ -691,13 +754,13 @@ public partial class BattleView : Control
         // plus the missile once it appears.
         foreach (var strike in sim.NuclearStrikes)
         {
-            var target = new Vector2((float)strike.TargetX, (float)strike.TargetY);
+            var target = UiLayout.WorldPoint(strike.TargetX, strike.TargetY);
             var accent = strike.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
             var seconds = strike.TicksUntilImpact * (float)SimConstants.SecondsPerTick;
             var pulse = 0.5f + 0.5f * MathF.Sin(sim.Tick * 0.35f + strike.StrikeId);
-            DrawArc(target, (float)BattleSimulation.NuclearBlastOuterRadius, 0f, Mathf.Tau, 72, Fade(accent, 0.10f), 1f, true);
-            DrawArc(target, (float)BattleSimulation.NuclearBlastMidRadius, 0f, Mathf.Tau, 56, Fade(accent, 0.16f + 0.08f * pulse), 1.2f, true);
-            DrawArc(target, (float)BattleSimulation.NuclearBlastInnerRadius, 0f, Mathf.Tau, 40, Fade(accent, 0.24f + 0.14f * pulse), 1.6f, true);
+            DrawEllipseArc(target, (float)BattleSimulation.NuclearBlastOuterRadius * UiLayout.WorldScaleX, (float)BattleSimulation.NuclearBlastOuterRadius, Fade(accent, 0.10f), 1f, 72);
+            DrawEllipseArc(target, (float)BattleSimulation.NuclearBlastMidRadius * UiLayout.WorldScaleX, (float)BattleSimulation.NuclearBlastMidRadius, Fade(accent, 0.16f + 0.08f * pulse), 1.2f, 56);
+            DrawEllipseArc(target, (float)BattleSimulation.NuclearBlastInnerRadius * UiLayout.WorldScaleX, (float)BattleSimulation.NuclearBlastInnerRadius, Fade(accent, 0.24f + 0.14f * pulse), 1.6f, 40);
             DrawLine(target + new Vector2(-24f, 0f), target + new Vector2(24f, 0f), Fade(NuclearHot, 0.8f), 1.8f);
             DrawLine(target + new Vector2(0f, -24f), target + new Vector2(0f, 24f), Fade(NuclearHot, 0.8f), 1.8f);
             DrawCircle(target, 5f + 2f * pulse, Fade(NuclearHot, 0.55f));
@@ -719,8 +782,12 @@ public partial class BattleView : Control
                 continue;
             }
 
-            var position = new Vector2((float)strike.MissileX, (float)strike.MissileY);
-            var direction = new Vector2((float)strike.DirectionX, (float)strike.DirectionY);
+            var position = UiLayout.WorldPoint(strike.MissileX, strike.MissileY);
+            var direction = new Vector2((float)strike.DirectionX * UiLayout.WorldScaleX, (float)strike.DirectionY);
+            if (direction.LengthSquared() > 1e-6f)
+            {
+                direction = direction.Normalized();
+            }
             var tail = position - direction * 130f;
             DrawLine(tail, position, Fade(NuclearAccent, 0.35f), 13f);
             DrawLine(tail, position, Fade(NuclearHot, 0.85f), 4f);
@@ -762,44 +829,41 @@ public partial class BattleView : Control
         }
     }
 
-    private void DrawLaneLabel(BattleSimulation sim, Font font, BattleLane lane, float centerY)
+    private void DrawLaneLabel(BattleSimulation sim, Font font)
     {
-        var owner = sim.GetLaneOwner(lane);
+        var owner = sim.GetLaneOwner();
         var accent = owner switch
         {
             FactionId.Player => PlayerBlue,
             FactionId.Enemy => EnemyRed,
             _ => DimText,
         };
-        DrawRect(new Rect2(4f, centerY - 12f, 3f, 26f), accent);
+        var text = owner switch
+        {
+            FactionId.Player => "中央战线 · 你方主导",
+            FactionId.Enemy => "中央战线 · AI 主导",
+            _ => "中央战线 · 无主",
+        };
+        const float pillWidth = 196f;
+        var pillX = UiLayout.Width * 0.5f - pillWidth * 0.5f;
+        const float pillY = LaneTop + 8f;
+        DrawRect(new Rect2(pillX, pillY, pillWidth, 24f), new Color(0.03f, 0.07f, 0.10f, 0.88f));
+        DrawRect(new Rect2(pillX, pillY, pillWidth, 24f), accent, false, 1.4f);
         DrawString(
             font,
-            new Vector2(10f, centerY - 3f),
-            LaneName(lane),
-            HorizontalAlignment.Left,
-            38,
-            14,
-            SoftText);
-        DrawString(
-            font,
-            new Vector2(10f, centerY + 14f),
-            owner switch
-            {
-                FactionId.Player => "你方",
-                FactionId.Enemy => "AI",
-                _ => "无主",
-            },
-            HorizontalAlignment.Left,
-            40,
+            new Vector2(pillX, pillY + 17f),
+            text,
+            HorizontalAlignment.Center,
+            pillWidth,
             13,
             accent);
     }
 
-    private static string AiSectionLabel(BattleSimulation sim, BattleLane lane, out Color color)
+    private static string AiSectionLabel(BattleSimulation sim, PlacementPlot plot, out Color color)
     {
         var built = sim.Enemy.Slots.Count(slot => slot is not null);
         var baseLabel =
-            $"AI · {LaneName(lane)}建造区 · 已建 {built}/{sim.Data.Slice.BuildingSlots}";
+            $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{sim.Data.Slice.BuildingSlots}";
         color = SoftText;
         if (sim.Outcome != BattleOutcome.Ongoing)
         {
@@ -821,11 +885,6 @@ public partial class BattleView : Control
             _ => string.Empty,
         };
         var label = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：{next.Name}");
-        if (status.TargetLane is BattleLane targetLane)
-        {
-            label += $"（{LaneName(targetLane)}）";
-        }
-
         if (!status.WaitingForResources)
         {
             return label;
@@ -840,8 +899,11 @@ public partial class BattleView : Control
         var isPlayer = owner == FactionId.Player;
         var accent = isPlayer ? PlayerBlue : EnemyRed;
         var fill = isPlayer ? PlayerCastleFill : EnemyCastleFill;
-        var x = isPlayer ? 50f : 1720f;
-        const float width = 150f;
+        var front = UiLayout.WorldX(isPlayer
+            ? BattleGeometry.PlayerCastleFrontX
+            : BattleGeometry.EnemyCastleFrontX);
+        const float width = 136f;
+        var x = isPlayer ? front - width : front;
         const float top = 382f;
         const float bottom = 676f;
         var cx = x + width / 2f;
@@ -849,9 +911,10 @@ public partial class BattleView : Control
         DrawLine(new Vector2(cx, 322f), new Vector2(cx, 356f), accent, 3f);
         DrawRect(new Rect2(cx, 322f, 38f, 22f), accent);
 
+        var crenelWidth = width / 4f - 8f;
         for (var i = 0; i < 4; i++)
         {
-            var crenel = new Rect2(x + i * 38f, 352f, 25f, 34f);
+            var crenel = new Rect2(x + i * (width / 4f) + 4f, 352f, crenelWidth, 34f);
             DrawRect(crenel, fill);
             DrawRect(crenel, accent, false, 1.5f);
         }
@@ -863,8 +926,8 @@ public partial class BattleView : Control
 
         DrawCircle(new Vector2(cx, 590f), 29f, GateColor);
         DrawRect(new Rect2(cx - 29f, 590f, 58f, bottom - 590f), GateColor);
-        DrawRect(new Rect2(cx - 58f, 462f, 16f, 36f), WindowColor);
-        DrawRect(new Rect2(cx + 42f, 462f, 16f, 36f), WindowColor);
+        DrawRect(new Rect2(cx - 52f, 462f, 16f, 36f), WindowColor);
+        DrawRect(new Rect2(cx + 36f, 462f, 16f, 36f), WindowColor);
 
         DrawString(font, new Vector2(x, 438f), "主堡", HorizontalAlignment.Center, width, 22, accent);
         if (sim.IsCastleInvulnerable(owner))
@@ -881,45 +944,49 @@ public partial class BattleView : Control
         }
     }
 
+    private static bool PlotContains(PlacementZoneConfig zone, double x, double y) =>
+        x >= zone.X &&
+        x <= zone.X + zone.Width &&
+        y >= zone.Y &&
+        y <= zone.Y + zone.Height;
+
     private void DrawBuildZones(BattleSimulation sim, Font font)
     {
         foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
         {
             var slots = sim.GetFaction(owner).Slots;
             var built = slots.Count(slot => slot is not null);
-            foreach (var lane in new[] { BattleLane.Top, BattleLane.Bottom })
+            foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
             {
-                var zone = sim.GetPlacementZone(owner, lane);
-                var rect = new Rect2(
-                    (float)zone.X,
-                    (float)zone.Y,
-                    (float)zone.Width,
-                    (float)zone.Height);
+                var zone = sim.GetPlacementZone(owner, plot);
+                var rect = UiLayout.WorldRect(zone.X, zone.Y, zone.Width, zone.Height);
                 var isPlayer = owner == FactionId.Player;
-                var activeLane = Preview is not null && Preview.Lane == lane && isPlayer;
+                var activePlot = isPlayer &&
+                    Preview is not null &&
+                    UiLayout.PlotForPoint(sim, FactionId.Player, Preview.CenterX, Preview.CenterY) == plot;
                 var placingPlayerBuilding = isPlayer && PendingPlacementName is not null;
-                var border = activeLane
+                var border = activePlot
                     ? Preview!.Valid ? PlayerBlue : ErrorText
                     : placingPlayerBuilding
                         ? GuidanceBadge
                         : ZoneBorder;
                 DrawRect(rect, isPlayer ? PlayerZoneFill : EnemyZoneFill);
-                DrawRect(rect, border, false, activeLane ? 2.5f : placingPlayerBuilding ? 2.4f : 1.2f);
+                DrawRect(rect, border, false, activePlot ? 2.5f : placingPlayerBuilding ? 2.4f : 1.2f);
 
                 string title;
                 Color titleColor;
                 if (isPlayer)
                 {
-                    title = $"你方 · {LaneName(lane)}建造区 · 已建 {built}/{slots.Count}";
+                    title = $"你方 · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
                     titleColor = placingPlayerBuilding ? InvulnerableText : SoftText;
                 }
-                else if (lane == BattleLane.Top)
+                else if (plot == PlacementPlot.Upper)
                 {
-                    title = AiSectionLabel(sim, lane, out titleColor);
+                    title = AiSectionLabel(sim, plot, out titleColor);
                 }
                 else
                 {
-                    title = $"AI · {LaneName(lane)}建造区 · 已建 {built}/{slots.Count}";
+                    title = $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
                     titleColor = SoftText;
                 }
 
@@ -933,13 +1000,13 @@ public partial class BattleView : Control
                     titleColor);
 
                 if (isPlayer &&
-                    Preview?.Lane != lane &&
-                    !slots.Any(slot => slot is not null && slot.Lane == lane))
+                    !activePlot &&
+                    !slots.Any(slot => slot is not null && PlotContains(zone, slot.CenterX, slot.CenterY)))
                 {
                     DrawString(
                         font,
                         new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.5f + 5f),
-                        $"拖动布置到{LaneName(lane)}",
+                        $"拖动布置到{UiLayout.PlotName(plot)}",
                         HorizontalAlignment.Center,
                         rect.Size.X,
                         18,
@@ -959,17 +1026,20 @@ public partial class BattleView : Control
         var label = $"左键点这里 · 放置“{PendingPlacementName}”";
         const float pillHeight = 38f;
         var pillWidth = Math.Max(460f, label.Length * 21f + 42f);
-        foreach (var lane in new[] { BattleLane.Top, BattleLane.Bottom })
+        var activePlot = Preview is not null
+            ? UiLayout.PlotForPoint(sim, FactionId.Player, Preview.CenterX, Preview.CenterY)
+            : (PlacementPlot?)null;
+        foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
         {
-            if (Preview is not null && Preview.Lane == lane)
+            if (activePlot == plot)
             {
                 continue;
             }
 
-            var zone = sim.GetPlacementZone(FactionId.Player, lane);
-            var zoneRect = new Rect2((float)zone.X, (float)zone.Y, (float)zone.Width, (float)zone.Height);
+            var zone = sim.GetPlacementZone(FactionId.Player, plot);
+            var zoneRect = UiLayout.WorldRect(zone.X, zone.Y, zone.Width, zone.Height);
             var occupied = sim.Player.Slots
-                .Where(building => building is not null && building.Lane == lane)
+                .Where(building => building is not null && PlotContains(zone, building.CenterX, building.CenterY))
                 .Select(building => BuildingRect(sim, building!))
                 .ToList();
 
@@ -1049,11 +1119,11 @@ public partial class BattleView : Control
 
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 25f),
+            new Vector2(rect.Position.X, rect.Position.Y + 23f),
             ZhHans.Simplify(definition.Name),
             HorizontalAlignment.Center,
             rect.Size.X,
-            20,
+            16,
             BrightText);
 
         if (building.IsUnderConstruction)
@@ -1062,11 +1132,11 @@ public partial class BattleView : Control
             var seconds = building.ConstructionRemainingTicks * SimConstants.SecondsPerTick;
             DrawString(
                 font,
-                new Vector2(rect.Position.X, rect.Position.Y + 46f),
-                $"{phase} · {LaneName(building.Lane)} · 还需 {seconds:0.0}s",
+                new Vector2(rect.Position.X, rect.Position.Y + 45f),
+                $"{phase} · 还需 {seconds:0.0}s",
                 HorizontalAlignment.Center,
                 rect.Size.X,
-                14,
+                12,
                 accent);
             DrawProgressBar(
                 rect.Position.X + 12f,
@@ -1082,29 +1152,29 @@ public partial class BattleView : Control
         {
             var role = definition.Id switch
             {
-                "h008" => "守护塔 · 多重射击3目标",
-                "h010" => $"号角 · {building.Mana:0.0} / 10 蓝",
-                "h001" => "火炮 · 敌方区域炮击",
-                "h05G" => "神殿 · 15%复制非传说",
+                "h008" => "守护塔 · 3目标",
+                "h010" => $"号角 · {building.Mana:0.0}/10 蓝",
+                "h001" => "火炮 · 区域炮击",
+                "h05G" => "神殿 · 15%复制",
                 "h012" => "财宝箱 · 收入倍率",
-                "h06K" => "核弹发射器 · 每5秒发射",
+                "h06K" => "核弹 · 每5秒发射",
                 _ => "功能建筑 · 不产兵",
             };
             DrawString(
                 font,
-                new Vector2(rect.Position.X, rect.Position.Y + 45f),
+                new Vector2(rect.Position.X, rect.Position.Y + 43f),
                 role,
                 HorizontalAlignment.Center,
                 rect.Size.X,
-                13,
+                12,
                 BrightText);
             DrawString(
                 font,
-                new Vector2(rect.Position.X, rect.Position.Y + 62f),
+                new Vector2(rect.Position.X, rect.Position.Y + 60f),
                 $"生命 {building.Hp:0}/{building.MaxHp:0}",
                 HorizontalAlignment.Center,
                 rect.Size.X,
-                13,
+                11,
                 SoftText);
             DrawProgressBar(
                 rect.Position.X + 12f,
@@ -1119,23 +1189,24 @@ public partial class BattleView : Control
         var unit = sim.Data.GetUnit(definition.SpawnUnitId!);
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 45f),
-            ZhHans.Simplify($"→ {unit.Name} · {LaneName(building.Lane)}"),
+            new Vector2(rect.Position.X, rect.Position.Y + 43f),
+            ZhHans.Simplify($"→ {unit.Name}"),
             HorizontalAlignment.Center,
             rect.Size.X,
-            15,
+            13,
             BrightText);
         var remaining = Math.Ceiling(building.SpawnRemainingTicks * 10.0 / SimConstants.TicksPerSecond) / 10;
         var spawnLabel = building.IsAutoSpawnEnabled ? "下次出兵" : "已暂停";
+        var spawnShort = building.IsAutoSpawnEnabled ? "出兵" : "暂停";
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 62f),
+            new Vector2(rect.Position.X, rect.Position.Y + 60f),
             sim.IsProduction
-                ? $"生命 {building.Hp:0}/{building.MaxHp:0} · {spawnLabel} {remaining:0.0}s"
+                ? $"血 {building.Hp:0}/{building.MaxHp:0} · {spawnShort} {remaining:0.0}s"
                 : $"{spawnLabel} {remaining:0.0}s",
             HorizontalAlignment.Center,
             rect.Size.X,
-            sim.IsProduction ? 12 : 13,
+            sim.IsProduction ? 11 : 13,
             SoftText);
         DrawProgressBar(
             rect.Position.X + 12f,
@@ -1149,51 +1220,58 @@ public partial class BattleView : Control
     private void DrawPlacementPreview(BattleSimulation sim, PlacementPreview preview, Font font)
     {
         var placement = sim.Data.Slice.BuildingPlacement;
-        var rect = new Rect2(
-            (float)(preview.CenterX - placement.Width * 0.5),
-            (float)(preview.CenterY - placement.Height * 0.5),
-            (float)placement.Width,
-            (float)placement.Height);
+        var rect = UiLayout.WorldRect(
+            preview.CenterX - placement.Width * 0.5,
+            preview.CenterY - placement.Height * 0.5,
+            placement.Width,
+            placement.Height);
         var color = preview.Valid ? PlayerBlue : ErrorText;
         DrawRect(rect, new Color(color.R, color.G, color.B, 0.20f));
         DrawRect(rect, color, false, 2.5f);
         var definition = sim.Data.GetBuilding(preview.BuildingId);
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 30f),
+            new Vector2(rect.Position.X, rect.Position.Y + 28f),
             ZhHans.Simplify(definition.Name),
             HorizontalAlignment.Center,
             rect.Size.X,
-            19,
+            15,
             preview.Valid ? BrightText : ErrorText);
-        var action = preview.IsRelocation ? "拖动到" : "放置到";
+        var action = preview.IsRelocation ? "拖动到" : "放到";
         var confirmation = preview.IsRelocation ? "松手确认" : "左键确认";
         var label = preview.Valid
-            ? $"{action}{LaneName(preview.Lane)} · {confirmation}"
-            : $"不可放置 · {LaneName(preview.Lane)}";
+            ? $"{action}{UiLayout.PlotName(preview.Plot)} · {confirmation}"
+            : $"不可放置 · {UiLayout.PlotName(preview.Plot)}";
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 54f),
+            new Vector2(rect.Position.X, rect.Position.Y + 52f),
             label,
             HorizontalAlignment.Center,
             rect.Size.X,
-            14,
+            11,
             preview.Valid ? color : ErrorText);
     }
 
     private void DrawScrollPreview(ScrollTargetPreview preview, Font font)
     {
-        var center = new Vector2((float)preview.CenterX, (float)preview.CenterY);
+        var center = UiLayout.WorldPoint(preview.CenterX, preview.CenterY);
         var radius = (float)(preview.ItemId switch
         {
             "I005" => BattleSimulation.HealingScrollRadius,
             "I009" => BattleSimulation.RepairRadius,
             _ => BattleSimulation.ExplosiveAttackRadius,
         });
+        var radiusX = radius * UiLayout.WorldScaleX;
         var color = preview.Valid ? Color.FromHtml("#72d48a") : ErrorText;
-        DrawCircle(center, radius, new Color(color.R, color.G, color.B, 0.10f));
-        DrawArc(center, radius, 0f, Mathf.Tau, 96, color, 3f, true);
-        DrawArc(center, radius - 7f, 0f, Mathf.Tau, 96, new Color(color.R, color.G, color.B, 0.40f), 1.5f, true);
+        DrawEllipseDisc(center, radiusX, radius, new Color(color.R, color.G, color.B, 0.10f));
+        DrawEllipseArc(center, radiusX, radius, color, 3f, 96);
+        DrawEllipseArc(
+            center,
+            radiusX - 7f * UiLayout.WorldScaleX,
+            radius - 7f,
+            new Color(color.R, color.G, color.B, 0.40f),
+            1.5f,
+            96);
         DrawLine(center + new Vector2(-18f, 0f), center + new Vector2(18f, 0f), color, 2.5f);
         DrawLine(center + new Vector2(0f, -18f), center + new Vector2(0f, 18f), color, 2.5f);
 
@@ -1205,7 +1283,13 @@ public partial class BattleView : Control
         };
         if (preview.ItemId is "I001" or "I002")
         {
-            DrawArc(center, (float)BattleSimulation.ExplosiveArmorRadius, 0f, Mathf.Tau, 96, UiPalette.Accent, 2f, true);
+            DrawEllipseArc(
+                center,
+                (float)BattleSimulation.ExplosiveArmorRadius * UiLayout.WorldScaleX,
+                (float)BattleSimulation.ExplosiveArmorRadius,
+                UiPalette.Accent,
+                2f,
+                96);
         }
 
         var detail = preview.Hint ?? (preview.Valid
@@ -1244,15 +1328,16 @@ public partial class BattleView : Control
     private static Rect2 BuildingRect(BattleSimulation sim, BuildingState building)
     {
         var placement = sim.Data.Slice.BuildingPlacement;
-        return new Rect2(
-            (float)(building.CenterX - placement.Width * 0.5),
-            (float)(building.CenterY - placement.Height * 0.5),
-            (float)placement.Width,
-            (float)placement.Height);
+        return UiLayout.WorldRect(
+            building.CenterX - placement.Width * 0.5,
+            building.CenterY - placement.Height * 0.5,
+            placement.Width,
+            placement.Height);
     }
 
     private void DrawUnits(BattleSimulation sim, Font font)
     {
+        var visible = new List<(UnitState Unit, Vector2 WorldCenter, Vector2 Center, string Glyph, float Radius)>();
         foreach (var unit in sim.Units)
         {
             if (!unit.IsAlive)
@@ -1269,7 +1354,27 @@ public partial class BattleView : Control
             }
 
             var (glyph, radius) = BadgeFor(unit.Definition.Id);
-            var center = new Vector2((float)unit.X, (float)unit.Y);
+            var worldCenter = UiLayout.WorldPoint(unit.X, unit.Y);
+            // Crowded single-lane fights overlap circles, glyphs and health
+            // bars. Give each unit a stable, presentation-only vertical
+            // stagger on its badge/bar so the stack stays partly readable;
+            // world-anchored radius indicators keep using worldCenter.
+            var center = worldCenter;
+            var staggerSlot = (int)(unit.InstanceId % 7) - 3;
+            center.Y += staggerSlot * 6f;
+            visible.Add((unit, worldCenter, center, glyph, radius));
+        }
+
+        // Painter order: lower sprites in front, stable by instance id on ties.
+        visible.Sort((left, right) =>
+        {
+            var byY = left.Center.Y.CompareTo(right.Center.Y);
+            return byY != 0 ? byY : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
+        });
+
+        foreach (var (unit, worldCenter, center, glyph, radius) in visible)
+        {
+            var isPlayer = unit.Owner == FactionId.Player;
             var fill = isPlayer ? PlayerUnitFill : EnemyUnitFill;
             var rim = isPlayer ? PlayerUnitRim : EnemyUnitRim;
             if (unit.IsStealthed)
@@ -1278,7 +1383,7 @@ public partial class BattleView : Control
                 rim = new Color(rim.R, rim.G, rim.B, rim.A * 0.55f);
             }
 
-            DrawAuraPlaceholders(unit, center, radius);
+            DrawAuraPlaceholders(unit, worldCenter, radius);
             DrawCircle(center + new Vector2(0, 3f), radius + 1.5f, Shadow);
             DrawCircle(center, radius + 2f, rim);
             DrawCircle(center, radius, fill);
@@ -1329,7 +1434,13 @@ public partial class BattleView : Control
 
         if (abilities.ArmorAura is { } aura)
         {
-            DrawArc(center, (float)aura.Radius, 0f, Mathf.Tau, 96, ArmorAuraRing, 1f, true);
+            DrawEllipseArc(
+                center,
+                (float)aura.Radius * UiLayout.WorldScaleX,
+                (float)aura.Radius,
+                ArmorAuraRing,
+                1f,
+                96);
         }
     }
 
@@ -1369,9 +1480,9 @@ public partial class BattleView : Control
                 : (FactionId?)null;
         var dominanceText = dominant switch
         {
-            FactionId.Player => $"双路主导：你方 +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
-            FactionId.Enemy => $"双路主导：AI +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
-            _ => "双路主导：无",
+            FactionId.Player => $"中央战线主导：你方 +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
+            FactionId.Enemy => $"中央战线主导：AI +{sim.Data.Slice.LaneEconomy.DominanceIncomeBonus * 100:0.##}% 收入",
+            _ => "中央战线主导：无",
         };
         var dominanceColor = dominant switch
         {
@@ -1506,8 +1617,9 @@ public partial class BattleView : Control
             StatusIsError ? ErrorText : BrightText);
         if (sim.IsProduction)
         {
-            // Production uses the two-row control strip above; the old
-            // single-line long hint collided with the bottom button row.
+            // Production bottom bar: family bands, upgrade arrows and the
+            // legend are painted under the real Buttons by ProductionBarLayout.
+            DrawProductionBarDecor(sim, font);
             return;
         }
         DrawGuidance(sim, font);
@@ -1520,6 +1632,75 @@ public partial class BattleView : Control
             UiLayout.Width,
             13,
             DimText);
+    }
+
+    private void DrawProductionBarDecor(BattleSimulation sim, Font font)
+    {
+        var layout = ProductionLayout;
+        if (layout is null)
+        {
+            return;
+        }
+
+        foreach (var family in layout.Families)
+        {
+            if (family.Row >= 2)
+            {
+                continue;
+            }
+
+            var accent = UiKit.ActionFamilyAccent(family.Family);
+            var band = family.Bounds.Grow(3f);
+            DrawRect(band, new Color(accent.R, accent.G, accent.B, 0.12f));
+            DrawRect(band, new Color(accent.R, accent.G, accent.B, 0.62f), false, 1.5f);
+        }
+
+        foreach (var connector in layout.Connectors)
+        {
+            var accent = UiKit.ActionFamilyAccent(connector.Family);
+            var gapX = (connector.From.End.X + connector.To.Position.X) * 0.5f;
+            var centerY = connector.From.Position.Y + connector.From.Size.Y * 0.5f;
+            var fontSize = connector.Label == "或" ? 12 : 15;
+            DrawString(
+                font,
+                new Vector2(gapX - 8f, centerY + fontSize * 0.36f),
+                connector.Label,
+                HorizontalAlignment.Center,
+                16f,
+                fontSize,
+                accent);
+        }
+
+        var legend = layout.LegendRect;
+        if (legend.Size.X >= 180f)
+        {
+            DrawRect(legend, Color.FromHtml("#0b1622"));
+            DrawRect(legend, PanelBorder, false, 1f);
+            DrawString(
+                font,
+                new Vector2(legend.Position.X + 10f, legend.Position.Y + 17f),
+                "同色框 + 箭头 = 同一条升级线（Ⅰ → Ⅱ → Ⅲ）",
+                HorizontalAlignment.Left,
+                legend.Size.X - 20f,
+                12,
+                SoftText);
+            DrawString(
+                font,
+                new Vector2(legend.Position.X + 10f, legend.Position.Y + 34f),
+                "ⅡA / ⅡB = 同一前置的二选一分支",
+                HorizontalAlignment.Left,
+                legend.Size.X - 20f,
+                11,
+                DimText);
+            DrawString(
+                font,
+                new Vector2(legend.Position.X + 10f, legend.Position.Y + 49f),
+                "独 = 最下排独立建筑（不可升级） · 灰显 = 资源不足或前置未满足",
+                HorizontalAlignment.Left,
+                legend.Size.X - 20f,
+                11,
+                DimText);
+        }
     }
 
     private void DrawGuidance(BattleSimulation sim, Font font)
@@ -1570,7 +1751,7 @@ public partial class BattleView : Control
         else if (PendingPlacementName is not null)
         {
             title = $"现在：把“{PendingPlacementName}”放到建造区";
-            reason = "移到己方上路或下路发光的蓝色区域，左键落点；Esc 或右键取消。";
+            reason = "移到己方上部或下部发光的蓝色建造区，左键落点；Esc 或右键取消。";
             state = "等待落点";
             detail = "左键确认 · 右键取消";
             stateColor = PlayerBlue;
@@ -1817,9 +1998,6 @@ public partial class BattleView : Control
             .Count();
         return $"堡垒对决 · 正式生产 · {playerRace} vs {enemyRace} · {sim.PlayerSlice.Buildings.Count} 项 / {unitCount} 兵种";
     }
-
-    private static string LaneName(BattleLane lane) =>
-        lane == BattleLane.Top ? "上路" : "下路";
 
     private static Color HealthColor(float fraction) =>
         fraction > 0.6f ? HealthGreen : fraction > 0.3f ? HealthYellow : HealthRed;

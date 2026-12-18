@@ -174,9 +174,9 @@ public sealed partial class BattleSimulation
 
     private (double X, double Y) RandomEnemyPoint(FactionId owner)
     {
-        // The nuke targets the opponent's back base region. In this compressed
-        // arena the adopted region is the opposing half of the painted
-        // playfield (x 960..1920 or 0..960, y 100..858) with an integer-pixel grid.
+        // The nuke targets the opponent's back base region. In this arena the
+        // adopted region is the opposing half of the painted playfield
+        // (x 1440..2880 or 0..1440, y 100..858) with an integer-pixel grid.
         var halfWidth = (int)(BattleGeometry.ArenaWidth * 0.5);
         var minY = (int)BattleGeometry.ArenaPlayfieldTop;
         var maxY = (int)BattleGeometry.ArenaPlayfieldBottom;
@@ -353,14 +353,19 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>
-    /// Distance from a point to the painted castle footprint (player:
-    /// x=50..200, enemy: x=1720..1870, y=382..676). Used by the nuclear blast
+    /// Distance from a point to the painted castle footprint in arena
+    /// coordinates. The view paints a 136px-wide castle; at the 1920/2880
+    /// horizontal scale that is 204 world units (player: x=6..210,
+    /// enemy: x=2670..2874, y=382..676). Used by the nuclear blast and cannon
     /// so a detonation over the enemy base can still damage the main castle.
     /// </summary>
     private static double DistanceToCastleRect(FactionId owner, double x, double y)
     {
-        var minX = owner == FactionId.Player ? 50.0 : 1720.0;
-        var maxX = minX + 150.0;
+        const double width = 204.0;
+        var minX = owner == FactionId.Player
+            ? BattleGeometry.PlayerCastleFrontX - width
+            : BattleGeometry.EnemyCastleFrontX;
+        var maxX = minX + width;
         const double minY = 382.0;
         const double maxY = 676.0;
         var dx = Math.Max(0.0, Math.Max(minX - x, x - maxX));

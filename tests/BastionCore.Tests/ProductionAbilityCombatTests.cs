@@ -246,7 +246,7 @@ public class ProductionAbilityCombatTests
         SimHarness.StepTicks(sim, 750);
         Assert.True(sim.TryPlayerAction("h037", out _));
         SimHarness.StepTicks(sim, 690);
-        Assert.True(sim.TryPlayerPlace("h010", 350, 360, out _));
+        Assert.True(sim.TryPlayerPlace("h010", 576, 360, out _));
         Assert.True(sim.TryPlayerPlace("h010", 800, 725, out _));
         SimHarness.StepTicks(sim, 60);
         var crusader = Assert.Single(sim.Units);

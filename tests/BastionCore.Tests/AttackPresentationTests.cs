@@ -115,8 +115,8 @@ public class AttackPresentationTests
         Assert.Equal(FactionId.Player, hit.Owner);
         Assert.Equal("h013", hit.UnitId);
         Assert.Equal(AttackFxKind.Fireball, hit.Profile.Kind);
-        Assert.Equal(1804.0, hit.ToX, precision: 12);
-        Assert.Equal(BattleGeometry.LaneCenterY(BattleLane.Top), hit.ToY, precision: 12);
+        Assert.Equal(BattleGeometry.EnemyCastleFrontX + 84.0, hit.ToX, precision: 12);
+        Assert.Equal(BattleGeometry.LaneCenterY(BattleLane.Single), hit.ToY, precision: 12);
         Assert.NotEqual(hit.FromX, hit.ToX);
     }
 

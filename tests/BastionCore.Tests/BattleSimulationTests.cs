@@ -100,18 +100,17 @@ public class BattleSimulationTests
     }
 
     [Fact]
-    public void TopAndBottomLanes_BothReachTheCastleAtTheGraceBoundary()
+    public void Gryphons_ReachTheCastleAtTheGraceBoundary()
     {
         var sim = new BattleSimulation(LoadWith(gold: 500), seed: 5, enableAi: false);
         Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _));
         Assert.True(sim.TryIssueAction(FactionId.Player, "h015", out _));
         StepTicks(sim, 25);
-        Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Player &&
-                                           unit.Definition.Id == "h016" &&
-                                           unit.Lane == BattleLane.Top);
-        Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Player &&
-                                           unit.Definition.Id == "h016" &&
-                                           unit.Lane == BattleLane.Bottom);
+        var spawned = sim.Units
+            .Where(unit => unit.Owner == FactionId.Player && unit.Definition.Id == "h016")
+            .ToArray();
+        Assert.Equal(2, spawned.Length);
+        Assert.All(spawned, unit => Assert.Equal(BattleLane.Single, unit.Lane));
 
         StepTicks(sim, 724);
         Assert.Equal(749, sim.Tick);
@@ -123,7 +122,8 @@ public class BattleSimulationTests
         Assert.True(attackers.Length >= 2);
         var vanguard = attackers.Where(unit => unit.InstanceId <= 2).ToArray();
         Assert.Equal(2, vanguard.Length);
-        Assert.All(vanguard, unit => Assert.InRange(unit.X, 1250.0, 1290.0));
+        // h016 holds at its 450-range castle firing line (2670 - 450 = 2220).
+        Assert.All(vanguard, unit => Assert.InRange(unit.X, 2200.0, 2240.0));
 
         sim.Step();
         Assert.Equal(750, sim.Tick);
@@ -241,8 +241,8 @@ public class BattleSimulationTests
             BattleGeometry.PlayerSpawnX + first.Definition.MoveSpeed * SimConstants.SecondsPerTick,
             first.X,
             precision: 12);
-        Assert.Equal(BattleLane.Top, first.Lane);
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Top, 0), first.Y);
+        Assert.Equal(BattleLane.Single, first.Lane);
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 0), first.Y);
         Assert.Equal(0, first.AttackCooldownTicksRemaining);
 
         StepTicks(sim, 499);
@@ -258,8 +258,8 @@ public class BattleSimulationTests
         Assert.Equal(500, building.SpawnRemainingTicks);
         Assert.Equal(2, sim.Units[1].InstanceId);
         Assert.Equal("hfoo", sim.Units[1].Definition.Id);
-        Assert.Equal(BattleLane.Top, sim.Units[1].Lane);
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Top, 1), sim.Units[1].Y);
+        Assert.Equal(BattleLane.Single, sim.Units[1].Lane);
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 1), sim.Units[1].Y);
         Assert.Equal(21.0, sim.ElapsedSeconds, precision: 12);
     }
 
@@ -510,19 +510,19 @@ public class BattleSimulationTests
     }
 
     [Fact]
-    public void AiOpening_BlendsTheTargetLaneArmy_SoEquivalentGlobalArmiesWithDifferentLaneLayoutsPickDifferently()
+    public void AiOpening_ScoresTheGlobalArmy_SoEquivalentArmiesWithDifferentSlotOrdersPickTheSameCounter()
     {
         var data = LoadWith(gold: 750, baseRate: 1.5);
 
-        // Same global multiset (one hfoo + three hrif), different layouts:
-        // top melee+rifle vs top rifle+rifle. The AI's first root goes to the
-        // top lane (slot 0), so its 25% lane signal changes the ranked choice.
-        var topMeleeRifle = RunWithPlayerPlan(
+        // Same global multiset (one hfoo + three hrif), different slot orders.
+        // With one central route there is no lane split, so both layouts feed
+        // the same army signal and the AI must counter the same way.
+        var meleeFirst = RunWithPlayerPlan(
             data, 1, new[] { "h000", "h003", "h003", "h003" }, 126);
-        var topRiflePair = RunWithPlayerPlan(
+        var rifleFirst = RunWithPlayerPlan(
             data, 1, new[] { "h003", "h000", "h003", "h003" }, 126);
 
-        foreach (var sim in new[] { topMeleeRifle, topRiflePair })
+        foreach (var sim in new[] { meleeFirst, rifleFirst })
         {
             var counts = sim.Units.Where(u => u.Owner == FactionId.Player)
                 .GroupBy(u => u.Definition.Id).ToDictionary(g => g.Key, g => g.Count());
@@ -530,24 +530,24 @@ public class BattleSimulationTests
             Assert.Equal(1, counts["hfoo"]);
             Assert.Equal(3, counts["hrif"]);
         }
-        Assert.Equal("h006", topMeleeRifle.Enemy.Slots[0]?.Definition.Id);
-        Assert.Equal("h000", topRiflePair.Enemy.Slots[0]?.Definition.Id);
+        Assert.Equal("h006", meleeFirst.Enemy.Slots[0]?.Definition.Id);
+        Assert.Equal("h006", rifleFirst.Enemy.Slots[0]?.Definition.Id);
     }
 
     [Fact]
-    public void AiStatus_ReportsTheLaneOfTheSlotItWillUse()
+    public void AiStatus_ReportsTheSingleLaneForEverySlot()
     {
         var sim = new BattleSimulation(LoadWith(gold: 750, baseRate: 1.5), seed: 1, enableAi: true);
 
         var initial = sim.GetAiStatus();
         Assert.Equal(AiEconomyPhase.Opening, initial.Phase);
-        Assert.Equal(BattleLane.Top, initial.TargetLane);
+        Assert.Equal(BattleLane.Single, initial.TargetLane);
 
         StepTicks(sim, 126);
         Assert.NotNull(sim.Enemy.Slots[0]);
         var second = sim.GetAiStatus();
         Assert.Equal(AiEconomyPhase.Opening, second.Phase);
-        Assert.Equal(BattleLane.Bottom, second.TargetLane);
+        Assert.Equal(BattleLane.Single, second.TargetLane);
     }
 
     [Fact]
@@ -584,7 +584,7 @@ public class BattleSimulationTests
         var growth = sim.GetAiStatus();
         Assert.Equal(AiEconomyPhase.Growth, growth.Phase);
         Assert.Equal("h039", growth.NextBuildingId);
-        Assert.Equal(BattleLane.Bottom, growth.TargetLane);
+        Assert.Equal(BattleLane.Single, growth.TargetLane);
         Assert.True(growth.WaitingForResources);
         Assert.Equal(
             new[] { "h015", "h015", "h015", "h000" },
@@ -604,7 +604,7 @@ public class BattleSimulationTests
         var late = sim.GetAiStatus();
         Assert.Equal(AiEconomyPhase.Late, late.Phase);
         Assert.Equal("h036", late.NextBuildingId);
-        Assert.Equal(BattleLane.Bottom, late.TargetLane);
+        Assert.Equal(BattleLane.Single, late.TargetLane);
         Assert.True(late.WaitingForResources);
         Advance(25);
         Assert.Equal(
@@ -667,17 +667,16 @@ public class BattleSimulationTests
     }
 
     [Fact]
-    public void ScriptedPlayer_UpgradedMeleeAndSniperLanesWinAgainstTheCompositionAi()
+    public void ScriptedPlayer_UpgradedMeleeAndSniperPlanWinsAgainstTheCompositionAi()
     {
-        // This fixture exercises the historical dual-lane plan under the
+        // This fixture exercises the historical upgrade plan under the
         // fast-turnaround mechanics economy. Default pacing has its own matrix.
         var sim = new BattleSimulation(LoadWith(gold: 750, baseRate: 1.5), seed: 1, enableAi: true);
         var plan = PlayerDualLaneUpgradePlan;
         var planIndex = 0;
         var sawH039 = false;
         var sawH0A1 = false;
-        var sawPlayerTop = false;
-        var sawPlayerBottom = false;
+        var sawPlayerUnit = false;
         const long tickLimit = 15L * 60L * 25L;
 
         while (sim.Outcome == BattleOutcome.Ongoing && sim.Tick < tickLimit)
@@ -690,8 +689,8 @@ public class BattleSimulationTests
 
             sawH039 |= sim.Player.Slots.Any(b => b?.Definition.Id == "h039");
             sawH0A1 |= sim.Player.Slots.Any(b => b?.Definition.Id == "h0A1");
-            sawPlayerTop |= sim.Units.Any(unit => unit.Owner == FactionId.Player && unit.Lane == BattleLane.Top);
-            sawPlayerBottom |= sim.Units.Any(unit => unit.Owner == FactionId.Player && unit.Lane == BattleLane.Bottom);
+            sawPlayerUnit |= sim.Units.Any(unit =>
+                unit.Owner == FactionId.Player && unit.Lane == BattleLane.Single);
         }
 
         Assert.Equal(BattleOutcome.PlayerWin, sim.Outcome);
@@ -699,8 +698,7 @@ public class BattleSimulationTests
         Assert.True(sim.Player.CastleHp > 0);
         Assert.True(sawH039);
         Assert.True(sawH0A1);
-        Assert.True(sawPlayerTop);
-        Assert.True(sawPlayerBottom);
+        Assert.True(sawPlayerUnit);
         Assert.Equal("h039", sim.Player.Slots[0]?.Definition.Id);
         Assert.Equal("h000", sim.Player.Slots[1]?.Definition.Id);
         Assert.Equal("h0A1", sim.Player.Slots[2]?.Definition.Id);

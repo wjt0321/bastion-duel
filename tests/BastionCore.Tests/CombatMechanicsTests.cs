@@ -68,7 +68,7 @@ public class CombatMechanicsTests
     }
 
     [Fact]
-    public void MortarShot_DamagesPrimaryAtFullOtherSameLaneUnitAtHalfAndSkipsOtherLane()
+    public void MortarShot_DamagesPrimaryAtFullAndNearbySameRouteUnitsAtHalf()
     {
         var data = LoadWith(gold: 2000);
         var sim = new BattleSimulation(data, seed: 11, enableAi: false);
@@ -81,37 +81,33 @@ public class CombatMechanicsTests
         var mortar = Assert.Single(
             sim.Units,
             unit => unit.Owner == FactionId.Player && unit.Definition.Id == "hmtm");
-        Assert.Equal(BattleLane.Top, mortar.Lane);
-        var topEnemies = sim.Units
+        Assert.Equal(BattleLane.Single, mortar.Lane);
+        // All three enemies share the single route and spawn on staggered rows.
+        var enemies = sim.Units
             .Where(unit => unit.Owner == FactionId.Enemy &&
                            unit.Definition.Id == "hfoo" &&
-                           unit.Lane == BattleLane.Top)
+                           unit.Lane == BattleLane.Single)
             .ToArray();
-        var bottomEnemies = sim.Units
-            .Where(unit => unit.Owner == FactionId.Enemy &&
-                           unit.Definition.Id == "hfoo" &&
-                           unit.Lane == BattleLane.Bottom)
-            .ToArray();
-        Assert.Equal(2, topEnemies.Length);
-        Assert.Single(bottomEnemies);
+        Assert.Equal(3, enemies.Length);
+        Assert.Equal(3, enemies.Select(unit => unit.Y).Distinct().Count());
 
         var guard = 0;
-        while (topEnemies.All(unit => Math.Abs(unit.Hp - unit.MaxHp) < 1e-9) && guard < 1500)
+        while (enemies.All(unit => Math.Abs(unit.Hp - unit.MaxHp) < 1e-9) && guard < 1500)
         {
             sim.Step();
             guard++;
         }
 
         Assert.True(guard < 1500, "The mortar never fired.");
-        var losses = topEnemies
+        var losses = enemies
             .Select(unit => unit.MaxHp - unit.Hp)
             .Where(loss => loss > 1e-9)
             .OrderByDescending(loss => loss)
             .ToArray();
-        Assert.Equal(2, losses.Length);
+        Assert.Equal(3, losses.Length);
         // One HP-regen tick can land between the shot and our observation.
         Assert.InRange(losses[0] / losses[1], 1.999, 2.001);
-        Assert.Equal(bottomEnemies[0].MaxHp, bottomEnemies[0].Hp, precision: 12);
+        Assert.InRange(losses[0] / losses[2], 1.999, 2.001);
     }
 
     [Fact]
@@ -233,7 +229,7 @@ public class CombatMechanicsTests
     }
 
     [Fact]
-    public void BuildSlots_ProduceUnitsOnTheirRowLaneAndKeepThatLane()
+    public void BuildSlots_ProduceUnitsOnSingleRouteAndKeepTheirRows()
     {
         var data = LoadWith(gold: 2000);
         var sim = new BattleSimulation(data, seed: 1, enableAi: false);
@@ -242,20 +238,18 @@ public class CombatMechanicsTests
             Assert.True(sim.TryIssueAction(FactionId.Player, "h000", out _));
         }
 
-        Assert.Equal(
-            new[] { BattleLane.Top, BattleLane.Bottom, BattleLane.Top, BattleLane.Bottom },
-            sim.Player.Slots.Select(slot => slot!.Lane));
+        Assert.All(sim.Player.Slots, slot => Assert.Equal(BattleLane.Single, slot!.Lane));
         StepTicks(sim, 25);
 
         var units = sim.Units.OrderBy(unit => unit.InstanceId).ToArray();
         Assert.Equal(4, units.Length);
-        Assert.Equal(
-            new[] { BattleLane.Top, BattleLane.Bottom, BattleLane.Top, BattleLane.Bottom },
-            units.Select(unit => unit.Lane));
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Top, 0), units[0].Y);
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Bottom, 0), units[1].Y);
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Top, 1), units[2].Y);
-        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Bottom, 1), units[3].Y);
+        Assert.All(units, unit => Assert.Equal(BattleLane.Single, unit.Lane));
+        // All four march down the one central route; the per-faction sequence
+        // staggers them across three rows (center, below, above, center).
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 0), units[0].Y);
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 1), units[1].Y);
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 2), units[2].Y);
+        Assert.Equal(BattleGeometry.SpawnY(BattleLane.Single, 3), units[3].Y);
 
         var ysBefore = units.Select(unit => unit.Y).ToArray();
         StepTicks(sim, 60);

@@ -415,26 +415,25 @@ public class LegendaryHumanTests
         StepTicks(sim, 1);
         Act(sim, FactionId.Enemy, "h000");
         Act(sim, FactionId.Enemy, "h000");
-        Act(sim, FactionId.Enemy, "h000");
-        var topEnemies = sim.Units
-            .Where(unit => unit.Owner == FactionId.Enemy && unit.Lane == BattleLane.Top && unit.Definition.Id == "hfoo")
+        var enemies = sim.Units
+            .Where(unit => unit.Owner == FactionId.Enemy && unit.Lane == BattleLane.Single && unit.Definition.Id == "hfoo")
             .ToArray();
-        Assert.Equal(2, topEnemies.Length);
+        Assert.Equal(2, enemies.Length);
         var spawnedBefore = sim.Player.UnitsSpawned;
 
         var observedHits = 0;
         var sawHitWhileBothAdjacent = false;
-        for (var i = 0; i < 600 && guardian.IsAlive && topEnemies.All(unit => unit.IsAlive); i++)
+        for (var i = 0; i < 600 && guardian.IsAlive && enemies.All(unit => unit.IsAlive); i++)
         {
-            var hpBefore = topEnemies.ToDictionary(unit => unit.InstanceId, unit => unit.Hp);
-            var bothInRangeBefore = topEnemies.All(unit => Distance(unit, guardian) <= 90.0 + 1e-6);
+            var hpBefore = enemies.ToDictionary(unit => unit.InstanceId, unit => unit.Hp);
+            var bothInRangeBefore = enemies.All(unit => Distance(unit, guardian) <= 90.0 + 1e-6);
             sim.Step();
             if (!guardian.IsAlive)
             {
                 break;
             }
 
-            var damaged = topEnemies
+            var damaged = enemies
                 .Where(unit => unit.Hp < hpBefore[unit.InstanceId] - 1e-9)
                 .ToArray();
             if (damaged.Length == 0)
@@ -548,24 +547,27 @@ public class LegendaryHumanTests
     }
 
     [Fact]
-    public void ArmorAura_AddsFiveToSameLaneGroundOnly()
+    public void ArmorAura_AddsFiveToNearbyGroundAlliesOnSingleRoute()
     {
         using var workspace = StaticSpeedsCopy();
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 11, enableAi: false);
-        Act(sim, FactionId.Player, "h000"); // slot 0 top
-        Act(sim, FactionId.Player, "h000"); // slot 1 bottom
-        Act(sim, FactionId.Player, "h015"); // slot 2 top: flying ally
-        Act(sim, FactionId.Player, "h039"); // slot 0 top
-        Act(sim, FactionId.Player, "h036"); // slot 0 top: guardian
-        Act(sim, FactionId.Enemy, "h000"); // enemy ground in the same lane, far away
-        Act(sim, FactionId.Enemy, "h015"); // enemy flying in the other lane
+        Act(sim, FactionId.Player, "h000"); // slot 0: first footman
+        Act(sim, FactionId.Player, "h000"); // slot 1: second footman
+        Act(sim, FactionId.Player, "h015"); // slot 2: flying ally
+        Act(sim, FactionId.Player, "h039"); // slot 0 -> protector
+        Act(sim, FactionId.Player, "h036"); // slot 0 -> guardian
+        Act(sim, FactionId.Enemy, "h000"); // enemy ground, far away
+        Act(sim, FactionId.Enemy, "h015"); // enemy flying
 
         var guardian = Assert.Single(sim.Units, unit => unit.Definition.Id == "h027");
-        var topFootman = Assert.Single(sim.Units, unit =>
-            unit.Owner == FactionId.Player && unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Top);
-        var bottomFootman = Assert.Single(sim.Units, unit =>
-            unit.Owner == FactionId.Player && unit.Definition.Id == "hfoo" && unit.Lane == BattleLane.Bottom);
+        var footmen = sim.Units
+            .Where(unit => unit.Owner == FactionId.Player && unit.Definition.Id == "hfoo")
+            .OrderBy(unit => unit.InstanceId)
+            .ToArray();
+        Assert.Equal(2, footmen.Length);
+        var firstFootman = footmen[0];
+        var secondFootman = footmen[1];
         var protector = Assert.Single(sim.Units, unit => unit.Definition.Id == "h03A");
         var topGryphon = Assert.Single(sim.Units, unit =>
             unit.Owner == FactionId.Player && unit.Definition.Id == "h016");
@@ -574,30 +576,37 @@ public class LegendaryHumanTests
         var enemyGryphon = Assert.Single(sim.Units, unit =>
             unit.Owner == FactionId.Enemy && unit.Definition.Id == "h016");
 
-        Assert.True(Distance(guardian, bottomFootman) < 600.0, "cross-lane ally must be geometrically inside 600.");
+        Assert.All(footmen, footman =>
+            Assert.True(Distance(guardian, footman) < 600.0, "both ground allies must be inside 600 on the single route."));
         Assert.Equal(5.0, sim.GetBonusArmor(guardian.InstanceId), precision: 12); // includes self
-        Assert.Equal(5.0, sim.GetBonusArmor(topFootman.InstanceId), precision: 12);
+        Assert.Equal(5.0, sim.GetBonusArmor(firstFootman.InstanceId), precision: 12);
+        Assert.Equal(5.0, sim.GetBonusArmor(secondFootman.InstanceId), precision: 12);
         Assert.Equal(5.0, sim.GetBonusArmor(protector.InstanceId), precision: 12);
-        Assert.Equal(0.0, sim.GetBonusArmor(topGryphon.InstanceId), precision: 12); // flying same lane
-        Assert.Equal(0.0, sim.GetBonusArmor(bottomFootman.InstanceId), precision: 12); // cross-lane ground
-        Assert.Equal(0.0, sim.GetBonusArmor(enemyFootman.InstanceId), precision: 12);
+        Assert.Equal(0.0, sim.GetBonusArmor(topGryphon.InstanceId), precision: 12); // flying ally
+        Assert.Equal(0.0, sim.GetBonusArmor(enemyFootman.InstanceId), precision: 12); // out of radius
         Assert.Equal(0.0, sim.GetBonusArmor(enemyGryphon.InstanceId), precision: 12);
         Assert.Equal(0.0, sim.GetBonusArmor(999_999), precision: 12);
 
-        // Pure selector: same owner, same lane, living non-flying units in radius,
+        // Pure selector: same owner, living non-flying units in radius,
         // returned in roster order, source included.
-        var expectedTop = new[] { topFootman.InstanceId, protector.InstanceId, guardian.InstanceId };
+        var expected = new[]
+        {
+            firstFootman.InstanceId,
+            secondFootman.InstanceId,
+            protector.InstanceId,
+            guardian.InstanceId,
+        };
         var recipients = AbilityRules.SelectAuraRecipients(guardian, 600.0, sim.Units);
-        Assert.Equal(expectedTop, recipients.Select(unit => unit.InstanceId).ToArray());
+        Assert.Equal<long>(expected, recipients.Select(unit => unit.InstanceId).ToArray());
         var hugeRadius = AbilityRules.SelectAuraRecipients(guardian, 10_000.0, sim.Units);
-        Assert.Equal(expectedTop, hugeRadius.Select(unit => unit.InstanceId).ToArray());
-        var distance = Distance(guardian, topFootman);
+        Assert.Equal<long>(expected, hugeRadius.Select(unit => unit.InstanceId).ToArray());
+        var distance = Distance(guardian, firstFootman);
         Assert.Contains(
             AbilityRules.SelectAuraRecipients(guardian, distance, sim.Units),
-            unit => unit.InstanceId == topFootman.InstanceId);
+            unit => unit.InstanceId == firstFootman.InstanceId);
         Assert.DoesNotContain(
             AbilityRules.SelectAuraRecipients(guardian, distance - 1e-6, sim.Units),
-            unit => unit.InstanceId == topFootman.InstanceId);
+            unit => unit.InstanceId == firstFootman.InstanceId);
         Assert.Empty(AbilityRules.SelectAuraRecipients(guardian, 0.0, sim.Units));
         Assert.Empty(AbilityRules.SelectAuraRecipients(guardian, -1.0, sim.Units));
         Assert.Empty(AbilityRules.SelectAuraRecipients(guardian, double.NaN, sim.Units));
@@ -605,7 +614,7 @@ public class LegendaryHumanTests
         Assert.Throws<ArgumentNullException>(() => AbilityRules.SelectAuraRecipients(guardian, 600.0, null!));
 
         // A dead source projects no aura even if its UnitState is still in the list.
-        sim.ApplySpellDamage(topFootman, guardian, 100000);
+        sim.ApplySpellDamage(firstFootman, guardian, 100000);
         Assert.False(guardian.IsAlive);
         Assert.Empty(AbilityRules.SelectAuraRecipients(guardian, 600.0, sim.Units));
     }
@@ -675,48 +684,41 @@ public class LegendaryHumanTests
         Act(sim, FactionId.Player, "h036");
         Act(sim, FactionId.Player, "h036");
 
-        var guardians = sim.Units.Where(unit => unit.Definition.Id == "h027").ToArray();
+        var guardians = sim.Units
+            .Where(unit => unit.Definition.Id == "h027")
+            .OrderBy(unit => unit.InstanceId)
+            .ToArray();
         Assert.Equal(3, guardians.Length);
-        var topGuardians = guardians.Where(unit => unit.Lane == BattleLane.Top).OrderBy(unit => unit.InstanceId).ToArray();
-        var bottomGuardian = Assert.Single(guardians, unit => unit.Lane == BattleLane.Bottom);
-        Assert.Equal(2, topGuardians.Length);
-        var topAllies = sim.Units.Where(unit => unit.Lane == BattleLane.Top).ToArray();
-        var bottomAllies = sim.Units.Where(unit => unit.Lane == BattleLane.Bottom).ToArray();
-        Assert.All(topAllies, unit => Assert.Equal(5.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
-        Assert.All(bottomAllies, unit => Assert.Equal(5.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
+        var allies = sim.Units.Where(unit => unit.Owner == FactionId.Player).ToArray();
+        Assert.All(allies, unit => Assert.Equal(5.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
 
-        var witness = topAllies.First(unit => unit.Definition.Id == "h03A");
-        var killer = topAllies.First(unit => unit.Definition.Id == "hfoo");
+        var witness = allies.First(unit => unit.Definition.Id == "h03A");
+        var killer = allies.First(unit => unit.Definition.Id == "hfoo");
 
-        // Kill the first top guardian: until the next tick's recompute the
-        // snapshot still shows 5; the second top source keeps every ally at 5.
-        sim.ApplySpellDamage(killer, topGuardians[0], 1000000);
-        Assert.False(topGuardians[0].IsAlive);
-        Assert.Equal(0.0, sim.GetBonusArmor(topGuardians[0].InstanceId), precision: 12);
-        Assert.Equal(5.0, sim.GetBonusArmor(topGuardians[1].InstanceId), precision: 12);
+        // Kill the first guardian: until the next tick's recompute the
+        // snapshot still shows 5; the two remaining sources keep every ally at 5.
+        sim.ApplySpellDamage(killer, guardians[0], 1000000);
+        Assert.False(guardians[0].IsAlive);
+        Assert.Equal(0.0, sim.GetBonusArmor(guardians[0].InstanceId), precision: 12);
+        Assert.Equal(5.0, sim.GetBonusArmor(guardians[1].InstanceId), precision: 12);
         Assert.Equal(5.0, sim.GetBonusArmor(witness.InstanceId), precision: 12);
         sim.Step();
-        Assert.Equal(5.0, sim.GetBonusArmor(topGuardians[1].InstanceId), precision: 12);
+        Assert.Equal(5.0, sim.GetBonusArmor(guardians[1].InstanceId), precision: 12);
         Assert.Equal(5.0, sim.GetBonusArmor(witness.InstanceId), precision: 12);
         Assert.Equal(5.0, sim.GetBonusArmor(killer.InstanceId), precision: 12);
 
-        // Kill the remaining top source: the next tick recompute removes the
-        // top-lane bonus while the bottom-lane guardian keeps serving its lane.
-        sim.ApplySpellDamage(killer, topGuardians[1], 1000000);
+        // Kill the second source: the last guardian still covers the one route.
+        sim.ApplySpellDamage(killer, guardians[1], 1000000);
         Assert.Equal(5.0, sim.GetBonusArmor(witness.InstanceId), precision: 12);
         sim.Step();
         Assert.All(
-            topAllies.Where(unit => unit.IsAlive),
-            unit => Assert.Equal(0.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
-        Assert.All(
-            bottomAllies.Where(unit => unit.IsAlive),
+            allies.Where(unit => unit.IsAlive),
             unit => Assert.Equal(5.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
-        Assert.Equal(5.0, sim.GetBonusArmor(bottomGuardian.InstanceId), precision: 12);
 
-        sim.ApplySpellDamage(killer, bottomGuardian, 1000000);
+        sim.ApplySpellDamage(killer, guardians[2], 1000000);
         sim.Step();
         Assert.All(
-            bottomAllies.Where(unit => unit.IsAlive),
+            allies.Where(unit => unit.IsAlive),
             unit => Assert.Equal(0.0, sim.GetBonusArmor(unit.InstanceId), precision: 12));
     }
 

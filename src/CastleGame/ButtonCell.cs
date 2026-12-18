@@ -13,9 +13,7 @@ public sealed class ButtonCell
 {
     private static readonly Color DimmedTitle = Color.FromHtml("#92999f");
     private static readonly Color DimmedSubtitle = Color.FromHtml("#737a80");
-    private static readonly Color DimmedGlyph = Color.FromHtml("#8b9298");
     private static readonly Color DimmedIconBg = Color.FromHtml("#292c2f");
-    private static readonly Color DimmedIconBorder = Color.FromHtml("#474d52");
 
     private Color _accent;
     private readonly PanelContainer _iconPanel;
@@ -183,14 +181,20 @@ public sealed class ButtonCell
     {
         _titleLabel.AddThemeColorOverride("font_color", _dimmed ? DimmedTitle : UiPalette.BrightText);
         _subtitleLabel.AddThemeColorOverride("font_color", _dimmed ? DimmedSubtitle : UiPalette.SoftText);
+        // Dimmed cells keep their family hue on the icon glyph and badge
+        // border so a grayed-out upgrade still reads as part of its chain.
         _iconLabel.AddThemeColorOverride(
             "font_color",
-            _dimmed ? DimmedGlyph : _accent.Lightened(0.34f));
+            _dimmed
+                ? new Color(_accent.R, _accent.G, _accent.B, 0.74f)
+                : _accent.Lightened(0.34f));
 
         var box = new StyleBoxFlat
         {
             BgColor = _dimmed ? DimmedIconBg : _accent.Darkened(0.68f),
-            BorderColor = _dimmed ? DimmedIconBorder : _accent.Darkened(0.12f),
+            BorderColor = _dimmed
+                ? new Color(_accent.R, _accent.G, _accent.B, 0.78f)
+                : _accent.Darkened(0.12f),
             BorderWidthLeft = 1,
             BorderWidthTop = 1,
             BorderWidthRight = 1,

@@ -63,7 +63,7 @@ public class NightElfTests
         string unitId,
         FactionId owner,
         double x,
-        BattleLane lane = BattleLane.Top,
+        BattleLane lane = BattleLane.Single,
         long instanceId = 9000,
         double? mana = null,
         UnitDefinition? definition = null)
@@ -108,7 +108,7 @@ public class NightElfTests
     private static T CallResult<T>(BattleSimulation sim, string name, params object?[] args) =>
         (T)CallPrivate(sim, name, args)!;
 
-    private static UnitState Human(FactionId owner, double x, BattleLane lane = BattleLane.Top, long id = 9000) =>
+    private static UnitState Human(FactionId owner, double x, BattleLane lane = BattleLane.Single, long id = 9000) =>
         new(id, owner, Production.GetUnit("hfoo"), lane, x, BattleGeometry.LaneCenterY(lane));
 
     private static void AddExisting(BattleSimulation sim, UnitState unit)
@@ -317,7 +317,7 @@ public class NightElfTests
     {
         var sim = NewSim();
         var stone = Production.GetUnit("e00B");
-        var victim = new UnitState(9100, FactionId.Enemy, stone, BattleLane.Top, 700, 492);
+        var victim = new UnitState(9100, FactionId.Enemy, stone, BattleLane.Single, 700, 548);
         var results = new Dictionary<double, int>();
         for (var i = 0; i < 200; i++)
         {
@@ -338,7 +338,7 @@ public class NightElfTests
                 FlatDamage = new FlatDamageRule("A0DY", "Assk", 35, 15, Array.Empty<string>()),
             },
         };
-        var alwaysVictim = new UnitState(9101, FactionId.Enemy, alwaysDefinition, BattleLane.Top, 700, 492);
+        var alwaysVictim = new UnitState(9101, FactionId.Enemy, alwaysDefinition, BattleLane.Single, 700, 548);
         var rngBefore = human.RngState;
         Assert.Equal(65.0, CallResult<double>(human, "ApplyWeaponFlatDamageRule", alwaysVictim, 100.0), 6);
         Assert.Equal(rngBefore, human.RngState);
@@ -353,17 +353,17 @@ public class NightElfTests
         var full = Human(FactionId.Enemy, 890, id: 9003);
         var half = Human(FactionId.Enemy, 1030, id: 9004);
         var outside = Human(FactionId.Enemy, 1100, id: 9005);
-        var otherLane = Human(FactionId.Enemy, 890, BattleLane.Bottom, id: 9006);
+        // A flying enemy sits inside the splash radius; Awar is ground-only.
+        var flyer = AddUnit(sim, Rich, "h016", FactionId.Enemy, 890, instanceId: 9006);
         AddExisting(sim, primary);
         AddExisting(sim, full);
         AddExisting(sim, half);
         AddExisting(sim, outside);
-        AddExisting(sim, otherLane);
 
         var fullHp = full.Hp;
         var halfHp = half.Hp;
         var outsideHp = outside.Hp;
-        var otherLaneHp = otherLane.Hp;
+        var flyerHp = flyer.Hp;
         var primaryHp = primary.Hp;
         var procced = false;
         for (var attempt = 0; attempt < 100 && !procced; attempt++)
@@ -379,7 +379,7 @@ public class NightElfTests
         Assert.Equal(fullDamage * 0.5, halfDamage, 6);
         Assert.Equal(primaryHp, primary.Hp, 6);
         Assert.Equal(outsideHp, outside.Hp, 6);
-        Assert.Equal(otherLaneHp, otherLane.Hp, 6);
+        Assert.Equal(flyerHp, flyer.Hp, 6);
     }
 
     [Fact]
@@ -465,19 +465,19 @@ public class NightElfTests
     }
 
     [Fact]
-    public void Adda_DeathBlastHitsGroundEnemiesWithinRadiusOnly()
+    public void Adda_DeathBlastHitsNearbyGroundEnemiesOnly()
     {
         var sim = NewSim();
         var alpha = AddUnit(sim, Rich, "n02G", FactionId.Player, 700, instanceId: 9001);
         var near = Human(FactionId.Enemy, 1100, id: 9002);
         var far = Human(FactionId.Enemy, 1300, id: 9003);
-        var otherLane = Human(FactionId.Enemy, 1100, BattleLane.Bottom, id: 9004);
+        // A flying enemy inside the blast radius must be skipped.
+        var flyer = AddUnit(sim, Rich, "h016", FactionId.Enemy, 1100, instanceId: 9004);
         AddExisting(sim, near);
         AddExisting(sim, far);
-        AddExisting(sim, otherLane);
         var nearHp = near.Hp;
         var farHp = far.Hp;
-        var otherLaneHp = otherLane.Hp;
+        var flyerHp = flyer.Hp;
 
         sim.ApplySpellDamage(alpha, alpha, 100000);
         Assert.False(alpha.IsAlive);
@@ -487,7 +487,7 @@ public class NightElfTests
         sim.ApplySpellDamage(alpha, reference, 650);
         Assert.Equal(reference.MaxHp - reference.Hp, damage, 6);
         Assert.Equal(farHp, far.Hp, 6);
-        Assert.Equal(otherLaneHp, otherLane.Hp, 6);
+        Assert.Equal(flyerHp, flyer.Hp, 6);
     }
 
     [Fact]
@@ -513,13 +513,13 @@ public class NightElfTests
             Armor = 0,
             Abilities = UnitAbilityRules.Empty,
         };
-        var plain = new UnitState(9002, FactionId.Player, definition, BattleLane.Top, 700, 492);
-        var stealthed = new UnitState(9003, FactionId.Player, definition, BattleLane.Top, 700, 492);
+        var plain = new UnitState(9002, FactionId.Player, definition, BattleLane.Single, 700, 548);
+        var stealthed = new UnitState(9003, FactionId.Player, definition, BattleLane.Single, 700, 548);
         stealthed.Mana = 70;
         CallVoid(sim, "TryWindWalk", stealthed, rule);
         Assert.True(stealthed.IsStealthed);
-        var stealthedTarget = new UnitState(9004, FactionId.Enemy, targetDefinition, BattleLane.Top, 750, 492);
-        var plainTarget = new UnitState(9005, FactionId.Enemy, targetDefinition, BattleLane.Top, 750, 492);
+        var stealthedTarget = new UnitState(9004, FactionId.Enemy, targetDefinition, BattleLane.Single, 750, 548);
+        var plainTarget = new UnitState(9005, FactionId.Enemy, targetDefinition, BattleLane.Single, 750, 548);
         var simA = NewSim(seed: 55);
         var simB = NewSim(seed: 55);
         CallVoid(simA, "ApplyAttackToUnit", stealthed, stealthedTarget, definition.PrimaryAttack);
@@ -629,17 +629,17 @@ public class NightElfTests
             9002,
             FactionId.Player,
             Production.GetUnit("e002"),
-            BattleLane.Top,
+            BattleLane.Single,
             700,
-            492);
+            548);
         Assert.False(BattleSimulation.AutoHealTargetAllowed(rule, mechanical));
         var flyingOrganic = new UnitState(
             9003,
             FactionId.Player,
             Production.GetUnit("e000"),
-            BattleLane.Top,
+            BattleLane.Single,
             700,
-            492);
+            548);
         Assert.True(BattleSimulation.AutoHealTargetAllowed(rule, flyingOrganic));
     }
 
@@ -701,8 +701,8 @@ public class NightElfTests
     public void NightElfFoodCap_BlocksSecondLegendaryUntilFoodPurchase()
     {
         var sim = NewSim();
-        var topZone = sim.GetPlacementZone(FactionId.Player, BattleLane.Top);
-        var bottomZone = sim.GetPlacementZone(FactionId.Player, BattleLane.Bottom);
+        var topZone = sim.GetPlacementZone(FactionId.Player, PlacementPlot.Upper);
+        var bottomZone = sim.GetPlacementZone(FactionId.Player, PlacementPlot.Lower);
         Assert.True(sim.TryPlayerPlace(
             "h00S",
             topZone.X + topZone.Width * 0.3,
@@ -769,7 +769,7 @@ public class NightElfTests
     public void NightElfNuclearAndVaultGating_MatchesRaceAvailability()
     {
         var nightElf = NewSim(enableNuclearMode: true);
-        var topZone = nightElf.GetPlacementZone(FactionId.Player, BattleLane.Top);
+        var topZone = nightElf.GetPlacementZone(FactionId.Player, PlacementPlot.Upper);
         Assert.True(nightElf.TryPlayerPlace(
             "h06K",
             topZone.X + topZone.Width * 0.4,
@@ -786,7 +786,7 @@ public class NightElfTests
         Assert.NotNull(nightElf.GetShopStock("I006"));
 
         var human = NewSim("人類", "夜精靈", enableNuclearMode: true);
-        var humanTopZone = human.GetPlacementZone(FactionId.Player, BattleLane.Top);
+        var humanTopZone = human.GetPlacementZone(FactionId.Player, PlacementPlot.Upper);
         Assert.True(human.TryPlayerPlace(
             "h012",
             humanTopZone.X + humanTopZone.Width * 0.4,

@@ -79,7 +79,7 @@ public class ProductionShopAndArtilleryTests
         Assert.False(sim.TryPlayerPlaceItem("I001", 400, 300, out _));
         sim.Step();
         var budget = (sim.Player.Gold, sim.Player.Lumber);
-        Assert.False(sim.TryPlayerPlaceItem("I001", 961, 300, out _));
+        Assert.False(sim.TryPlayerPlaceItem("I001", 1441, 300, out _));
         Assert.False(sim.TryPlayerPlaceItem("I001", 400, 858, out _));
         Assert.False(sim.TryPlayerPlaceItem("I001", double.NaN, 300, out _));
         Assert.True(sim.CanPlacePlayerItem("I001", 960, 100, out _));
@@ -149,7 +149,7 @@ public class ProductionShopAndArtilleryTests
                 foreach (var point in new[] { firstPoint, secondPoint })
                 {
                     var (x, y) = point!.Value;
-                    Assert.InRange(x, 960, 1920);
+                    Assert.InRange(x, BattleGeometry.ArenaWidth / 2, BattleGeometry.ArenaWidth);
                     Assert.InRange(y, 100, 858);
                     samples.Add((sim.Tick, x, y, sim.Enemy.CastleHp));
                 }
@@ -167,17 +167,17 @@ public class ProductionShopAndArtilleryTests
         {
             var sim = Match(4);
             Assert.True(sim.TryPlayerAction("h001", out _));
-            // From the first slot to this section of the castle front, flight takes two ticks.
-            SimHarness.StepTicks(sim, tick - 3);
+            // From the first slot to this section of the castle front, flight takes three ticks.
+            SimHarness.StepTicks(sim, tick - 4);
             var cannon = sim.Player.Slots[0]!;
-            cannon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX - distance, 492);
+            cannon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX - distance, BattleGeometry.SingleLaneCenterY);
             cannon.AttackCooldownTicksRemaining = 1;
             sim.Step();
             var shot = Assert.Single(sim.CannonShots);
             Assert.Equal(tick, shot.ImpactAt);
             Assert.Equal(sim.Enemy.CastleMaxHp, sim.Enemy.CastleHp);
             cannon.ArtilleryTarget = (1000, 100);
-            SimHarness.StepTicks(sim, 2);
+            SimHarness.StepTicks(sim, (int)(shot.ImpactAt - sim.Tick));
             return sim.Enemy.CastleMaxHp - sim.Enemy.CastleHp;
         }
 
@@ -193,13 +193,13 @@ public class ProductionShopAndArtilleryTests
 
         var sim = Match();
         Assert.True(sim.TryPlayerAction("h001", out _));
-        SimHarness.StepTicks(sim, 247);
+        SimHarness.StepTicks(sim, 246);
         var weapon = sim.Player.Slots[0]!;
-        weapon.ArtilleryTarget = (1800, 500);
+        weapon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX + 84.0, BattleGeometry.SingleLaneCenterY);
         weapon.AttackCooldownTicksRemaining = 1;
         sim.Enemy.CastleHp = 1;
         sim.Player.Lumber = 125;
-        SimHarness.StepTicks(sim, 3);
+        SimHarness.StepTicks(sim, 4);
         Assert.Equal(BattleOutcome.PlayerWin, sim.Outcome);
         Assert.False(sim.TryPlayerPurchaseWood(out _));
         Assert.False(sim.TryPlayerBuyFoodIncrease(out _));

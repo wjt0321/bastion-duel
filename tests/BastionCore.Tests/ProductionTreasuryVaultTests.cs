@@ -95,7 +95,7 @@ public class ProductionTreasuryVaultTests
         var zone = data.Slice.BuildingPlacement.PlayerBottom;
         var x = zone.X + zone.Width * 0.5;
         var y = zone.Y + zone.Height * 0.5;
-        Assert.Equal(BattleLane.Bottom, BattleGeometry.LaneForY(y));
+        Assert.Equal(BattleLane.Single, BattleGeometry.LaneForY(y));
         Assert.True(sim.TryPlayerPlace("h012", x, y, out var placed), placed);
         var vault = Assert.IsType<BuildingState>(sim.Player.Slots[0]);
         Assert.Equal("h012", vault.Definition.Id);

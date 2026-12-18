@@ -47,6 +47,7 @@ public partial class Main : Control
     private Button[] _actionButtons = Array.Empty<Button>();
     private ButtonCell[] _actionCells = Array.Empty<ButtonCell>();
     private UiKit.ActionButtonTone[] _actionButtonTones = Array.Empty<UiKit.ActionButtonTone>();
+    private ProductionBarLayout? _productionLayout;
     private readonly Dictionary<Button, ButtonCell> _toolCells = new();
     private readonly Dictionary<Button, string> _toolIds = new();
     private int[] _actionHotkeyOrder = Array.Empty<int>();
@@ -319,7 +320,7 @@ public partial class Main : Control
 
         if (@event is InputEventMouseMotion motion)
         {
-            UpdatePointer(motion.Position);
+            UpdatePointer(UiLayout.ScreenToWorld(motion.Position));
             return;
         }
 
@@ -328,7 +329,7 @@ public partial class Main : Control
             !mouseButton.Pressed &&
             _leftHeldOnMap)
         {
-            CompleteMapRelease(mouseButton.Position);
+            CompleteMapRelease(UiLayout.ScreenToWorld(mouseButton.Position));
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -338,16 +339,17 @@ public partial class Main : Control
             !_paused &&
             _sim.Outcome == BattleOutcome.Ongoing)
         {
+            var worldPointer = UiLayout.ScreenToWorld(pressedButton.Position);
             if (pressedButton.ButtonIndex == MouseButton.Left &&
-                IsPointerInField(pressedButton.Position))
+                IsPointerInField(worldPointer))
             {
-                HandleMapLeftPressed(pressedButton.Position);
+                HandleMapLeftPressed(worldPointer);
                 GetViewport().SetInputAsHandled();
                 return;
             }
 
             if (pressedButton.ButtonIndex == MouseButton.Right &&
-                IsPointerInField(pressedButton.Position))
+                IsPointerInField(worldPointer))
             {
                 CancelMapInteraction(clearSelection: true, "已取消当前选择。");
                 GetViewport().SetInputAsHandled();
@@ -484,6 +486,10 @@ public partial class Main : Control
             ? new ButtonCell[_slice.Buildings.Count]
             : Array.Empty<ButtonCell>();
         _actionButtonTones = new UiKit.ActionButtonTone[_slice.Buildings.Count];
+        _productionLayout = _slice.IsProduction
+            ? ProductionBarLayout.Build(_gameData, _slice)
+            : null;
+        _view.ProductionLayout = _productionLayout;
         _actionHotkeyOrder = _slice.IsProduction
             ? UiLayout.ProductionActionHotkeyOrder
             : UiLayout.ActionHotkeyOrder;
@@ -503,10 +509,10 @@ public partial class Main : Control
             }
 
             var position = _slice.IsProduction
-                ? UiLayout.ProductionActionButtonPosition(actionIndex)
+                ? _productionLayout!.PositionFor(actionIndex)
                 : UiLayout.ActionButtonPosition(actionIndex);
             var size = _slice.IsProduction
-                ? UiLayout.ProductionActionButtonSize(actionIndex)
+                ? _productionLayout!.SizeFor(actionIndex)
                 : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
@@ -657,6 +663,10 @@ public partial class Main : Control
             ? new ButtonCell[_slice.Buildings.Count]
             : Array.Empty<ButtonCell>();
         _actionButtonTones = new UiKit.ActionButtonTone[_slice.Buildings.Count];
+        _productionLayout = _slice.IsProduction
+            ? ProductionBarLayout.Build(_gameData, _slice)
+            : null;
+        _view.ProductionLayout = _productionLayout;
         _actionHotkeyOrder = _slice.IsProduction
             ? UiLayout.ProductionHotkeyOrder(_slice.Buildings.Count)
             : UiLayout.ActionHotkeyOrder;
@@ -676,10 +686,10 @@ public partial class Main : Control
             }
 
             var position = _slice.IsProduction
-                ? UiLayout.ProductionActionButtonPosition(actionIndex)
+                ? _productionLayout!.PositionFor(actionIndex)
                 : UiLayout.ActionButtonPosition(actionIndex);
             var size = _slice.IsProduction
-                ? UiLayout.ProductionActionButtonSize(actionIndex)
+                ? _productionLayout!.SizeFor(actionIndex)
                 : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
@@ -729,6 +739,7 @@ public partial class Main : Control
         }
 
         _builtPlayerRace = _slice.PlayerRace;
+        _view.ProductionLayout = _productionLayout;
     }
 
     /// <summary>Switches the active player slice and rebuilds the bar when the race changes.</summary>
@@ -997,7 +1008,7 @@ public partial class Main : Control
         SetStatus(
             _sim.IsProduction
                 ? productionHint
-                : "提示：金框是指挥台的当前推荐，蓝框仍可自由选择。按 1–9 或点下方按钮，再到己方上路／下路建造区左键放置。",
+                : "提示：金框是指挥台的当前推荐，蓝框仍可自由选择。按 1–9 或点下方按钮，再到己方上部／下部建造区左键放置。",
             isError: false);
         UpdateButtons();
         _view.QueueRedraw();
@@ -1326,14 +1337,14 @@ public partial class Main : Control
         _view.UpgradeSourceBuildingId = null;
         if (!_captureMode)
         {
-            _pointerPosition = GetLocalMousePosition();
+            _pointerPosition = UiLayout.ScreenToWorld(GetLocalMousePosition());
         }
 
         _view.ScrollPreview = null;
         RefreshPlacementPreview();
         var definition = _gameData.GetBuilding(buildingId);
         SetStatus(
-            $"布置“{definition.Name}”：点己方上路或下路发光的蓝色建造区，左键落点；Esc 或右键取消。",
+            $"布置“{definition.Name}”：点己方上部或下部发光的蓝色建造区，左键落点；Esc 或右键取消。",
             isError: false);
     }
 
@@ -1356,7 +1367,7 @@ public partial class Main : Control
         _view.UpgradeSourceBuildingId = null;
         if (!_captureMode)
         {
-            _pointerPosition = GetLocalMousePosition();
+            _pointerPosition = UiLayout.ScreenToWorld(GetLocalMousePosition());
         }
 
         RefreshScrollPreview();
@@ -1635,6 +1646,7 @@ public partial class Main : Control
         var centerX = pointer.X + _dragOffsetX;
         var centerY = pointer.Y + _dragOffsetY;
         var placement = _sim.CheckPlacement(FactionId.Player, centerX, centerY, movingSlot: slot);
+        var plot = UiLayout.PlotForPoint(_sim, FactionId.Player, centerX, centerY);
         var inField = IsPointerInField(pointer);
         _view.Preview = inField
             ? new PlacementPreview(
@@ -1642,7 +1654,7 @@ public partial class Main : Control
                 centerX,
                 centerY,
                 placement.Valid,
-                placement.Lane,
+                plot,
                 placement.Reason,
                 IsRelocation: true)
             : null;
@@ -1650,7 +1662,7 @@ public partial class Main : Control
         {
             SetStatus(
                 placement.Valid
-                    ? $"移动到{LaneName(placement.Lane)} · 松手确认；Esc 或右键取消。"
+                    ? $"移动到{UiLayout.PlotName(plot)}建造区 · 松手确认；Esc 或右键取消。"
                     : placement.Reason,
                 isError: !placement.Valid);
         }
@@ -1669,6 +1681,11 @@ public partial class Main : Control
             FactionId.Player,
             _pointerPosition.X,
             _pointerPosition.Y);
+        var plot = UiLayout.PlotForPoint(
+            _sim,
+            FactionId.Player,
+            _pointerPosition.X,
+            _pointerPosition.Y);
         var inField = IsPointerInField(_pointerPosition);
         _view.Preview = inField
             ? new PlacementPreview(
@@ -1676,7 +1693,7 @@ public partial class Main : Control
                 _pointerPosition.X,
                 _pointerPosition.Y,
                 placement.Valid,
-                placement.Lane,
+                plot,
                 placement.Reason,
                 IsRelocation: false)
             : null;
@@ -1684,7 +1701,7 @@ public partial class Main : Control
         {
             SetStatus(
                 placement.Valid
-                    ? $"落点 {LaneName(placement.Lane)} · 左键放置；Esc 或右键取消。"
+                    ? $"落点 {UiLayout.PlotName(plot)}建造区 · 左键放置；Esc 或右键取消。"
                     : placement.Reason,
                 isError: !placement.Valid);
         }
@@ -1842,12 +1859,9 @@ public partial class Main : Control
 
     private static bool IsPointerInField(Vector2 pointer) =>
         pointer.X >= 0f &&
-        pointer.X <= UiLayout.Width &&
+        pointer.X <= BattleGeometry.ArenaWidth &&
         pointer.Y >= UiLayout.TopHudHeight &&
         pointer.Y < UiLayout.BottomPanelTop;
-
-    private static string LaneName(BattleLane lane) =>
-        lane == BattleLane.Top ? "上路" : "下路";
 
     private void TogglePause()
     {
@@ -2496,7 +2510,7 @@ public partial class Main : Control
                 {
                     throw new InvalidOperationException("capture could not place nuclear launcher: " + nuclearPlaceMessage);
                 }
-                SetStatus("核战模式截图：下路核子发射器（h06K），完工后每5秒发射，落地按400/800/1200三环结算。", isError: false);
+                SetStatus("核战模式截图：下部建造区核弹发射器（h06K），完工后每5秒发射，落地按400/800/1200三环结算。", isError: false);
                 UpdateButtons();
                 _view.QueueRedraw();
                 while (_sim.Tick < 650 && _sim.Outcome == BattleOutcome.Ongoing)
@@ -2523,11 +2537,13 @@ public partial class Main : Control
                 _enableNuclearMode = false;
                 StartMatch();
                 await ProbeProductionUiAsync(directory);
+                await ProbeShopAffordabilityAsync(directory);
+                await CaptureHumanCombatAsync(directory);
                 GD.Print(
                     "[BastionDuel] production capture complete | frames=00-menu,00b-menu-hover,00c-encyclopedia," +
                     "00d-help,01-start,02-item-shop,03-nuclear-warning,04-nuclear-missile,05-nuclear-blast," +
                     "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast," +
-                    "10-staff-preview,11-shop-stock");
+                    "10-staff-preview,11-shop-stock,12-shop-unaffordable,13-shop-affordable,14-human-combat");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -2563,7 +2579,7 @@ public partial class Main : Control
                 if (stage == 0 && actions[ActionIndex(plan[0])].Enabled)
                 {
                     OnActionPressed(ActionIndex(plan[0]));
-                    _pointerPosition = ShowcasePoint(BattleLane.Top, 0.34);
+                    _pointerPosition = ShowcasePoint(PlacementPlot.Upper, 0.34);
                     RefreshPlacementPreview();
                     ConfirmPlacement(_pointerPosition);
                     if (_mapInputMode != MapInputMode.None)
@@ -2576,7 +2592,7 @@ public partial class Main : Control
                 else if (stage == 1 && actions[ActionIndex(plan[1])].Enabled)
                 {
                     OnActionPressed(ActionIndex(plan[1]));
-                    var bottom = ShowcasePoint(BattleLane.Bottom, 0.66);
+                    var bottom = ShowcasePoint(PlacementPlot.Lower, 0.66);
                     _pointerPosition = bottom;
                     RefreshPlacementPreview();
                     await CaptureFrameAsync(directory, "02-bottom-placement-preview");
@@ -2767,6 +2783,25 @@ public partial class Main : Control
             _sim.PlayerSlice.PlayerRace == "夜精靈" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
             "nightelf capture must start with the selected races.");
         await CaptureFrameAsync(directory, "ne-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h00S"] = 0, ["h03D"] = 0, ["h03E"] = 0,
+                ["h07M"] = 0, ["h07L"] = 0, ["h028"] = 0,
+                ["h088"] = 1, ["h07D"] = 1, ["h07O"] = 1, ["h07N"] = 1,
+                ["h00B"] = 2, ["h073"] = 2, ["h011"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h00S"] = "Ⅰ", ["h03D"] = "Ⅱ", ["h03E"] = "Ⅲ",
+                ["h07M"] = "Ⅰ", ["h07L"] = "Ⅱ", ["h028"] = "Ⅲ",
+                ["h088"] = "Ⅰ", ["h07D"] = "Ⅱ", ["h07O"] = "Ⅰ", ["h07N"] = "Ⅱ",
+            },
+            expectedFamilies: 7,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 0);
+        GD.Print("[BastionDuel] nightelf layout probe chain_layout_ok=True rows=6+4+3 families=7 connectors=6");
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "nightelf shop must hide the human-only vault card h012.");
@@ -2803,19 +2838,19 @@ public partial class Main : Control
         _adviceCacheValid = false;
         ResetMapInteraction();
 
-        var topHuntress = ShowcasePoint(BattleLane.Top, 0.30);
+        var topHuntress = ShowcasePoint(PlacementPlot.Upper, 0.30);
         Require(
             _sim.TryPlayerPlace("h00S", topHuntress.X, topHuntress.Y, out var placeMessage),
             "nightelf capture could not place h00S: " + placeMessage);
-        var bottomShadow = ShowcasePoint(BattleLane.Bottom, 0.62);
+        var bottomShadow = ShowcasePoint(PlacementPlot.Lower, 0.62);
         Require(
             _sim.TryPlayerPlace("h07M", bottomShadow.X, bottomShadow.Y, out placeMessage),
             "nightelf capture could not place h07M: " + placeMessage);
-        var topMoon = ShowcasePoint(BattleLane.Top, 0.72);
+        var topMoon = ShowcasePoint(PlacementPlot.Upper, 0.72);
         Require(
             _sim.TryPlayerPlace("h088", topMoon.X, topMoon.Y, out placeMessage),
             "nightelf capture could not place h088: " + placeMessage);
-        var bottomForest = ShowcasePoint(BattleLane.Bottom, 0.26);
+        var bottomForest = ShowcasePoint(PlacementPlot.Lower, 0.26);
         Require(
             _sim.TryPlayerPlace("h073", bottomForest.X, bottomForest.Y, out placeMessage),
             "nightelf capture could not place h073: " + placeMessage);
@@ -2839,16 +2874,18 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "ne-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "ne-");
         GD.Print(
             "[BastionDuel] nightelf capture complete | frames=ne-00b-menu-race-hover,ne-00c-menu-races," +
-            "ne-01-start,ne-02-item-shop,ne-03-cell-hover,ne-04-battle,ne-05-combat");
+            "ne-01-start,ne-02-item-shop,ne-03-cell-hover,ne-04-battle,ne-05-combat," +
+            "ne-06-shop-unaffordable,ne-07-shop-affordable");
     }
 
     private async Task ProbeInputAsync()
     {
         var startGold = _slice.StartingGold;
-        var bottomCenter = PlacementPoint(BattleLane.Bottom);
-        var topCenter = PlacementPoint(BattleLane.Top);
+        var bottomCenter = PlacementPoint(PlacementPlot.Lower);
+        var topCenter = PlacementPoint(PlacementPlot.Upper);
 
         await PushKeyAsync(Key.Key1);
         var pendingHotkeyOk =
@@ -2859,7 +2896,7 @@ public partial class Main : Control
         var hotkeyOk =
             pendingHotkeyOk &&
             _sim.Player.Slots[0]?.Definition.Id == "h000" &&
-            _sim.Player.Slots[0]!.Lane == BattleLane.Bottom &&
+            UiLayout.PlotForPoint(_sim, FactionId.Player, _sim.Player.Slots[0]!.CenterX, _sim.Player.Slots[0]!.CenterY) == PlacementPlot.Lower &&
             _sim.Player.Gold == startGold - 100;
 
         await PushKeyAsync(Key.Space);
@@ -2883,13 +2920,13 @@ public partial class Main : Control
         var mouseOk =
             pendingMouseOk &&
             _sim.Player.Slots[0]?.Definition.Id == "h003" &&
-            _sim.Player.Slots[0]!.Lane == BattleLane.Top &&
+            UiLayout.PlotForPoint(_sim, FactionId.Player, _sim.Player.Slots[0]!.CenterX, _sim.Player.Slots[0]!.CenterY) == PlacementPlot.Upper &&
             _sim.Player.Gold == startGold - 140;
 
         await DragMapAsync(topCenter, bottomCenter);
         var dragOk =
             _sim.Player.Slots[0]?.Definition.Id == "h003" &&
-            _sim.Player.Slots[0]!.Lane == BattleLane.Bottom &&
+            UiLayout.PlotForPoint(_sim, FactionId.Player, _sim.Player.Slots[0]!.CenterX, _sim.Player.Slots[0]!.CenterY) == PlacementPlot.Lower &&
             _sim.Player.Gold == startGold - 140 &&
             _leftHeldOnMap == false &&
             _view.Preview is null;
@@ -3023,6 +3060,93 @@ public partial class Main : Control
         }
     }
 
+    private void RequireProductionBarLayout(
+        IReadOnlyDictionary<string, int> expectedRows,
+        IReadOnlyDictionary<string, string> expectedBadges,
+        int expectedFamilies,
+        int expectedChainedFamilies,
+        int expectedConnectors,
+        int expectedEitherConnectors)
+    {
+        var layout = _productionLayout;
+        Require(layout is not null, "production bar layout must be built.");
+        Require(
+            layout!.Cells.Count == _actionButtons.Length && expectedRows.Count == layout.Cells.Count,
+            $"production layout cells {layout.Cells.Count} must match action buttons {_actionButtons.Length} and row expectations {expectedRows.Count}.");
+        Require(
+            layout.Cells.Select(cell => cell.FamilyIndex).Distinct().Count() == expectedFamilies,
+            $"production layout must assign {expectedFamilies} upgrade families across its cells.");
+        Require(
+            layout.Families.Count == expectedChainedFamilies &&
+            layout.Families.All(family => family.Row <= 1),
+            $"production layout must outline {expectedChainedFamilies} chained families on rows 0/1, got {layout.Families.Count}.");
+        Require(
+            layout.Connectors.Count == expectedConnectors,
+            $"production layout must draw {expectedConnectors} chain connectors, got {layout.Connectors.Count}.");
+        Require(
+            layout.Connectors.Count(connector => connector.Label == "或") == expectedEitherConnectors,
+            $"production layout must mark {expectedEitherConnectors} sibling forks with '或'.");
+        foreach (var connector in layout.Connectors)
+        {
+            Require(connector.Label is "→" or "或", $"unexpected chain connector label '{connector.Label}'.");
+        }
+
+        foreach (var cell in layout.Cells)
+        {
+            var button = _actionButtons[cell.ActionIndex];
+            Require(
+                button.Position.IsEqualApprox(cell.Rect.Position) &&
+                button.Size.IsEqualApprox(cell.Rect.Size),
+                $"action button {cell.BuildingId} must use its layout cell rect.");
+            var expectedBadge = ProductionBarLayout.BadgeFor(_gameData, cell.BuildingId);
+            Require(
+                cell.Badge == expectedBadge,
+                $"layout badge for {cell.BuildingId} must be '{expectedBadge}', got '{cell.Badge}'.");
+            var title = button.FindChild("Title", true, false) as Label;
+            Require(
+                title is not null && title.Text.Contains(cell.Badge, StringComparison.Ordinal),
+                $"cell title for {cell.BuildingId} must show its level/branch badge '{cell.Badge}', got '{title?.Text}'.");
+            if (cell.Row == 2)
+            {
+                Require(cell.Badge == "独", $"standalone cell {cell.BuildingId} must carry the 独 badge.");
+            }
+        }
+
+        foreach (var (buildingId, expectedRow) in expectedRows)
+        {
+            var index = ActionIndexForBuildingId(buildingId);
+            Require(index >= 0, $"layout probe is missing building '{buildingId}'.");
+            var cell = layout.Cells[index];
+            Require(
+                cell.BuildingId == buildingId && cell.Row == expectedRow,
+                $"cell {buildingId} must sit on row {expectedRow} by upgrade-family size, got row {cell.Row}.");
+            if (expectedBadges.TryGetValue(buildingId, out var expectedBadge))
+            {
+                Require(
+                    cell.Badge == expectedBadge,
+                    $"cell {buildingId} badge must be '{expectedBadge}', got '{cell.Badge}'.");
+            }
+        }
+
+        var rowOneCells = layout.Cells.Where(cell => cell.Row == 1).ToArray();
+        if (rowOneCells.Length > 0)
+        {
+            Require(
+                layout.LegendRect.Size.X > 0 && layout.LegendRect.Size.Y > 0,
+                "row 1 legend must have a visible rect.");
+            foreach (var cell in rowOneCells)
+            {
+                Require(
+                    cell.Rect.End.X <= layout.LegendRect.Position.X + 0.01f,
+                    $"row 1 legend must not overlap cell {cell.BuildingId}.");
+            }
+
+            Require(
+                layout.LegendRect.End.X <= ProductionBarLayout.BarX + ProductionBarLayout.BarWidth + 0.5f,
+                "row 1 legend must stay inside the production bar.");
+        }
+    }
+
     /// <summary>
     /// Production capture probe: verifies every bottom-panel control fits
     /// inside the panel without overlap, then exercises a real button click,
@@ -3084,6 +3208,27 @@ public partial class Main : Control
             $"action_sizes={string.Join(",", _actionButtons.Select(button => $"{button.Size.X:0}x{button.Size.Y:0}").Distinct())} " +
             $"tool_sizes={string.Join(",", new[] { _itemShopButton!, _autoSpawnButton!, _techButton!, _buyWoodButton!, _buyFoodButton!, _restartButton }.Select(button => $"{button.Size.X:0}x{button.Size.Y:0}").Distinct())}");
 
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h000"] = 0, ["h039"] = 0, ["h036"] = 0,
+                ["h003"] = 0, ["h05D"] = 0, ["h0A1"] = 0,
+                ["h037"] = 1, ["h038"] = 1, ["h015"] = 1, ["h09J"] = 1,
+                ["h006"] = 2, ["h00K"] = 2, ["h004"] = 2,
+                ["h008"] = 2, ["h010"] = 2, ["h001"] = 2, ["h05G"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h000"] = "Ⅰ", ["h039"] = "Ⅱ", ["h036"] = "Ⅲ",
+                ["h003"] = "Ⅰ", ["h05D"] = "ⅡA", ["h0A1"] = "ⅡB",
+                ["h037"] = "Ⅰ", ["h038"] = "Ⅱ", ["h015"] = "Ⅰ", ["h09J"] = "Ⅱ",
+            },
+            expectedFamilies: 11,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] production ui probe chain_layout_ok=True rows=6+4+7 families=11 connectors=6 forks=1");
+
         Color NormalColor(Button button) =>
             ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
         Color FamilyColor(string buildingId)
@@ -3137,6 +3282,19 @@ public partial class Main : Control
             IsGray(DisabledColor(_actionButtons[shrineIndex])) &&
             DisabledColor(_actionButtons[shrineIndex]) != NormalColor(_actionButtons[shrineIndex]),
             "unaffordable h05G should render with a distinct gray disabled style.");
+        var shrineDisabledBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("disabled");
+        var shrineNormalBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("normal");
+        Require(
+            IsGray(shrineDisabledBox.BgColor) &&
+            shrineDisabledBox.BorderColor.IsEqualApprox(shrineNormalBox.BorderColor) &&
+            !IsGray(shrineDisabledBox.BorderColor),
+            "gray-disabled production cell must keep its family-coloured border.");
+        var shrineGlyph = _actionButtons[shrineIndex].FindChild("IconGlyph", true, false) as Label;
+        Require(
+            shrineGlyph is not null &&
+            shrineGlyph.GetThemeColor("font_color").A > 0.7f &&
+            !IsGray(shrineGlyph.GetThemeColor("font_color")),
+            "gray-disabled production cell must keep its family-hued emblem glyph.");
         GD.Print("[BastionDuel] production ui probe affordability_ok=True gray_disabled=True");
 
         // Even a disabled cell must expose its floating HUD (with the
@@ -3159,7 +3317,7 @@ public partial class Main : Control
         Require(
             _mapInputMode == MapInputMode.PlaceNew && _pendingBuildingId == "h003",
             "clicking the h003 button must enter placement mode.");
-        var topPoint = ShowcasePoint(BattleLane.Top, 0.34);
+        var topPoint = ShowcasePoint(PlacementPlot.Upper, 0.34);
         _pointerPosition = topPoint;
         RefreshPlacementPreview();
         UpdateButtons();
@@ -3227,7 +3385,7 @@ public partial class Main : Control
         _itemShopPanel.Visible = false;
         _adviceCacheValid = false;
         ResetMapInteraction();
-        var scrollSpawnPoint = ShowcasePoint(BattleLane.Top, 0.34);
+        var scrollSpawnPoint = ShowcasePoint(PlacementPlot.Upper, 0.34);
         Require(
             _sim.TryPlayerPlace("h037", scrollSpawnPoint.X, scrollSpawnPoint.Y, out var scrollPlaceMessage),
             "scroll fixture must place h037: " + scrollPlaceMessage);
@@ -3282,7 +3440,7 @@ public partial class Main : Control
         await ClickControlAsync(_itemShopPanel.ItemButtons["I001"]);
         Require(_targetItemId == "I001" && _mapInputMode == MapInputMode.PickScrollTarget,
             "a staff card must enter map targeting.");
-        await ClickMapAsync(new Vector2(1200, 450));
+        await ClickMapAsync(new Vector2(1500, 450));
         Require(_mapInputMode == MapInputMode.PickScrollTarget && _sim.Player.PlacedItems.Count == 0,
             "placing a staff on the enemy half must fail.");
         await RightClickMapAsync(staffPoint);
@@ -3310,6 +3468,164 @@ public partial class Main : Control
         GD.Print("[BastionDuel] production ui probe clicks_ok=True shop_ok=True restart_ok=True scroll_ok=True staff_ok=True");
     }
 
+    private async Task ProbeShopAffordabilityAsync(string directory, string prefix = "")
+    {
+        Require(_sim.IsProduction, "shop affordability probe requires the production slice.");
+
+        void Install(BattleSimulation next)
+        {
+            _sim = next;
+            _view.Simulation = _sim;
+            _view.Paused = false;
+            _paused = false;
+            _accumulator = 0;
+            _resultShown = false;
+            _itemShopOpen = false;
+            _itemShopPanel.Visible = false;
+            _adviceCacheValid = false;
+            ResetMapInteraction();
+        }
+
+        BattleSimulation BoundarySim(int targetGold, int lumber)
+        {
+            var incomeProbe = new BattleSimulation(
+                _gameData.WithSlice(_slice with { StartingGold = 0, StartingLumber = 0 }),
+                seed: 1,
+                enableAi: false,
+                enableTechMode: false,
+                enableNuclearMode: false,
+                playerRace: _playerRace,
+                enemyRace: _enemyRace);
+            for (var tick = 0; tick < 750; tick++)
+            {
+                incomeProbe.Step();
+            }
+
+            var income = incomeProbe.Player.Gold;
+            Require(targetGold >= income, "shop probe fixture cannot start with negative gold.");
+            var slice = _slice with { StartingGold = targetGold - income, StartingLumber = lumber };
+            var sim = new BattleSimulation(
+                _gameData.WithSlice(slice),
+                seed: 1,
+                enableAi: false,
+                enableTechMode: false,
+                enableNuclearMode: false,
+                playerRace: _playerRace,
+                enemyRace: _enemyRace);
+            for (var tick = 0; tick < 750; tick++)
+            {
+                sim.Step();
+            }
+
+            Require(
+                sim.Player.Gold == targetGold && sim.Player.Lumber == lumber,
+                $"shop probe fixture expected {targetGold}金/{lumber}木, got {sim.Player.Gold}金/{sim.Player.Lumber}木.");
+            Require(sim.GetShopStock("I001") is { Count: > 0 }, "I001 must be on sale at 30s.");
+            Require(sim.GetShopPrice("I001") == new ShopPrice(150, 200), "I001 must quote 150金/200木.");
+            return sim;
+        }
+
+        Color NormalColor(Button button) =>
+            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
+        Color BorderColor(Button button) =>
+            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BorderColor;
+        bool IsGray(Color color) =>
+            Math.Abs(color.R - color.G) < 0.08f && Math.Abs(color.G - color.B) < 0.08f;
+
+        string UnaffordableFrame() => prefix == "ne-" ? "ne-06-shop-unaffordable" : "12-shop-unaffordable";
+        string AffordableFrame() => prefix == "ne-" ? "ne-07-shop-affordable" : "13-shop-affordable";
+
+        Install(BoundarySim(149, 200));
+        UpdateButtons();
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        var item = _itemShopPanel.ItemButtons["I001"];
+        Require(item.Disabled, "I001 must be gray-disabled at 149 gold / 200 lumber.");
+        Require(item.Text.Contains("还差 1 金", StringComparison.Ordinal), $"I001 must explain its gold shortfall, got '{item.Text}'.");
+        Require(IsGray(NormalColor(item)) && IsGray(BorderColor(item)), "unaffordable I001 must use the flat gray shop style.");
+        await CaptureFrameAsync(directory, UnaffordableFrame());
+        CloseItemShop();
+
+        Install(BoundarySim(150, 199));
+        UpdateButtons();
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        item = _itemShopPanel.ItemButtons["I001"];
+        Require(item.Disabled, "I001 must stay gray-disabled at 150 gold / 199 lumber.");
+        Require(item.Text.Contains("还差 1 木", StringComparison.Ordinal), $"I001 must explain its lumber shortfall, got '{item.Text}'.");
+        Require(IsGray(NormalColor(item)) && IsGray(BorderColor(item)), "lumber-short I001 must use the flat gray shop style.");
+        CloseItemShop();
+
+        Install(BoundarySim(150, 200));
+        UpdateButtons();
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        item = _itemShopPanel.ItemButtons["I001"];
+        Require(!item.Disabled, "I001 must light up at exactly 150 gold / 200 lumber.");
+        Require(!IsGray(NormalColor(item)) && !IsGray(BorderColor(item)), "affordable I001 must use the bright blue shop style.");
+        Require(item.Text.Contains("150金/200木", StringComparison.Ordinal), $"I001 title must show its price, got '{item.Text}'.");
+        await CaptureFrameAsync(directory, AffordableFrame());
+        CloseItemShop();
+        GD.Print($"[BastionDuel] production ui probe shop_probe=True prefix={prefix} boundaries=149/200,150/199,150/200");
+    }
+
+    private async Task CaptureHumanCombatAsync(string directory)
+    {
+        var fixtureSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var sim = new BattleSimulation(
+            _gameData.WithSlice(fixtureSlice),
+            seed: 27,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _sim = sim;
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topBarracks = ShowcasePoint(PlacementPlot.Upper, 0.30);
+        Require(
+            _sim.TryPlayerPlace("h000", topBarracks.X, topBarracks.Y, out var placeMessage),
+            "human combat capture could not place h000: " + placeMessage);
+        var bottomMage = ShowcasePoint(PlacementPlot.Lower, 0.62);
+        Require(
+            _sim.TryPlayerPlace("h006", bottomMage.X, bottomMage.Y, out placeMessage),
+            "human combat capture could not place h006: " + placeMessage);
+        Require(_sim.TryIssueAction(FactionId.Enemy, "h000", out _), "human combat capture could not place enemy h000.");
+        Require(_sim.TryIssueAction(FactionId.Enemy, "h003", out _), "human combat capture could not place enemy h003.");
+        UpdateButtons();
+        _view.QueueRedraw();
+        var sawCombat = false;
+        for (var tick = 0; tick < 2800 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+            if (_sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player && unit.X > 900) &&
+                _sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy && unit.Hp < unit.MaxHp))
+            {
+                sawCombat = true;
+                break;
+            }
+        }
+
+        Require(sawCombat, "human combat capture never reached a live engagement on the central lane.");
+        for (var tick = 0; tick < 12 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "14-human-combat");
+    }
+
     private async Task ProbeUpgradeSourceChoiceAsync()
     {
         // UI-state probe only: use a rich fixture so the test exercises the
@@ -3326,9 +3642,9 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
 
-        var top = ShowcasePoint(BattleLane.Top, 0.32);
-        var bottom = ShowcasePoint(BattleLane.Bottom, 0.68);
-        var empty = ShowcasePoint(BattleLane.Top, 0.90);
+        var top = ShowcasePoint(PlacementPlot.Upper, 0.32);
+        var bottom = ShowcasePoint(PlacementPlot.Lower, 0.68);
+        var empty = ShowcasePoint(PlacementPlot.Upper, 0.90);
         await PushKeyAsync(Key.Key1);
         await ClickMapAsync(top);
         await PushKeyAsync(Key.Key1);
@@ -3356,10 +3672,11 @@ public partial class Main : Control
             pickModeOk &&
             _mapInputMode == MapInputMode.None &&
             _sim.Player.Slots[0]?.Definition.Id == "h039" &&
-            _sim.Player.Slots[0]!.Lane == BattleLane.Top &&
+            UiLayout.PlotForPoint(_sim, FactionId.Player, _sim.Player.Slots[0]!.CenterX, _sim.Player.Slots[0]!.CenterY) == PlacementPlot.Upper &&
             Math.Abs(_sim.Player.Slots[0]!.CenterX - top.X) < 0.01 &&
             _sim.Player.Slots[1]?.Definition.Id == "h000" &&
-            _sim.Player.Slots[1]!.Lane == BattleLane.Bottom &&
+            UiLayout.PlotForPoint(_sim, FactionId.Player, _sim.Player.Slots[1]!.CenterX, _sim.Player.Slots[1]!.CenterY) == PlacementPlot.Lower &&
+            Math.Abs(_sim.Player.Slots[1]!.CenterX - bottom.X) < 0.01 &&
             _sim.Player.Gold == 625;
         GD.Print(
             $"[BastionDuel] upgrade source probe multiple_sources=True pick_mode={pickModeOk} " +
@@ -3881,8 +4198,7 @@ public partial class Main : Control
             enemy.UnitsLost == 0 &&
             enemy.UnitsSpawned == 0 &&
             enemy.BountyGoldEarned == 0 &&
-            sim.GetLaneOwner(BattleLane.Top) is null &&
-            sim.GetLaneOwner(BattleLane.Bottom) is null &&
+            sim.GetLaneOwner() is null &&
             !_paused &&
             !_view.Paused &&
             _accumulator == 0 &&
@@ -3990,24 +4306,28 @@ public partial class Main : Control
         await WaitCaptureFramesAsync(2);
     }
 
-    private Vector2 PlacementPoint(BattleLane lane)
+    private Vector2 PlacementPoint(PlacementPlot plot)
     {
-        var zone = _sim.GetPlacementZone(FactionId.Player, lane);
+        var zone = _sim.GetPlacementZone(FactionId.Player, plot);
         return new Vector2(
             (float)(zone.X + zone.Width * 0.5),
             (float)(zone.Y + zone.Height * 0.5));
     }
 
-    private Vector2 ShowcasePoint(BattleLane lane, double horizontalFraction)
+    private Vector2 ShowcasePoint(PlacementPlot plot, double horizontalFraction)
     {
-        var zone = _sim.GetPlacementZone(FactionId.Player, lane);
+        var zone = _sim.GetPlacementZone(FactionId.Player, plot);
         return new Vector2(
             (float)(zone.X + zone.Width * horizontalFraction),
             (float)(zone.Y + zone.Height * 0.5));
     }
 
-    private async Task ClickMapAsync(Vector2 point)
+    // Map probe helpers take world coordinates (the 2880-wide arena used by
+    // BastionCore) and convert once to viewport coordinates before pushing
+    // synthetic input; Main._Input converts viewport coordinates back to world.
+    private async Task ClickMapAsync(Vector2 worldPoint)
     {
+        var point = UiLayout.WorldToScreen(worldPoint);
         GetViewport().PushInput(
             new InputEventMouseMotion
             {
@@ -4039,8 +4359,9 @@ public partial class Main : Control
         await WaitCaptureFramesAsync(2);
     }
 
-    private async Task RightClickMapAsync(Vector2 point)
+    private async Task RightClickMapAsync(Vector2 worldPoint)
     {
+        var point = UiLayout.WorldToScreen(worldPoint);
         GetViewport().PushInput(
             new InputEventMouseMotion
             {
@@ -4072,8 +4393,10 @@ public partial class Main : Control
         await WaitCaptureFramesAsync(2);
     }
 
-    private async Task DragMapAsync(Vector2 from, Vector2 to)
+    private async Task DragMapAsync(Vector2 worldFrom, Vector2 worldTo)
     {
+        var from = UiLayout.WorldToScreen(worldFrom);
+        var to = UiLayout.WorldToScreen(worldTo);
         var midpoint = from.Lerp(to, 0.5f);
         GetViewport().PushInput(
             new InputEventMouseMotion
@@ -4160,13 +4483,12 @@ public partial class Main : Control
             throw new IOException($"Could not save {path}: {error}");
         }
 
-        var topOwner = _sim.GetLaneOwner(BattleLane.Top)?.ToString() ?? "none";
-        var bottomOwner = _sim.GetLaneOwner(BattleLane.Bottom)?.ToString() ?? "none";
+        var laneOwner = _sim.GetLaneOwner()?.ToString() ?? "none";
         var burning = _sim.Units.Count(unit => _sim.GetStatuses(unit.InstanceId)
             .Any(status => status.Kind == CombatStatusKind.Burn));
         GD.Print(
             $"[BastionDuel] capture {name}.png {image.GetWidth()}x{image.GetHeight()} tick={_sim.Tick} " +
-            $"lanes={topOwner}/{bottomOwner} " +
+            $"lane_owner={laneOwner} " +
             $"dominant={_sim.IsLaneDominatedBy(FactionId.Player)}/{_sim.IsLaneDominatedBy(FactionId.Enemy)} " +
             $"next_income={_sim.GetNextIncomeGold(_sim.Player)}/{_sim.GetNextIncomeGold(_sim.Enemy)} " +
             $"projectiles={_sim.Projectiles.Count} burning={burning}");

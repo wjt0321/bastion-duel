@@ -21,16 +21,16 @@ public class GameDataTests
         Assert.Equal(new[] { "h000", "h003", "h006", "h015", "h004" }, data.Slice.AiEconomy.OpeningBuildPool);
         Assert.Equal(new[] { "h039", "h05D", "h0A1" }, data.Slice.AiEconomy.GrowthUpgradeIds);
         Assert.Equal(new[] { "h036" }, data.Slice.AiEconomy.LateUpgradeIds);
-        Assert.Equal(960.0, data.Slice.LaneEconomy.ClaimCenterX, precision: 12);
-        Assert.Equal(520.0, data.Slice.LaneEconomy.ClaimHalfWidth, precision: 12);
+        Assert.Equal(1440.0, data.Slice.LaneEconomy.ClaimCenterX, precision: 12);
+        Assert.Equal(700.0, data.Slice.LaneEconomy.ClaimHalfWidth, precision: 12);
         Assert.Equal(0.05, data.Slice.LaneEconomy.DominanceIncomeBonus, precision: 12);
         Assert.Equal(4, data.Slice.BuildingSlots);
         Assert.Equal(208.0, data.Slice.BuildingPlacement.Width, precision: 12);
         Assert.Equal(84.0, data.Slice.BuildingPlacement.Height, precision: 12);
-        Assert.Equal(new PlacementZoneConfig(218, 128, 716, 286), data.Slice.BuildingPlacement.PlayerTop);
-        Assert.Equal(new PlacementZoneConfig(218, 676, 716, 176), data.Slice.BuildingPlacement.PlayerBottom);
-        Assert.Equal(new PlacementZoneConfig(986, 128, 716, 286), data.Slice.BuildingPlacement.EnemyTop);
-        Assert.Equal(new PlacementZoneConfig(986, 676, 716, 176), data.Slice.BuildingPlacement.EnemyBottom);
+        Assert.Equal(new PlacementZoneConfig(264, 128, 716, 286), data.Slice.BuildingPlacement.PlayerTop);
+        Assert.Equal(new PlacementZoneConfig(264, 676, 716, 176), data.Slice.BuildingPlacement.PlayerBottom);
+        Assert.Equal(new PlacementZoneConfig(1900, 128, 716, 286), data.Slice.BuildingPlacement.EnemyTop);
+        Assert.Equal(new PlacementZoneConfig(1900, 676, 716, 176), data.Slice.BuildingPlacement.EnemyBottom);
 
         // The second 2026-12-17 playtest raised the 1v1 opening tempo without
         // touching building costs, unit stats or the income formula. Castle HP

@@ -4,7 +4,7 @@ namespace BastionDuel.Core.Simulation;
 
 /// <summary>
 /// Read-only projectile snapshot for presentation and replay fingerprints.
-/// Coordinates are in the 1920x1080 logical arena space.
+/// Coordinates are in the 2880-wide single-lane arena world space (drawn in a 1920x1080 viewport).
 /// </summary>
 public sealed record ProjectileSnapshot(
     long ProjectileId,

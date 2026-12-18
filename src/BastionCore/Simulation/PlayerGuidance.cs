@@ -86,7 +86,7 @@ public static class PlayerAdvisor
             return Pick(
                 "h039",
                 $"把「{Name("h000")}」升級為「{Name("h039")}」",
-                "守護者更耐打，能用常駐防禦反制遠程；先穩住上路前排。");
+                "守護者更耐打，能用常駐防禦反制遠程；先穩住中央戰線前排。");
         }
 
         if (armyTotal > 0)

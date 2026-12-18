@@ -355,7 +355,7 @@ public partial class MenuPanel : Control
                     new HudRow("我方种族", $"{RaceName(PlayerRace)} · {RaceSummary(PlayerRace)}"),
                     new HudRow("敌方种族", $"{RaceName(EnemyRace)} · {RaceSummary(EnemyRace)}"),
                     new HudRow("开局经济", $"{OpeningGold} 金 / {OpeningLumber} 木；基础收入每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金"),
-                    new HudRow("地图规则", "上下双路 · 主堡开局 10 秒保护 · 15 个建筑位"),
+                    new HudRow("地图规则", "单路中央战线 · 主堡开局 10 秒保护 · 15 个建筑位"),
                     new HudRow("当前开关", $"科技模式 {(TechModeEnabled ? "开" : "关")} · 核战模式 {(NuclearModeEnabled ? "开" : "关")}"),
                 },
                 new[]
@@ -454,7 +454,7 @@ public partial class MenuPanel : Control
                 UiPalette.BlueRim,
                 new[]
                 {
-                    new HudRow("内容", "目标、建造/升级、两路与经济、功能建筑、商店/模式、暂停与结算"),
+                    new HudRow("内容", "目标、建造/升级、单路中央战线与经济、功能建筑、商店/模式、暂停与结算"),
                     new HudRow("风格", "短卡片速查；不再堆叠超长规则墙"),
                 },
                 new[]

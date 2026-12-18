@@ -32,7 +32,7 @@ public class ProductionTornadoSlowAuraTests
         Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
         var guardian = sim.Player.Slots[0]!;
 
-        Assert.True(sim.TryPlayerPlace("h000", 330, 718, out _));
+        Assert.True(sim.TryPlayerPlace("h000", 576, 806, out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out var enemyPlaced), enemyPlaced);
         UnitState? walker = null;
         for (var tick = 0; tick < 525 && walker is null; tick++)

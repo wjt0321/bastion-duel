@@ -73,7 +73,7 @@ public sealed partial class BattleSimulation
     public bool TryPlayerUseLightningJade(out string message) => TryUseLightningJade(Player, out message);
 
     public bool TryPlayerBuyRepairSong(out string message) =>
-        TryPlayerPlaceItem("I009", BattleGeometry.PlayerSpawnX, BattleGeometry.LaneSplitY, out message);
+        TryPlayerPlaceItem("I009", BattleGeometry.PlayerSpawnX, BattleGeometry.SingleLaneCenterY, out message);
 
     /// <summary>
     /// I00C grants a one-time 400-gold permanent +9 to friendly unit weapon
@@ -300,7 +300,7 @@ public sealed partial class BattleSimulation
             message = "I00H 只能通过合成获得。";
             return false;
         }
-        return TryPlayerPlaceItem(itemId, BattleGeometry.PlayerSpawnX, BattleGeometry.LaneSplitY, out message);
+        return TryPlayerPlaceItem(itemId, BattleGeometry.PlayerSpawnX, BattleGeometry.SingleLaneCenterY, out message);
     }
 
     /// <summary>Combined base DPS when every placed staff covers the same target.</summary>
