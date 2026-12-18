@@ -42,15 +42,6 @@ public static class BattleGeometry
     public const double EnemySpawnX = 1650;
     public const double PlayerCastleFrontX = 200;
     public const double EnemyCastleFrontX = 1720;
-    /// <summary>
-    /// Distance from the enemy castle's front wall at which ranged units join
-    /// the assault. The castle has no body blocking movement, so without this
-    /// assault line a ranged survivor would stop wherever its last duel ended
-    /// if that spot happened to be inside maximum weapon range. Keep the
-    /// normal minimum range for artillery by never holding closer than it.
-    /// </summary>
-    public const double CastleAssaultRange = 100;
-
     public static double LaneCenterY(BattleLane lane) =>
         lane == BattleLane.Top ? TopLaneCenterY : BottomLaneCenterY;
 
@@ -90,10 +81,12 @@ public sealed class FactionState
         int gold,
         int lumber,
         int castleMaxHp,
-        int buildingSlots)
+        int buildingSlots,
+        string race = "")
     {
         Id = id;
         Label = label;
+        Race = race;
         Gold = gold;
         Lumber = lumber;
         CastleMaxHp = castleMaxHp;
@@ -103,6 +96,7 @@ public sealed class FactionState
 
     public FactionId Id { get; }
     public string Label { get; }
+    public string Race { get; }
     public int Gold { get; internal set; }
     public int Lumber { get; internal set; }
     public double CastleHp { get; internal set; }
@@ -113,6 +107,7 @@ public sealed class FactionState
     public int UnitsLost { get; internal set; }
     public int UnitsSpawned { get; internal set; }
     public int UnitsRevived { get; internal set; }
+    public int FirstConstructionReward { get; internal set; }
     public int FoodPurchases { get; internal set; }
     public TechStructureState? TechStructure { get; internal set; }
     public int LightningCooldownTicksRemaining { get; internal set; }
@@ -127,7 +122,9 @@ public sealed class FactionState
     public long QuadAttackExpiresAtTick { get; internal set; }
     public int DoubleAttackItemUses { get; internal set; }
     public int QuadAttackItemUses { get; internal set; }
-    public int RepairSongStacks { get; internal set; }
+    internal List<PlacedItem> PlacedItemsMutable { get; } = new();
+    public IReadOnlyList<PlacedItem> PlacedItems => PlacedItemsMutable;
+    public int RepairSongStacks => PlacedItems.Count(item => item.Id == "I009");
     public int HealingScrollUses { get; internal set; }
     /// <summary>
     /// I00C is a one-time item whose weapon effect is +9 attack damage.
@@ -145,12 +142,14 @@ public sealed class FactionState
     public int NuclearLauncherPurchases { get; internal set; }
     public int SpellbookUses { get; internal set; }
     public int SpellbookPurchases { get; internal set; }
-    public int ExplosiveStaffI001Count { get; internal set; }
-    public int ExplosiveStaffI002Count { get; internal set; }
-    public int ExplosiveStaffI00HCount { get; internal set; }
+    public int ExplosiveStaffI001Count => PlacedItems.Count(item => item.Id == "I001");
+    public int ExplosiveStaffI002Count => PlacedItems.Count(item => item.Id == "I002");
+    public int ExplosiveStaffI00HCount => PlacedItems.Count(item => item.Id == "I00H");
     public IReadOnlyCollection<string> PassiveItemIds => _passiveItemIds;
     public bool HasPassiveItem(string itemId) => _passiveItemIds.Contains(itemId);
-    public bool HasItemAura(string itemId) => _passiveItemIds.Contains(itemId) || _passiveItemIds.Contains("I00I");
+    public bool HasItemAura(string itemId) =>
+        itemId is "I003" or "I00A" or "I00E" or "I00G" &&
+        (HasPassiveItem(itemId) || HasPassiveItem("I00I"));
     internal bool GrantPassiveItem(string itemId) => _passiveItemIds.Add(itemId);
     internal void RevokePassiveItem(string itemId) => _passiveItemIds.Remove(itemId);
     public int BountyGoldEarned { get; internal set; }
@@ -193,6 +192,8 @@ public sealed class BuildingState
     public int SpawnRemainingTicks { get; internal set; }
     public int SpawnIntervalTicks { get; internal set; }
     public int AttackCooldownTicksRemaining { get; internal set; }
+    public double Mana { get; internal set; }
+    public (double X, double Y)? ArtilleryTarget { get; internal set; }
     public double ProductionIncomeRateContribution { get; internal set; }
     public bool IsAutoSpawnEnabled { get; internal set; } = true;
     public BattleLane Lane => BattleGeometry.LaneForY(CenterY);
@@ -262,7 +263,20 @@ public sealed class UnitState
     public double Y { get; internal set; }
     public double Hp { get; internal set; }
     public double Mana { get; internal set; }
-    public double MaxHp => Definition.MaxHp;
+    public int BlessingHpBonus { get; internal set; }
+    public double MaxHp => Definition.MaxHp + BlessingHpBonus;
+    internal long InnerFireReadyAt { get; set; }
+    internal long ResurrectionReadyAt { get; set; }
+    internal long ManaBonusRestoredAt { get; set; }
+    internal long ConeReadyAt { get; set; }
+    internal long HasteExpiresAt { get; set; }
+    internal double AttackTickRemainder { get; set; }
+    internal int RootTicksRemaining { get; set; }
+    internal int VenomTicksRemaining { get; set; }
+    internal double VenomMoveSpeedFactor { get; set; } = 1.0;
+    internal double VenomAttackSpeedFactor { get; set; } = 1.0;
+    public bool IsStealthed { get; internal set; }
+    internal long StealthExpiresAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
     public int AttackCooldownTicksRemaining { get; internal set; }
     public int AbilityCooldownTicksRemaining { get; internal set; }
@@ -276,6 +290,8 @@ public sealed class UnitState
     public bool IsBombardingCastle { get; internal set; }
     public double EffectiveMoveSpeed =>
         Definition.MoveSpeed * (Definition.Abilities.Defense?.MoveSpeedFactor ?? 1.0);
+    public bool IsRooted => RootTicksRemaining > 0;
+    public bool IsPoisoned => VenomTicksRemaining > 0;
     public double HealthFraction => Math.Clamp(Hp / MaxHp, 0.0, 1.0);
 }
 
@@ -322,6 +338,8 @@ public sealed partial class BattleSimulation
 {
     private readonly GameData _data;
     private readonly SliceConfig _slice;
+    private readonly SliceConfig _playerSlice;
+    private readonly SliceConfig _enemySlice;
     private readonly bool _aiEnabled;
     private readonly List<UnitState> _units = new();
     private readonly long[,] _laneSpawnSequence = new long[2, 2];
@@ -339,17 +357,27 @@ public sealed partial class BattleSimulation
     private AiEconomyPhase _aiPhase = AiEconomyPhase.Opening;
     private long _nextAttackFxId;
     private long _nextUnitInstanceId;
+    private int _firstBuilders;
 
     public BattleSimulation(
         GameData data,
         ulong seed,
         bool enableAi = true,
         bool enableTechMode = false,
-        bool enableNuclearMode = false)
+        bool enableNuclearMode = false,
+        string? playerRace = null,
+        string? enemyRace = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         _data = data;
-        _slice = data.Slice;
+        _playerSlice = ResolveRaceSlice(data, playerRace, nameof(playerRace));
+        _enemySlice = ResolveRaceSlice(data, enemyRace, nameof(enemyRace));
+        if (_playerSlice.IsProduction != _enemySlice.IsProduction)
+        {
+            throw new ArgumentException("A match cannot mix a production slice with a legacy slice.");
+        }
+
+        _slice = _playerSlice;
         _aiEnabled = enableAi;
         _incomeIntervalTicks = Math.Max(1, ToTicks(_slice.IncomeIntervalSeconds));
         _aiIntervalTicks = Math.Max(1, ToTicks(_slice.AiDecisionIntervalSeconds));
@@ -365,40 +393,73 @@ public sealed partial class BattleSimulation
         Player = new FactionState(
             FactionId.Player,
             "你",
-            _slice.StartingGold,
-            _slice.StartingLumber,
-            _slice.Castle.MaxHp,
-            _slice.BuildingSlots);
+            _playerSlice.StartingGold,
+            _playerSlice.StartingLumber,
+            _playerSlice.Castle.MaxHp,
+            _playerSlice.BuildingSlots,
+            _playerSlice.PlayerRace);
         Enemy = new FactionState(
             FactionId.Enemy,
             "AI",
-            _slice.StartingGold,
-            _slice.StartingLumber,
-            _slice.Castle.MaxHp,
-            _slice.BuildingSlots);
-        if (_slice.ProductionRules is { } production)
+            _enemySlice.StartingGold,
+            _enemySlice.StartingLumber,
+            _enemySlice.Castle.MaxHp,
+            _enemySlice.BuildingSlots,
+            _enemySlice.PlayerRace);
+        _productionAiRemainingRoots = new List<string>(
+            _enemySlice.AiPlan?.RootPlan ?? ProductionAiRootPlan);
+        if (_playerSlice.ProductionRules is { } playerProduction)
         {
-            Player.FoodCap = production.StartingFoodCap;
-            Enemy.FoodCap = production.StartingFoodCap;
-            Player.TechLevel = production.StartingTechLevel;
-            Enemy.TechLevel = production.StartingTechLevel;
-            if (enableTechMode)
+            Player.FoodCap = playerProduction.StartingFoodCap;
+            Player.TechLevel = playerProduction.StartingTechLevel;
+        }
+
+        if (_enemySlice.ProductionRules is { } enemyProduction)
+        {
+            Enemy.FoodCap = enemyProduction.StartingFoodCap;
+            Enemy.TechLevel = enemyProduction.StartingTechLevel;
+        }
+
+        if (enableTechMode)
+        {
+            IsTechModeEnabled = true;
+            if (_playerSlice.ProductionRules is { } playerTech)
             {
-                IsTechModeEnabled = true;
-                Player.TechLevel = production.Technology.StartingLevelWhenEnabled;
-                Enemy.TechLevel = production.Technology.StartingLevelWhenEnabled;
+                Player.TechLevel = playerTech.Technology.StartingLevelWhenEnabled;
             }
 
+            if (_enemySlice.ProductionRules is { } enemyTech)
+            {
+                Enemy.TechLevel = enemyTech.Technology.StartingLevelWhenEnabled;
+            }
+        }
+
+        if (_playerSlice.IsProduction || _enemySlice.IsProduction)
+        {
             Player.NuclearLauncherStock = NuclearLauncherMaxStock;
             Enemy.NuclearLauncherStock = NuclearLauncherMaxStock;
             Player.NuclearLauncherStockRegenTicksRemaining = NuclearStockRegenTicks;
             Enemy.NuclearLauncherStockRegenTicksRemaining = NuclearStockRegenTicks;
         }
 
-        IsNuclearModeEnabled = enableNuclearMode && _slice.IsProduction;
+        IsNuclearModeEnabled = enableNuclearMode && _playerSlice.IsProduction && _enemySlice.IsProduction;
+    }
+
+    private static SliceConfig ResolveRaceSlice(GameData data, string? race, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(race))
+        {
+            return data.Slice;
+        }
+
+        return data.TryGetRaceSlice(race, out var slice)
+            ? slice
+            : throw new ArgumentException($"Unknown playable race '{race}'.", parameterName);
     }
 
     public GameData Data => _data;
+    public SliceConfig PlayerSlice => _playerSlice;
+    public SliceConfig EnemySlice => _enemySlice;
     public bool IsProduction => _slice.IsProduction;
     public bool IsTechModeEnabled { get; }
     public bool IsNuclearModeEnabled { get; }
@@ -436,7 +497,7 @@ public sealed partial class BattleSimulation
 
     public double GetIncomeMultiplier(FactionId faction) =>
         IsLaneDominatedBy(faction)
-            ? 1.0 + _slice.LaneEconomy.DominanceIncomeBonus
+            ? 1.0 + SliceOf(faction).LaneEconomy.DominanceIncomeBonus
             : 1.0;
 
     // Treasury income lookup. Values 0..9 are the audited table; every
@@ -504,8 +565,7 @@ public sealed partial class BattleSimulation
     /// Triggered spell damage (A0CA/A0C8/A01B and burn ticks). Spells never roll
     /// AEev evasion, the armor factor, A0DW aura armor or A0DY flat reduction.
     /// take Adef's magic/spell factor and A0AH's spell-resistance factor
-    /// multiplicatively (h027: 0.35 × 0.30 = 0.105). Callers handle same-lane
-    /// target selection before invoking this pipeline.
+    /// multiplicatively. Production also applies the Spells / armor-type matrix.
     /// </summary>
     public void ApplySpellDamage(UnitState source, UnitState target, double rawDamage)
     {
@@ -516,59 +576,75 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        DamageUnit(target, ResolveSpellDamage(target, rawDamage), source);
+    }
+
+    private double ResolveSpellDamage(UnitState target, double rawDamage)
+    {
         var rules = target.Definition.Abilities;
+        var multiplier = _slice.IsProduction
+            ? _data.GetDamageMultiplier(AttackType.Spells, target.Definition.ArmorType)
+            : 1.0;
         var factor = rules.Defense?.MagicSpellDamageFactor ?? 1.0;
-        DamageUnit(target, AbilityRules.ApplySpellResistance(rawDamage * factor, rules), source);
+        return AbilityRules.ApplySpellResistance(rawDamage * multiplier * factor, rules);
     }
 
     /// <summary>Gold that would be paid if the next income tick happened now.</summary>
     public int GetNextIncomeGold(FactionState faction)
     {
-        var incomeRate = _slice.BaseIncomeRate;
+        var slice = SliceOf(faction.Id);
+        var incomeRate = slice.BaseIncomeRate;
         foreach (var building in faction.Slots)
         {
-            if (building is null || building.IsDestroyed || building.IsUnderConstruction)
+            if (building is null || building.IsDestroyed)
             {
                 continue;
             }
 
-            if (_slice.IsProduction)
+            if (slice.IsProduction)
             {
                 // Production income accumulates each building's registered
                 // contribution at every build and every upgrade completion.
                 // An upgrade keeps its predecessor's contribution and adds its own.
                 incomeRate += building.ProductionIncomeRateContribution;
-                continue;
             }
-
-            double factor;
-            if (_slice.ProductionRules?.IncomeFactorByBuildingId.TryGetValue(building.Definition.Id, out var productionFactor) == true)
+            else if (!building.IsUnderConstruction &&
+                     slice.IncomeFactorByKind.TryGetValue(building.Definition.Kind, out var factor))
             {
-                factor = productionFactor;
+                incomeRate += factor * building.Definition.GoldCost / 100.0;
             }
-            else if (!_slice.IncomeFactorByKind.TryGetValue(building.Definition.Kind, out factor))
-            {
-                continue;
-            }
-
-            // Upgrades contribute their own registered coefficient.
-            // This differs from the historical slice, which kept only the
-            // root building's gold cost as the income base.
-            incomeRate += factor * building.Definition.GoldCost / 100.0;
         }
 
-        var baseGold = (int)Math.Floor(incomeRate * _slice.IncomeIntervalSeconds + 1e-9);
-        // The final team payout is multiplied by the lane dominance factor
-        // (1 + KU when both lanes are held) and the treasury multiplier, then
-        // truncated toward zero. Positive values therefore use Floor.
-        var finalMultiplier = GetIncomeMultiplier(faction.Id) * GetTreasuryVaultIncomeMultiplier(faction.Id);
-        return (int)Math.Floor(baseGold * finalMultiplier + 1e-9);
+        var baseGold = (int)Math.Floor(incomeRate * slice.IncomeIntervalSeconds + 1e-9);
+        var control = GetIncomeMultiplier(faction.Id);
+        if (!slice.IsProduction)
+        {
+            return (int)Math.Floor(baseGold * control + 1e-9);
+        }
+
+        // The chest bonus is truncated before marginal tax.
+        // Keep fractional tax bands until after the final lane multiplier.
+        var taxable = (int)(baseGold * (decimal)GetTreasuryVaultIncomeMultiplier(faction.Id));
+        return (int)(IncomeAfterTax(taxable) * (decimal)control);
+    }
+
+    internal static decimal IncomeAfterTax(int gold)
+    {
+        const int bandSize = 25;
+        decimal payable = 0;
+        for (var rate = 1m; rate > 0.2m && gold > 0; rate -= 0.1m)
+        {
+            var band = Math.Min(gold, bandSize);
+            payable += band * rate;
+            gold -= band;
+        }
+        return payable + gold * 0.2m;
     }
 
     public IReadOnlyList<PlayerActionStatus> GetPlayerActions()
     {
-        var result = new List<PlayerActionStatus>(_slice.Buildings.Count);
-        foreach (var buildingId in _slice.Buildings)
+        var result = new List<PlayerActionStatus>(_playerSlice.Buildings.Count);
+        foreach (var buildingId in _playerSlice.Buildings)
         {
             var definition = _data.GetBuilding(buildingId);
             var canStart = CheckCanStart(
@@ -627,10 +703,10 @@ public sealed partial class BattleSimulation
 
     public bool TryPlayerAction(string buildingId, out string message)
     {
-        if (!_slice.Buildings.Contains(buildingId, StringComparer.Ordinal))
+        if (!_playerSlice.Buildings.Contains(buildingId, StringComparer.Ordinal))
         {
             throw new ArgumentException(
-                $"Building '{buildingId}' is not part of the current slice.", nameof(buildingId));
+                $"Building '{buildingId}' is not part of the player's slice.", nameof(buildingId));
         }
 
         return TryStartBuilding(Player, _data.GetBuilding(buildingId), out message);
@@ -639,10 +715,10 @@ public sealed partial class BattleSimulation
     /// <summary>Used by tests to control either side; UI uses TryPlayerAction.</summary>
     public bool TryIssueAction(FactionId factionId, string buildingId, out string message)
     {
-        if (!_slice.Buildings.Contains(buildingId, StringComparer.Ordinal))
+        if (!SliceOf(factionId).Buildings.Contains(buildingId, StringComparer.Ordinal))
         {
             throw new ArgumentException(
-                $"Building '{buildingId}' is not part of the current slice.", nameof(buildingId));
+                $"Building '{buildingId}' is not part of faction '{factionId}' slice.", nameof(buildingId));
         }
 
         return TryStartBuilding(GetFaction(factionId), _data.GetBuilding(buildingId), out message);
@@ -751,7 +827,9 @@ public sealed partial class BattleSimulation
         // h012 and h06K are production-only raw structures rather than
         // members of the canonical 17-action slice. The player may place them
         // freely through the same lane-zone pipeline as any other root.
-        var isNuclearLauncher = buildingId == NuclearLauncherBuildingId && _slice.IsProduction;
+        var playerProduction = _playerSlice.ProductionRules;
+        var isNuclearLauncher = buildingId == NuclearLauncherBuildingId &&
+            playerProduction?.BuildingCombat.ContainsKey(NuclearLauncherBuildingId) == true;
         BuildingDefinition definition;
         if (isNuclearLauncher)
         {
@@ -770,13 +848,19 @@ public sealed partial class BattleSimulation
 
             definition = _data.GetBuilding(buildingId);
         }
-        else if (buildingId == "h012" && _slice.IsProduction)
+        else if (buildingId == "h012" &&
+                 playerProduction?.BuildingCombat.ContainsKey("h012") == true)
         {
             definition = _data.GetBuilding(buildingId);
         }
+        else if (buildingId is "h012" or NuclearLauncherBuildingId)
+        {
+            message = "当前种族的商店/核战系统不提供该生产建筑。";
+            return false;
+        }
         else
         {
-            definition = GetSliceBuildingDefinition(buildingId);
+            definition = GetSliceBuildingDefinition(buildingId, FactionId.Player);
         }
 
         if (definition.PreviousBuildingId is not null)
@@ -808,7 +892,7 @@ public sealed partial class BattleSimulation
     /// <summary>Upgrades one explicitly chosen source building.</summary>
     public bool TryPlayerUpgrade(string buildingId, int sourceSlot, out string message)
     {
-        var definition = GetSliceBuildingDefinition(buildingId);
+        var definition = GetSliceBuildingDefinition(buildingId, FactionId.Player);
         if (definition.PreviousBuildingId is null)
         {
             message = "该建筑不是升级项目。";
@@ -906,12 +990,12 @@ public sealed partial class BattleSimulation
         return true;
     }
 
-    private BuildingDefinition GetSliceBuildingDefinition(string buildingId)
+    private BuildingDefinition GetSliceBuildingDefinition(string buildingId, FactionId factionId)
     {
-        if (!_slice.Buildings.Contains(buildingId, StringComparer.Ordinal))
+        if (!SliceOf(factionId).Buildings.Contains(buildingId, StringComparer.Ordinal))
         {
             throw new ArgumentException(
-                $"Building '{buildingId}' is not part of the current slice.", nameof(buildingId));
+                $"Building '{buildingId}' is not part of faction '{factionId}' slice.", nameof(buildingId));
         }
 
         return _data.GetBuilding(buildingId);
@@ -962,10 +1046,14 @@ public sealed partial class BattleSimulation
         if (Outcome == BattleOutcome.Ongoing)
         {
             _statuses.Advance(_units, ApplySpellDamage);
-            ApplyExplosiveStaffAuras();
+            FireExplosiveStaves();
             UpdatePeriodicAbilities();
-            _projectiles.Step(SimConstants.SecondsPerTick, OnPeriodicProjectileHit);
+            _projectiles.Step(SimConstants.SecondsPerTick, OnPeriodicProjectileHit, ApplyItemSpellDamage);
             UpdateProductionStructures();
+            if (Outcome != BattleOutcome.Ongoing)
+            {
+                return;
+            }
             _units.RemoveAll(static unit => !unit.IsAlive);
             UpdateLaneOwners();
 
@@ -1076,48 +1164,52 @@ public sealed partial class BattleSimulation
         }
     }
 
+    public int GetLumberRefund(BuildingDefinition definition)
+    {
+        var slice = _data.TryGetRaceSlice(definition.Race, out var raceSlice) ? raceSlice : _slice;
+        if (slice.LumberRefundExemptBuildingIds.Contains(definition.Id))
+        {
+            return 0;
+        }
+
+        if (slice.ProductionRules is { } production)
+        {
+            // The workshop's 210 * 3 / 4 uses integer division.
+            return (int)(definition.GoldCost * production.LumberRefundFactorByBuildingId.GetValueOrDefault(definition.Id));
+        }
+
+        var factor = slice.LumberRefundFactorByKind.GetValueOrDefault(definition.Kind);
+        return (int)Math.Round(definition.GoldCost * factor, MidpointRounding.AwayFromZero);
+    }
+
     private void CompleteConstruction(BuildingState building, FactionState faction)
     {
         building.ConstructionRemainingTicks = 0;
         building.IsUnderConstruction = false;
         var definition = building.Definition;
+        var slice = SliceOf(faction.Id);
+        faction.Lumber += GetLumberRefund(definition);
 
-        double? refundFactor = null;
-        if (_slice.ProductionRules is { } production)
+        // CONSTRUCT_FINISH, once per owner. The I00B item and upgrades are not new construction.
+        if (slice.IsProduction && definition.PreviousBuildingId is null &&
+            definition.Id != NuclearLauncherBuildingId && faction.FirstConstructionReward == 0)
         {
-            if (production.LumberRefundFactorByBuildingId.TryGetValue(definition.Id, out var byId))
-            {
-                refundFactor = byId;
-            }
-        }
-        else if (_slice.LumberRefundFactorByKind.TryGetValue(definition.Kind, out var factor))
-        {
-            refundFactor = factor;
+            faction.FirstConstructionReward = _firstBuilders++ == 0 ? 20 : 15;
+            faction.Gold += faction.FirstConstructionReward;
         }
 
-        if (!_slice.LumberRefundExemptBuildingIds.Contains(definition.Id) &&
-            refundFactor is > 0)
-        {
-            faction.Lumber += (int)Math.Round(
-                definition.GoldCost * refundFactor.Value, MidpointRounding.AwayFromZero);
-        }
-
-        if (_slice.ProductionRules is { } productionRules &&
+        if (slice.ProductionRules is { } productionRules &&
             productionRules.IncomeFactorByBuildingId.TryGetValue(definition.Id, out var incomeFactor))
         {
             building.ProductionIncomeRateContribution += incomeFactor * definition.GoldCost / 100.0;
         }
 
         building.SpawnIntervalTicks = IntervalTicksFor(definition);
+        building.SpawnRemainingTicks = building.SpawnIntervalTicks;
         building.IsAutoSpawnEnabled = true;
-        if (building.SpawnIntervalTicks > 0 && _slice.SpawnImmediatelyOnCompletion)
+        if (building.SpawnIntervalTicks > 0 && slice.SpawnImmediatelyOnCompletion)
         {
             SpawnUnitFromBuilding(building, faction);
-            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
-        }
-        else
-        {
-            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
         }
     }
 
@@ -1142,8 +1234,8 @@ public sealed partial class BattleSimulation
                 $"Building '{building.Definition.Id}' has no spawn unit."));
 
         var lane = building.Lane;
-        SpawnUnitInstance(faction, definition, lane);
-        if (_slice.ProductionRules is { } production && !building.Definition.IsLegendary)
+        var original = SpawnUnitInstance(faction, definition, lane);
+        if (SliceOf(faction.Id).ProductionRules is { } production && !definition.AbilityIds.Contains("A07H"))
         {
             var completedTemples = faction.Slots.Count(
                 slot => slot is { IsUnderConstruction: false } &&
@@ -1152,25 +1244,23 @@ public sealed partial class BattleSimulation
             {
                 if (RollChance(production.HeroTempleDuplicateChancePercent))
                 {
-                    SpawnUnitInstance(faction, definition, lane);
+                    SpawnUnitInstance(faction, definition, lane, original);
                 }
             }
         }
     }
 
-    private void SpawnUnitInstance(
+    private UnitState SpawnUnitInstance(
         FactionState faction,
         UnitDefinition definition,
-        BattleLane lane)
+        BattleLane lane,
+        UnitState? original = null)
     {
         _nextUnitInstanceId++;
-        var x = faction.Id == FactionId.Player
+        var x = original?.X ?? (faction.Id == FactionId.Player
             ? BattleGeometry.PlayerSpawnX
-            : BattleGeometry.EnemySpawnX;
-        var laneIndex = (int)lane;
-        var laneSequence = _laneSpawnSequence[(int)faction.Id, laneIndex];
-        var y = BattleGeometry.SpawnY(lane, laneSequence);
-        _laneSpawnSequence[(int)faction.Id, laneIndex] = laneSequence + 1;
+            : BattleGeometry.EnemySpawnX);
+        var y = original?.Y ?? BattleGeometry.SpawnY(lane, _laneSpawnSequence[(int)faction.Id, (int)lane]++);
         var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y);
         if (definition.ManaStart > 0)
         {
@@ -1179,6 +1269,7 @@ public sealed partial class BattleSimulation
 
         _units.Add(unit);
         faction.UnitsSpawned++;
+        return unit;
     }
 
     private void RecomputeAuras()
@@ -1205,10 +1296,20 @@ public sealed partial class BattleSimulation
     /// Adef and armor: main hit, bash bonus and splash hits. Zero-damage hits
     /// stay zero. Spells and Adef reflected damage never pass through here.
     /// </summary>
-    private static double ApplyWeaponFlatDamageRule(UnitState target, double damage) =>
-        target.Definition.Abilities.FlatDamage is { } flat
-            ? AbilityRules.ApplyFlatDamageRule(damage, flat)
-            : damage;
+    private double ApplyWeaponFlatDamageRule(UnitState target, double damage)
+    {
+        if (damage <= 0 || target.Definition.Abilities.FlatDamage is not { } flat)
+        {
+            return damage;
+        }
+
+        if (flat.ChancePercent < 100.0 && !RollChance(flat.ChancePercent))
+        {
+            return damage;
+        }
+
+        return AbilityRules.ApplyFlatDamageRule(damage, flat);
+    }
 
     private void UpdateUnits()
     {
@@ -1226,11 +1327,10 @@ public sealed partial class BattleSimulation
                 break;
             }
 
-            if (unit.Definition.HpRegen > 0 && unit.Hp < unit.MaxHp)
+            if (unit.Hp < unit.MaxHp)
             {
-                unit.Hp = Math.Min(
-                    unit.MaxHp,
-                    unit.Hp + (unit.Definition.HpRegen + ProductionHpRegenBonus(unit)) * dt);
+                var regen = unit.Definition.HpRegen + ProductionHpRegenBonus(unit);
+                unit.Hp = Math.Min(unit.MaxHp, unit.Hp + regen * dt);
             }
 
             if (unit.Definition.ManaMax > 0 && unit.Mana < unit.MaxMana)
@@ -1243,6 +1343,21 @@ public sealed partial class BattleSimulation
             if (unit.AttackCooldownTicksRemaining > 0)
             {
                 unit.AttackCooldownTicksRemaining--;
+            }
+
+            if (unit.RootTicksRemaining > 0)
+            {
+                unit.RootTicksRemaining--;
+            }
+
+            if (unit.VenomTicksRemaining > 0)
+            {
+                unit.VenomTicksRemaining--;
+            }
+
+            if (unit.IsStealthed && Tick >= unit.StealthExpiresAtTick)
+            {
+                unit.IsStealthed = false;
             }
 
             if (unit.StunTicksRemaining > 0)
@@ -1258,7 +1373,7 @@ public sealed partial class BattleSimulation
                 {
                     RecordAttackFx(unit, target, defender: null);
                     ApplyAttackToUnit(unit, target, unitAttack);
-                    unit.AttackCooldownTicksRemaining = AttackCooldownTicksFor(unit, unitAttack.CooldownSeconds);
+                    StartWeaponCooldown(unit, unitAttack.CooldownSeconds);
                 }
 
                 continue;
@@ -1274,9 +1389,9 @@ public sealed partial class BattleSimulation
                 var holdDistance = CastleHoldDistance(castleAttack);
                 if (_slice.IsProduction && distanceToCastle > holdDistance + 1e-9)
                 {
-                    // Winning a duel inside maximum range used to stop a
-                    // survivor on that exact, arbitrary spot. March to the
-                    // assault line instead, without crossing it.
+                    // Advance only until the enemy castle enters the weapon's
+                    // outer range. Ranged units stop and fire from their own
+                    // range instead of walking up to the wall like melee.
                     MoveUnit(unit, holdDistance);
                     continue;
                 }
@@ -1284,28 +1399,28 @@ public sealed partial class BattleSimulation
                 if (_slice.IsProduction && distanceToCastle + 1e-9 < castleAttack.MinRange)
                 {
                     // A minimum-range siege unit may finish a duel inside
-                    // its dead zone. Step back to the firing anchor instead
-                    // of walking into the castle wall, unable to fire.
-                    RetreatFromCastle(unit, enemy, holdDistance);
+                    // its dead zone. Back out only to the nearest legal firing
+                    // edge instead of walking into the castle wall.
+                    RetreatFromCastle(unit, enemy, castleAttack.MinRange);
                     continue;
                 }
 
                 // Production units only fight enemy units and the enemy
                 // castle. They deliberately ignore enemy buildings even when
-                // a bottom-lane structure sits inside weapon range at the
-                // assault anchor: targeting buildings there made lower-lane
-                // units turn around and shell a building behind them instead
-                // of attacking the castle.
+                // a bottom-lane structure sits inside weapon range while
+                // firing on the castle: targeting buildings there made
+                // lower-lane units turn around and shell a building behind
+                // them instead of attacking the castle.
 
-                // The unit has actually reached its castle firing anchor.
-                // Publish that state so the HUD can distinguish this real
-                // siege from an idle/path-locked unit.
+                // The unit has actually reached a legal castle firing
+                // position inside [MinRange, Range]. Publish that state so
+                // the HUD can distinguish this real siege from an idle unit.
                 unit.IsBombardingCastle = true;
                 if (unit.AttackCooldownTicksRemaining == 0 && !IsCastleInvulnerable(enemy.Id))
                 {
                     RecordAttackFx(unit, target: null, defender: enemy);
                     ApplyAttackToCastle(unit, enemy, castleAttack);
-                    unit.AttackCooldownTicksRemaining = AttackCooldownTicksFor(unit, castleAttack.CooldownSeconds);
+                    StartWeaponCooldown(unit, castleAttack.CooldownSeconds);
                 }
 
                 continue;
@@ -1435,6 +1550,7 @@ public sealed partial class BattleSimulation
             if (other.Owner == caster.Owner ||
                 other.Lane != caster.Lane ||
                 !other.IsAlive ||
+                other.IsStealthed ||
                 !periodic.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
@@ -1503,7 +1619,8 @@ public sealed partial class BattleSimulation
             if (ReferenceEquals(other, attacker) ||
                 other.Owner == attacker.Owner ||
                 other.Lane != attacker.Lane ||
-                !other.IsAlive)
+                !other.IsAlive ||
+                other.IsStealthed)
             {
                 continue;
             }
@@ -1541,17 +1658,31 @@ public sealed partial class BattleSimulation
         return Math.Sqrt(dx * dx + dy * dy);
     }
 
+    // Stop as soon as the castle enters the weapon's outer range. Ranged
+    // units therefore hold at their own attack range; minimum-range artillery
+    // also holds there on approach and only backs out to MinRange if a duel
+    // leaves it inside its dead zone.
     private static double CastleHoldDistance(AttackProfile attack) =>
-        Math.Max(attack.MinRange, Math.Min(attack.Range, BattleGeometry.CastleAssaultRange));
+        Math.Max(attack.MinRange, attack.Range);
 
     private double UnitStepPerTick(UnitState unit)
     {
         var itemHorn = GetFaction(unit.Owner).HasItemAura("I00A") ? 1.0 + ItemSpeedHornMoveBonus : 1.0;
-        return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * SimConstants.SecondsPerTick;
+        var venom = unit.VenomTicksRemaining > 0 ? unit.VenomMoveSpeedFactor : 1.0;
+        var stealth = unit.IsStealthed && unit.Definition.Abilities.WindWalk is { } walk
+            ? 1.0 + walk.MoveSpeedBonus
+            : 1.0;
+        return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * venom * stealth *
+               SimConstants.SecondsPerTick;
     }
 
     private void MoveUnit(UnitState unit, double? stopAtCastleDistance = null)
     {
+        if (unit.RootTicksRemaining > 0)
+        {
+            return;
+        }
+
         var direction = unit.Owner == FactionId.Player ? 1.0 : -1.0;
         unit.X += direction * UnitStepPerTick(unit);
         if (stopAtCastleDistance is double hold)
@@ -1573,6 +1704,11 @@ public sealed partial class BattleSimulation
 
     private void RetreatFromCastle(UnitState unit, FactionState enemy, double holdDistance)
     {
+        if (unit.RootTicksRemaining > 0)
+        {
+            return;
+        }
+
         // Move away from the opponent's front wall and stop exactly on the
         // siege unit's firing anchor, never past it.
         var step = UnitStepPerTick(unit);
@@ -1597,6 +1733,18 @@ public sealed partial class BattleSimulation
 
     private void ApplyAttackToUnit(UnitState attacker, UnitState target, AttackProfile attack)
     {
+        // Wind walk breaks on the first launched weapon attack; the backstab
+        // bonus is an additional weapon instance resolved after the main hit.
+        var backstabDamage = 0.0;
+        if (attacker.IsStealthed)
+        {
+            attacker.IsStealthed = false;
+            if (attacker.Definition.Abilities.WindWalk is { } windWalk)
+            {
+                backstabDamage = windWalk.BackstabDamage;
+            }
+        }
+
         var targetAbilities = target.Definition.Abilities;
 
         // 1. Evasion (AEev) only avoids weapon attacks; a miss consumes no damage dice.
@@ -1678,11 +1826,34 @@ public sealed partial class BattleSimulation
             }
         }
 
+        if (backstabDamage > 0 && target.IsAlive)
+        {
+            DamageUnit(
+                target,
+                ApplyWeaponFlatDamageRule(target, backstabDamage * defenseFactor * multiplier * armorFactor),
+                attacker);
+        }
+
+        // Night Elf on-hit riders: Afbk mana burn, Aven poison and Awar
+        // pulverize resolve after the weapon hit and before AIsb/splash.
+        ApplyManaBurnOnHit(attacker, target);
+        ApplyPoisonOnHit(attacker, target);
+        ApplyAreaProcs(attacker, target);
+
         // 4. AIsb on-attack spells resolve after the weapon's passives and
         // primary hit (including bash bonus/stun) and before splash.
         ApplyOnAttackSpells(attacker, target);
 
-        ApplySplashDamage(attacker, target, attack, rawDamage);
+        if (attack.WeaponKind == "mbounce")
+        {
+            ApplyBounceAttack(attacker, target, attack, rawDamage);
+        }
+        else
+        {
+            ApplySplashDamage(attacker, target, attack, rawDamage);
+        }
+
+        ApplyMultiTargetAttack(attacker, target, attack);
     }
 
     /// <summary>
@@ -1702,6 +1873,29 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
+            if (spell.TriggeredCode == "AEer")
+            {
+                if (IsSpellTarget(attacker, primaryTarget, spell))
+                {
+                    ApplyEntanglingRoot(
+                        attacker,
+                        primaryTarget,
+                        spell.TriggeredAbilityId,
+                        spell.BuffId,
+                        spell.Damage,
+                        spell.DurationSeconds ?? 0.0,
+                        spell.HeroDurationSeconds);
+                }
+
+                continue;
+            }
+
+            if (_slice.IsProduction && spell.TriggeredCode is "ANbf" or "ANfl")
+            {
+                ApplyDirectionalSpell(attacker, primaryTarget, spell);
+                continue;
+            }
+
             if (spell.TriggeredCode == "ANbf")
             {
                 // Frozen MVP rule for A0C9/ANbf: only the current attack target,
@@ -1713,12 +1907,6 @@ public sealed partial class BattleSimulation
                     ApplySpellDamage(attacker, primaryTarget, spell.Damage);
                 }
 
-                continue;
-            }
-
-            if (spell.TriggeredCode == "ANfl")
-            {
-                ApplyForkedLightning(attacker, spell);
                 continue;
             }
 
@@ -1779,9 +1967,10 @@ public sealed partial class BattleSimulation
         AttackProfile attack,
         double rawDamage)
     {
-        if (attack.QuarterDamageArea <= 0 ||
+        if (attack.WeaponKind == "mbounce" ||
             attack.SplashTargets.Count == 0 ||
-            attack.Targets.Count == 0)
+            attack.Targets.Count == 0 ||
+            (attack.FullDamageArea <= 0 && attack.HalfDamageArea <= 0 && attack.QuarterDamageArea <= 0))
         {
             return;
         }
@@ -1871,13 +2060,15 @@ public sealed partial class BattleSimulation
         attackerFaction.BountyGoldEarned += target.Definition.BountyGold;
         attackerFaction.Gold += target.Definition.BountyGold;
         victimFaction.UnitsLost++;
+        ApplyDeathAreaDamage(target);
     }
 
     private void ApplyAttackToCastle(UnitState attacker, FactionState defender, AttackProfile attack)
     {
         var rawDamage = RollOutgoingWeaponDamage(attacker, attack);
-        var multiplier = _data.GetDamageMultiplier(attack.Type, _slice.Castle.ArmorType);
-        var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(_slice.Castle.Armor);
+        var castle = SliceOf(defender.Id).Castle;
+        var multiplier = _data.GetDamageMultiplier(attack.Type, castle.ArmorType);
+        var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(castle.Armor);
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - damage);
 
         if (defender.CastleHp <= 0)
@@ -2296,7 +2487,7 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (_slice.ProductionRules is { } production &&
+        if (SliceOf(faction.Id).ProductionRules is { } production &&
             (production.EnforceTechRequirements || IsTechModeEnabled) &&
             faction.TechLevel < definition.RequiredTechLevel)
         {
@@ -2368,7 +2559,7 @@ public sealed partial class BattleSimulation
             }
         }
 
-        if (_slice.ProductionRules is { } rules && definition.IsLegendary)
+        if (SliceOf(faction.Id).ProductionRules is { } rules && definition.IsLegendary)
         {
             var existingLegendaries = faction.FoodUsed;
             if (isUpgrade && faction.Slots[targetSlot]?.Definition.IsLegendary == true)
@@ -2472,12 +2663,10 @@ public sealed partial class BattleSimulation
             building.SpawnRemainingTicks = 0;
             building.SpawnIntervalTicks = spawnIntervalTicks;
             building.IsAutoSpawnEnabled = true;
-            var upgradedUnit = definition.SpawnUnitId is null
-                ? null
-                : _data.GetUnit(definition.SpawnUnitId).Name;
-            message = upgradedUnit is not null && _slice.SpawnImmediatelyOnCompletion
-                ? $"开始升级 {previousName} → {definition.Name}（{CostText(definition)}）：取消原出兵读条，完工立即产出{upgradedUnit}，在场单位保留。"
-                : $"开始升级 {previousName} → {definition.Name}（{CostText(definition)}）：取消原出兵读条，在场单位保留。";
+            var timing = SliceOf(faction.Id).SpawnImmediatelyOnCompletion
+                ? "完工即出兵"
+                : $"完工后训练 {spawnIntervalTicks * SimConstants.SecondsPerTick:0.#} 秒";
+            message = $"开始升级 {previousName} → {definition.Name}（{CostText(definition)}），取消原出兵读条，{timing}，在场单位保留。";
         }
         else
         {

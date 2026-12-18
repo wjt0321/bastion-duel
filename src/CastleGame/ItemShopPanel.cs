@@ -17,6 +17,7 @@ public partial class ItemShopPanel : Control
 
     public Button CloseButton { get; private set; } = null!;
     public readonly Dictionary<string, Button> ItemButtons = new(StringComparer.Ordinal);
+    private Label _eyebrow = null!;
     private Label _resources = null!;
     private Label _staffStatus = null!;
     private Label _highStaffInfo = null!;
@@ -47,7 +48,8 @@ public partial class ItemShopPanel : Control
         var content = new VBoxContainer { Name = "ShopContent" };
         content.AddThemeConstantOverride("separation", 8);
         card.AddChild(content);
-        content.AddChild(UiKit.CreateLabel("Eyebrow", "人族商店 · 战斗中暂停选购", 20, UiPalette.Blue, center: true));
+        _eyebrow = UiKit.CreateLabel("Eyebrow", "商店 · 选购期间暂停对局", 20, UiPalette.Blue, center: true);
+        content.AddChild(_eyebrow);
         content.AddChild(UiKit.CreateLabel("Title", "道具与补给", 42, UiPalette.BrightText, center: true));
         _resources = UiKit.CreateLabel("Resources", "", 21, UiPalette.SoftText, center: true);
         content.AddChild(_resources);
@@ -55,7 +57,7 @@ public partial class ItemShopPanel : Control
         content.AddChild(_staffStatus);
         content.AddChild(UiKit.CreateLabel(
             "Boundary",
-            "闪电球首次买入即释放；之后持有免费再用。被动直接启用，同名不叠加。核弹发射器仅在核战模式上架，采用库存10/每120秒恢复1；没有六格背包与其他库存上限，亦未实作全部道具。治疗卷轴I005每张150金，点卡后在战场选落点，半径1000内己方存活单位回复400生命、150法力（有法力池者）并+8护甲30秒，成功才扣费；不模拟物品冷却与库存恢复。",
+            "卷轴选中友军后扣费。法杖和修理之歌在己方半场选点，合成品在最后确认的位置生效。闪电球与法珠首次购买后可免费再用。",
             17,
             UiPalette.DimText,
             wrap: true,
@@ -77,7 +79,7 @@ public partial class ItemShopPanel : Control
         AddItem(grid, "I002", "强效爆破法杖 I002");
         _highStaffInfo = UiKit.CreateLabel(
             "I00HInfo",
-            "至尊爆破法杖 I00H\n合成产物，不直接出售\nI001+I002 或 2×I001 自动链结",
+            "至尊爆破法杖 I00H\n合成产物，不直接出售\nI001+I002 → I00H",
             18,
             UiPalette.DimText,
             wrap: true,
@@ -96,7 +98,7 @@ public partial class ItemShopPanel : Control
         content.AddChild(CloseButton);
         content.AddChild(UiKit.CreateLabel(
             "Footer",
-            "按钮灰显表示尚无敌方目标、冷却中或已被动生效；金币不足仍可按，状态列会显示差额。打开商店期间模拟暂停，不补算时间。",
+            "库存按对局时间恢复。关闭商店后继续计时，灰色道具的上架或补货时间显示在卡片上。",
             17,
             UiPalette.DimText,
             wrap: true,
@@ -116,48 +118,77 @@ public partial class ItemShopPanel : Control
     public void UpdateView(BattleSimulation sim)
     {
         var p = sim.Player;
-        _resources.Text = $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　已合成：{string.Join("、", p.PassiveItemIds)}";
+        var hasVault = sim.PlayerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") == true;
+        _eyebrow.Text = ZhHans.Simplify($"{sim.PlayerSlice.PlayerRace}商店 · 选购期间暂停对局");
+        if (ItemButtons.TryGetValue("h012", out var vaultButton))
+        {
+            vaultButton.Visible = hasVault;
+        }
+
+        _resources.Text = $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动 {string.Join("、", p.PassiveItemIds)}";
         _staffStatus.Text =
             $"爆破法杖持有：I001×{p.ExplosiveStaffI001Count}　I002×{p.ExplosiveStaffI002Count}　I00H×{p.ExplosiveStaffI00HCount}　" +
-            $"目前对敌单位 {GetExplosiveDamage(p):0}伤/秒；友方单位护甲+{GetExplosiveArmor(p):0}";
+            "射程 750 · 护甲半径 500 · 修理半径 700";
         _highStaffInfo.Text =
-            $"至尊爆破法杖 I00H ×{p.ExplosiveStaffI00HCount}\n合成产物，不直接出售\n250伤/秒（200每0.8秒）・友方单位护甲+4";
+            $"至尊爆破法杖 I00H ×{p.ExplosiveStaffI00HCount}\n2×I001 → I002，I001+I002 → I00H\n每0.8秒200伤 · 范围护甲+4";
         UpdateOrb(sim, "I006", "闪电球 I006", p.HasLightningBallItem,
             p.LightningCooldownTicksRemaining, sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy));
         UpdateOrb(sim, "I00J", "神奇法珠 I00J", p.HasLightningJadeItem,
             p.LightningJadeCooldownTicksRemaining, sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy));
         var remainingDouble = Math.Max(0, p.DoubleAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
         SetItem("I008", "双倍攻击 I008 · 600金", true,
-            remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n再购可延长，不叠加" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
+            remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
         var remainingQuad = Math.Max(0, p.QuadAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
         SetItem("I007", "四倍攻击 I007 · 1400金", true,
-            remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n再购可延长，不叠加" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
+            remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
         UpdatePassive(sim, "I003", "攻击战鼓 I003 · 650金", 650, "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00A", "加速号角 I00A · 600金", 600, "全图友军移速 +15%\n攻速 +30% · 同名不可叠加");
-        UpdatePassive(sim, "I00E", "法力恢复符文 I00E · 500金", 500, "友方有法力单位回蓝 +12%\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I00A", "加速号角 I00A · 600金", 600, "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00E", "法力恢复符文 I00E · 500金", 500, "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
         UpdatePassive(sim, "I00G", "血月之心 I00G · 620金", 620, "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
         SetItem("I009", $"修理之歌 I009 · 500金 · 已购{p.RepairSongStacks}层", true,
-            "友方建筑每秒 +3.5生命，可重复叠加\n本作采用：全局全部己方生产建筑，含施工中");
-        UpdateExplosiveStaff(sim, "I001", "爆破法杖 I001 · 150金/200木", 150, 200,
-            p.ExplosiveStaffI001Count, "敌方单位每秒60伤 · 友方单位护甲+2\n全域Apxf/AHad光环 · 再买可合成");
-        UpdateExplosiveStaff(sim, "I002", "强效爆破法杖 I002 · 300金/600木", 300, 600,
-            p.ExplosiveStaffI002Count, "敌方单位每秒140伤 · 友方单位护甲+3\n全域Apxf/AHad光环 · 再买可合成");
+            "700范围友方建筑每秒回复3.5生命\n在己方半场选点，可叠加");
+        SetItem("I001", "爆破法杖 I001 · 150金/200木", true,
+            "每秒60伤 · 护甲+2 · 选点放置\n两把合成 I002，和 I002 合成 I00H");
+        SetItem("I002", "强效爆破法杖 I002 · 300金/600木", true,
+            "每秒140伤 · 护甲+3 · 选点放置\n和 I001 合成 I00H");
         SetItem("I00C", "地雷 I00C · 400金", !p.HasMineItem,
             p.HasMineItem
                 ? "已生效 · 武器基础伤害 +9\n全图友军生效；爆炸效果不实装"
                 : "友方单位武器伤害 +9\n全图友军生效；爆炸效果不实装");
         var hasEnemy = sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy);
         SetItem("I00F", "RS-魔法 I00F · 325金", hasEnemy,
-            "法术池仅A0BH · 不随机\n购买即释放3波范围伤害，自动选最早敌人为中心");
+            hasEnemy ? "自动对最早的敌兵释放3波范围伤害\n法术池仅 A0BH"
+                     : "暂无敌军目标\n购买时释放3波范围伤害");
         var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == p.Id);
         SetItem("I005", "治疗卷轴 I005 · 150金", hasFriendlyUnit,
             hasFriendlyUnit
-                ? "点此进入落点 · 半径1000友军\n+400生命 +150法力 +8护甲30秒"
+                ? "范围1000 · +400血 +150蓝 +8甲30秒\n选定有友军的落点后消耗"
                 : "尚无存活友方单位\n+400生命 +150法力 +8护甲30秒");
-        var vaults = sim.GetTreasuryVaultCount(p.Id);
-        SetItem("h012", $"财宝箱 h012 · 350金/500木 · 已建{vaults}", true,
-            $"点此进入选路落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需tec3 · 1秒650HP · 完工才计入，被毁即回落");
+        if (hasVault)
+        {
+            var vaults = sim.GetTreasuryVaultCount(p.Id);
+            SetItem("h012", $"财宝箱 h012 · 350金/500木 · 已建{vaults}", true,
+                $"点此进入选路落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需tec3 · 1秒650HP · 完工才计入，被毁即回落");
+        }
         UpdateNuclearLauncher(sim);
+        foreach (var (id, button) in ItemButtons)
+        {
+            if (sim.GetShopStock(id) is not { } stock ||
+                (id == "I006" && p.HasLightningBallItem) || (id == "I00J" && p.HasLightningJadeItem) ||
+                p.HasItemAura(id) || (id == "I00C" && p.HasMineItem))
+            {
+                continue;
+            }
+
+            var lines = button.Text.Split('\n');
+            var seconds = (int)Math.Ceiling(stock.NextSupplyTicks * SimConstants.SecondsPerTick);
+            var supply = stock.AwaitingFirstSale
+                ? $"{seconds} 秒后上架"
+                : $"库存 {stock.Count}/{stock.Capacity}" + (seconds > 0 ? $" · {seconds} 秒后补货" : "");
+            button.Disabled |= stock.Count == 0;
+            button.Text = $"{lines[0]}\n{lines[1]}\n{supply}";
+            button.TooltipText += "\n" + supply;
+        }
     }
 
     private void UpdateNuclearLauncher(BattleSimulation sim)
@@ -185,23 +216,6 @@ public partial class ItemShopPanel : Control
         SetItem("I00B", $"核弹发射器 I00B · 1200金 · {status}", stock > 0, info);
     }
 
-    private static double GetExplosiveDamage(FactionState p) =>
-        (p.ExplosiveStaffI001Count > 0 ? 60 : 0) +
-        (p.ExplosiveStaffI002Count > 0 ? 140 : 0) +
-        (p.ExplosiveStaffI00HCount > 0 ? 250 : 0);
-
-    private static double GetExplosiveArmor(FactionState p) =>
-        p.ExplosiveStaffI00HCount > 0 ? 4 :
-        p.ExplosiveStaffI002Count > 0 ? 3 :
-        p.ExplosiveStaffI001Count > 0 ? 2 : 0;
-
-    private void UpdateExplosiveStaff(BattleSimulation sim, string id, string name, int gold, int lumber,
-        int owned, string normal)
-    {
-        SetItem(id, name, true,
-            owned > 0 ? $"已持有×{owned} · 再次购买会自动合成升级\n{normal}" : normal);
-    }
-
     private void UpdateOrb(BattleSimulation sim, string id, string name, bool owned, int cooldown, bool hasTarget)
     {
         var seconds = cooldown * SimConstants.SecondsPerTick;
@@ -210,7 +224,11 @@ public partial class ItemShopPanel : Control
         var enabled = hasTarget && cooldown <= 0;
         var description = cooldown > 0 ? $"冷却中 {seconds:0.0} 秒 · 已拥有\n冷却完毕可免费再用"
             : owned ? "已拥有 · 免费释放\n1000法伤/10目标/半径600 · 各自60秒冷却"
-            : "首次550金 → 购入并立即释放\n1000法伤/10目标/半径600 · 之后免费再用";
+            : "1000法伤 · 10目标 · 半径600\n首次购买时释放，之后每60秒免费再用";
+        if (!hasTarget && cooldown <= 0)
+        {
+            description = "暂无敌军目标\n1000法伤 · 10目标 · 半径600";
+        }
         SetItem(id, name + (owned ? " · 已拥有" : " · 首次550金"), enabled, description);
     }
 

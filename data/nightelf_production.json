@@ -1,0 +1,342 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 夜精靈 · 正式生产",
+  "player_race": "夜精靈",
+  "buildings": [
+    "h00S",
+    "h03D",
+    "h03E",
+    "h07M",
+    "h07L",
+    "h028",
+    "h088",
+    "h07D",
+    "h07O",
+    "h07N",
+    "h00B",
+    "h073",
+    "h011"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h00S",
+      "h088",
+      "h07M",
+      "h07O",
+      "h00B",
+      "h073",
+      "h011"
+    ],
+    "growth_upgrade_ids": [
+      "h03D",
+      "h07D",
+      "h07L",
+      "h07N"
+    ],
+    "late_upgrade_ids": [
+      "h03E",
+      "h028"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h00S",
+    "root_plan": [
+      "h00S",
+      "h088",
+      "h07M",
+      "h07O",
+      "h00B",
+      "h073",
+      "h011",
+      "h00S",
+      "h07M",
+      "h07O",
+      "h088",
+      "h00B",
+      "h073",
+      "h07M",
+      "h00B"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36,
+    "rC": 0.24,
+    "VC": 0.16
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1,
+    "EC": 1,
+    "oC": 0.75,
+    "rC": 0.75,
+    "VC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 5000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10
+  },
+  "lane_economy": {
+    "claim_center_x": 960,
+    "claim_half_width": 520,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208,
+    "height": 84,
+    "player_top": {
+      "x": 218,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "player_bottom": {
+      "x": 218,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    },
+    "enemy_top": {
+      "x": 986,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "enemy_bottom": {
+      "x": 986,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    }
+  },
+  "ability_rules": {
+    "A07H": {},
+    "A06V": {},
+    "A070": {},
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A03U": {},
+    "A07M": {},
+    "A07K": {},
+    "A00T": {},
+    "A00U": {},
+    "A03P": {},
+    "A074": {},
+    "A0B2": {},
+    "A0B3": {},
+    "A0B4": {},
+    "A03N": {},
+    "A03O": {},
+    "A003": {},
+    "A075": {},
+    "A076": {},
+    "A0E0": {},
+    "A0DH": {},
+    "A0CE": {},
+    "A0ED": {},
+    "A077": {},
+    "A078": {},
+    "A0DZ": {}
+  },
+  "first_ai_action_delay_seconds": 10,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "income_factor_by_building_id": {
+      "h00S": 0.4,
+      "h088": 0.4,
+      "h07M": 0.4,
+      "h07O": 0.4,
+      "h00B": 0.4,
+      "h073": 0.4,
+      "h011": 0.36,
+      "h03D": 0.4,
+      "h07D": 0.4,
+      "h07L": 0.4,
+      "h07N": 0.4,
+      "h03E": 0.4,
+      "h028": 0.4
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h00S": 1,
+      "h088": 1,
+      "h07M": 1,
+      "h07O": 1,
+      "h00B": 1,
+      "h073": 1,
+      "h011": 0.75,
+      "h03D": 1,
+      "h07D": 1,
+      "h07L": 1,
+      "h07N": 1,
+      "h03E": 1,
+      "h028": 1
+    },
+    "hero_temple_duplicate_chance_percent": 15,
+    "horn_move_speed_bonus": 0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12,
+    "remote_cannon_radius": 320,
+    "guard_tower_range": 600,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370,
+    "magic_burst_damage": 270,
+    "building_combat": {
+      "h00S": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 29
+      },
+      "h088": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 37
+      },
+      "h07M": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 39
+      },
+      "h07O": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 45
+      },
+      "h00B": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 51
+      },
+      "h073": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 57
+      },
+      "h011": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 56
+      },
+      "h03D": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 69
+      },
+      "h07D": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 89
+      },
+      "h07L": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 74
+      },
+      "h07N": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 93
+      },
+      "h03E": {
+        "hp_regen_per_second": 1,
+        "bounty_gold": 149
+      },
+      "h028": {
+        "hp_regen_per_second": 1,
+        "bounty_gold": 165
+      }
+    },
+    "scripted_casts": {
+      "A07P": {
+        "cooldown_seconds": 14,
+        "mana_cost": 70,
+        "range": 800,
+        "radius": 0,
+        "max_targets": 1,
+        "triggered_ability_id": "A07A",
+        "triggered_code": "AEer",
+        "damage_per_second": 15,
+        "duration_seconds": 5,
+        "hero_duration_seconds": 1.25,
+        "buff_id": "BEer",
+        "target_types": [
+          "ground"
+        ],
+        "exclude_heroes": true
+      },
+      "A07R": {
+        "cooldown_seconds": 10,
+        "mana_cost": 70,
+        "range": 800,
+        "radius": 350,
+        "max_targets": 3,
+        "triggered_ability_id": "A07Q",
+        "triggered_code": "AEer",
+        "damage_per_second": 35,
+        "duration_seconds": 8,
+        "hero_duration_seconds": 2,
+        "buff_id": "BEer",
+        "target_types": [
+          "ground"
+        ],
+        "exclude_heroes": true
+      }
+    },
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 400,
+          "lumber_cost": 0,
+          "build_time_seconds": 1,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 125,
+          "lumber_cost": 200,
+          "build_time_seconds": 1,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 300,
+          "lumber_cost": 400,
+          "build_time_seconds": 1,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 400,
+          "lumber_cost": 550,
+          "build_time_seconds": 1,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    }
+  },
+  "notes": [
+    "夜精靈正式生产配置：13 条产兵建筑/兵种，各类数值字段完整载入；不含 h07H 荒野尖碑、h08P 祝福之井、h07I 星隕方尖碑三座功能建筑。",
+    "与人族共享平衡后的开局经济：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0（基础每跳 +5 金）；收入倍率与人族同步 ×2，保持每次结算的建筑收益不变并使金币获取速度翻倍。共享 15 个建筑位、主堡与科技链；科技/核战/商店使用双方通用系统。",
+    "A07P/A07R 的 ANpa 条目指向占位 UnitID nfbr，实际触发的 A07A/A07Q (AEer) 由 scripted_casts 直接释放，相关参数在预设中逐条给出并在加载时校验。",
+    "收入/返木倍率沿用人族按 kind 的系数：Wc/EC 收入 ×2 后为 0.4（返木 1.0），oC(h011) 收入 ×2 后为 0.36（返木 0.75）；建筑回血与赏金由各建筑注册的战斗规则给出。"
+  ]
+}

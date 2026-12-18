@@ -10,6 +10,17 @@ public partial class HelpPanel : Control
 
     public Button BackButton { get; private set; } = null!;
 
+    public int OpeningGold { get; set; }
+    public int OpeningLumber { get; set; }
+    public double IncomeIntervalSeconds { get; set; }
+    public double BaseIncomeRate { get; set; }
+    public int PlayerActionCount { get; set; } = 17;
+
+    private Label _buildCardBody = null!;
+
+    private int BaseIncomePerPayout =>
+        (int)Math.Floor(BaseIncomeRate * IncomeIntervalSeconds + 1e-9);
+
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
@@ -35,7 +46,7 @@ public partial class HelpPanel : Control
         root.AddChild(UiKit.CreateLabel("Title", "玩法说明（速查）", 44, UiPalette.BrightText));
         root.AddChild(UiKit.CreateLabel(
             "Subtitle",
-            "完整人族 1v1 · 只列关键规则与操作；完整建筑/兵种/道具/机制资料后续迁入图鉴（当前占位）",
+            "人族 / 夜精靈 双种族 1v1 · 只列关键规则与操作；完整建筑/兵种/道具/机制资料后续迁入图鉴（当前占位）",
             19,
             UiPalette.DimText,
             wrap: true));
@@ -71,17 +82,17 @@ public partial class HelpPanel : Control
         bodyCenter.AddChild(grid);
 
         AddCard(grid, "战", UiPalette.Accent, "目标与开局",
-            "摧毁敌方主堡即获胜，我方主堡被毁则战败。初始 250 金 / 125 木，基础每 10 秒 +5 金；主堡开局 10 秒保护。");
-        AddCard(grid, "建", UiPalette.Blue, "建造与布防",
-            "按 1–9 / 0 / F1–F7 或点底部建筑格，再在己方发光建造区左键落点。拖动建筑可换位/换路，只影响之后新出的兵。");
+            $"摧毁敌方主堡即获胜，我方主堡被毁则战败。初始 {OpeningGold} 金 / {OpeningLumber} 木，基础每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金；主堡开局 10 秒保护。");
+        _buildCardBody = AddCard(grid, "建", UiPalette.Blue, "建造与布防",
+            BuildCardText(PlayerActionCount));
         AddCard(grid, "升", Color.FromHtml("#e5bc5f"), "升级：有钱即可直接升",
-            "无需先关闭自动出兵：资源够且来源已建成就能直接升级。升级会取消当前出兵读条，完工立即产出高级兵，已在场单位保留；执枪手两条分支二选一。");
+            "资源够且来源已建成就能直接升级。旧读条取消，场上部队保留。新建与升级完工后，首兵均要训练完整周期。执枪手两条分支二选一。");
         AddCard(grid, "路", Color.FromHtml("#5fe0cb"), "两路与经济",
-            "上下两路独立出兵与索敌，共同攻击敌方主堡；常规单位只打敌方单位和主堡，不打敌方建筑。建筑按各自权重计入每 10 秒收入并返木；同时主导两路 +5%。");
+            $"双路共用一座主堡，部队只攻击敌兵与主堡。首建奖励先后为20和15金。每{IncomeIntervalSeconds:0.#}秒结算收入，每25金逐档加税，双路主导再加5%。");
         AddCard(grid, "兵", Color.FromHtml("#b89df2"), "兵种与功能建筑",
-            "13 种产兵技能由核心自动触发。4 座功能建筑：守护塔（3 目标）、加速号角（+33% 攻速）、远程火炮（越线炮击主堡）、英雄神殿（15% 复制新兵）。传说建筑占 1 食物，初始上限 1。");
+            "守护塔最多攻击3个目标。号角使附近友军攻速提高33%，持续60秒。远程火炮向敌方区域随机炮击。神殿有15%概率复制非传奇新兵。");
         AddCard(grid, "店", UiPalette.Green, "商店 · 模式 · 快捷键",
-            "道具商店含卷轴、核弹、爆破等 16 项；主菜单可选科技模式与核战模式。自动出兵按钮只控兵节奏，不再是升级前置。空格/Esc 暂停，R 重开；灰显建筑格悬停可看不可下单原因。");
+            "主菜单可分别选择我方 / 敌方种族（人族 17 项、夜精靈 13 项建筑升级，各 13 兵种），并切换科技模式与核战模式。道具商店含卷轴、核弹、爆破等（人族 16 项含财宝箱 h012，夜精靈 15 项）。自动出兵按钮只控兵节奏，不再是升级前置。空格/Esc 暂停，R 重开；灰显建筑格悬停可看不可下单原因。");
 
         var footer = new HBoxContainer { Name = "Footer" };
         footer.AddThemeConstantOverride("separation", 22);
@@ -103,7 +114,19 @@ public partial class HelpPanel : Control
         footer.AddChild(hint);
     }
 
-    private static void AddCard(
+    public void SetPlayerActionCount(int actionCount)
+    {
+        PlayerActionCount = actionCount;
+        if (_buildCardBody is not null)
+        {
+            _buildCardBody.Text = BuildCardText(actionCount);
+        }
+    }
+
+    private static string BuildCardText(int actionCount) =>
+        $"按 {UiLayout.HotkeyHint(actionCount)} 或点底部建筑格，再在己方发光建造区左键落点。拖动建筑可换位/换路，只影响之后新出的兵。";
+
+    private static Label AddCard(
         GridContainer grid,
         string emblem,
         Color accent,
@@ -170,5 +193,6 @@ public partial class HelpPanel : Control
         var bodyLabel = UiKit.CreateLabel("CardBody", body, 18, UiPalette.SoftText, wrap: true);
         bodyLabel.AddThemeConstantOverride("line_spacing", 6);
         content.AddChild(bodyLabel);
+        return bodyLabel;
     }
 }

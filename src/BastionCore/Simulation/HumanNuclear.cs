@@ -172,19 +172,24 @@ public sealed partial class BattleSimulation
         }
     }
 
-    private void FireNuclearLauncher(BuildingState launcher)
+    private (double X, double Y) RandomEnemyPoint(FactionId owner)
     {
-        launcher.AttackCooldownTicksRemaining = ToTicks(NuclearStrikeCooldownSeconds);
         // The nuke targets the opponent's back base region. In this compressed
         // arena the adopted region is the opposing half of the painted
         // playfield (x 960..1920 or 0..960, y 100..858) with an integer-pixel grid.
         var halfWidth = (int)(BattleGeometry.ArenaWidth * 0.5);
         var minY = (int)BattleGeometry.ArenaPlayfieldTop;
         var maxY = (int)BattleGeometry.ArenaPlayfieldBottom;
-        var targetX = launcher.Owner == FactionId.Player
+        var targetX = owner == FactionId.Player
             ? BattleGeometry.ArenaWidth * 0.5 + _rng.NextInt(0, halfWidth)
             : _rng.NextInt(0, halfWidth);
-        var targetY = _rng.NextInt(minY, maxY);
+        return (targetX, _rng.NextInt(minY, maxY));
+    }
+
+    private void FireNuclearLauncher(BuildingState launcher)
+    {
+        launcher.AttackCooldownTicksRemaining = ToTicks(NuclearStrikeCooldownSeconds);
+        var (targetX, targetY) = RandomEnemyPoint(launcher.Owner);
 
         var dx = targetX - launcher.CenterX;
         var dy = targetY - launcher.CenterY;
@@ -255,6 +260,7 @@ public sealed partial class BattleSimulation
         var attackerOwner = strike.Owner;
         var defenderOwner = OpponentOf(attackerOwner);
         var defender = GetFaction(defenderOwner);
+        var castle = SliceOf(defenderOwner).Castle;
         const AttackType attackType = AttackType.Hero;
         var radii = new[]
         {
@@ -309,8 +315,7 @@ public sealed partial class BattleSimulation
 
                 var scaled = NuclearBlastDamagePerRing *
                              _data.GetDamageMultiplier(attackType, building.Definition.ArmorType) *
-                             ArmorFormula.DamageFactor(building.Definition.Armor +
-                                                       GetExplosiveStaffArmorBonus(building.Owner));
+                             BuildingArmorFactor(building);
                 DamageProductionBuilding(building, scaled, attackerOwner);
                 buildingHits++;
             }
@@ -319,8 +324,8 @@ public sealed partial class BattleSimulation
                 DistanceToCastleRect(defenderOwner, strike.TargetX, strike.TargetY) <= radius + 1e-9)
             {
                 castleDamage += NuclearBlastDamagePerRing *
-                                _data.GetDamageMultiplier(attackType, _slice.Castle.ArmorType) *
-                                ArmorFormula.DamageFactor(_slice.Castle.Armor);
+                                _data.GetDamageMultiplier(attackType, castle.ArmorType) *
+                                ArmorFormula.DamageFactor(castle.Armor);
             }
         }
 

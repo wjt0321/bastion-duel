@@ -30,12 +30,22 @@ public sealed partial class BattleSimulation
     private readonly Dictionary<long, ScrollArmorState> _scrollArmorBuffs = new();
     private readonly List<FallenUnit> _fallenUnits = new();
     private readonly Dictionary<long, double> _rangedDamageAuras = new();
-    private readonly Dictionary<long, double> _manaRegenAuras = new();
-    private readonly Dictionary<long, double> _attackSpeedAuras = new();
+    public const double HornPulseRadius = 500;
+    public const int HornBuffSeconds = 60;
+    public const int HornManaCost = 7;
+    private const int HornMaxMana = 10;
+    private const int BlessingHp = 100;
+    private const double BurstManaSuppressionSeconds = 11.9;
+    private const double CannonMissileSpeed = 20000; // h001 cannon shell travel speed
+    public readonly record struct CannonShot(FactionId Owner, double OriginX, double OriginY,
+        double X, double Y, int RawDamage, long FiredAt, long ImpactAt);
+
+    private readonly List<CannonShot> _cannonShots = new();
+    public IReadOnlyList<CannonShot> CannonShots => _cannonShots;
 
     private double ProductionArmorBonus(UnitState target)
     {
-        var innerFire = _innerFireBuffs.TryGetValue(target.InstanceId, out var buff) && Tick <= buff.ExpiresAtTick
+        var innerFire = _innerFireBuffs.TryGetValue(target.InstanceId, out var buff) && Tick < buff.ExpiresAtTick
             ? buff.ArmorBonus
             : 0.0;
         var scrollArmor = _scrollArmorBuffs.TryGetValue(target.InstanceId, out var scroll) &&
@@ -44,7 +54,7 @@ public sealed partial class BattleSimulation
             : 0.0;
         // Item AHad armor aura for friendly units; the matching structure
         // coverage is applied where building weapon damage is evaluated.
-        return innerFire + scrollArmor + GetExplosiveStaffArmorBonus(target.Owner);
+        return innerFire + scrollArmor + GetExplosiveStaffArmorBonus(target.Owner, target.X, target.Y);
     }
 
     /// <summary>
@@ -68,7 +78,7 @@ public sealed partial class BattleSimulation
     }
 
     private double ProductionHpRegenBonus(UnitState target) =>
-        _innerFireBuffs.TryGetValue(target.InstanceId, out var buff) && Tick <= buff.ExpiresAtTick
+        _innerFireBuffs.TryGetValue(target.InstanceId, out var buff) && Tick < buff.ExpiresAtTick
             ? buff.HpRegenPerSecond
             : 0.0;
 
@@ -83,7 +93,7 @@ public sealed partial class BattleSimulation
     /// </summary>
     public bool TryPlayerBuildTreasuryVault(out string message)
     {
-        if (!_slice.IsProduction)
+        if (_playerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") != true)
         {
             message = "当前规则没有财宝箱。";
             return false;
@@ -183,8 +193,47 @@ public sealed partial class BattleSimulation
         return unit is null ? 0.0 : ProductionHpRegenBonus(unit);
     }
 
-    public double GetProductionAttackSpeedBonus(long unitInstanceId) =>
-        _attackSpeedAuras.TryGetValue(unitInstanceId, out var bonus) ? bonus : 0.0;
+    public double GetProductionAttackSpeedBonus(long unitInstanceId)
+    {
+        var unit = _units.FirstOrDefault(candidate => candidate.InstanceId == unitInstanceId);
+        return unit is null ? 0 : HornHaste(unit);
+    }
+
+    private double HornHaste(UnitState unit) =>
+        unit.HasteExpiresAt > Tick ? SliceOf(unit.Owner).ProductionRules!.HornAttackSpeedBonus : 0.0;
+
+    private void UpdateHorn(BuildingState horn)
+    {
+        var regen = GetFaction(horn.Owner).HasItemAura("I00E") ? 1.0 + ManaRuneRegenBonus : 1.0;
+        horn.Mana = Math.Min(HornMaxMana, horn.Mana + regen * SimConstants.SecondsPerTick);
+        if (horn.Mana + 1e-9 < HornManaCost || horn.AttackCooldownTicksRemaining > 0)
+        {
+            return;
+        }
+
+        var cast = false;
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Owner != horn.Owner || !unit.Definition.IsSapper)
+            {
+                continue;
+            }
+
+            var dx = unit.X - horn.CenterX;
+            var dy = unit.Y - horn.CenterY;
+            if (dx * dx + dy * dy <= HornPulseRadius * HornPulseRadius)
+            {
+                unit.HasteExpiresAt = Tick + ToTicks(HornBuffSeconds);
+                cast = true;
+            }
+        }
+
+        if (cast)
+        {
+            horn.Mana = Math.Max(0, horn.Mana - HornManaCost);
+            horn.AttackCooldownTicksRemaining = ToTicks(1);
+        }
+    }
 
     public double GetProductionOutgoingDamageMultiplier(long unitInstanceId)
     {
@@ -201,45 +250,9 @@ public sealed partial class BattleSimulation
     private void RecomputeProductionAuras()
     {
         _rangedDamageAuras.Clear();
-        _manaRegenAuras.Clear();
-        _attackSpeedAuras.Clear();
         if (!_slice.IsProduction)
         {
             return;
-        }
-
-        var production = _slice.ProductionRules!;
-        foreach (var faction in new[] { Player, Enemy })
-        {
-            foreach (var building in faction.Slots)
-            {
-                if (building is not { IsUnderConstruction: false } ||
-                    building.Definition.Id != "h010" ||
-                    production.HornAttackSpeedBonus <= 0)
-                {
-                    continue;
-                }
-
-                const double hornRadius = 900.0;
-                var radiusSquared = hornRadius * hornRadius;
-                foreach (var recipient in _units)
-                {
-                    if (!recipient.IsAlive || recipient.Owner != faction.Id)
-                    {
-                        continue;
-                    }
-
-                    var dx = recipient.X - building.CenterX;
-                    var dy = recipient.Y - building.CenterY;
-                    if (dx * dx + dy * dy <= radiusSquared + 1e-9)
-                    {
-                        _attackSpeedAuras[recipient.InstanceId] = _attackSpeedAuras.TryGetValue(
-                            recipient.InstanceId, out var existing)
-                            ? Math.Max(existing, production.HornAttackSpeedBonus)
-                            : production.HornAttackSpeedBonus;
-                    }
-                }
-            }
         }
 
         foreach (var source in _units)
@@ -273,31 +286,6 @@ public sealed partial class BattleSimulation
                         : damageAura.BonusFraction;
                 }
             }
-
-            if (source.Definition.ProductionAbilities.ManaRegenAura is { } manaAura)
-            {
-                var radiusSquared = manaAura.Radius * manaAura.Radius;
-                foreach (var recipient in _units)
-                {
-                    if (!recipient.IsAlive || recipient.Owner != source.Owner ||
-                        recipient.Lane != source.Lane || recipient.Definition.ManaMax <= 0)
-                    {
-                        continue;
-                    }
-
-                    var dx = recipient.X - source.X;
-                    var dy = recipient.Y - source.Y;
-                    if (dx * dx + dy * dy > radiusSquared + 1e-9)
-                    {
-                        continue;
-                    }
-
-                    _manaRegenAuras[recipient.InstanceId] = _manaRegenAuras.TryGetValue(
-                        recipient.InstanceId, out var existing)
-                        ? Math.Max(existing, manaAura.ManaPerSecond)
-                        : manaAura.ManaPerSecond;
-                }
-            }
         }
     }
 
@@ -305,15 +293,12 @@ public sealed partial class BattleSimulation
         definition.PrimaryAttack.Range > 128.0;
 
     private double ProductionManaRegenBonus(UnitState unit) =>
-        _manaRegenAuras.TryGetValue(unit.InstanceId, out var bonus) ? bonus : 0.0;
+        Tick >= unit.ManaBonusRestoredAt
+            ? unit.Definition.ProductionAbilities.ManaRegenAura?.ManaPerSecond ?? 0.0
+            : 0.0;
 
-    private double ProductionManaRegenPerSecond(UnitState unit)
-    {
-        var manaRuneFactor = GetFaction(unit.Owner).HasItemAura("I00E")
-            ? 1.0 + ManaRuneRegenBonus
-            : 1.0;
-        return unit.Definition.ManaRegenPerSecond * manaRuneFactor + ProductionManaRegenBonus(unit);
-    }
+    private double ProductionManaRegenPerSecond(UnitState unit) =>
+        unit.Definition.ManaRegenPerSecond + ProductionManaRegenBonus(unit);
 
     private void UpdateProductionAbilities()
     {
@@ -323,7 +308,7 @@ public sealed partial class BattleSimulation
         }
 
         foreach (var key in _innerFireBuffs
-                     .Where(pair => Tick > pair.Value.ExpiresAtTick ||
+                     .Where(pair => Tick >= pair.Value.ExpiresAtTick ||
                                     !_units.Any(unit => unit.InstanceId == pair.Key && unit.IsAlive))
                      .Select(pair => pair.Key)
                      .ToArray())
@@ -340,8 +325,12 @@ public sealed partial class BattleSimulation
             _scrollArmorBuffs.Remove(key);
         }
 
-        foreach (var unit in _units.ToArray())
+        _fallenUnits.RemoveAll(fallen => Tick - fallen.FallenAtTick > 3600);
+        // Resurrections append to the live list. Process the existing casters once.
+        var casterCount = _units.Count;
+        for (var index = 0; index < casterCount; index++)
         {
+            var unit = _units[index];
             if (!unit.IsAlive || Outcome != BattleOutcome.Ongoing ||
                 unit.StunTicksRemaining > 0 || unit.AbilityCooldownTicksRemaining > 0)
             {
@@ -349,27 +338,23 @@ public sealed partial class BattleSimulation
             }
 
             var abilities = unit.Definition.ProductionAbilities;
+            if (unit.Definition.Abilities.WindWalk is { } windWalk)
+            {
+                TryWindWalk(unit, windWalk);
+            }
+
+            if (abilities.ScriptedCast is { } scriptedCast)
+            {
+                TryScriptedCast(unit, scriptedCast);
+            }
+
             if (abilities.AutoHeal is { } heal)
             {
                 TryAutoHeal(unit, heal);
             }
-            else if (abilities.Resurrect is { } resurrect)
-            {
-                TryResurrect(unit, resurrect);
-            }
             else if (abilities.MagicBurst is { } burst)
             {
                 TryMagicBurst(unit, burst);
-            }
-
-            if (unit.AbilityCooldownTicksRemaining > 0)
-            {
-                continue;
-            }
-
-            if (abilities.InnerFire is { } innerFire)
-            {
-                TryInnerFire(unit, innerFire);
             }
         }
     }
@@ -387,7 +372,8 @@ public sealed partial class BattleSimulation
         foreach (var ally in _units)
         {
             if (!ally.IsAlive || ally.Owner != caster.Owner || ally.Lane != caster.Lane ||
-                ally.HealthFraction >= bestFraction - 1e-9)
+                ally.HealthFraction >= bestFraction - 1e-9 ||
+                !AutoHealTargetAllowed(rule, ally))
             {
                 continue;
             }
@@ -409,69 +395,46 @@ public sealed partial class BattleSimulation
         best.Hp = Math.Min(best.MaxHp, best.Hp + rule.HealAmount);
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
-    }
 
-    private void TryInnerFire(UnitState caster, InnerFireRule rule)
-    {
-        var rangeSquared = rule.Range * rule.Range;
-        UnitState? best = null;
-        var bestPriority = int.MaxValue;
-        foreach (var ally in _units)
-        {
-            if (!ally.IsAlive || ally.Owner != caster.Owner || ally.Lane != caster.Lane)
-            {
-                continue;
-            }
-
-            var dx = ally.X - caster.X;
-            var dy = ally.Y - caster.Y;
-            if (dx * dx + dy * dy > rangeSquared + 1e-9)
-            {
-                continue;
-            }
-
-            _innerFireBuffs.TryGetValue(ally.InstanceId, out var active);
-            var isActive = active is not null && Tick <= active.ExpiresAtTick;
-            if (isActive && active!.ArmorBonus >= rule.ArmorBonus)
-            {
-                continue;
-            }
-
-            var priority = isActive ? 1 : 0;
-            if (priority < bestPriority ||
-                (priority == bestPriority && best is not null && ally.InstanceId < best.InstanceId))
-            {
-                best = ally;
-                bestPriority = priority;
-            }
-        }
-
-        if (best is null)
+        // A03K issues Inner Fire on its heal target. Only A03I also carries
+        // the paladin's blessing and resurrection trigger.
+        var abilities = caster.Definition.ProductionAbilities;
+        if (abilities.InnerFire is not { } fire || Tick < caster.InnerFireReadyAt)
         {
             return;
         }
 
-        _innerFireBuffs[best.InstanceId] = new InnerFireState
+        caster.InnerFireReadyAt = Tick + ToTicks(fire.CooldownSeconds);
+        if (!_innerFireBuffs.TryGetValue(best.InstanceId, out var current) ||
+            Tick >= current.ExpiresAtTick || current.ArmorBonus <= fire.ArmorBonus)
         {
-            ArmorBonus = rule.ArmorBonus,
-            HpRegenPerSecond = rule.HpRegenPerSecond,
-            ExpiresAtTick = Tick + ToTicks(rule.DurationSeconds),
-        };
-        caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+            _innerFireBuffs[best.InstanceId] = new InnerFireState
+            {
+                ArmorBonus = fire.ArmorBonus,
+                HpRegenPerSecond = fire.HpRegenPerSecond,
+                ExpiresAtTick = Tick + ToTicks(fire.DurationSeconds),
+            };
+        }
+
+        if (fire.AbilityId == "A03I")
+        {
+            best.BlessingHpBonus = BlessingHp;
+            if (abilities.Resurrect is { } resurrect)
+            {
+                TryResurrect(caster, resurrect);
+            }
+        }
     }
 
     private void TryResurrect(UnitState caster, ResurrectRule rule)
     {
-        if (caster.Mana + 1e-9 < rule.ManaCost)
+        if (Tick < caster.ResurrectionReadyAt || caster.Mana + 1e-9 < rule.ManaCost)
         {
             return;
         }
 
         var bestIndex = -1;
         var bestDistanceSquared = rule.Area * rule.Area + 1e-9;
-        // Expired corpses are removed after roughly two minutes; living
-        // legendary units are never added to the fallen list at all.
-        _fallenUnits.RemoveAll(fallen => Tick - fallen.FallenAtTick > 3600);
         for (var index = 0; index < _fallenUnits.Count; index++)
         {
             var fallen = _fallenUnits[index];
@@ -506,12 +469,14 @@ public sealed partial class BattleSimulation
             fallenUnit.X,
             fallenUnit.Y)
         {
-            Mana = Math.Min(fallenUnit.Definition.ManaMax, fallenUnit.Definition.ManaStart),
+            Mana = fallenUnit.Definition.Id == "h03C"
+                ? 30
+                : Math.Min(fallenUnit.Definition.ManaMax, fallenUnit.Definition.ManaStart),
         };
         _units.Add(revived);
         GetFaction(caster.Owner).UnitsRevived++;
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
-        caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+        caster.ResurrectionReadyAt = Tick + ToTicks(rule.CooldownSeconds);
     }
 
     private void TryMagicBurst(UnitState caster, MagicBurstRule rule)
@@ -522,32 +487,37 @@ public sealed partial class BattleSimulation
         }
 
         var radiusSquared = rule.Radius * rule.Radius;
-        var victims = new List<UnitState>();
+        var triggerSquared = rule.TriggerRange * rule.TriggerRange;
+        var triggered = false;
         foreach (var other in _units)
         {
-            if (!other.IsAlive || other.Owner == caster.Owner || other.Lane != caster.Lane)
+            if (!other.IsAlive || other.Owner == caster.Owner || other.Definition.IsHero)
             {
                 continue;
             }
 
             var dx = other.X - caster.X;
             var dy = other.Y - caster.Y;
-            if (dx * dx + dy * dy <= radiusSquared + 1e-9)
+            if (dx * dx + dy * dy <= triggerSquared + 1e-9)
             {
-                victims.Add(other);
+                triggered = true;
+                break;
             }
         }
 
-        if (victims.Count == 0)
+        if (!triggered)
         {
             return;
         }
 
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
-        foreach (var victim in victims)
+        caster.ManaBonusRestoredAt = Tick + ToTicks(BurstManaSuppressionSeconds);
+        foreach (var victim in _units)
         {
-            if (victim.IsAlive)
+            var dx = victim.X - caster.X;
+            var dy = victim.Y - caster.Y;
+            if (victim.IsAlive && victim.Owner != caster.Owner && dx * dx + dy * dy <= radiusSquared + 1e-9)
             {
                 ApplySpellDamage(caster, victim, rule.Damage);
             }
@@ -594,7 +564,9 @@ public sealed partial class BattleSimulation
 
     private void RecordFallenHuman(UnitState target)
     {
-        if (!_slice.IsProduction || target.Definition.AbilityIds.Contains("A07H", StringComparer.Ordinal))
+        var definition = target.Definition;
+        if (!SliceOf(target.Owner).IsProduction || !definition.IsSapper || definition.IsMechanical ||
+            definition.IsFlying || definition.AbilityIds.Contains("A07H", StringComparer.Ordinal))
         {
             return;
         }
@@ -608,42 +580,82 @@ public sealed partial class BattleSimulation
             Tick));
     }
 
-    private void ApplyForkedLightning(UnitState attacker, OnAttackSpellRule spell)
+    // Approximate ANbf/ANfl by a widening volume clipped to the spell's reach.
+    // The landed attack supplies the forward direction, even on a lethal hit.
+    private void ApplyDirectionalSpell(UnitState attacker, UnitState primary, OnAttackSpellRule spell)
     {
-        var maxTargets = Math.Max(1, spell.MaxTargets ?? 1);
-        var radius = Math.Max(1.0, spell.Range ?? 0.0);
-        var radiusSquared = radius * radius;
-        var victims = _units
-            .Where(other => other.IsAlive && other.Owner != attacker.Owner &&
-                            other.Lane == attacker.Lane &&
-                            (spell.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase) ||
-                             (spell.Targets.Contains("ground", StringComparer.OrdinalIgnoreCase) &&
-                              spell.Targets.Contains("air", StringComparer.OrdinalIgnoreCase) &&
-                              other.Definition.TargetType is "ground" or "air")))
-            .Select(other => (Unit: other, Dx: other.X - attacker.X, Dy: other.Y - attacker.Y))
-            .Where(item => item.Dx * item.Dx + item.Dy * item.Dy <= radiusSquared + 1e-9)
-            .OrderBy(item => item.Dx * item.Dx + item.Dy * item.Dy)
-            .ThenBy(item => item.Unit.InstanceId)
-            .Take(maxTargets)
-            .Select(item => item.Unit)
-            .ToArray();
-        foreach (var victim in victims)
+        if (Tick < attacker.ConeReadyAt)
         {
-            if (victim.IsAlive)
+            return;
+        }
+
+        var dx = primary.X - attacker.X;
+        var dy = primary.Y - attacker.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var forwardX = length > 0 ? dx / length : attacker.Owner == FactionId.Player ? 1 : -1;
+        var forwardY = length > 0 ? dy / length : 0;
+        var reach = Math.Min(spell.ConeLength, spell.Range ?? spell.ConeLength);
+        var startRadius = spell.Area ?? 0;
+        var eligible = new List<(UnitState Unit, double Distance)>();
+        foreach (var other in _units)
+        {
+            if (!other.IsAlive || other.Owner == attacker.Owner ||
+                !spell.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
             {
-                ApplySpellDamage(attacker, victim, spell.Damage);
+                continue;
             }
+
+            var x = other.X - attacker.X;
+            var y = other.Y - attacker.Y;
+            var along = x * forwardX + y * forwardY;
+            var distanceSquared = x * x + y * y;
+            if (along < 0 || distanceSquared > reach * reach + 1e-9)
+            {
+                continue;
+            }
+
+            var width = startRadius + (spell.ConeEndRadius - startRadius) * along / reach;
+            if (Math.Abs(x * forwardY - y * forwardX) <= width + 1e-9)
+            {
+                eligible.Add((other, other == primary ? -1 : distanceSquared));
+            }
+        }
+
+        attacker.ConeReadyAt = Tick + (long)Math.Ceiling(spell.CooldownSeconds * SimConstants.TicksPerSecond);
+        foreach (var hit in eligible.OrderBy(item => item.Distance)
+                     .ThenBy(item => item.Unit.InstanceId).Take(spell.MaxTargets ?? int.MaxValue))
+        {
+            ApplySpellDamage(attacker, hit.Unit, spell.Damage);
         }
     }
 
-    private int AttackCooldownTicksFor(UnitState unit, double baseCooldownSeconds)
+    private void StartWeaponCooldown(UnitState unit, double seconds)
     {
-        var haste = _attackSpeedAuras.TryGetValue(unit.InstanceId, out var bonus) ? bonus : 0.0;
+        var exact = WeaponCooldownTicks(unit, seconds);
+        unit.AttackCooldownTicksRemaining = RoundCooldown(exact);
+        if (_slice.IsProduction)
+        {
+            // Carry sub-tick error across attacks, avoiding a systematic loss at 25 Hz.
+            unit.AttackTickRemainder = exact - unit.AttackCooldownTicksRemaining;
+        }
+    }
+
+    private int AttackCooldownTicksFor(UnitState unit, double baseCooldownSeconds) =>
+        RoundCooldown(WeaponCooldownTicks(unit, baseCooldownSeconds));
+
+    private static int RoundCooldown(double ticks) =>
+        Math.Max(1, (int)Math.Round(ticks, MidpointRounding.AwayFromZero));
+
+    private double WeaponCooldownTicks(UnitState unit, double baseCooldownSeconds)
+    {
+        var haste = HornHaste(unit);
         if (GetFaction(unit.Owner).HasItemAura("I00A"))
         {
             haste += ItemSpeedHornAttackSpeedBonus;
         }
-        return ToTicks(baseCooldownSeconds / (1.0 + haste));
+        var venom = unit.VenomTicksRemaining > 0 ? unit.VenomAttackSpeedFactor : 1.0;
+        return baseCooldownSeconds * SimConstants.TicksPerSecond / ((1.0 + haste) * venom) +
+               unit.AttackTickRemainder;
     }
 
     private void UpdateProductionStructures()
@@ -662,8 +674,8 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
-                var combat = _slice.ProductionRules!.BuildingCombat[building.Definition.Id];
-                var repairPerSecond = faction.RepairSongStacks * RepairSongHealingPerSecond;
+                var combat = SliceOf(building.Owner).ProductionRules!.BuildingCombat[building.Definition.Id];
+                var repairPerSecond = RepairPerSecond(building);
                 var baseRegen = building.IsUnderConstruction ? 0.0 : combat.HpRegenPerSecond;
                 var totalRegen = baseRegen + repairPerSecond;
                 if (totalRegen > 0 && building.Hp < building.MaxHp)
@@ -681,6 +693,18 @@ public sealed partial class BattleSimulation
                 if (building.AttackCooldownTicksRemaining > 0)
                 {
                     building.AttackCooldownTicksRemaining--;
+                }
+
+                if (building.Definition.Id == "h010")
+                {
+                    UpdateHorn(building);
+                    continue;
+                }
+
+                if (building.Definition.Id == "h001" &&
+                    (building.ArtilleryTarget is null || Tick % ToTicks(9) == 0))
+                {
+                    building.ArtilleryTarget = RandomEnemyPoint(building.Owner);
                 }
 
                 if (building.AttackCooldownTicksRemaining > 0)
@@ -702,10 +726,25 @@ public sealed partial class BattleSimulation
                 }
             }
         }
+
+        // Resolve after movement. A shot keeps its aimed point even if the
+        // firing building is destroyed or receives a new attack-ground order.
+        for (var index = 0; index < _cannonShots.Count && Outcome == BattleOutcome.Ongoing;)
+        {
+            var shot = _cannonShots[index];
+            if (shot.ImpactAt > Tick)
+            {
+                index++;
+                continue;
+            }
+
+            _cannonShots.RemoveAt(index);
+            ResolveCannonImpact(shot);
+        }
     }
 
     // Building damage stays as the shared destruction/bounty path for
-    // non-unit effects (nuclear strikes). Normal units never select enemy
+    // non-unit effects (nuclear strikes and cannon fire). Normal units never select enemy
     // buildings: they only fight enemy units and the enemy castle.
     private void DamageProductionBuilding(BuildingState building, double damage, FactionId attackerOwner)
     {
@@ -724,7 +763,8 @@ public sealed partial class BattleSimulation
         building.IsDestroyed = true;
         var owner = GetFaction(building.Owner);
         var attacker = GetFaction(attackerOwner);
-        var bounty = _slice.ProductionRules!.BuildingCombat[building.Definition.Id].BountyGold;
+        // All production buildings have a deterministic 1d1 in addition to their base bounty.
+        var bounty = SliceOf(building.Owner).ProductionRules!.BuildingCombat[building.Definition.Id].BountyGold + 1;
         owner.BuildingsLost++;
         attacker.BuildingsDestroyed++;
         attacker.BountyGoldEarned += bounty;
@@ -740,7 +780,7 @@ public sealed partial class BattleSimulation
 
     private void FireGuardTower(BuildingState tower)
     {
-        var rules = _slice.ProductionRules!;
+        var rules = SliceOf(tower.Owner).ProductionRules!;
         var targets = _units
             .Where(unit => unit.IsAlive && unit.Owner != tower.Owner && unit.Lane == tower.Lane &&
                            Math.Abs(unit.X - tower.CenterX) <= rules.GuardTowerRange + 1e-9)
@@ -772,51 +812,66 @@ public sealed partial class BattleSimulation
 
     private void FireRemoteCannon(BuildingState cannon)
     {
-        var rules = _slice.ProductionRules!;
-        var enemyFaction = GetFaction(OpponentOf(cannon.Owner));
-        if (enemyFaction.CastleHp <= 0)
+        var (x, y) = cannon.ArtilleryTarget!.Value;
+        var distance = double.Hypot(cannon.CenterX - x, cannon.CenterY - y);
+        var travel = Math.Max(1, (int)Math.Ceiling(distance * SimConstants.TicksPerSecond / CannonMissileSpeed));
+        cannon.AttackCooldownTicksRemaining = ToTicks(SliceOf(cannon.Owner).ProductionRules!.RemoteCannonCooldownSeconds);
+        _cannonShots.Add(new CannonShot(cannon.Owner, cannon.CenterX, cannon.CenterY,
+            x, y, _rng.NextInt(1, 131) + 399, Tick, Tick + travel));
+    }
+
+    private void ResolveCannonImpact(CannonShot shot)
+    {
+        var rules = SliceOf(shot.Owner).ProductionRules!;
+        var defender = GetFaction(OpponentOf(shot.Owner));
+        var x = shot.X;
+        var y = shot.Y;
+
+        double DamageAt(double distance, ArmorType armorType, double armorFactor)
+        {
+            var falloff = distance <= 60 ? 1.0 : distance <= 150 ? 0.5 :
+                distance <= rules.RemoteCannonRadius ? 0.2 : 0;
+            return shot.RawDamage * falloff * _data.GetDamageMultiplier(AttackType.Siege, armorType) * armorFactor;
+        }
+
+        foreach (var target in _units)
+        {
+            if (!target.IsAlive || target.Owner != defender.Id || target.Definition.IsFlying)
+            {
+                continue;
+            }
+
+            var distance = double.Hypot(target.X - x, target.Y - y);
+            var damage = DamageAt(distance, target.Definition.ArmorType, ArmorFactorFor(target));
+            if (damage > 0)
+            {
+                DamageUnit(target, ApplyWeaponFlatDamageRule(target, damage), shot.Owner);
+            }
+        }
+
+        foreach (var building in defender.Slots)
+        {
+            if (building is null || building.IsDestroyed)
+            {
+                continue;
+            }
+            var distance = double.Hypot(building.CenterX - x, building.CenterY - y);
+            var damage = DamageAt(distance, building.Definition.ArmorType, BuildingArmorFactor(building));
+            DamageProductionBuilding(building, damage, shot.Owner);
+        }
+
+        if (IsCastleInvulnerable(defender.Id))
         {
             return;
         }
 
-        // h001 is an artillery building aimed across the whole map at the
-        // enemy position. In this compressed arena its deterministic impact is
-        // the enemy castle front; every 12s it rolls 1×131+399 siege damage
-        // and the F60/H150/Q320 ground splash (1 / 0.5 / 0.2).
-        cannon.AttackCooldownTicksRemaining = ToTicks(rules.RemoteCannonCooldownSeconds);
-        var raw = _rng.NextInt(1, 131) + 399;
-        var impactX = cannon.Owner == FactionId.Player
-            ? BattleGeometry.EnemyCastleFrontX
-            : BattleGeometry.PlayerCastleFrontX;
-        const double impactY = (BattleGeometry.TopLaneCenterY + BattleGeometry.BottomLaneCenterY) * 0.5;
-
-        foreach (var target in _units.ToArray())
+        var castle = SliceOf(defender.Id).Castle;
+        var castleDamage = DamageAt(DistanceToCastleRect(defender.Id, x, y),
+            castle.ArmorType, ArmorFormula.DamageFactor(castle.Armor));
+        defender.CastleHp = Math.Max(0.0, defender.CastleHp - castleDamage);
+        if (defender.CastleHp <= 0)
         {
-            if (!target.IsAlive || target.Owner == cannon.Owner || target.Definition.TargetType != "ground")
-            {
-                continue;
-            }
-
-            var dx = target.X - impactX;
-            var dy = target.Y - impactY;
-            var distance = Math.Sqrt(dx * dx + dy * dy);
-            var factor = distance <= 60.0 ? 1.0 : distance <= 150.0 ? 0.5 : distance <= rules.RemoteCannonRadius ? 0.2 : 0.0;
-            if (factor <= 0)
-            {
-                continue;
-            }
-
-            var scaled = raw * factor * _data.GetDamageMultiplier(AttackType.Siege, target.Definition.ArmorType) *
-                         ArmorFactorFor(target);
-            DamageUnit(target, ApplyWeaponFlatDamageRule(target, scaled), cannon.Owner);
-        }
-
-        var castleDamage = raw * _data.GetDamageMultiplier(AttackType.Siege, _slice.Castle.ArmorType) *
-                           ArmorFormula.DamageFactor(_slice.Castle.Armor);
-        enemyFaction.CastleHp = Math.Max(0.0, enemyFaction.CastleHp - castleDamage);
-        if (enemyFaction.CastleHp <= 0)
-        {
-            Outcome = cannon.Owner == FactionId.Player ? BattleOutcome.PlayerWin : BattleOutcome.EnemyWin;
+            Outcome = shot.Owner == FactionId.Player ? BattleOutcome.PlayerWin : BattleOutcome.EnemyWin;
         }
     }
 }

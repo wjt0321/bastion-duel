@@ -53,6 +53,27 @@ try {
         throw 'Godot smoke reported a script error.'
     }
 
+    Write-Host '[race smoke] Godot headless smoke (M1-M3)'
+    $raceCases = @(
+        @{ Label = 'NightElf vs Human'; Player = 'nightelf'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'Human vs NightElf'; Player = 'human'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
+        @{ Label = 'NightElf vs NightElf'; Player = 'nightelf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' }
+    )
+    foreach ($case in $raceCases) {
+        $raceLog = & $env:GODOT_EXE --headless --path $projectRoot --quit-after 10 -- --smoke "--player-race=$($case.Player)" "--enemy-race=$($case.Enemy)" 2>&1 | Out-String
+        $raceExit = $LASTEXITCODE
+        if ($raceExit -ne 0) {
+            throw "Godot race smoke failed for $($case.Label) with exit code $raceExit"
+        }
+        if ($raceLog -notmatch [regex]::Escape($case.Slice)) {
+            throw "Godot race smoke for $($case.Label) did not load the expected slice."
+        }
+        if ($raceLog -match 'SCRIPT ERROR') {
+            throw "Godot race smoke for $($case.Label) reported a script error."
+        }
+        Write-Host "  race smoke ok: $($case.Label)"
+    }
+
     Write-Host 'VERIFY OK'
 }
 finally {

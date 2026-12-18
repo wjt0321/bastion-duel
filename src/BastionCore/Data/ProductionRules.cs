@@ -26,9 +26,32 @@ public sealed record TechRules(
 }
 
 /// <summary>
-/// Rules that are only active for the full-human production profile. Keeping
+/// Scripted cast materialized from the production preset. The source ANpa
+/// entries (A07P/A07R) point at a dummy UnitID and the real triggered spell
+/// (A07A/A07Q, code AEer) is issued directly by the simulation, so those
+/// numbers are not present in the canonical abilities.json. Every field is
+/// explicit in the preset and validated at load time.
+/// </summary>
+public sealed record ScriptedCastRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double Radius,
+    int MaxTargets,
+    string TriggeredAbilityId,
+    string TriggeredCode,
+    double DamagePerSecond,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    string? BuffId,
+    IReadOnlyList<string> TargetTypes,
+    bool ExcludeHeroes);
+
+/// <summary>
+/// Rules that are only active for the full production profiles. Keeping
 /// these explicit (instead of inferring them from the legacy slice schema)
-/// lets the human rules grow without silently changing historical
+/// lets the race rules grow without silently changing historical
 /// regression fixtures or pretending that the nine-item MVP was the full game.
 /// </summary>
 public sealed record ProductionRules(
@@ -47,7 +70,9 @@ public sealed record ProductionRules(
     int GuardTowerTargets,
     double MagicBurstRadius,
     double MagicBurstDamage,
-    double ManaAuraRadius,
-    double ManaAuraManaPerSecond,
     IReadOnlyDictionary<string, BuildingCombatRule> BuildingCombat,
-    TechRules Technology);
+    TechRules Technology)
+{
+    public IReadOnlyDictionary<string, ScriptedCastRule> ScriptedCasts { get; init; } =
+        new Dictionary<string, ScriptedCastRule>(StringComparer.Ordinal);
+}

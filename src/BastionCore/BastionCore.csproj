@@ -6,4 +6,7 @@
     <RootNamespace>BastionDuel.Core</RootNamespace>
     <AssemblyName>BastionDuel.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BastionCore.Tests" />
+  </ItemGroup>
 </Project>

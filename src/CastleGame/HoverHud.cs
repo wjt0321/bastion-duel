@@ -19,7 +19,8 @@ public sealed record HoverHudContent(
     IReadOnlyList<HudSection> Sections,
     string Footer = "",
     float Width = 500f,
-    bool PlaceRight = false)
+    bool PlaceRight = false,
+    bool PlaceLeft = false)
 {
     public string Signature
     {
@@ -28,7 +29,7 @@ public sealed record HoverHudContent(
             var builder = new StringBuilder();
             builder.Append(Title).Append('|').Append(Subtitle).Append('|')
                 .Append(Emblem).Append('|').Append(Accent.ToHtml(true)).Append('|')
-                .Append(Width).Append('|').Append(PlaceRight).Append('|').Append(Footer);
+                .Append(Width).Append('|').Append(PlaceRight).Append('|').Append(PlaceLeft).Append('|').Append(Footer);
             foreach (var row in Rows)
             {
                 builder.Append('\u001f').Append(row.Label).Append('\u001e').Append(row.Value);
@@ -95,16 +96,23 @@ public partial class HoverHud : PanelContainer
         float y;
         var maxX = Mathf.Max(edge, viewportWidth - width - edge);
         var maxY = Mathf.Max(edge, viewportHeight - height - edge);
-        if (content.PlaceRight)
+        if (content.PlaceLeft)
         {
+            // Menu cells on the left half dock their HUD to the left side of
+            // the menu card, keeping the card text unobstructed.
+            x = anchorRect.Position.X - gap - width;
+            y = anchorRect.Position.Y;
+        }
+        else if (content.PlaceRight)
+        {
+            // Menu cells on the right half dock their HUD to the right side
+            // of the menu card; clamp to the screen edge if space is tight.
             x = anchorRect.End.X + gap;
             y = anchorRect.Position.Y;
-            if (x + width > viewportWidth - edge)
+            if (x > maxX)
             {
-                x = Mathf.Max(edge, anchorRect.Position.X - gap - width);
+                x = maxX;
             }
-
-            y = Mathf.Clamp(y, edge, maxY);
         }
         else
         {
@@ -114,11 +122,10 @@ public partial class HoverHud : PanelContainer
             {
                 y = anchorRect.End.Y + gap;
             }
-
-            x = Mathf.Clamp(x, edge, maxX);
-            y = Mathf.Clamp(y, edge, maxY);
         }
 
+        x = Mathf.Clamp(x, edge, maxX);
+        y = Mathf.Clamp(y, edge, maxY);
         Position = new Vector2(x, y);
     }
 

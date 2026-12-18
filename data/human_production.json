@@ -43,16 +43,16 @@
     ]
   },
   "building_slots": 15,
-  "starting_gold": 250,
+  "starting_gold": 500,
   "starting_lumber": 125,
-  "income_interval_seconds": 10.0,
-  "base_income_rate": 0.5,
+  "income_interval_seconds": 5.0,
+  "base_income_rate": 1.0,
   "income_factor_by_kind": {
-    "Wc": 0.2,
-    "EC": 0.2,
-    "oC": 0.18,
-    "rC": 0.12,
-    "VC": 0.08
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36,
+    "rC": 0.24,
+    "VC": 0.16
   },
   "lumber_refund_factor_by_kind": {
     "Wc": 1.0,
@@ -65,11 +65,11 @@
     "h036",
     "h09J"
   ],
-  "spawn_immediately_on_completion": true,
+  "spawn_immediately_on_completion": false,
   "castle": {
     "id": "hcas",
     "name": "主堡",
-    "max_hp": 14000,
+    "max_hp": 5000,
     "armor": 5,
     "armor_type": "fort",
     "hp_regen_per_second": 0.5,
@@ -150,23 +150,23 @@
     "starting_tech_level": 3,
     "enforce_tech_requirements": false,
     "income_factor_by_building_id": {
-      "h000": 0.2,
-      "h039": 0.2,
-      "h036": 0.2,
-      "h003": 0.2,
-      "h05D": 0.2,
-      "h0A1": 0.2,
-      "h037": 0.2,
-      "h038": 0.2,
-      "h015": 0.2,
-      "h09J": 0.2,
-      "h006": 0.2,
-      "h004": 0.18,
-      "h00K": 0.2,
-      "h008": 0.08,
-      "h010": 0.12,
-      "h001": 0.09,
-      "h05G": 0.12
+      "h000": 0.4,
+      "h039": 0.4,
+      "h036": 0.4,
+      "h003": 0.4,
+      "h05D": 0.4,
+      "h0A1": 0.4,
+      "h037": 0.4,
+      "h038": 0.4,
+      "h015": 0.4,
+      "h09J": 0.4,
+      "h006": 0.4,
+      "h004": 0.36,
+      "h00K": 0.4,
+      "h008": 0.16,
+      "h010": 0.24,
+      "h001": 0.18,
+      "h05G": 0.24
     },
     "lumber_refund_factor_by_building_id": {
       "h000": 1.0,
@@ -196,8 +196,6 @@
     "guard_tower_targets": 3,
     "magic_burst_radius": 370.0,
     "magic_burst_damage": 270.0,
-    "mana_aura_radius": 900.0,
-    "mana_aura_mana_per_second": 1.0,
     "building_combat": {
       "h000": {
         "hp_regen_per_second": 0.5,
@@ -316,7 +314,7 @@
   },
   "notes": [
     "正式生产人族配置：17 条建筑/升级定义、13 个产兵单位。",
-    "普通模式初始金币 250、木材 125、基础收入速率 0.5、收入间隔 10 秒；最多 15 个建筑位，传说建筑占 1 食物。",
+    "普通模式初始金币 500、木材 125、基础收入速率 1.0、收入间隔 5 秒（基础每跳 +5 金）；为保持每次结算的建筑收益不变并让金币获取速度翻倍，类型与逐建筑收益系数同步 ×2；最多 15 个建筑位，传说建筑占 1 食物。",
     "科技要求字段完整载入；默认普通模式不启用科技硬门槛，可选科技模式与商店系统。"
   ]
 }

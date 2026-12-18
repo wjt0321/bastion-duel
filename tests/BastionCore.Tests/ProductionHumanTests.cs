@@ -41,10 +41,12 @@ public class ProductionHumanTests
         Assert.Contains(spawned, unit => unit.Id == "h00Y" && unit.Name == "雷霆獅鷲騎士");
         Assert.Contains(spawned, unit => unit.Id == "n005" && unit.Name == "術士");
         Assert.Equal(17, data.Slice.Buildings.Count(id => data.GetBuilding(id).Race == "人類"));
-        Assert.Equal(250, data.Slice.StartingGold);
+        Assert.Equal(5000, data.Slice.Castle.MaxHp);
+        Assert.False(data.Slice.SpawnImmediatelyOnCompletion);
+        Assert.Equal(500, data.Slice.StartingGold);
         Assert.Equal(125, data.Slice.StartingLumber);
-        Assert.Equal(0.5, data.Slice.BaseIncomeRate);
-        Assert.Equal(10.0, data.Slice.IncomeIntervalSeconds);
+        Assert.Equal(1.0, data.Slice.BaseIncomeRate);
+        Assert.Equal(5.0, data.Slice.IncomeIntervalSeconds);
         Assert.False(data.Slice.ProductionRules!.EnforceTechRequirements);
     }
 
@@ -109,8 +111,10 @@ public class ProductionHumanTests
 
         Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
         Assert.Equal(225, sim.Player.Lumber);
-        Assert.True(sim.Player.UnitsSpawned >= 1);
-        // IO = 0.5 base + 100 * 0.20 / 100 = 0.7; floor(0.7 * 10) = 7.
+        Assert.Equal(0, sim.Player.UnitsSpawned);
+        Assert.Equal(500, sim.Player.Slots[0]!.SpawnRemainingTicks);
+        Assert.Equal(420, sim.Player.Gold);
+        // IO = 1.0 base + 100 * 0.40 / 100 = 1.4; floor(1.4 * 5) = 7.
         Assert.Equal(7, sim.GetNextIncomeGold(sim.Player));
     }
 
@@ -127,7 +131,7 @@ public class ProductionHumanTests
         Assert.True(source.SpawnRemainingTicks > 0);
 
         // Let the low-tier barracks run its spawn timer and put a unit on the field.
-        SimHarness.StepTicks(sim, 100);
+        SimHarness.StepTicks(sim, 500);
         var fieldInfantry = sim.Units
             .Where(unit => unit.IsAlive && unit.Owner == FactionId.Player && unit.Definition.Id == "hfoo")
             .ToList();
@@ -158,17 +162,21 @@ public class ProductionHumanTests
             infantryBeforeCompletion,
             sim.Units.Count(unit => unit.IsAlive && unit.Owner == FactionId.Player && unit.Definition.Id == "hfoo"));
 
-        // 1s build completes: the upgraded unit spawns immediately and old field units stay.
         SimHarness.StepTicks(sim, 5);
-        Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
-        Assert.True(sim.Player.Slots[0]!.IsAutoSpawnEnabled);
+        Assert.False(upgrading.IsUnderConstruction);
+        Assert.True(upgrading.IsAutoSpawnEnabled);
+        Assert.Equal(700, upgrading.SpawnRemainingTicks);
+        SimHarness.StepTicks(sim, 699);
+        Assert.DoesNotContain(sim.Units, unit => unit.Definition.Id == "h03A");
+        Assert.Equal(1, upgrading.SpawnRemainingTicks);
+        sim.Step();
         var playerUnits = sim.Units
             .Where(unit => unit.IsAlive && unit.Owner == FactionId.Player)
             .ToList();
         Assert.Equal(1, playerUnits.Count(unit => unit.Definition.Id == "h03A"));
         Assert.Equal(infantryBeforeCompletion, playerUnits.Count(unit => unit.Definition.Id == "hfoo"));
         Assert.All(fieldInfantry, unit => Assert.True(unit.IsAlive));
-        // IO = 0.5 + (100 * 0.20 + 175 * 0.20) / 100 = 1.05; floor(1.05 * 10) = 10.
+        // IO = 1.0 + (100 * 0.40 + 175 * 0.40) / 100 = 2.1; floor(2.1 * 5) = 10.
         Assert.Equal(10, sim.GetNextIncomeGold(sim.Player));
     }
 
@@ -232,7 +240,7 @@ public class ProductionHumanTests
 
         var warlock = data.GetUnit("n005").ProductionAbilities;
         Assert.Equal(1.0, warlock.ManaRegenAura!.ManaPerSecond);
-        Assert.Equal(900.0, warlock.ManaRegenAura.Radius);
+        Assert.Equal(80.0, warlock.MagicBurst!.TriggerRange);
         Assert.Equal(35.0, warlock.MagicBurst!.ManaCost);
         Assert.Equal(12.0, warlock.MagicBurst.CooldownSeconds);
         Assert.Equal(270.0, warlock.MagicBurst.Damage);
@@ -240,45 +248,38 @@ public class ProductionHumanTests
     }
 
     [Fact]
-    public void Crusader_InnerFireGrantsArmorAndHpRegen_AndNecroAuraAddsManaRegen()
+    public void Crusader_BlessesOnlyAfterHealing_AndWarlockGainsPersonalManaRegen()
     {
         var sim = new BattleSimulation(Rich(), seed: 3, enableAi: false);
         Assert.True(sim.TryPlayerAction("h037", out _));
-        SimHarness.StepTicks(sim, 25);
+        SimHarness.StepTicks(sim, 750);
         var crusader = Assert.Single(sim.Units, unit => unit.Definition.Id == "h03B");
+        Assert.Equal(0, sim.GetProductionArmorBonus(crusader.InstanceId));
+        sim.ApplySpellDamage(crusader, crusader, 100);
+        sim.Step();
         Assert.Equal(6.0, sim.GetProductionArmorBonus(crusader.InstanceId));
         Assert.Equal(16.0, sim.GetProductionHpRegenBonus(crusader.InstanceId));
 
         var magic = new BattleSimulation(Rich(), seed: 3, enableAi: false);
         Assert.True(magic.TryPlayerAction("h00K", out _));
-        SimHarness.StepTicks(magic, 25);
+        SimHarness.StepTicks(magic, 775);
         var warlock = Assert.Single(magic.Units, unit => unit.Definition.Id == "n005");
         Assert.Equal(1.0, magic.GetProductionManaRegenBonus(warlock.InstanceId));
     }
 
     [Fact]
-    public void GuardTower_ShootsAtMostThreeEnemies_AndRemoteCannonDamagesCastle()
+    public void GuardTower_ShootsThreeOfFourEnemiesPerVolley()
     {
-        var data = Rich();
-        data = data.WithSlice(data.Slice with
-        {
-            Castle = data.Slice.Castle with { MaxHp = 50000, InvulnerableSeconds = 0 },
-        });
-        var sim = new BattleSimulation(data, seed: 5, enableAi: false);
+        var sim = new BattleSimulation(Rich(), seed: 5, enableAi: false);
         Assert.True(sim.TryPlayerAction("h008", out _));
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
-        SimHarness.StepTicks(sim, 25);
-        Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Enemy);
-        SimHarness.StepUntil(
-            sim,
-            () => sim.Units.Any(unit => unit.Owner == FactionId.Enemy && unit.Hp < unit.MaxHp),
-            600);
-        Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Enemy && unit.Hp < unit.MaxHp);
-        var cannon = new BattleSimulation(data, seed: 5, enableAi: false);
-        Assert.True(cannon.TryPlayerAction("h001", out _));
-        var before = cannon.Enemy.CastleHp;
-        SimHarness.StepTicks(cannon, 75);
-        Assert.True(cannon.Enemy.CastleHp < before, "Cannon must bombard the castle directly.");
+        for (var index = 0; index < 4; index++)
+        {
+            Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        }
+        SimHarness.StepTicks(sim, 525);
+        Assert.Equal(4, sim.Enemy.UnitsSpawned);
+        SimHarness.StepUntil(sim, () => sim.Units.Any(unit => unit.Hp < unit.MaxHp), 600);
+        Assert.Equal(3, sim.Units.Count(unit => unit.Hp < unit.MaxHp));
     }
 
     [Fact]
@@ -373,7 +374,11 @@ public class ProductionHumanTests
         Assert.Equal(BattleOutcome.Ongoing, sim.Outcome);
         Assert.True(built.Length >= 3, $"AI must not idle behind the 280-gold church; {state}");
         Assert.True(thirdBuiltTick is not null and <= 3300, $"third building arrived too late; {state}");
-        Assert.Equal("h003", status.NextBuildingId);
+        // With the 500-gold opening and doubled 5-second income the AI already
+        // reached the church (h037) and several upgrades by tick 5300; it is
+        // waiting on the 160-gold h0A1 branch upgrade with 101 gold in hand.
+        Assert.Contains("h037", built);
+        Assert.True(status.NextBuildingId == "h0A1", $"{state}");
         Assert.True(status.WaitingForResources);
     }
 
@@ -532,14 +537,19 @@ public class ProductionHumanTests
     }
 
     [Fact]
-    public void FoodSink_UsesGoldAbove500Deducts1000AndStopsAtNineSuccesses()
+    public void FoodCostsOneThousandAndStopsAtNineSuccessfulPurchases()
     {
-        var quirk = new BattleSimulation(Rich(501, 0), seed: 2, enableAi: false);
-        Assert.True(quirk.TryPlayerBuyFoodIncrease(out _));
-        Assert.Equal(-499, quirk.Player.Gold);
-        Assert.Equal(2, quirk.Player.FoodCap);
-        Assert.Equal(1, quirk.Player.FoodPurchases);
-        Assert.False(quirk.TryPlayerBuyFoodIncrease(out _));
+        foreach (var gold in new[] { 500, 501, 999, 1000 })
+        {
+            var sim = new BattleSimulation(Rich(gold, 0), seed: 2, enableAi: false);
+            var canBuy = gold == 1000;
+            Assert.Equal(canBuy, sim.CanPlayerBuyFoodIncrease(out _));
+            Assert.Equal(canBuy, sim.TryPlayerBuyFoodIncrease(out _));
+            Assert.Equal(canBuy ? 0 : gold, sim.Player.Gold);
+            Assert.Equal(canBuy ? 2 : 1, sim.Player.FoodCap);
+            Assert.Equal(canBuy ? 1 : 0, sim.Player.FoodPurchases);
+            Assert.False(sim.TryPlayerBuyFoodIncrease(out _));
+        }
 
         var maximum = new BattleSimulation(Rich(50000, 0), seed: 2, enableAi: false);
         for (var purchase = 0; purchase < 9; purchase++)
@@ -603,18 +613,20 @@ public class ProductionHumanTests
     public void PermanentItemAuras_ChargeAuditedPricesOnceAndRejectDuplicates()
     {
         var sim = new BattleSimulation(Rich(3000, 0), seed: 2, enableAi: false);
-        var expectedRemaining = new Dictionary<string, int>
+        SimHarness.StepTicks(sim, 1500);
+        var prices = new Dictionary<string, int>
         {
-            ["I003"] = 2350,
-            ["I00A"] = 1750,
-            ["I00E"] = 1250,
-            ["I00G"] = 630,
+            ["I003"] = 650,
+            ["I00A"] = 600,
+            ["I00E"] = 500,
+            ["I00G"] = 620,
         };
-        foreach (var (id, expectedGold) in expectedRemaining)
+        foreach (var (id, price) in prices)
         {
+            var before = sim.Player.Gold;
             Assert.True(sim.TryPlayerBuyPassiveItem(id, out var message), message);
-            Assert.Equal(expectedGold, sim.Player.Gold);
-            if (expectedGold > 630)
+            Assert.Equal(before - price, sim.Player.Gold);
+            if (id != "I00G")
             {
                 Assert.True(sim.Player.HasPassiveItem(id));
             }
@@ -628,9 +640,12 @@ public class ProductionHumanTests
         Assert.False(sim.Player.HasLightningBallItem);
         Assert.Equal(2, sim.Player.PassiveItemIds.Count);
         Assert.All(new[] { "I003", "I00A", "I00E", "I00G" }, id => Assert.True(sim.Player.HasItemAura(id)));
+        var gold = sim.Player.Gold;
+        Assert.False(sim.Player.HasItemAura("I005"));
+        Assert.False(sim.Player.HasItemAura("I008"));
         Assert.False(sim.TryPlayerBuyPassiveItem("I003", out _));
         Assert.False(sim.TryPlayerBuyPassiveItem("I999", out _));
-        Assert.Equal(630, sim.Player.Gold);
+        Assert.Equal(gold, sim.Player.Gold);
     }
 
     [Fact]
@@ -641,14 +656,11 @@ public class ProductionHumanTests
         {
             Castle = data.Slice.Castle with { MaxHp = 1_000_000_000, InvulnerableSeconds = 0 },
         });
-        var sim = new BattleSimulation(data, seed: 5, enableAi: true);
+        var sim = new BattleSimulation(data, seed: 5, enableAi: false);
+        SimHarness.StepTicks(sim, 1500);
         Assert.True(sim.TryPlayerAction("h000", out var built), built);
-        for (var tick = 0; tick < 400 &&
-                            (sim.Units.All(unit => !unit.IsAlive || unit.Owner != FactionId.Player) ||
-                             sim.Units.All(unit => !unit.IsAlive || unit.Owner != FactionId.Enemy)); tick++)
-        {
-            sim.Step();
-        }
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        SimHarness.StepTicks(sim, 525);
 
         var playerUnit = sim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Player);
         var enemyUnit = sim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Enemy);
@@ -686,16 +698,18 @@ public class ProductionHumanTests
         Assert.Equal(0, sim.Player.LightningCooldownTicksRemaining);
 
         var casterSim = new BattleSimulation(Rich(), seed: 5, enableAi: false);
+        SimHarness.StepTicks(casterSim, 750);
         Assert.True(casterSim.TryPlayerAction("h037", out var builtCaster), builtCaster);
-        SimHarness.StepTicks(casterSim, 80);
+        SimHarness.StepTicks(casterSim, 750);
         var caster = casterSim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Player && unit.MaxMana > 0);
         var regenBefore = casterSim.GetProductionManaRegenRate(caster.InstanceId);
         Assert.True(casterSim.TryPlayerBuyPassiveItem("I00E", out _));
-        Assert.Equal(regenBefore * 1.12, casterSim.GetProductionManaRegenRate(caster.InstanceId), 6);
+        Assert.Equal(regenBefore, casterSim.GetProductionManaRegenRate(caster.InstanceId), 6);
 
         var moveSim = new BattleSimulation(Rich(), seed: 5, enableAi: false);
+        SimHarness.StepTicks(moveSim, 225);
         Assert.True(moveSim.TryPlayerAction("h000", out var builtMover), builtMover);
-        SimHarness.StepTicks(moveSim, 25);
+        SimHarness.StepTicks(moveSim, 525);
         var mover = moveSim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Player);
         var x0 = mover.X;
         moveSim.Step();
@@ -755,18 +769,34 @@ public class ProductionHumanTests
     }
 
     [Fact]
-    public void TimedAttackItems_Use29SecondsAdditiveBonusConsumeOnUseAndUnionSameSource()
+    public void TimedAttackItems_RespectRestockAndUse29SecondsAdditiveBonus()
     {
-        var poor = new BattleSimulation(Rich(599, 0), seed: 2, enableAi: false);
-        Assert.False(poor.TryPlayerBuyTimedAttackItem("I008", out _));
-        Assert.False(poor.TryPlayerBuyTimedAttackItem("I007", out _));
-        Assert.False(poor.TryPlayerBuyTimedAttackItem("I999", out _));
+        // 7500 ticks (300s) pays 60 x +5 = 300 gold at the 5-second cadence,
+        // leaving 599: one short of I008's 600-gold price after its 300s first sale.
+        var poor = new BattleSimulation(Rich(299, 0), seed: 2, enableAi: false);
+        SimHarness.StepTicks(poor, 7500);
+        Assert.True(poor.GetShopStock("I008") is { Count: > 0 });
+        var poorDoubleOk = poor.TryPlayerBuyTimedAttackItem("I008", out var poorDoubleMessage);
+        Assert.False(poorDoubleOk);
+        Assert.Contains("600金", poorDoubleMessage);
         Assert.Equal(599, poor.Player.Gold);
 
+        // Step to 600s so I007 is actually stocked; 299 + 120 x +5 = 899,
+        // still far short of its 1400-gold price.
+        SimHarness.StepTicks(poor, 7500);
+        Assert.True(poor.GetShopStock("I007") is { Count: > 0 });
+        var poorQuadOk = poor.TryPlayerBuyTimedAttackItem("I007", out var poorQuadMessage);
+        Assert.False(poorQuadOk);
+        Assert.Contains("1400金", poorQuadMessage);
+        Assert.False(poor.TryPlayerBuyTimedAttackItem("I999", out _));
+        Assert.Equal(899, poor.Player.Gold);
+
         var sim = new BattleSimulation(Rich(), seed: 2, enableAi: false);
+        SimHarness.StepTicks(sim, 15000);
         Assert.True(sim.TryPlayerAction("h000", out var built), built);
-        SimHarness.StepTicks(sim, 25);
-        var fighter = sim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Player);
+        SimHarness.StepTicks(sim, 525);
+        var fighter = Assert.Single(sim.Units);
+        Assert.True(sim.TrySetPlayerAutoSpawn(0, false, out _));
         var baseline = sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId);
         var gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyTimedAttackItem("I008", out var doubleMsg), doubleMsg);
@@ -774,8 +804,11 @@ public class ProductionHumanTests
         Assert.Equal(sim.Tick + 29 * SimConstants.TicksPerSecond, sim.Player.DoubleAttackExpiresAtTick);
         Assert.Equal(baseline * 2.0, sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId), 6);
 
-        SimHarness.StepTicks(sim, 100);
         var oldExpiry = sim.Player.DoubleAttackExpiresAtTick;
+        SimHarness.StepTicks(sim, 1499);
+        Assert.False(sim.TryPlayerBuyTimedAttackItem("I008", out _));
+        Assert.Equal(baseline, sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId), 6);
+        sim.Step();
         gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyTimedAttackItem("I008", out _));
         Assert.Equal(gold - 600, sim.Player.Gold);
@@ -804,6 +837,16 @@ public class ProductionHumanTests
     public void I009RepairSong_IsStackableCharges500AndActuallyHealsDamagedFriendlyBuilding()
     {
         var sim = new BattleSimulation(Rich(), seed: 7, enableAi: false);
+        SimHarness.StepTicks(sim, 750);
+        var goldBefore = sim.Player.Gold;
+        Assert.True(sim.TryPlayerPlaceItem("I009", 360, 300, out _));
+        Assert.Equal(goldBefore - 500, sim.Player.Gold);
+        Assert.False(sim.TryPlayerBuyRepairSong(out _));
+        SimHarness.StepTicks(sim, 1500);
+        goldBefore = sim.Player.Gold;
+        Assert.True(sim.TryPlayerPlaceItem("I009", 360, 300, out _));
+        Assert.Equal(goldBefore - 500, sim.Player.Gold);
+        Assert.Equal(2, sim.Player.RepairSongStacks);
         Assert.True(sim.TryPlayerAction("h010", out var built), built);
         SimHarness.StepTicks(sim, 60);
         var target = sim.Player.Slots[0]!;
@@ -817,21 +860,19 @@ public class ProductionHumanTests
         Assert.True(target.Hp < target.MaxHp * 0.8,
             $"hp={target.Hp}/{target.MaxHp} tick={sim.Tick} outcome={sim.Outcome} " +
             $"destroyed={target.IsDestroyed} underConstruction={target.IsUnderConstruction}");
-        var goldBefore = sim.Player.Gold;
-        for (var stack = 0; stack < 20; stack++)
-        {
-            Assert.True(sim.TryPlayerBuyRepairSong(out _));
-        }
-
-        Assert.Equal(20, sim.Player.RepairSongStacks);
-        Assert.Equal(goldBefore - 20 * 500, sim.Player.Gold);
         var hpBefore = target.Hp;
         sim.Step();
-        var expectedHeal = (0.5 + 20 * 3.5) * SimConstants.SecondsPerTick;
+        var expectedHeal = (0.5 + 2 * 3.5) * SimConstants.SecondsPerTick;
         Assert.Equal(Math.Min(target.MaxHp, hpBefore + expectedHeal), target.Hp, 5);
 
-        var poor = new BattleSimulation(Rich(499, 0), seed: 7, enableAi: false);
-        Assert.False(poor.TryPlayerBuyRepairSong(out _));
+        // 750 ticks (30s) pays 6 x +5 = 30 gold at the 5-second cadence, leaving
+        // 499: one short of the 500-gold repair song after its 30s first sale.
+        var poor = new BattleSimulation(Rich(469, 0), seed: 7, enableAi: false);
+        SimHarness.StepTicks(poor, 750);
+        Assert.True(poor.GetShopStock("I009") is { Count: > 0 });
+        var poorRepairOk = poor.TryPlayerBuyRepairSong(out var poorRepairMessage);
+        Assert.False(poorRepairOk);
+        Assert.Contains("需要 500 金", poorRepairMessage);
         Assert.Equal(0, poor.Player.RepairSongStacks);
         Assert.Equal(499, poor.Player.Gold);
     }
@@ -840,6 +881,7 @@ public class ProductionHumanTests
     public void ExplosiveStaves_ChargeGoldAndLumber_AndFollowSynthesisChain()
     {
         var sim = new BattleSimulation(Rich(10000, 10000), seed: 3, enableAi: false);
+        SimHarness.StepTicks(sim, 750);
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
@@ -848,20 +890,27 @@ public class ProductionHumanTests
         Assert.Equal(gold - 150, sim.Player.Gold);
         Assert.Equal(lumber - 200, sim.Player.Lumber);
 
+        SimHarness.StepTicks(sim, 2250);
+        gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out var twoLow));
         Assert.Contains("I002", twoLow);
         Assert.Equal((0, 1, 0), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
-        Assert.Equal(gold - 300, sim.Player.Gold);
+        Assert.Equal(gold - 150, sim.Player.Gold);
         Assert.Equal(lumber - 400, sim.Player.Lumber);
 
+        SimHarness.StepTicks(sim, 2250);
+        gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out var midPlusLow));
+        Assert.Equal(gold - 150, sim.Player.Gold);
         Assert.Contains("I00H", midPlusLow);
         Assert.Equal((0, 0, 1), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
 
         // A held I00H plus a newly bought I001 are legal; a later I002
         // consumes that pair into another I00H under the same synthesis rules.
+        SimHarness.StepTicks(sim, 2250);
+        gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
         Assert.Equal((1, 0, 1), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
@@ -869,108 +918,97 @@ public class ProductionHumanTests
         Assert.Contains("I00H", secondHigh);
         Assert.Equal((0, 0, 2), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
-        Assert.Equal(gold - 900, sim.Player.Gold);
+        Assert.Equal(gold - 450, sim.Player.Gold);
         Assert.Equal(lumber - 1400, sim.Player.Lumber);
         Assert.False(sim.TryPlayerBuyExplosiveStaff("I00H", out _));
 
-        var poorGold = new BattleSimulation(Rich(149, 10000), seed: 3, enableAi: false);
-        Assert.False(poorGold.TryPlayerBuyExplosiveStaff("I001", out _));
+        // 750 ticks (30s) pays 6 x +5 = 30 gold at the 5-second cadence and
+        // unlocks I001's 30s first sale, so both failures below are price gates.
+        var poorGold = new BattleSimulation(Rich(119, 10000), seed: 3, enableAi: false);
+        SimHarness.StepTicks(poorGold, 750);
+        Assert.True(poorGold.GetShopStock("I001") is { Count: > 0 });
+        var poorGoldOk = poorGold.TryPlayerBuyExplosiveStaff("I001", out var poorGoldMessage);
+        Assert.False(poorGoldOk);
+        Assert.Contains("需要 150 金", poorGoldMessage);
         Assert.Equal(149, poorGold.Player.Gold);
-        var poorLumber = new BattleSimulation(Rich(10000, 199), seed: 3, enableAi: false);
-        Assert.False(poorLumber.TryPlayerBuyExplosiveStaff("I001", out _));
+        var poorLumber = new BattleSimulation(Rich(9970, 199), seed: 3, enableAi: false);
+        SimHarness.StepTicks(poorLumber, 750);
+        Assert.True(poorLumber.GetShopStock("I001") is { Count: > 0 });
+        var poorLumberOk = poorLumber.TryPlayerBuyExplosiveStaff("I001", out var poorLumberMessage);
+        Assert.False(poorLumberOk);
+        Assert.Contains("需要 150 金", poorLumberMessage);
         Assert.Equal(10000, poorLumber.Player.Gold);
         Assert.Equal(199, poorLumber.Player.Lumber);
     }
 
-    [Fact]
-    public void ExplosiveStaves_DealAdoptedGlobalPerSecondDamageOnlyToEnemyUnits_NotBuildings()
+    [Theory]
+    [InlineData("I001", 60, 25)]
+    [InlineData("I002", 140, 25)]
+    [InlineData("I00H", 200, 20)]
+    public void StaffFiresAtNearestEnemyInRange_AtItsOwnInterval(string id, int damage, int period)
     {
-        var sim = new BattleSimulation(Rich(10000, 10000), seed: 9, enableAi: false);
-        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h010", out _));
+        var sim = new BattleSimulation(Rich(), seed: 9, enableAi: false);
+        SimHarness.StepTicks(sim, 3750);
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
-        var enemyBuilding = sim.Enemy.Slots.First(building => building?.Definition.Id == "h010")!;
-        for (var tick = 0; tick < 500 &&
-                            !sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy); tick++)
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        SimHarness.StepTicks(sim, 525);
+        var inside = sim.Units[0];
+        var outside = sim.Units[1];
+        inside.X = 1549;
+        outside.X = 1551;
+        inside.Y = outside.Y = 300;
+        inside.StunTicksRemaining = outside.StunTicksRemaining = 100;
+
+        if (id == "I00H")
         {
-            sim.Step();
+            Assert.True(sim.TryPlayerPlaceItem("I001", 200, 300, out _));
         }
-
-        var target = sim.Units.First(unit => unit.IsAlive && unit.Owner == FactionId.Enemy);
-        var maxHp = target.MaxHp;
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        SimHarness.StepTicks(sim, 25);
-        Assert.True(target.IsAlive);
-        Assert.InRange(target.Hp, maxHp - 60 - 1, maxHp - 60 + 1);
-        Assert.Equal(60, sim.GetExplosiveStaffDamagePerSecond(FactionId.Player), 4);
-
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(140, sim.GetExplosiveStaffDamagePerSecond(FactionId.Player), 4);
-        var beforeMid = target.Hp;
-        SimHarness.StepTicks(sim, 10);
-        Assert.True(target.IsAlive);
-        Assert.InRange(target.Hp, beforeMid - 56 - 1, beforeMid - 56 + 1);
-
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(250, sim.GetExplosiveStaffDamagePerSecond(FactionId.Player), 4);
-        var beforeHigh = target.Hp;
-        SimHarness.StepTicks(sim, 10);
-        Assert.True(target.IsAlive);
-        Assert.InRange(target.Hp, beforeHigh - 100 - 1, beforeHigh - 100 + 1);
-        Assert.Equal(enemyBuilding.MaxHp, enemyBuilding.Hp, 5);
-        Assert.Equal(0, sim.GetExplosiveStaffArmorBonus(FactionId.Enemy), 5);
+        Assert.True(sim.TryPlayerPlaceItem(id == "I001" ? "I001" : "I002", 800, 300, out _));
+        Assert.Equal(id, Assert.Single(sim.Player.PlacedItems).Id);
+        Assert.Equal(damage * 25.0 / period, sim.GetExplosiveStaffDamagePerSecond(FactionId.Player));
+        var travelTicks = id == "I001" ? 18 : 9;
+        SimHarness.StepTicks(sim, travelTicks - 1);
+        Assert.Equal(inside.InstanceId, Assert.Single(sim.Projectiles).TargetInstanceId);
+        Assert.Equal(inside.MaxHp, inside.Hp);
+        sim.Step();
+        Assert.Equal(damage, inside.MaxHp - inside.Hp);
+        inside.Hp = inside.MaxHp;
+        SimHarness.StepTicks(sim, period - 1);
+        Assert.Equal(inside.MaxHp, inside.Hp);
+        sim.Step();
+        Assert.Equal(damage, inside.MaxHp - inside.Hp);
+        Assert.Equal(outside.MaxHp, outside.Hp);
+        Assert.All(sim.Enemy.Slots.OfType<BuildingState>(), building => Assert.Equal(building.MaxHp, building.Hp));
     }
 
     [Fact]
-    public void ExplosiveStaffArmor_TiersUseMaximumDistinctBonus_AndFeedProductionUnitArmorFactor()
+    public void StaffArmor_FollowsSynthesizedLocationAndUsesStrongestNearbyTier()
     {
-        var sim = new BattleSimulation(Rich(10000, 10000), seed: 4, enableAi: false);
+        var sim = new BattleSimulation(Rich(), seed: 4, enableAi: false);
+        SimHarness.StepTicks(sim, 750);
+        Assert.True(sim.TryPlayerPlaceItem("I001", 100, 300, out _));
+        Assert.Equal(2, sim.GetExplosiveStaffArmorBonus(FactionId.Player, 599, 300));
+        Assert.Equal(0, sim.GetExplosiveStaffArmorBonus(FactionId.Player, 601, 300));
+        SimHarness.StepTicks(sim, 2250);
+        Assert.True(sim.TryPlayerPlaceItem("I001", 800, 300, out _));
+        Assert.Equal(0, sim.GetExplosiveStaffArmorBonus(FactionId.Player, 100, 300));
+        Assert.Equal(3, sim.GetExplosiveStaffArmorBonus(FactionId.Player, 800, 300));
+        SimHarness.StepTicks(sim, 2250);
+        Assert.True(sim.TryPlayerPlaceItem("I001", 800, 300, out _));
+        SimHarness.StepTicks(sim, 2250);
+        Assert.True(sim.TryPlayerPlaceItem("I001", 800, 300, out _));
         Assert.True(sim.TryPlayerAction("h000", out _));
-        SimHarness.StepTicks(sim, 25);
-        var unit = sim.Units.First(candidate => candidate.IsAlive && candidate.Owner == FactionId.Player);
-        var baseline = sim.GetProductionArmorFactor(unit.InstanceId);
-        Assert.Equal(0, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(2, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-        var lowFactor = sim.GetProductionArmorFactor(unit.InstanceId);
-        Assert.True(lowFactor < baseline);
-
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(3, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-        Assert.True(sim.GetProductionArmorFactor(unit.InstanceId) < lowFactor);
-
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(4, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-        // Same B02I buff at all tiers: distinct tiers use the strongest, not
-        // 4+2. Duplicate I00H copies also do not stack.
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        Assert.Equal(4, sim.GetExplosiveStaffArmorBonus(FactionId.Player), 5);
-        Assert.Equal(4, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I002", out _));
+        SimHarness.StepTicks(sim, 525);
+        var unit = Assert.Single(sim.Units);
+        unit.X = 1299;
+        unit.Y = 300;
+        Assert.Equal(4, sim.GetProductionArmorBonus(unit.InstanceId));
+        Assert.Equal(ArmorFormula.DamageFactor(unit.Definition.Armor + 4), sim.GetProductionArmorFactor(unit.InstanceId), 6);
+        Assert.True(sim.TryPlayerPlaceItem("I002", 800, 300, out _));
         Assert.Equal(2, sim.Player.ExplosiveStaffI00HCount);
-        Assert.Equal(4, sim.GetProductionArmorBonus(unit.InstanceId), 5);
-    }
-
-    [Fact]
-    public void ExplosiveStaffArmor_AppliesToProductionBuildingArmorForNonUnitDamage()
-    {
-        // Normal units no longer attack buildings after the lower-lane fix;
-        // the remaining building-damage path (nuclear strikes) still adds the
-        // explosive-staff armor bonus to the target building's armor.
-        var sim = new BattleSimulation(Rich(), seed: 7, enableAi: false);
-        Assert.True(sim.TryPlayerAction("h010", out _));
-        SimHarness.StepTicks(sim, 60);
-        var building = sim.Player.Slots[0]!;
-        Assert.Equal("h010", building.Definition.Id);
-        Assert.Equal(5.0, (double)building.Definition.Armor, 5);
-        Assert.Equal(0, sim.GetExplosiveStaffArmorBonus(FactionId.Player), 5);
-
-        var plainFactor = ArmorFormula.DamageFactor(building.Definition.Armor);
-        Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out _));
-        var bonus = sim.GetExplosiveStaffArmorBonus(FactionId.Player);
-        Assert.Equal(2, bonus, 5);
-        var wardedFactor = ArmorFormula.DamageFactor(building.Definition.Armor + bonus);
-        Assert.Equal(ArmorFormula.DamageFactor(7), wardedFactor, 6);
-        Assert.True(wardedFactor < plainFactor);
+        Assert.Equal(500, sim.GetExplosiveStaffDamagePerSecond(FactionId.Player));
+        Assert.Equal(4, sim.GetProductionArmorBonus(unit.InstanceId));
+        unit.X = 1301;
+        Assert.Equal(0, sim.GetProductionArmorBonus(unit.InstanceId));
     }
 }

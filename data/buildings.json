@@ -3577,7 +3577,7 @@
       ],
       "previous_building_id": "h07L",
       "spawn_unit_id": "n02G",
-      "is_p_flagged": false,
+      "is_p_flagged": true,
       "tip": "升級成 暗影庭園 [R]",
       "ubertip": "傳說建築\n訓練: 阿爾法\n\n阿爾法:\n攻擊: 混沌 (550 rng, 120 dps)\n裝甲: 輕甲 (7)\n生命值: 1200\n能力:\n-免疫\n-傳奇法術抗性 (70%)\n-靈動 (40%閃避)\n-噬魔 (100法力)\n-Atomic (650傷害)\n-影襲 (575傷害)\n-刺心 (20%,2倍傷害)\n\n您必須先關閉單位生產才能升級！"
     },

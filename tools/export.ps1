@@ -146,6 +146,7 @@ try {
         'units.json',
         'damage_matrix.json',
         'human_production.json',
+        'nightelf_production.json',
         'm1\human_mirror.json'
     )
     foreach ($relative in $runtimeDataFiles) {

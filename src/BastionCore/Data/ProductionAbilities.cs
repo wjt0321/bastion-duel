@@ -12,7 +12,11 @@ public sealed record AutoHealRule(
     double HealAmount,
     double CooldownSeconds,
     double ManaCost,
-    double Range);
+    double Range)
+{
+    /// <summary>Canonical target tokens from abilities.json (for Ahea: organic etc.).</summary>
+    public IReadOnlyList<string> Targets { get; init; } = Array.Empty<string>();
+}
 
 public sealed record InnerFireRule(
     string AbilityId,
@@ -33,6 +37,7 @@ public sealed record MagicBurstRule(
     string AbilityId,
     double CooldownSeconds,
     double ManaCost,
+    double TriggerRange,
     double Radius,
     double Damage);
 
@@ -41,10 +46,7 @@ public sealed record RangedDamageAuraRule(
     double Radius,
     double BonusFraction);
 
-public sealed record ManaRegenAuraRule(
-    string AbilityId,
-    double Radius,
-    double ManaPerSecond);
+public sealed record ManaRegenAuraRule(string AbilityId, double ManaPerSecond);
 
 /// <summary>
 /// Additional full-human mechanics that are not part of the historical
@@ -61,6 +63,8 @@ public sealed record ProductionUnitAbilities(
     RangedDamageAuraRule? RangedDamageAura,
     ManaRegenAuraRule? ManaRegenAura)
 {
+    public ScriptedCastRule? ScriptedCast { get; init; }
+
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
 
@@ -73,6 +77,7 @@ public static class ProductionAbilityLoader
     {
         var document = GameDataLoader.ReadDocument<AbilitiesDocument>(abilitiesPath);
         var builders = new Dictionary<string, Builder>(StringComparer.Ordinal);
+        var usedScriptedCasts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
             if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab") ||
@@ -110,7 +115,10 @@ public static class ProductionAbilityLoader
                             RequiredRange(level, "A", 0.0, double.MaxValue, dto.Id),
                             RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
                             RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
-                            RequiredPositive(level.Range, "Range", dto.Id));
+                            RequiredPositive(level.Range, "Range", dto.Id))
+                        {
+                            Targets = NormalizeTargets(level.Targets),
+                        };
                         break;
                     case "Ainf":
                         builder.InnerFire = new InnerFireRule(
@@ -130,10 +138,24 @@ public static class ProductionAbilityLoader
                             RequiredPositive(level.Range, "Range", dto.Id));
                         break;
                     case "ANpa":
+                        if (production.ScriptedCasts.TryGetValue(dto.Id, out var scripted))
+                        {
+                            if (scripted.TriggeredCode != "AEer")
+                            {
+                                throw new InvalidDataException(
+                                    $"Production scripted cast '{dto.Id}' has unsupported triggered code '{scripted.TriggeredCode}'.");
+                            }
+
+                            builder.ScriptedCast = scripted;
+                            usedScriptedCasts.Add(dto.Id);
+                            break;
+                        }
+
                         builder.MagicBurst = new MagicBurstRule(
                             dto.Id,
                             RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
                             RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
+                            RequiredPositive(level.Range, "Range", dto.Id),
                             RequiredPositive(production.MagicBurstRadius, "magic_burst_radius", dto.Id),
                             RequiredPositive(production.MagicBurstDamage, "magic_burst_damage", dto.Id));
                         break;
@@ -144,18 +166,37 @@ public static class ProductionAbilityLoader
                             RequiredRange(level, "A", 0.0, 10.0, dto.Id));
                         break;
                     case "AHab":
+                        if (level.Targets?.Contains("self", StringComparer.OrdinalIgnoreCase) != true)
+                        {
+                            throw new InvalidDataException($"Expected a self-only mana bonus for '{dto.Id}'.");
+                        }
                         builder.ManaRegenAura = new ManaRegenAuraRule(
                             dto.Id,
-                            RequiredPositive(production.ManaAuraRadius, "mana_aura_radius", dto.Id),
-                            RequiredPositive(production.ManaAuraManaPerSecond, "mana_aura_mana_per_second", dto.Id));
+                            RequiredRange(level, "A", 0.0, double.MaxValue, dto.Id));
                         break;
                 }
+            }
+        }
+
+        foreach (var castId in production.ScriptedCasts.Keys)
+        {
+            if (!usedScriptedCasts.Contains(castId))
+            {
+                throw new InvalidDataException(
+                    $"Production scripted cast '{castId}' does not match any ANpa ability on this slice's units.");
             }
         }
 
         return new ReadOnlyDictionary<string, ProductionUnitAbilities>(
             builders.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), StringComparer.Ordinal));
     }
+
+    private static IReadOnlyList<string> NormalizeTargets(IEnumerable<string>? targets) =>
+        Array.AsReadOnly((targets ?? Array.Empty<string>())
+            .Select(target => target.Trim().ToLowerInvariant())
+            .Where(target => target.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray());
 
     private static double RequiredPositive(double? value, string field, string abilityId) =>
         value is > 0 && double.IsFinite(value.Value)
@@ -188,8 +229,12 @@ public static class ProductionAbilityLoader
         public MagicBurstRule? MagicBurst { get; set; }
         public RangedDamageAuraRule? RangedDamageAura { get; set; }
         public ManaRegenAuraRule? ManaRegenAura { get; set; }
+        public ScriptedCastRule? ScriptedCast { get; set; }
 
         public ProductionUnitAbilities Build() =>
-            new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura);
+            new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
+            {
+                ScriptedCast = ScriptedCast,
+            };
     }
 }

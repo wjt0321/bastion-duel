@@ -42,7 +42,9 @@ public sealed partial class BattleSimulation
     public const int ExplosiveStaffI002LumberCost = 600;
     public const double ExplosiveStaffI002DamagePerSecond = 140;
     public const double ExplosiveStaffI002ArmorBonus = 3;
-    public const double ExplosiveStaffI00HDamagePerSecond = 250;
+    public const double ExplosiveStaffI00HShotDamage = 200;
+    public const double ExplosiveStaffI00HIntervalSeconds = 0.8;
+    public const double ExplosiveStaffI00HDamagePerSecond = ExplosiveStaffI00HShotDamage / ExplosiveStaffI00HIntervalSeconds;
     public const double ExplosiveStaffI00HArmorBonus = 4;
     public const int HealingScrollGoldCost = 150;
     public const double HealingScrollRadius = 1000;
@@ -70,26 +72,8 @@ public sealed partial class BattleSimulation
     /// <summary>I00J uses its own ANef cooldown group even though it shares A02H.</summary>
     public bool TryPlayerUseLightningJade(out string message) => TryUseLightningJade(Player, out message);
 
-    /// <summary>I009 is non-usable and explicitly stackable; each purchase adds one 3.5 HP/s building-healing aura.</summary>
-    public bool TryPlayerBuyRepairSong(out string message)
-    {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
-        {
-            message = "当前对局不能购买修理之歌。";
-            return false;
-        }
-
-        if (Player.Gold < RepairSongGoldCost)
-        {
-            message = $"修理之歌需要{RepairSongGoldCost}金。";
-            return false;
-        }
-
-        Player.Gold -= RepairSongGoldCost;
-        Player.RepairSongStacks++;
-        message = $"已购入修理之歌第{Player.RepairSongStacks}层：友方建筑每秒回复+{RepairSongHealingPerSecond:0.0}生命，可叠加；本工程按全局建筑治疗采用。";
-        return true;
-    }
+    public bool TryPlayerBuyRepairSong(out string message) =>
+        TryPlayerPlaceItem("I009", BattleGeometry.PlayerSpawnX, BattleGeometry.LaneSplitY, out message);
 
     /// <summary>
     /// I00C grants a one-time 400-gold permanent +9 to friendly unit weapon
@@ -117,6 +101,10 @@ public sealed partial class BattleSimulation
             return false;
         }
 
+        if (!TakeStock("I00C", out message))
+        {
+            return false;
+        }
         Player.Gold -= MineItemGoldCost;
         Player.HasMineItem = true;
         message = $"已购入地雷I00C：本作采用全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}，对敌方单位与主堡生效；爆炸效果不实装。";
@@ -140,11 +128,11 @@ public sealed partial class BattleSimulation
 
     /// <summary>
     /// Compact direct-use form of I00F/A0BI. The spell pool has one entry
-    /// only (A0BH), so there is no randomness. This shop adopts: pay 325
-    /// gold, consume immediately, center on the oldest enemy unit (no
-    /// point-target picker here), then resolve three waves of 100,000,000
-    /// damage in an area of 900 as spell damage. Cast range, mana cost and
-    /// one-use A0BH cooldown are not simulated.
+    /// only (A0BH), so there is no randomness. The shop applies its own stock
+    /// timing and casts directly on purchase: pay 325 gold, consume immediately,
+    /// center on the oldest enemy unit (no point-target picker here), then
+    /// resolve three waves of 100,000,000 damage in an area of 900 as spell
+    /// damage. Cast range, mana cost and one-use A0BH cooldown are not simulated.
     /// </summary>
     public bool TryPlayerUseSpellbook(out string message)
     {
@@ -180,6 +168,10 @@ public sealed partial class BattleSimulation
             return dx * dx + dy * dy <= radiusSquared + 1e-9;
         }).ToList();
 
+        if (!TakeStock("I00F", out message))
+        {
+            return false;
+        }
         Player.Gold -= SpellbookI00FGoldCost;
         Player.SpellbookPurchases++;
         Player.SpellbookUses++;
@@ -230,8 +222,7 @@ public sealed partial class BattleSimulation
     /// point. It heals friendly units in area 1000 for 400 HP and 150 mana
     /// and grants +8 armor for 30 seconds (BuffID B01C, Cool1=60).
     /// Adopted compact entry: 150 gold per use, point picked on the map, no
-    /// inventory stock/regen or 60 second item cooldown, and a cast needs at
-    /// least one living friendly unit in the area so a miss never charges.
+    /// backpack. Charges consume one stocked scroll only on a successful cast.
     /// </summary>
     public bool TryPlayerUseHealingScroll(double x, double y, out string message)
     {
@@ -274,6 +265,10 @@ public sealed partial class BattleSimulation
             return false;
         }
 
+        if (!TakeStock("I005", out message))
+        {
+            return false;
+        }
         Player.Gold -= HealingScrollGoldCost;
         Player.HealingScrollUses++;
         var expiresAtTick = Tick + ToTicks(HealingScrollDurationSeconds);
@@ -300,66 +295,15 @@ public sealed partial class BattleSimulation
     /// </summary>
     public bool TryPlayerBuyExplosiveStaff(string itemId, out string message)
     {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (itemId is not ("I001" or "I002"))
         {
-            message = "当前对局不能购买爆破法杖。";
+            message = "I00H 只能通过合成获得。";
             return false;
         }
-
-        var (goldCost, lumberCost, name) = itemId switch
-        {
-            "I001" => (ExplosiveStaffI001GoldCost, ExplosiveStaffI001LumberCost, "I001爆破法杖"),
-            "I002" => (ExplosiveStaffI002GoldCost, ExplosiveStaffI002LumberCost, "I002強效爆破法杖"),
-            _ => (0, 0, ""),
-        };
-        if (goldCost <= 0)
-        {
-            message = "未知的爆破法杖；I00H只能通过合成获得。";
-            return false;
-        }
-
-        if (Player.Gold < goldCost || Player.Lumber < lumberCost)
-        {
-            message = $"{name}需要{goldCost}金、{lumberCost}木。";
-            return false;
-        }
-
-        Player.Gold -= goldCost;
-        Player.Lumber -= lumberCost;
-        var synthesized = "";
-        if (itemId == "I001")
-        {
-            Player.ExplosiveStaffI001Count++;
-            if (Player.ExplosiveStaffI002Count > 0)
-            {
-                Player.ExplosiveStaffI001Count--;
-                Player.ExplosiveStaffI002Count--;
-                Player.ExplosiveStaffI00HCount++;
-                synthesized = " 合成：I001+I002已消耗並合成至尊爆破法杖I00H！";
-            }
-            else if (Player.ExplosiveStaffI001Count >= 2)
-            {
-                Player.ExplosiveStaffI001Count -= 2;
-                Player.ExplosiveStaffI002Count++;
-                synthesized = " 合成：2×I001已消耗並合成強效爆破法杖I002！";
-            }
-        }
-        else
-        {
-            Player.ExplosiveStaffI002Count++;
-            if (Player.ExplosiveStaffI001Count > 0)
-            {
-                Player.ExplosiveStaffI001Count--;
-                Player.ExplosiveStaffI002Count--;
-                Player.ExplosiveStaffI00HCount++;
-                synthesized = " 合成：I001+I002已消耗並合成至尊爆破法杖I00H！";
-            }
-        }
-
-        message = $"已花{goldCost}金、{lumberCost}木購入{name}；持有 I001×{Player.ExplosiveStaffI001Count}、I002×{Player.ExplosiveStaffI002Count}、I00H×{Player.ExplosiveStaffI00HCount}。{synthesized}";
-        return true;
+        return TryPlayerPlaceItem(itemId, BattleGeometry.PlayerSpawnX, BattleGeometry.LaneSplitY, out message);
     }
 
+    /// <summary>Combined base DPS when every placed staff covers the same target.</summary>
     public double GetExplosiveStaffDamagePerSecond(FactionId owner)
     {
         if (!_slice.IsProduction)
@@ -368,14 +312,13 @@ public sealed partial class BattleSimulation
         }
 
         var faction = GetFaction(owner);
-        return (faction.ExplosiveStaffI001Count > 0 ? ExplosiveStaffI001DamagePerSecond : 0.0) +
-               (faction.ExplosiveStaffI002Count > 0 ? ExplosiveStaffI002DamagePerSecond : 0.0) +
-               (faction.ExplosiveStaffI00HCount > 0 ? ExplosiveStaffI00HDamagePerSecond : 0.0);
+        return faction.ExplosiveStaffI001Count * ExplosiveStaffI001DamagePerSecond +
+               faction.ExplosiveStaffI002Count * ExplosiveStaffI002DamagePerSecond +
+               faction.ExplosiveStaffI00HCount * ExplosiveStaffI00HDamagePerSecond;
     }
 
     /// <summary>
-    /// All three tiers use buff B02I. Adopted value: distinct tiers do not
-    /// sum; the strongest currently held tier's armor bonus applies.
+    /// Inventory maximum. Combat checks actual coverage with the coordinate overload.
     /// </summary>
     public double GetExplosiveStaffArmorBonus(FactionId owner)
     {
@@ -428,6 +371,10 @@ public sealed partial class BattleSimulation
             return false;
         }
 
+        if (!TakeStock(itemId, out message))
+        {
+            return false;
+        }
         Player.Gold -= cost;
         var expires = Tick + ToTicks(TimedAttackAuraSeconds);
         if (itemId == "I008")
@@ -500,13 +447,17 @@ public sealed partial class BattleSimulation
             return false;
         }
 
+        if (!TakeStock(itemId, out message))
+        {
+            return false;
+        }
         Player.Gold -= cost;
         Player.GrantPassiveItem(itemId);
         message = itemId switch
         {
             "I003" => $"{name}已启用：全图友军单位攻击伤害+33%，不可叠加。",
             "I00A" => $"{name}已启用：全图友军单位移动速度+15%、攻击速度+30%，不可叠加。",
-            "I00E" => $"{name}已启用：友方魔法单位法力恢复+12%，不可叠加。",
+            "I00E" => $"{name}已启用，友方建筑回蓝 +12%。",
             _ => $"{name}已启用：所有敌方单位护甲-5，不可叠加。",
         };
         if (Player.HasPassiveItem("I003") && Player.HasPassiveItem("I00A") &&
@@ -610,6 +561,10 @@ public sealed partial class BattleSimulation
         var boughtNow = false;
         if (!ownsOrb)
         {
+            if (!TakeStock(useJade ? "I00J" : "I006", out message))
+            {
+                return false;
+            }
             faction.Gold -= LightningBallGoldCost;
             if (useJade)
             {
@@ -657,9 +612,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var rules = target.Definition.Abilities;
-        var factor = rules.Defense?.MagicSpellDamageFactor ?? 1.0;
-        DamageUnit(target, AbilityRules.ApplySpellResistance(rawDamage * factor, rules), attackerOwner);
+        DamageUnit(target, ResolveSpellDamage(target, rawDamage), attackerOwner);
     }
 
     private void UpdateItemCooldowns()
@@ -687,41 +640,6 @@ public sealed partial class BattleSimulation
         if (Enemy.LightningJadeCooldownTicksRemaining > 0)
         {
             Enemy.LightningJadeCooldownTicksRemaining--;
-        }
-    }
-
-    /// <summary>
-    /// Apxf item auras are global here (the abstraction has no carrier
-    /// position). Continuous per-tick application equals the audited
-    /// 60/140/250 damage per second; only enemy units are eligible.
-    /// </summary>
-    private void ApplyExplosiveStaffAuras()
-    {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
-        {
-            return;
-        }
-
-        foreach (var faction in new[] { Player, Enemy })
-        {
-            var damagePerSecond = GetExplosiveStaffDamagePerSecond(faction.Id);
-            if (damagePerSecond <= 0)
-            {
-                continue;
-            }
-
-            foreach (var target in _units)
-            {
-                if (!target.IsAlive || target.Owner == faction.Id)
-                {
-                    continue;
-                }
-
-                // The data does not define a damage school for Apxf.
-                // Adopted value: direct damage, no armor or spell-resistance
-                // modifier; kills use normal bounty/stats.
-                DamageUnit(target, damagePerSecond * SimConstants.SecondsPerTick, faction.Id);
-            }
         }
     }
 }

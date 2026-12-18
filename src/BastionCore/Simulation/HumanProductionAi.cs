@@ -15,7 +15,16 @@ public sealed partial class BattleSimulation
         "h000", "h003", "h037", "h006", "h015", "h004", "h00K", "h000",
         "h003", "h006", "h015", "h05G", "h008", "h010", "h001",
     };
-    private readonly List<string> _productionAiRemainingRoots = new(ProductionAiRootPlan);
+    private readonly List<string> _productionAiRemainingRoots;
+    private string ProductionAiFallbackRootId => _enemySlice.AiPlan?.FallbackRootId ?? "h000";
+
+    private bool IsTechLocked(BuildingDefinition definition)
+    {
+        var production = _enemySlice.ProductionRules;
+        return production is not null &&
+               (production.EnforceTechRequirements || IsTechModeEnabled) &&
+               Enemy.TechLevel < definition.RequiredTechLevel;
+    }
 
     private sealed record ProductionAiDecision(
         BuildingDefinition Definition,
@@ -25,7 +34,44 @@ public sealed partial class BattleSimulation
         int? PlanIndex = null);
 
     /// <summary>Gold sink: spend 1000 gold for one permanent food cap, at most nine successful purchases.</summary>
-    public bool TryPlayerBuyFoodIncrease(out string message) => TryBuyFoodIncrease(Player, out message);
+    public const int FoodPurchaseCost = 1000;
+    public const int FoodPurchaseLimit = 9;
+
+    public bool CanPlayerBuyFoodIncrease(out string message)
+    {
+        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        {
+            message = "当前无法购买食物补给。";
+            return false;
+        }
+
+        if (Player.FoodPurchases >= FoodPurchaseLimit)
+        {
+            message = $"食物补给已达{FoodPurchaseLimit}次上限。";
+            return false;
+        }
+
+        if (Player.Gold < FoodPurchaseCost)
+        {
+            message = $"金币不足，需要{FoodPurchaseCost}金。";
+            return false;
+        }
+
+        message = "可购买";
+        return true;
+    }
+
+    public bool TryPlayerBuyFoodIncrease(out string message)
+    {
+        if (!CanPlayerBuyFoodIncrease(out message))
+        {
+            return false;
+        }
+
+        PurchaseFood(Player);
+        message = $"已花费{FoodPurchaseCost}金，食物上限提高到{Player.FoodCap}。";
+        return true;
+    }
 
     /// <summary>
     /// Automatic gold/lumber exchange. Both guards are evaluated from the
@@ -36,9 +82,9 @@ public sealed partial class BattleSimulation
 
     private bool TryPurchaseWood(FactionState faction, out string message)
     {
-        if (!_slice.IsProduction)
+        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
         {
-            message = "当前规则没有金币购木。";
+            message = "当前无法购木。";
             return false;
         }
 
@@ -70,33 +116,11 @@ public sealed partial class BattleSimulation
         return true;
     }
 
-    private bool TryBuyFoodIncrease(FactionState faction, out string message)
+    private static void PurchaseFood(FactionState faction)
     {
-        if (!_slice.IsProduction)
-        {
-            message = "当前规则没有食物补給。";
-            return false;
-        }
-
-        if (faction.FoodPurchases >= 9)
-        {
-            message = "食物补给已达9次上限。";
-            return false;
-        }
-
-        // The rule checks gold > 500 then subtracts 1000. Preserve
-        // this inconsistent guard rather than "correcting" it.
-        if (faction.Gold <= 500)
-        {
-            message = "食物补给要求金币严格大于500（随后扣1000金）；当前无法购买。";
-            return false;
-        }
-
-        faction.Gold -= 1000;
+        faction.Gold -= FoodPurchaseCost;
         faction.FoodCap++;
         faction.FoodPurchases++;
-        message = $"已扣1000金，将食物上限提高到{faction.FoodCap}（第{faction.FoodPurchases}次，最多9次）。";
-        return true;
     }
 
     private ProductionAiDecision? ChooseProductionAiAction(bool onlyAffordable = false)
@@ -117,7 +141,7 @@ public sealed partial class BattleSimulation
                 }
                 else
                 {
-                    var fallback = CreateProductionAiRootDecision(_data.GetBuilding("h000"), null);
+                    var fallback = CreateProductionAiRootDecision(_data.GetBuilding(ProductionAiFallbackRootId), null);
                     if (fallback is not null)
                     {
                         return fallback;
@@ -134,7 +158,7 @@ public sealed partial class BattleSimulation
                 {
                     var candidate = _data.GetBuilding(_productionAiRemainingRoots[index]);
                     var needsFood = candidate.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-                    if (needsFood || !CanAfford(Enemy, candidate))
+                    if (needsFood || !CanAfford(Enemy, candidate) || IsTechLocked(candidate))
                     {
                         continue;
                     }
@@ -148,8 +172,8 @@ public sealed partial class BattleSimulation
 
                 if (_productionAiRemainingRoots.Count == 0)
                 {
-                    var fallback = _data.GetBuilding("h000");
-                    if (CanAfford(Enemy, fallback))
+                    var fallback = _data.GetBuilding(ProductionAiFallbackRootId);
+                    if (CanAfford(Enemy, fallback) && !IsTechLocked(fallback))
                     {
                         var affordable = CreateProductionAiRootDecision(fallback, null);
                         if (affordable is not null)
@@ -177,7 +201,7 @@ public sealed partial class BattleSimulation
             if (completed.Slot is not null)
             {
                 var needsFood = upgrade.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-                if (onlyAffordable && (!CanAfford(Enemy, upgrade) || needsFood))
+                if (onlyAffordable && (!CanAfford(Enemy, upgrade) || needsFood || IsTechLocked(upgrade)))
                 {
                     continue;
                 }
@@ -203,6 +227,21 @@ public sealed partial class BattleSimulation
 
     private IEnumerable<string?> ProductionAiUpgradeOrder()
     {
+        if (_enemySlice.AiPlan is not null)
+        {
+            foreach (var id in _enemySlice.AiEconomy.GrowthUpgradeIds)
+            {
+                yield return id;
+            }
+
+            foreach (var id in _enemySlice.AiEconomy.LateUpgradeIds)
+            {
+                yield return id;
+            }
+
+            yield break;
+        }
+
         if (Enemy.Slots.Any(slot => slot?.Definition.Id == "h000" && !slot.IsUnderConstruction))
         {
             yield return "h039";
@@ -283,7 +322,7 @@ public sealed partial class BattleSimulation
 
     private bool IsProductionAiDecisionReady(ProductionAiDecision decision)
     {
-        if (!CanAfford(Enemy, decision.Definition))
+        if (!CanAfford(Enemy, decision.Definition) || IsTechLocked(decision.Definition))
         {
             return false;
         }
@@ -291,7 +330,8 @@ public sealed partial class BattleSimulation
         // RunProductionAi only buys food while keeping a >1000 gold buffer;
         // below that a food-gated legendary is treated as waiting so other
         // affordable plan entries can still be built meanwhile.
-        return !decision.NeedsFoodPurchase || Enemy.Gold > 1000;
+        return !decision.NeedsFoodPurchase ||
+               (Enemy.Gold > FoodPurchaseCost && Enemy.FoodPurchases < FoodPurchaseLimit);
     }
 
     private int? FirstEmptyProductionAiSlot(BattleLane lane)
@@ -343,15 +383,9 @@ public sealed partial class BattleSimulation
 
         if (decision.NeedsFoodPurchase)
         {
-            if (TryBuyFoodIncrease(Enemy, out _))
-            {
-                return;
-            }
-
-            if (Enemy.Gold <= 1000)
-            {
-                return;
-            }
+            // IsProductionAiDecisionReady has checked both the AI reserve and the purchase cap.
+            PurchaseFood(Enemy);
+            return;
         }
 
         var definition = decision.Definition;
@@ -408,7 +442,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (definition.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap)
+            if ((definition.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap) || IsTechLocked(definition))
             {
                 continue;
             }
@@ -422,8 +456,8 @@ public sealed partial class BattleSimulation
 
         if (_productionAiRemainingRoots.Count == 0 && emptySlotCount > 0)
         {
-            var fallback = _data.GetBuilding("h000");
-            if (fallback.LumberCost <= Enemy.Lumber && !fallback.IsLegendary)
+            var fallback = _data.GetBuilding(ProductionAiFallbackRootId);
+            if (fallback.LumberCost <= Enemy.Lumber && !fallback.IsLegendary && !IsTechLocked(fallback))
             {
                 var decision = CreateProductionAiRootDecision(fallback, null);
                 if (decision is not null)
@@ -452,7 +486,7 @@ public sealed partial class BattleSimulation
             }
 
             var needsFood = upgrade.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-            if (needsFood || upgrade.LumberCost > Enemy.Lumber)
+            if (needsFood || upgrade.LumberCost > Enemy.Lumber || IsTechLocked(upgrade))
             {
                 continue;
             }

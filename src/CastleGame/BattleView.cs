@@ -38,6 +38,10 @@ public static class UiLayout
     public static readonly int[] ActionHotkeyOrder = { 0, 2, 3, 1, 7, 8, 4, 5, 6 };
     public static readonly int[] ProductionActionHotkeyOrder = Enumerable.Range(0, 17).ToArray();
 
+    /// <summary>Sequential 1–9 / 0 / F1.. hotkey order for a production bar of the given size.</summary>
+    public static int[] ProductionHotkeyOrder(int actionCount) =>
+        Enumerable.Range(0, actionCount).ToArray();
+
     // Production bottom panel: 6 columns of building buttons on the left
     // (rows 1-2 hold the 12 upgrade-tree slots, row 3 spreads the 5
     // independent buildings across the same total width) and a 2x3 tool
@@ -89,6 +93,24 @@ public static class UiLayout
         : hotkeyOrder == 9 ? "0"
         : $"F{hotkeyOrder - 9}";
 
+    /// <summary>Formatted hotkey range for a bar with the given number of action cells.</summary>
+    public static string HotkeyHint(int actionCount)
+    {
+        if (actionCount <= 0)
+        {
+            return string.Empty;
+        }
+
+        if (actionCount <= 9)
+        {
+            return $"1–{actionCount}";
+        }
+
+        var hint = "1–9／0";
+        var functionKeyCount = actionCount - 10;
+        return functionKeyCount > 0 ? $"{hint}／F1–F{functionKeyCount}" : hint;
+    }
+
     /// <summary>
     /// Production colour families for the 17-building bar. Every upgrade
     /// chain shares one colour; standalone troop buildings and the four
@@ -105,6 +127,16 @@ public static class UiLayout
             "h00K" => UiKit.ActionFamily.ArcaneSanctum,
             "h004" => UiKit.ActionFamily.WeaponLab,
             "h008" or "h010" or "h001" or "h05G" => UiKit.ActionFamily.Support,
+            // Night Elf chains keep the same colour language: three-step
+            // hunter line, three-step shadow line, two-step moon line,
+            // two-step stone line and one colour per standalone building.
+            "h00S" or "h03D" or "h03E" => UiKit.ActionFamily.Army,
+            "h07M" or "h07L" or "h028" => UiKit.ActionFamily.Rifle,
+            "h088" or "h07D" => UiKit.ActionFamily.Church,
+            "h07O" or "h07N" => UiKit.ActionFamily.Griffin,
+            "h00B" => UiKit.ActionFamily.ArcaneSanctum,
+            "h073" => UiKit.ActionFamily.WeaponLab,
+            "h011" => UiKit.ActionFamily.Support,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -150,7 +182,9 @@ public sealed record ScrollTargetPreview(
     double CenterX,
     double CenterY,
     int AffectedUnits,
-    bool Valid);
+    bool Valid,
+    string ItemId = "I005",
+    string? Hint = null);
 
 /// <summary>
 /// Painted presentation of the simulation. It only reads BattleSimulation;
@@ -210,6 +244,8 @@ public partial class BattleView : Control
     private static readonly Color NuclearHot = Color.FromHtml("#fff3bd");
     private static readonly Color BurnMarker = Color.FromHtml("#ff9a3c");
     private static readonly Color StunMarker = Color.FromHtml("#ffe08a");
+    private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
+    private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
     private static readonly Color VisualAuraRing = new(0.98f, 0.88f, 0.58f, 0.42f);
     private static readonly Color VisualAuraGlow = new(0.98f, 0.88f, 0.58f, 0.14f);
     private static readonly Color ArmorAuraRing = new(0.55f, 0.82f, 1f, 0.16f);
@@ -301,6 +337,16 @@ public partial class BattleView : Control
             }
 
             DrawBuilding(sim, FactionId.Enemy, index, font);
+        }
+
+        foreach (var item in sim.Player.PlacedItems)
+        {
+            var center = new Vector2((float)item.X, (float)item.Y);
+            var tint = item.Id == "I009" ? UiPalette.Green : UiPalette.Accent;
+            DrawCircle(center, 13, new Color(0.04f, 0.09f, 0.13f));
+            DrawArc(center, 13, 0, Mathf.Tau, 24, tint, 2, true);
+            var symbol = item.Id switch { "I009" => "+", "I001" => "Ⅰ", "I002" => "Ⅱ", _ => "Ⅲ" };
+            DrawString(font, center + new Vector2(-12, 5), symbol, HorizontalAlignment.Center, 24, 15, tint);
         }
 
         DrawPendingPlacementGuides(sim, font);
@@ -575,6 +621,16 @@ public partial class BattleView : Control
     {
         // Generic snapshot-driven marker: BastionCore owns all projectile motion
         // and hit rules; the view only paints position and ownership.
+        foreach (var shot in sim.CannonShots)
+        {
+            var from = new Vector2((float)shot.OriginX, (float)shot.OriginY);
+            var to = new Vector2((float)shot.X, (float)shot.Y);
+            var progress = (float)(sim.Tick - shot.FiredAt) / (shot.ImpactAt - shot.FiredAt);
+            var position = from.Lerp(to, progress);
+            DrawLine(from.Lerp(to, Mathf.Max(0f, progress - 0.12f)), position, UiPalette.Accent, 3f);
+            DrawCircle(position, 6f, ProjectileCore);
+        }
+
         foreach (var projectile in sim.Projectiles)
         {
             var center = new Vector2((float)projectile.X, (float)projectile.Y);
@@ -1027,8 +1083,8 @@ public partial class BattleView : Control
             var role = definition.Id switch
             {
                 "h008" => "守护塔 · 多重射击3目标",
-                "h010" => "号角 · 友军+33%攻速",
-                "h001" => "火炮 · 越线攻城",
+                "h010" => $"号角 · {building.Mana:0.0} / 10 蓝",
+                "h001" => "火炮 · 敌方区域炮击",
                 "h05G" => "神殿 · 15%复制非传说",
                 "h012" => "财宝箱 · 收入倍率",
                 "h06K" => "核弹发射器 · 每5秒发射",
@@ -1069,13 +1125,14 @@ public partial class BattleView : Control
             rect.Size.X,
             15,
             BrightText);
-        var remaining = building.SpawnRemainingTicks * SimConstants.SecondsPerTick;
+        var remaining = Math.Ceiling(building.SpawnRemainingTicks * 10.0 / SimConstants.TicksPerSecond) / 10;
+        var spawnLabel = building.IsAutoSpawnEnabled ? "下次出兵" : "已暂停";
         DrawString(
             font,
             new Vector2(rect.Position.X, rect.Position.Y + 62f),
             sim.IsProduction
-                ? $"生命 {building.Hp:0}/{building.MaxHp:0} · 下次出兵 {remaining:0.0}s"
-                : $"下次出兵 {remaining:0.0}s",
+                ? $"生命 {building.Hp:0}/{building.MaxHp:0} · {spawnLabel} {remaining:0.0}s"
+                : $"{spawnLabel} {remaining:0.0}s",
             HorizontalAlignment.Center,
             rect.Size.X,
             sim.IsProduction ? 12 : 13,
@@ -1127,7 +1184,12 @@ public partial class BattleView : Control
     private void DrawScrollPreview(ScrollTargetPreview preview, Font font)
     {
         var center = new Vector2((float)preview.CenterX, (float)preview.CenterY);
-        var radius = (float)BattleSimulation.HealingScrollRadius;
+        var radius = (float)(preview.ItemId switch
+        {
+            "I005" => BattleSimulation.HealingScrollRadius,
+            "I009" => BattleSimulation.RepairRadius,
+            _ => BattleSimulation.ExplosiveAttackRadius,
+        });
         var color = preview.Valid ? Color.FromHtml("#72d48a") : ErrorText;
         DrawCircle(center, radius, new Color(color.R, color.G, color.B, 0.10f));
         DrawArc(center, radius, 0f, Mathf.Tau, 96, color, 3f, true);
@@ -1135,11 +1197,22 @@ public partial class BattleView : Control
         DrawLine(center + new Vector2(-18f, 0f), center + new Vector2(18f, 0f), color, 2.5f);
         DrawLine(center + new Vector2(0f, -18f), center + new Vector2(0f, 18f), color, 2.5f);
 
-        var detail = preview.Valid
+        var title = preview.ItemId switch
+        {
+            "I009" => "修理之歌 · 700 范围建筑回复",
+            "I005" => "治疗卷轴 · 半径 1000",
+            _ => "爆破法杖 · 射程 750 · 护甲半径 500",
+        };
+        if (preview.ItemId is "I001" or "I002")
+        {
+            DrawArc(center, (float)BattleSimulation.ExplosiveArmorRadius, 0f, Mathf.Tau, 96, UiPalette.Accent, 2f, true);
+        }
+
+        var detail = preview.Hint ?? (preview.Valid
             ? $"友军 {preview.AffectedUnits} 个 · 左键确认（扣治疗卷轴150金）/ 右键取消"
             : preview.AffectedUnits <= 0
                 ? "半径1000内无友方存活单位 · 左键不扣费"
-                : "金币不足150 · 左键不扣费";
+                : "金币不足150 · 左键不扣费");
         const float labelWidth = 470f;
         const float labelHeight = 58f;
         var labelX = Math.Clamp(center.X + 26f, 12f, UiLayout.Width - labelWidth - 12f);
@@ -1153,7 +1226,7 @@ public partial class BattleView : Control
         DrawString(
             font,
             new Vector2(labelX + 12f, labelY + 23f),
-            "治疗卷轴 I005 · 半径1000",
+            title,
             HorizontalAlignment.Left,
             labelWidth - 24f,
             16,
@@ -1187,16 +1260,37 @@ public partial class BattleView : Control
                 continue;
             }
 
+            var isPlayer = unit.Owner == FactionId.Player;
+            if (unit.IsStealthed && !isPlayer)
+            {
+                // Enemy wind-walk units are untargetable and hidden from the
+                // opposing view; the owner still sees their own unit dimmed.
+                continue;
+            }
+
             var (glyph, radius) = BadgeFor(unit.Definition.Id);
             var center = new Vector2((float)unit.X, (float)unit.Y);
-            var isPlayer = unit.Owner == FactionId.Player;
             var fill = isPlayer ? PlayerUnitFill : EnemyUnitFill;
             var rim = isPlayer ? PlayerUnitRim : EnemyUnitRim;
+            if (unit.IsStealthed)
+            {
+                fill = new Color(fill.R, fill.G, fill.B, fill.A * 0.45f);
+                rim = new Color(rim.R, rim.G, rim.B, rim.A * 0.55f);
+            }
 
             DrawAuraPlaceholders(unit, center, radius);
             DrawCircle(center + new Vector2(0, 3f), radius + 1.5f, Shadow);
             DrawCircle(center, radius + 2f, rim);
             DrawCircle(center, radius, fill);
+            if (unit.IsStealthed)
+            {
+                DrawArc(center, radius + 5f, 0f, Mathf.Tau, 40, StealthRing, 1.5f, true);
+            }
+
+            if (unit.IsRooted)
+            {
+                DrawArc(center, radius + 7f, 0f, Mathf.Tau, 40, RootRing, 2f, true);
+            }
             var glyphSize = radius > 25f ? 26 : 18;
             DrawString(
                 font,
@@ -1252,7 +1346,7 @@ public partial class BattleView : Control
         const float centerX = 648f;
         const float centerWidth = 624f;
         var titleText = Simulation?.IsProduction == true
-            ? "堡垒对决 · 正式生产 · 完整人族 17 项 / 13 兵种"
+            ? ProductionTitle(sim)
             : "堡垒对决 · 精简人族机制 MVP";
         if (sim.IsNuclearModeEnabled)
         {
@@ -1320,7 +1414,8 @@ public partial class BattleView : Control
         }
         else
         {
-            infoText = "快捷键 1–9／0／F1–F7 · 右键取消 · 空格暂停 · R 重开";
+            var hotkeyHint = UiLayout.HotkeyHint(sim.PlayerSlice.Buildings.Count);
+            infoText = $"快捷键 {hotkeyHint} · 右键取消 · 空格暂停 · R 重开";
             infoColor = DimText;
         }
 
@@ -1371,7 +1466,8 @@ public partial class BattleView : Control
 
         var income = sim.GetNextIncomeGold(faction);
         var resourceText = $"金 {faction.Gold}　木 {faction.Lumber}　击杀 {faction.Kills}";
-        var incomeText = $"收入 +{income}/10秒";
+        var incomeIntervalSeconds = sim.Data.Slice.IncomeIntervalSeconds;
+        var incomeText = $"收入 +{income}/{incomeIntervalSeconds:0.#}秒";
         if (isPlayer)
         {
             DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Left, columnWidth, 16, SoftText);
@@ -1393,10 +1489,11 @@ public partial class BattleView : Control
         var enemyAttackers = sim.GetProductionCastleAttackers(FactionId.Enemy);
         if (playerAttackers + enemyAttackers > 0)
         {
-            // Only units that reached the close castle assault anchor are
-            // counted. Make that order explicit: they are neither idle nor
-            // path-locked, and the castle is taking the usual hit damage.
-            statusText = $"攻城中：你方 {playerAttackers}、AI {enemyAttackers} 已抵达主堡近前并进入攻城状态（不是卡住） · " + statusText;
+            // Only units whose castle weapon is inside its legal range are
+            // counted. Ranged units fire from their own weapon range; melee
+            // units still close to their own reach. Make that order explicit:
+            // they are neither idle nor path-locked.
+            statusText = $"攻城中：你方 {playerAttackers}、AI {enemyAttackers} 已进入对主堡的武器射程并正在攻城（不是卡住） · " + statusText;
         }
 
         DrawString(
@@ -1488,10 +1585,10 @@ public partial class BattleView : Control
         }
         else if (PendingScrollName is not null)
         {
-            title = "现在：选择“治疗卷轴”落点";
-            reason = "移到要治疗的友军群，左键确认；Esc 或右键取消。";
+            title = $"现在：选择“{PendingScrollName}”落点";
+            reason = PendingScrollName == "治疗卷轴" ? "选择友军附近的位置。" : "选择己方半场内的固定位置。";
             state = "等待落点";
-            detail = "半径1000 · 左键确认";
+            detail = "左键确认 · 右键取消";
             stateColor = PlayerBlue;
         }
         else if (Advice is null)
@@ -1688,8 +1785,38 @@ public partial class BattleView : Control
             "hmtm" => ("迫", 18f),
             "h0A2" => ("重", 19f),
             "h05C" => ("神", 19f),
+            "h03B" => ("十", 21f),
+            "h03C" => ("圣", 23f),
+            "n005" => ("术", 19f),
+            "h00Y" => ("雷", 26f),
+            // Night Elf roster badges.
+            "e001" => ("猎", 18f),
+            "e003" => ("侠", 19f),
+            "e004" => ("亚", 24f),
+            "e007" => ("德", 20f),
+            "e00J" => ("长", 26f),
+            "n01Z" => ("刺", 18f),
+            "n020" => ("杀", 20f),
+            "n02G" => ("阿", 28f),
+            "e00B" => ("石", 21f),
+            "e00A" => ("山", 24f),
+            "e000" => ("龙", 18f),
+            "e00I" => ("林", 18f),
+            "e002" => ("刃", 19f),
             _ => ("?", 18f),
         };
+
+    private static string ProductionTitle(BattleSimulation sim)
+    {
+        var playerRace = ZhHans.Simplify(sim.PlayerSlice.PlayerRace);
+        var enemyRace = ZhHans.Simplify(sim.EnemySlice.PlayerRace);
+        var unitCount = sim.PlayerSlice.Buildings
+            .Select(id => sim.Data.GetBuilding(id).SpawnUnitId)
+            .Where(id => id is not null)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        return $"堡垒对决 · 正式生产 · {playerRace} vs {enemyRace} · {sim.PlayerSlice.Buildings.Count} 项 / {unitCount} 兵种";
+    }
 
     private static string LaneName(BattleLane lane) =>
         lane == BattleLane.Top ? "上路" : "下路";

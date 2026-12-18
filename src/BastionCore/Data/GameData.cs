@@ -62,6 +62,9 @@ public sealed record UnitDefinition(
     UnitAbilityRules Abilities)
 {
     public AttackProfile PrimaryAttack => Attacks[0];
+    public bool IsSapper { get; init; }
+    public bool IsMechanical { get; init; }
+    public bool IsHero { get; init; }
     public int ManaMax { get; init; }
     public int ManaStart { get; init; }
     public double ManaRegenPerSecond { get; init; }
@@ -107,6 +110,13 @@ public sealed record AiEconomyConfig(
     IReadOnlyList<string> OpeningBuildPool,
     IReadOnlyList<string> GrowthUpgradeIds,
     IReadOnlyList<string> LateUpgradeIds);
+
+/// <summary>
+/// Optional production-AI 15-slot plan. Presets without one keep the legacy
+/// human plan table; presets with one supply their own root sequence and
+/// fallback root so the production AI is not hard-coded to human building ids.
+/// </summary>
+public sealed record AiPlanConfig(string FallbackRootId, IReadOnlyList<string> RootPlan);
 
 /// <summary>
 /// The slice's lane-ownership rule. Ground units inside the central claim band
@@ -162,6 +172,7 @@ public sealed record SliceConfig(
     IReadOnlyDictionary<string, AbilityRuleConfig> AbilityRules)
 {
     public ProductionRules? ProductionRules { get; init; }
+    public AiPlanConfig? AiPlan { get; init; }
     public bool IsProduction => ProductionRules is not null;
 }
 
@@ -205,25 +216,67 @@ public sealed class GameData
 {
     private readonly Dictionary<string, BuildingDefinition> _buildings;
     private readonly Dictionary<string, UnitDefinition> _units;
+    private readonly Dictionary<string, SliceConfig> _raceSlices;
 
     internal GameData(
         Dictionary<string, BuildingDefinition> buildings,
         Dictionary<string, UnitDefinition> units,
         DamageMatrix damage,
-        SliceConfig slice)
+        SliceConfig slice,
+        IReadOnlyDictionary<string, SliceConfig>? raceSlices = null)
     {
         _buildings = buildings;
         _units = units;
         Damage = damage;
         Slice = slice;
+        _raceSlices = new Dictionary<string, SliceConfig>(StringComparer.Ordinal);
+        if (raceSlices is not null)
+        {
+            foreach (var pair in raceSlices)
+            {
+                _raceSlices[pair.Key] = pair.Value;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(slice.PlayerRace))
+        {
+            _raceSlices[slice.PlayerRace] = slice;
+        }
+
         Buildings = new ReadOnlyDictionary<string, BuildingDefinition>(buildings);
         Units = new ReadOnlyDictionary<string, UnitDefinition>(units);
+        RaceSlices = new ReadOnlyDictionary<string, SliceConfig>(_raceSlices);
     }
 
     public IReadOnlyDictionary<string, BuildingDefinition> Buildings { get; }
     public IReadOnlyDictionary<string, UnitDefinition> Units { get; }
     public DamageMatrix Damage { get; }
     public SliceConfig Slice { get; }
+    public IReadOnlyDictionary<string, SliceConfig> RaceSlices { get; }
+
+    public SliceConfig GetRaceSlice(string race)
+    {
+        if (string.IsNullOrWhiteSpace(race))
+        {
+            throw new ArgumentException("Race name is required.", nameof(race));
+        }
+
+        return _raceSlices.TryGetValue(race, out var value)
+            ? value
+            : throw new KeyNotFoundException($"Unknown race slice '{race}'.");
+    }
+
+    public bool TryGetRaceSlice(string race, out SliceConfig slice)
+    {
+        if (!string.IsNullOrWhiteSpace(race) && _raceSlices.TryGetValue(race, out var found))
+        {
+            slice = found;
+            return true;
+        }
+
+        slice = null!;
+        return false;
+    }
 
     public BuildingDefinition GetBuilding(string id) =>
         _buildings.TryGetValue(id, out var value)
@@ -246,18 +299,29 @@ public sealed class GameData
     {
         ArgumentNullException.ThrowIfNull(slice);
         GameDataLoader.ValidateSlice(slice, _buildings, _units);
-        if (!HaveSameAbilityRules(slice.AbilityRules, Slice.AbilityRules))
+        var rulesBaseline = !string.IsNullOrWhiteSpace(slice.PlayerRace) &&
+                            _raceSlices.TryGetValue(slice.PlayerRace, out var existingSlice)
+            ? existingSlice
+            : Slice;
+        if (!HaveSameAbilityRules(slice.AbilityRules, rulesBaseline.AbilityRules))
         {
             throw new InvalidDataException(
                 "WithSlice cannot change AbilityRules because unit ability rules are resolved at load time. " +
                 "Load an updated preset through GameDataLoader.LoadFromDirectory instead.");
         }
 
+        var raceSlices = new Dictionary<string, SliceConfig>(_raceSlices, StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(slice.PlayerRace))
+        {
+            raceSlices[slice.PlayerRace] = slice;
+        }
+
         return new GameData(
             new Dictionary<string, BuildingDefinition>(_buildings),
             new Dictionary<string, UnitDefinition>(_units),
             Damage,
-            slice);
+            slice,
+            raceSlices);
     }
 
     private static bool HaveSameAbilityRules(
@@ -301,13 +365,248 @@ public static class GameDataLoader
     }
 
     /// <summary>
-    /// Loads the formal production profile with the complete human roster.
-    /// The legacy nine-item preset remains available through LoadFromDirectory
-    /// for historical regression tests only.
+    /// Loads the formal production profiles: the complete human roster plus
+    /// the Night Elf production slice when its preset is present. The legacy
+    /// nine-item preset remains available through LoadFromDirectory for
+    /// historical regression tests only. GameData.Slice remains the human
+    /// preset for historical callers; matches choose a race slice through
+    /// GameData.GetRaceSlice.
     /// </summary>
     public static GameData LoadProductionFromDirectory(string dataDirectory)
     {
-        return LoadFromDirectory(dataDirectory, "human_production.json");
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            throw new ArgumentException("Data directory is required.", nameof(dataDirectory));
+        }
+
+        var presetFiles = new List<string> { "human_production.json" };
+        if (File.Exists(Path.Combine(dataDirectory, "nightelf_production.json")))
+        {
+            presetFiles.Add("nightelf_production.json");
+        }
+
+        var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
+        var slices = presetFiles
+            .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
+            .ToList();
+        if (slices.Any(slice => !slice.IsProduction))
+        {
+            throw new InvalidDataException("Production presets must use a production schema.");
+        }
+
+        EnsureProductionStructureDefinitions(buildings);
+        for (var index = 0; index < slices.Count; index++)
+        {
+            slices[index] = ApplyProductionStructureTables(slices[index]);
+        }
+
+        ValidateCompatibleSlices(slices);
+        var mergedAbilityRules = MergeAbilityRules(slices);
+        var unitAbilities = AbilityRulesLoader.Load(
+            Path.Combine(dataDirectory, "abilities.json"),
+            mergedAbilityRules);
+        var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities, production: true);
+
+        var assignedUnits = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var slice in slices)
+        {
+            var allowedUnits = slice.Buildings
+                .Select(id => buildings[id].SpawnUnitId)
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var unitId in allowedUnits)
+            {
+                if (!assignedUnits.Add(unitId))
+                {
+                    throw new InvalidDataException(
+                        $"Unit '{unitId}' appears in more than one production race slice.");
+                }
+            }
+
+            var productionAbilities = ProductionAbilityLoader.Load(
+                Path.Combine(dataDirectory, "abilities.json"),
+                slice.ProductionRules!,
+                allowedUnits);
+            foreach (var pair in productionAbilities)
+            {
+                units[pair.Key] = units[pair.Key] with { ProductionAbilities = pair.Value };
+            }
+        }
+
+        var damage = LoadDamage(Path.Combine(dataDirectory, "damage_matrix.json"));
+        foreach (var slice in slices)
+        {
+            ValidateSlice(slice, buildings, units);
+        }
+
+        var raceSlices = slices.ToDictionary(
+            slice => slice.PlayerRace,
+            slice => slice,
+            StringComparer.Ordinal);
+        return new GameData(buildings, units, damage, slices[0], raceSlices);
+    }
+
+    private static void EnsureProductionStructureDefinitions(
+        Dictionary<string, BuildingDefinition> buildings)
+    {
+        if (!buildings.ContainsKey("h012"))
+        {
+            // h012 is a production-only treasury building absent from the
+            // canonical AC building projection. Keep the canonical file
+            // untouched and register its definition here with audited values.
+            buildings.Add("h012", new BuildingDefinition(
+                Id: "h012",
+                Name: "财宝箱",
+                Race: "Human",
+                Kind: "treasure",
+                GoldCost: 350,
+                LumberCost: 500,
+                BuildTimeSeconds: 1.0,
+                PreviousBuildingId: null,
+                SpawnUnitId: null,
+                Armor: 5,
+                ArmorType: ArmorType.Fort)
+            {
+                MaxHp = 650,
+                Hotkey = "V",
+                RequiredTechLevel = 3,
+                Description = "财宝箱：350金500木、1秒建成、650生命、每秒回血0.5、护甲5/fort、赏金100（99+1d1）、需要 tec3。没有技能或武器；完工后按RM计数提高团队收入倍率。",
+            });
+        }
+
+        if (!buildings.ContainsKey("h06K"))
+        {
+            // h06K is the nuclear launcher structure used by the nuclear
+            // mode flow. Like h012 it is absent from the canonical AC building
+            // projection, so register the production-only definition here
+            // without touching data/*.json.
+            // The nuclear-mode gate, item stock and launch logic live in the
+            // simulation; this structure is not added to slice.Buildings.
+            buildings.Add("h06K", new BuildingDefinition(
+                Id: "h06K",
+                Name: "核子发射器",
+                Race: "Human",
+                Kind: "nuclear",
+                GoldCost: 1200,
+                LumberCost: 0,
+                BuildTimeSeconds: 20.0,
+                PreviousBuildingId: null,
+                SpawnUnitId: null,
+                Armor: 5,
+                ArmorType: ArmorType.Fort)
+            {
+                MaxHp = 1000,
+                Hotkey = string.Empty,
+                RequiredTechLevel = 0,
+                Description = "核弹发射器：物品价1200金、库存上限10、每120秒恢复1（仅核战模式）。20秒建成；1000生命、护甲5/fort、每秒回血4、赏金250（249+1d1）、无普攻；完工后每5秒发射一枚核弹。",
+            });
+        }
+    }
+
+    private static SliceConfig ApplyProductionStructureTables(SliceConfig slice)
+    {
+        var rules = slice.ProductionRules!;
+        var income = rules.IncomeFactorByBuildingId.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var refunds = rules.LumberRefundFactorByBuildingId.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var combat = rules.BuildingCombat.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        if (!income.ContainsKey("h06K"))
+        {
+            income.Add("h06K", 0.0);
+            refunds.Add("h06K", 0.0);
+            combat.Add("h06K", new BuildingCombatRule(4.0, 249));
+        }
+
+        // h012 is human-only: the canonical row is human and
+        // the "no chest" toggle is global. Other production races
+        // still get the shared nuclear launcher h06K above.
+        if (slice.PlayerRace == "人類" && !income.ContainsKey("h012"))
+        {
+            income.Add("h012", 0.0);       // only the final RM multiplier applies
+            refunds.Add("h012", 0.0);      // the refund table has no h012
+            combat.Add("h012", new BuildingCombatRule(0.5, 99));
+        }
+
+        return slice with
+        {
+            ProductionRules = rules with
+            {
+                IncomeFactorByBuildingId = new ReadOnlyDictionary<string, double>(income),
+                LumberRefundFactorByBuildingId = new ReadOnlyDictionary<string, double>(refunds),
+                BuildingCombat = new ReadOnlyDictionary<string, BuildingCombatRule>(combat),
+            },
+        };
+    }
+
+    private static void ValidateCompatibleSlices(IReadOnlyList<SliceConfig> slices)
+    {
+        if (slices.Count <= 1)
+        {
+            return;
+        }
+
+        var baseline = slices[0];
+        for (var index = 1; index < slices.Count; index++)
+        {
+            var slice = slices[index];
+            if (slice.BuildingSlots != baseline.BuildingSlots ||
+                slice.StartingGold != baseline.StartingGold ||
+                slice.StartingLumber != baseline.StartingLumber ||
+                slice.IncomeIntervalSeconds != baseline.IncomeIntervalSeconds ||
+                slice.BaseIncomeRate != baseline.BaseIncomeRate ||
+                slice.SpawnImmediatelyOnCompletion != baseline.SpawnImmediatelyOnCompletion ||
+                slice.FirstAiActionDelaySeconds != baseline.FirstAiActionDelaySeconds ||
+                slice.AiDecisionIntervalSeconds != baseline.AiDecisionIntervalSeconds ||
+                !Equals(slice.Castle, baseline.Castle) ||
+                !Equals(slice.LaneEconomy, baseline.LaneEconomy) ||
+                !Equals(slice.BuildingPlacement, baseline.BuildingPlacement))
+            {
+                throw new InvalidDataException(
+                    $"Production presets '{baseline.PlayerRace}' and '{slice.PlayerRace}' must share layout and opening economy.");
+            }
+
+            var left = baseline.ProductionRules!;
+            var right = slice.ProductionRules!;
+            if (left.StartingFoodCap != right.StartingFoodCap ||
+                left.LegendaryFoodCost != right.LegendaryFoodCost ||
+                left.StartingTechLevel != right.StartingTechLevel ||
+                left.EnforceTechRequirements != right.EnforceTechRequirements ||
+                left.HeroTempleDuplicateChancePercent != right.HeroTempleDuplicateChancePercent ||
+                left.HornMoveSpeedBonus != right.HornMoveSpeedBonus ||
+                left.HornAttackSpeedBonus != right.HornAttackSpeedBonus ||
+                left.RemoteCannonCooldownSeconds != right.RemoteCannonCooldownSeconds ||
+                left.RemoteCannonRadius != right.RemoteCannonRadius ||
+                left.GuardTowerRange != right.GuardTowerRange ||
+                left.GuardTowerTargets != right.GuardTowerTargets ||
+                left.MagicBurstRadius != right.MagicBurstRadius ||
+                left.MagicBurstDamage != right.MagicBurstDamage ||
+                left.Technology.StartingLevelWhenEnabled != right.Technology.StartingLevelWhenEnabled ||
+                !left.Technology.Chain.SequenceEqual(right.Technology.Chain))
+            {
+                throw new InvalidDataException(
+                    $"Production presets '{baseline.PlayerRace}' and '{slice.PlayerRace}' must share production scalars and technology chain.");
+            }
+        }
+    }
+
+    private static IReadOnlyDictionary<string, AbilityRuleConfig> MergeAbilityRules(
+        IReadOnlyList<SliceConfig> slices)
+    {
+        var merged = new Dictionary<string, AbilityRuleConfig>(StringComparer.Ordinal);
+        foreach (var slice in slices)
+        {
+            foreach (var (id, rule) in slice.AbilityRules)
+            {
+                if (merged.TryGetValue(id, out var existing) && !Equals(existing, rule))
+                {
+                    throw new InvalidDataException(
+                        $"Production presets disagree on ability_rules['{id}'].");
+                }
+
+                merged[id] = rule;
+            }
+        }
+
+        return merged;
     }
 
     private static GameData LoadFromDirectory(string dataDirectory, string presetRelativePath)
@@ -340,7 +639,7 @@ public static class GameDataLoader
                 MaxHp = 650,
                 Hotkey = "V",
                 RequiredTechLevel = 3,
-                Description = "财宝箱：350金500木、1秒建成、650生命、每秒回血0.5、护甲5/fort、赏金99、需要 tec3。没有技能或武器；完工后按RM计数提高团队收入倍率。",
+                Description = "财宝箱：350金500木、1秒建成、650生命、每秒回血0.5、护甲5/fort、赏金100（99+1d1）、需要 tec3。没有技能或武器；完工后按RM计数提高团队收入倍率。",
             });
             var rules = slice.ProductionRules!;
             var income = rules.IncomeFactorByBuildingId.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -384,7 +683,7 @@ public static class GameDataLoader
                 MaxHp = 1000,
                 Hotkey = string.Empty,
                 RequiredTechLevel = 0,
-                Description = "核弹发射器：物品价1200金、库存上限10、每120秒恢复1（仅核战模式）。20秒建成；1000生命、护甲5/fort、每秒回血4、赏金249、无普攻；完工后每5秒发射一枚核弹。",
+                Description = "核弹发射器：物品价1200金、库存上限10、每120秒恢复1（仅核战模式）。20秒建成；1000生命、护甲5/fort、每秒回血4、赏金250（249+1d1）、无普攻；完工后每5秒发射一枚核弹。",
             });
             var rules = slice.ProductionRules!;
             var income = rules.IncomeFactorByBuildingId.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -407,7 +706,7 @@ public static class GameDataLoader
         var unitAbilities = AbilityRulesLoader.Load(
             Path.Combine(dataDirectory, "abilities.json"),
             slice.AbilityRules);
-        var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities);
+        var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities, slice.IsProduction);
         if (slice.ProductionRules is { } productionRules)
         {
             var productionAbilities = ProductionAbilityLoader.Load(
@@ -498,7 +797,8 @@ public static class GameDataLoader
 
     private static Dictionary<string, UnitDefinition> LoadUnits(
         string path,
-        IReadOnlyDictionary<string, UnitAbilityRules> unitAbilities)
+        IReadOnlyDictionary<string, UnitAbilityRules> unitAbilities,
+        bool production)
     {
         var document = ReadDocument<UnitsDocument>(path);
         if (document.Records.Count == 0)
@@ -541,7 +841,7 @@ public static class GameDataLoader
                 Attacks: attacks,
                 MoveSpeed: dto.MoveSpeed ?? 0,
                 SpawnIntervalSeconds: dto.SpawnIntervalSeconds ?? 0,
-                BountyGold: dto.Bounty?.Plus ?? 0,
+                BountyGold: (dto.Bounty?.Plus ?? 0) + (production && dto.Bounty?.Sides == 1 ? dto.Bounty.Dice ?? 0 : 0),
                 HpRegen: dto.HpRegen ?? 0,
                 IsFlying: dto.IsFlying ?? false,
                 TargetType: (dto.TargetType ?? string.Empty).Trim().ToLowerInvariant(),
@@ -550,6 +850,9 @@ public static class GameDataLoader
                 Passives: abilities.Passives,
                 Abilities: abilities)
             {
+                IsSapper = dto.TypeTags?.Contains("sapper", StringComparer.OrdinalIgnoreCase) == true,
+                IsMechanical = dto.TypeTags?.Contains("mechanical", StringComparer.OrdinalIgnoreCase) == true,
+                IsHero = dto.TypeTags?.Contains("hero", StringComparer.OrdinalIgnoreCase) == true,
                 ManaMax = dto.Mana?.Max ?? 0,
                 ManaStart = dto.Mana?.Start ?? dto.Mana?.Max ?? 0,
                 ManaRegenPerSecond = dto.Mana?.Regen ?? 0,
@@ -695,7 +998,7 @@ public static class GameDataLoader
     {
         var document = ReadDocument<SliceDocument>(path);
         var isLegacy = document.Schema == "bastionduel.mvp.human.v2";
-        var isProduction = document.Schema == "bastionduel.production.human.v1";
+        var isProduction = document.Schema is "bastionduel.production.human.v1" or "bastionduel.production.race.v1";
         if ((!isLegacy && !isProduction) || document.Castle is null)
         {
             throw new InvalidDataException($"Unsupported slice preset in {path}.");
@@ -773,6 +1076,7 @@ public static class GameDataLoader
                         pair.Value.MissileSpeed),
                 StringComparer.Ordinal));
 
+        var aiPlan = ReadAiPlan(document.AiPlan, path);
         var slice = new SliceConfig(
             Schema: document.Schema!,
             Title: document.Title ?? "BastionDuel",
@@ -800,8 +1104,24 @@ public static class GameDataLoader
             AbilityRules: abilityRules)
         {
             ProductionRules = production,
+            AiPlan = aiPlan,
         };
         return slice;
+    }
+
+    private static AiPlanConfig? ReadAiPlan(AiPlanDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (dto.FallbackRootId is null || dto.RootPlan is null || dto.RootPlan.Count == 0)
+        {
+            throw new InvalidDataException($"Slice preset ai_plan is incomplete in {path}.");
+        }
+
+        return new AiPlanConfig(dto.FallbackRootId, dto.RootPlan.AsReadOnly());
     }
 
     private static ProductionRules ReadProductionRules(ProductionRulesDto? dto, string path)
@@ -813,11 +1133,56 @@ public static class GameDataLoader
             dto.HornAttackSpeedBonus is null || dto.RemoteCannonCooldownSeconds is null ||
             dto.RemoteCannonRadius is null || dto.GuardTowerRange is null || dto.GuardTowerTargets is null ||
             dto.MagicBurstRadius is null || dto.MagicBurstDamage is null ||
-            dto.ManaAuraRadius is null || dto.ManaAuraManaPerSecond is null || dto.BuildingCombat is null ||
+            dto.BuildingCombat is null ||
             dto.Technology is null)
         {
             throw new InvalidDataException(
                 $"Production preset has missing production_rules fields in {path}.");
+        }
+
+        var scriptedCasts = new Dictionary<string, ScriptedCastRule>(StringComparer.Ordinal);
+        if (dto.ScriptedCasts is not null)
+        {
+            foreach (var (abilityId, cast) in dto.ScriptedCasts)
+            {
+                if (string.IsNullOrWhiteSpace(abilityId) || cast is null ||
+                    cast.CooldownSeconds is null || cast.ManaCost is null || cast.Range is null ||
+                    cast.Radius is null || cast.MaxTargets is null ||
+                    cast.TriggeredAbilityId is null || cast.TriggeredCode is null ||
+                    cast.DamagePerSecond is null || cast.DurationSeconds is null ||
+                    cast.HeroDurationSeconds is null || cast.TargetTypes is null ||
+                    cast.ExcludeHeroes is null)
+                {
+                    throw new InvalidDataException(
+                        $"Production scripted cast '{abilityId}' is incomplete in {path}.");
+                }
+
+                if (cast.CooldownSeconds <= 0 || cast.ManaCost < 0 || cast.Range <= 0 ||
+                    cast.Radius < 0 || cast.MaxTargets < 1 || cast.DamagePerSecond < 0 ||
+                    cast.DurationSeconds <= 0 || cast.HeroDurationSeconds <= 0 ||
+                    cast.TargetTypes.Count == 0 ||
+                    (cast.MaxTargets > 1 && cast.Radius <= 0))
+                {
+                    throw new InvalidDataException(
+                        $"Production scripted cast '{abilityId}' has invalid numeric values in {path}.");
+                }
+
+                scriptedCasts[abilityId] = new ScriptedCastRule(
+                    abilityId,
+                    cast.CooldownSeconds.Value,
+                    cast.ManaCost.Value,
+                    cast.Range.Value,
+                    cast.Radius.Value,
+                    cast.MaxTargets.Value,
+                    cast.TriggeredAbilityId,
+                    cast.TriggeredCode,
+                    cast.DamagePerSecond.Value,
+                    cast.DurationSeconds.Value,
+                    cast.HeroDurationSeconds.Value,
+                    Blank(cast.BuffId),
+                    cast.TargetTypes.AsReadOnly(),
+                    cast.ExcludeHeroes.Value);
+            }
         }
 
         return new ProductionRules(
@@ -836,14 +1201,15 @@ public static class GameDataLoader
             dto.GuardTowerTargets.Value,
             dto.MagicBurstRadius.Value,
             dto.MagicBurstDamage.Value,
-            dto.ManaAuraRadius.Value,
-            dto.ManaAuraManaPerSecond.Value,
             new ReadOnlyDictionary<string, BuildingCombatRule>(
             dto.BuildingCombat.ToDictionary(
                     pair => pair.Key,
                     pair => new BuildingCombatRule(pair.Value.HpRegenPerSecond, pair.Value.BountyGold),
                     StringComparer.Ordinal)),
-            ReadTechnology(dto.Technology, path));
+            ReadTechnology(dto.Technology, path))
+        {
+            ScriptedCasts = new ReadOnlyDictionary<string, ScriptedCastRule>(scriptedCasts),
+        };
     }
 
     private static TechRules ReadTechnology(TechnologyDto dto, string path)
@@ -1101,6 +1467,25 @@ public static class GameDataLoader
             }
         }
 
+        if (slice.AiPlan is { } aiPlan)
+        {
+            if (!allowed.Contains(aiPlan.FallbackRootId) ||
+                buildings[aiPlan.FallbackRootId].PreviousBuildingId is not null)
+            {
+                throw new InvalidDataException(
+                    $"AI fallback root '{aiPlan.FallbackRootId}' must be a root building inside the slice.");
+            }
+
+            foreach (var id in aiPlan.RootPlan)
+            {
+                if (!allowed.Contains(id) || buildings[id].PreviousBuildingId is not null)
+                {
+                    throw new InvalidDataException(
+                        $"AI root plan entry '{id}' must be a root building inside the slice.");
+                }
+            }
+        }
+
         // Building upgrades must form acyclic chains inside the selected set.
         foreach (var start in slice.Buildings)
         {
@@ -1233,6 +1618,7 @@ public static class GameDataLoader
         public int? Armor { get; set; }
         public string? ArmorType { get; set; }
         public List<AttackDto>? Attacks { get; set; }
+        public List<string>? TypeTags { get; set; }
         public string? MoveType { get; set; }
         public string? TargetType { get; set; }
         public bool? IsFlying { get; set; }
@@ -1290,6 +1676,7 @@ public static class GameDataLoader
     {
         public List<string>? Targets { get; set; }
         public double? Duration { get; set; }
+        public double? HeroDuration { get; set; }
         public double? Cooldown { get; set; }
         public double? ManaCost { get; set; }
         public double? Area { get; set; }
@@ -1309,6 +1696,8 @@ public static class GameDataLoader
 
     private sealed class BountyDto
     {
+        public int? Dice { get; set; }
+        public int? Sides { get; set; }
         public int? Plus { get; set; }
     }
 
@@ -1343,6 +1732,13 @@ public static class GameDataLoader
         public double? AiDecisionIntervalSeconds { get; set; }
         public List<string>? Notes { get; set; }
         public ProductionRulesDto? ProductionRules { get; set; }
+        public AiPlanDto? AiPlan { get; set; }
+    }
+
+    private sealed class AiPlanDto
+    {
+        public string? FallbackRootId { get; set; }
+        public List<string>? RootPlan { get; set; }
     }
 
     private sealed class ProductionRulesDto
@@ -1362,10 +1758,26 @@ public static class GameDataLoader
         public int? GuardTowerTargets { get; set; }
         public double? MagicBurstRadius { get; set; }
         public double? MagicBurstDamage { get; set; }
-        public double? ManaAuraRadius { get; set; }
-        public double? ManaAuraManaPerSecond { get; set; }
         public Dictionary<string, BuildingCombatDto>? BuildingCombat { get; set; }
         public TechnologyDto? Technology { get; set; }
+        public Dictionary<string, ScriptedCastDto>? ScriptedCasts { get; set; }
+    }
+
+    private sealed class ScriptedCastDto
+    {
+        public double? CooldownSeconds { get; set; }
+        public double? ManaCost { get; set; }
+        public double? Range { get; set; }
+        public double? Radius { get; set; }
+        public int? MaxTargets { get; set; }
+        public string? TriggeredAbilityId { get; set; }
+        public string? TriggeredCode { get; set; }
+        public double? DamagePerSecond { get; set; }
+        public double? DurationSeconds { get; set; }
+        public double? HeroDurationSeconds { get; set; }
+        public string? BuffId { get; set; }
+        public List<string>? TargetTypes { get; set; }
+        public bool? ExcludeHeroes { get; set; }
     }
 
     private sealed class BuildingCombatDto

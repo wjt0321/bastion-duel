@@ -38,14 +38,14 @@ public class ProductionSpellbookTests
     public void Spellbook_IsDeterministicThreeWaveAreaDamageThatKillsOnlyEnemyUnitsInRadius()
     {
         var data = Profile();
-        var sim = new BattleSimulation(data, seed: 13, enableAi: true);
+        var sim = new BattleSimulation(data, seed: 13, enableAi: false);
+        SimHarness.StepTicks(sim, 11000);
         Assert.True(sim.TryPlayerAction("h000", out var placed), placed);
-        for (var tick = 0; tick < 4000 &&
-                            (!sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Enemy) ||
-                             !sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player)); tick++)
-        {
-            sim.Step();
-        }
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+        SimHarness.StepTicks(sim, 525);
+        var distant = sim.Units.Last(unit => unit.Owner == FactionId.Enemy);
+        distant.X = 250;
 
         var enemies = sim.Units.Where(unit => unit.IsAlive && unit.Owner == FactionId.Enemy)
             .OrderBy(unit => unit.InstanceId).ToList();
@@ -62,6 +62,7 @@ public class ProductionSpellbookTests
         var friendlyHp = sim.Units.Where(unit => unit.IsAlive && unit.Owner == FactionId.Player)
             .ToDictionary(unit => unit.InstanceId, unit => unit.Hp);
         Assert.NotEmpty(affected);
+        Assert.NotEmpty(unaffected);
         Assert.NotEmpty(friendlyHp);
         var goldBefore = sim.Player.Gold;
         var bountyBefore = sim.Player.BountyGoldEarned;

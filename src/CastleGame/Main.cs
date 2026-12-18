@@ -34,8 +34,13 @@ public partial class Main : Control
         "h006", "h006", "h000", "h039", "h000", "h003", "h000", "h0A1",
     };
 
+    private const string DefaultRaceId = "人類";
     private GameData _gameData = null!;
     private SliceConfig _slice = null!;
+    private string _playerRace = DefaultRaceId;
+    private string _enemyRace = DefaultRaceId;
+    private string _builtPlayerRace = DefaultRaceId;
+    private Control _actionBarLayer = null!;
     private BattleSimulation _sim = null!;
     private BattleView _view = null!;
     private Control _battleLayer = null!;
@@ -75,6 +80,14 @@ public partial class Main : Control
     private PausePanel _pausePanel = null!;
     private ResultPanel _resultPanel = null!;
     private ItemShopPanel _itemShopPanel = null!;
+    private string _targetItemId = "I005";
+    private string TargetItemName => _targetItemId switch
+    {
+        "I001" => "爆破法杖",
+        "I002" => "强效爆破法杖",
+        "I009" => "修理之歌",
+        _ => "治疗卷轴",
+    };
     private AppScreen _screen = AppScreen.Menu;
     private double _accumulator;
     private bool _paused;
@@ -139,6 +152,14 @@ public partial class Main : Control
         }
 
         _gameData = GameDataLoader.LoadProductionFromDirectory(ProjectSettings.GlobalizePath("res://data"));
+        var raceArgumentError = ApplyRaceArguments(args);
+        if (raceArgumentError is not null)
+        {
+            GD.PrintErr($"[BastionDuel] invalid race arguments: {raceArgumentError}");
+            GetTree().Quit(1);
+            return;
+        }
+
         _slice = _gameData.Slice;
         if (!TryConfigureDeveloperModes(args))
         {
@@ -165,6 +186,8 @@ public partial class Main : Control
         GetWindow().MinSize = new Vector2I(UiLayout.MinWindowWidth, UiLayout.MinWindowHeight);
 
         BuildInterface();
+        _menuPanel.SelectRaces(_playerRace, _enemyRace);
+        ApplySelectedRaces(_playerRace, _enemyRace);
         PrintBootstrap();
 
         if (_smokeRequested || _captureMode)
@@ -261,6 +284,11 @@ public partial class Main : Control
             steps++;
             TryAdvanceScriptedPlan();
             _accumulator -= SimConstants.SecondsPerTick;
+        }
+
+        if (steps > 0 && _mapInputMode == MapInputMode.PickScrollTarget)
+        {
+            RefreshScrollPreview();
         }
 
         _lastAdvanceSteps = steps;
@@ -439,6 +467,18 @@ public partial class Main : Control
         _battleLayer.AddChild(_view);
         _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
+        _actionBarLayer = new Control
+        {
+            Name = "ActionBarLayer",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _battleLayer.AddChild(_actionBarLayer);
+        _actionBarLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        // The initial bar is always built from the default human slice (17
+        // buttons) so its hotkey order stays valid; ApplySelectedRaces rebuilds
+        // it for the selected race (e.g. Night Elf 13 buttons) before the first
+        // match starts.
         _actionButtons = new Button[_slice.Buildings.Count];
         _actionCells = _slice.IsProduction
             ? new ButtonCell[_slice.Buildings.Count]
@@ -555,10 +595,29 @@ public partial class Main : Control
 
         _pausePanel = AddPanel(new PausePanel { Name = "PausePanel" });
         _resultPanel = AddPanel(new ResultPanel { Name = "ResultPanel" });
-        _helpPanel = AddPanel(new HelpPanel { Name = "HelpPanel" });
+        _helpPanel = AddPanel(new HelpPanel
+        {
+            Name = "HelpPanel",
+            OpeningGold = _slice.StartingGold,
+            OpeningLumber = _slice.StartingLumber,
+            IncomeIntervalSeconds = _slice.IncomeIntervalSeconds,
+            BaseIncomeRate = _slice.BaseIncomeRate,
+            PlayerActionCount = _slice.Buildings.Count,
+        });
         _encyclopediaPanel = AddPanel(new EncyclopediaPanel { Name = "EncyclopediaPanel" });
         _settingsPanel = AddPanel(new DisplaySettingsPanel { Name = "DisplaySettingsPanel" });
-        _menuPanel = AddPanel(new MenuPanel { Name = "MenuPanel" });
+        _menuPanel = AddPanel(new MenuPanel
+        {
+            Name = "MenuPanel",
+            OpeningGold = _slice.StartingGold,
+            OpeningLumber = _slice.StartingLumber,
+            IncomeIntervalSeconds = _slice.IncomeIntervalSeconds,
+            BaseIncomeRate = _slice.BaseIncomeRate,
+            ActionCountForRace = race =>
+                _gameData.TryGetRaceSlice(race, out var raceSlice)
+                    ? raceSlice.Buildings.Count
+                    : _slice.Buildings.Count,
+        });
         _itemShopPanel = AddPanel(new ItemShopPanel { Name = "ItemShopPanel" });
         _hoverHud = new HoverHud { Name = "HoverHud", Visible = false };
         AddChild(_hoverHud);
@@ -578,6 +637,116 @@ public partial class Main : Control
         _pausePanel.MenuRequested += ShowMenu;
         _resultPanel.RestartRequested += Restart;
         _resultPanel.MenuRequested += ShowMenu;
+    }
+
+    /// <summary>
+    /// Rebuilds the bottom action bar for the current player slice. Called
+    /// after a race switch so button count, hotkey order, cells and the
+    /// selected-slice action index all stay in sync before ResetBattle.
+    /// </summary>
+    private void BuildActionBar()
+    {
+        foreach (var child in _actionBarLayer.GetChildren().ToArray())
+        {
+            _actionBarLayer.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        _actionButtons = new Button[_slice.Buildings.Count];
+        _actionCells = _slice.IsProduction
+            ? new ButtonCell[_slice.Buildings.Count]
+            : Array.Empty<ButtonCell>();
+        _actionButtonTones = new UiKit.ActionButtonTone[_slice.Buildings.Count];
+        _actionHotkeyOrder = _slice.IsProduction
+            ? UiLayout.ProductionHotkeyOrder(_slice.Buildings.Count)
+            : UiLayout.ActionHotkeyOrder;
+        if (_actionHotkeyOrder.Length != _actionButtons.Length ||
+            _actionHotkeyOrder.Distinct().Count() != _actionButtons.Length ||
+            _actionHotkeyOrder.Any(index => index < 0 || index >= _actionButtons.Length))
+        {
+            throw new InvalidOperationException("Action hotkey order must cover every action exactly once.");
+        }
+
+        for (var hotkeyIndex = 0; hotkeyIndex < _actionHotkeyOrder.Length; hotkeyIndex++)
+        {
+            var actionIndex = _actionHotkeyOrder[hotkeyIndex];
+            if (actionIndex < 0 || actionIndex >= _actionButtons.Length)
+            {
+                throw new InvalidOperationException($"Hotkey {hotkeyIndex + 1} has no matching action button.");
+            }
+
+            var position = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonPosition(actionIndex)
+                : UiLayout.ActionButtonPosition(actionIndex);
+            var size = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonSize(actionIndex)
+                : UiLayout.ActionButtonSize(actionIndex);
+            var fontSize = _slice.IsProduction
+                ? UiLayout.ProductionActionButtonFontSize
+                : UiLayout.ActionButtonFontSize(actionIndex);
+            var hotkeyLabel = _slice.IsProduction
+                ? UiLayout.ProductionHotkeyLabel(hotkeyIndex)
+                : (hotkeyIndex + 1).ToString();
+            var family = _slice.IsProduction
+                ? UiLayout.ProductionActionFamily(_slice.Buildings[actionIndex])
+                : UiKit.ActionFamily.Default;
+            var buildingId = _slice.IsProduction ? _slice.Buildings[actionIndex] : string.Empty;
+            var button = CreateButton(
+                $"ActionButton{hotkeyIndex + 1}",
+                _slice.IsProduction ? string.Empty : ActionButtonText(actionIndex, hotkeyLabel),
+                position,
+                size,
+                fontSize,
+                accent: false,
+                parent: _actionBarLayer);
+            UiKit.ApplyActionButtonStyle(
+                button,
+                fontSize,
+                UiKit.ActionButtonTone.Standard,
+                family);
+            if (_slice.IsProduction)
+            {
+                _actionCells[actionIndex] = ButtonCell.Attach(
+                    button,
+                    ProductionHudCatalog.EmblemFor(buildingId),
+                    UiKit.ActionFamilyAccent(family),
+                    ProductionHudCatalog.CellTitle(_gameData, buildingId, hotkeyLabel),
+                    ProductionHudCatalog.CellSubtitle(_gameData, buildingId),
+                    14,
+                    12,
+                    32,
+                    16,
+                    marginLeft: 7,
+                    marginRight: 7,
+                    marginTop: 3,
+                    marginBottom: 3,
+                    gap: 6);
+            }
+
+            button.Pressed += () => OnActionPressed(actionIndex);
+            _actionButtons[actionIndex] = button;
+            _actionButtonTones[actionIndex] = UiKit.ActionButtonTone.Standard;
+        }
+
+        _builtPlayerRace = _slice.PlayerRace;
+    }
+
+    /// <summary>Switches the active player slice and rebuilds the bar when the race changes.</summary>
+    private void ApplySelectedRaces(string playerRace, string enemyRace)
+    {
+        _playerRace = _gameData.TryGetRaceSlice(playerRace, out _) ? playerRace : DefaultRaceId;
+        _enemyRace = _gameData.TryGetRaceSlice(enemyRace, out _) ? enemyRace : DefaultRaceId;
+        _slice = _gameData.GetRaceSlice(_playerRace);
+        if (_builtPlayerRace != _playerRace)
+        {
+            BuildActionBar();
+        }
+    }
+
+    private static string ShopSubtitle(BattleSimulation sim)
+    {
+        var hasVault = sim.PlayerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") == true;
+        return hasVault ? "16项 · 卷轴/核弹/爆破" : "15项 · 卷轴/核弹/爆破";
     }
 
     private T AddPanel<T>(T panel) where T : Control
@@ -609,6 +778,7 @@ public partial class Main : Control
     {
         _enableTechMode = _menuPanel.TechModeEnabled;
         _enableNuclearMode = _menuPanel.NuclearModeEnabled;
+        ApplySelectedRaces(_menuPanel.PlayerRace, _menuPanel.EnemyRace);
         ResetBattle();
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
@@ -629,6 +799,10 @@ public partial class Main : Control
         }
 
         _hoverHud?.Dismiss();
+        _helpPanel.SetPlayerActionCount(
+            _gameData.TryGetRaceSlice(_menuPanel.PlayerRace, out var helpSlice)
+                ? helpSlice.Buildings.Count
+                : _slice.Buildings.Count);
         _settingsPanel.Visible = false;
         _encyclopediaPanel.Visible = false;
         _menuPanel.Visible = false;
@@ -694,12 +868,17 @@ public partial class Main : Control
         Vector2 position,
         Vector2 size,
         int fontSize,
-        bool accent)
+        bool accent,
+        Control? parent = null)
     {
         var button = UiKit.CreateButton(name, text, fontSize, accent);
         button.Position = position;
         button.Size = size;
-        _battleLayer.AddChild(button);
+        var parentControl = parent ??
+            (name.StartsWith("ActionButton", StringComparison.Ordinal) && _actionBarLayer is not null
+                ? _actionBarLayer
+                : _battleLayer);
+        parentControl.AddChild(button);
         return button;
     }
 
@@ -763,7 +942,7 @@ public partial class Main : Control
             "h00K" => "术士 · 魔法爆／辉煌光环",
             "h008" => "守护塔 · 同时射击3目标",
             "h010" => "号角 · 附近友军+33%攻速",
-            "h001" => "远程火炮 · 越线轰击基地",
+            "h001" => "远程火炮 · 敌区随机炮击",
             "h05G" => "传说 · 15%复制非传说单位",
             _ => definition.PreviousBuildingId is null ? "建造 · 产兵" : "升级建筑",
         };
@@ -773,7 +952,14 @@ public partial class Main : Control
     /// <summary>Creates a fresh BattleSimulation and clears all per-battle host state.</summary>
     private void ResetBattle()
     {
-        _sim = new BattleSimulation(_gameData, _nextSeed, enableAi: true, enableTechMode: _enableTechMode, enableNuclearMode: _enableNuclearMode);
+        _sim = new BattleSimulation(
+            _gameData,
+            _nextSeed,
+            enableAi: true,
+            enableTechMode: _enableTechMode,
+            enableNuclearMode: _enableNuclearMode,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -789,7 +975,20 @@ public partial class Main : Control
         _view.Paused = false;
         _adviceCacheValid = false;
         ResetMapInteraction();
-        var productionHint = "正式生产 · 完整人族：17 项建筑/升级、13 种产兵。按 1–9／0／F1–F7 或点下方格子，再选己方发光建造区；鼠标悬停格子看悬浮 HUD 详情。";
+        var playerRaceName = ZhHans.Simplify(_sim.PlayerSlice.PlayerRace);
+        var enemyRaceName = ZhHans.Simplify(_sim.EnemySlice.PlayerRace);
+        var playerBuildingCount = _sim.PlayerSlice.Buildings.Count;
+        var playerUnitCount = _sim.PlayerSlice.Buildings
+            .Select(id => _gameData.GetBuilding(id).SpawnUnitId)
+            .Where(id => id is not null)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        var hotkeyText = playerBuildingCount > 10
+            ? $"1–9／0／F1–F{playerBuildingCount - 10}"
+            : "1–9／0";
+        var productionHint =
+            $"正式生产 · {playerRaceName} vs {enemyRaceName}：{playerBuildingCount} 项建筑/升级、{playerUnitCount} 种产兵。" +
+            $"按 {hotkeyText} 或点下方格子，再选己方发光建造区；鼠标悬停格子看悬浮 HUD 详情。";
         if (_sim.IsProduction && _sim.IsNuclearModeEnabled)
         {
             productionHint += " 核战模式：开 —— 道具商店已上架核弹发射器 I00B（1200金/库存10/每120秒恢复1；施工20秒；完工每5秒发射，落地三环400/800/1200各600英雄伤害）。";
@@ -947,19 +1146,6 @@ public partial class Main : Control
         _view.QueueRedraw();
     }
 
-    private void OnRepairSongPressed()
-    {
-        if (_sim is null || !_sim.IsProduction)
-        {
-            return;
-        }
-
-        var ok = _sim.TryPlayerBuyRepairSong(out var message);
-        SetStatus(message, isError: !ok);
-        UpdateButtons();
-        _view.QueueRedraw();
-    }
-
     private void OpenItemShop()
     {
         if (_screen != AppScreen.Battle || _sim is null || !_sim.IsProduction ||
@@ -1036,13 +1222,10 @@ public partial class Main : Control
             return;
         }
 
-        if (itemId == "I005")
+        if (itemId is "I005" or "I009" or "I001" or "I002")
         {
-            // Adopted point-target entry for I005: close the paused shop,
-            // preview the 1000-radius area on the map, then charge only after
-            // TryPlayerUseHealingScroll confirms a valid friendly target.
             CloseItemShop();
-            BeginHealingScrollTargeting();
+            BeginItemTargeting(itemId);
             return;
         }
 
@@ -1060,18 +1243,11 @@ public partial class Main : Control
             case "I007":
                 ok = _sim.TryPlayerBuyTimedAttackItem(itemId, out message);
                 break;
-            case "I009":
-                ok = _sim.TryPlayerBuyRepairSong(out message);
-                break;
             case "I00C":
                 ok = _sim.TryPlayerBuyMine(out message);
                 break;
             case "I00F":
                 ok = _sim.TryPlayerUseSpellbook(out message);
-                break;
-            case "I001":
-            case "I002":
-                ok = _sim.TryPlayerBuyExplosiveStaff(itemId, out message);
                 break;
             case "I003":
             case "I00A":
@@ -1161,13 +1337,14 @@ public partial class Main : Control
             isError: false);
     }
 
-    private void BeginHealingScrollTargeting()
+    private void BeginItemTargeting(string itemId)
     {
         if (_sim is null)
         {
             return;
         }
 
+        _targetItemId = itemId;
         _mapInputMode = MapInputMode.PickScrollTarget;
         _pendingBuildingId = null;
         _leftHeldOnMap = false;
@@ -1186,11 +1363,8 @@ public partial class Main : Control
         if (!IsPointerInField(_pointerPosition))
         {
             _view.ScrollPreview = null;
-            SetStatus(
-                $"治疗卷轴 I005：在战场内左键选择落点，半径{BattleSimulation.HealingScrollRadius:0}内己方存活单位回复" +
-                $"{BattleSimulation.HealingScrollHeal:0}生命、{BattleSimulation.HealingScrollMana:0}法力并+{BattleSimulation.HealingScrollArmorBonus:0}护甲" +
-                $"{BattleSimulation.HealingScrollDurationSeconds:0}秒；确认成功扣{BattleSimulation.HealingScrollGoldCost}金；Esc 或右键取消。",
-                isError: false);
+            var area = itemId == "I005" ? "友军附近" : "己方半场";
+            SetStatus($"{TargetItemName} · 在{area}选择落点。左键确认，右键或 Esc 取消。", isError: false);
         }
 
         UpdateButtons();
@@ -1207,6 +1381,16 @@ public partial class Main : Control
         if (!IsPointerInField(_pointerPosition))
         {
             _view.ScrollPreview = null;
+            _view.QueueRedraw();
+            return;
+        }
+
+        if (_targetItemId != "I005")
+        {
+            var valid = _sim.CanPlacePlayerItem(_targetItemId, _pointerPosition.X, _pointerPosition.Y, out var hint);
+            _view.ScrollPreview = new ScrollTargetPreview(
+                _pointerPosition.X, _pointerPosition.Y, 0, valid, _targetItemId, hint);
+            SetStatus($"{TargetItemName} · {hint}", isError: !valid);
             _view.QueueRedraw();
             return;
         }
@@ -1247,7 +1431,9 @@ public partial class Main : Control
             return;
         }
 
-        var ok = _sim.TryPlayerUseHealingScroll(position.X, position.Y, out var message);
+        var ok = _targetItemId == "I005"
+            ? _sim.TryPlayerUseHealingScroll(position.X, position.Y, out var message)
+            : _sim.TryPlayerPlaceItem(_targetItemId, position.X, position.Y, out message);
         SetStatus(message, isError: !ok);
         if (ok)
         {
@@ -1373,7 +1559,7 @@ public partial class Main : Control
             _dragOffsetY = building.CenterY - position.Y;
             SetStatus(
                 _sim.IsProduction
-                    ? $"已选中 {building.Definition.Name}：可直接升级（无需先停出兵）；右上按钮仅切换自动出兵；拖动可换位。"
+                    ? $"已选中 {building.Definition.Name}：可直接升级（无需先停出兵）；右下方可切换自动出兵；拖动可换位。"
                     : $"已选中 {building.Definition.Name}：拖动可换位；按升级按钮后再点金边建筑可指定升级对象。",
                 isError: false);
         }
@@ -1782,9 +1968,17 @@ public partial class Main : Control
         if (menuMode)
         {
             var card = _menuPanel.CardRect;
-            var anchor = new Rect2(card.End.X, rect.Position.Y, 0, rect.Size.Y);
+            var leftSide = _menuPanel.IsLeftSideControl(hovered);
+            var menuContent = _menuPanel.GetHoverContent(hovered) with
+            {
+                PlaceLeft = leftSide,
+                PlaceRight = !leftSide,
+            };
+            var anchor = leftSide
+                ? new Rect2(card.Position.X, rect.Position.Y, 0, rect.Size.Y)
+                : new Rect2(card.End.X, rect.Position.Y, 0, rect.Size.Y);
             _hoverHud.ShowContent(
-                _menuPanel.GetHoverContent(hovered),
+                menuContent,
                 anchor,
                 UiLayout.Width,
                 UiLayout.Height);
@@ -1878,7 +2072,7 @@ public partial class Main : Control
             ? _gameData.GetBuilding(_pendingBuildingId).Name
             : null;
         _view.PendingScrollName = _mapInputMode == MapInputMode.PickScrollTarget
-            ? "治疗卷轴"
+            ? TargetItemName
             : null;
 
         for (var index = 0; index < _actionButtons.Length && index < actions.Count; index++)
@@ -1948,12 +2142,12 @@ public partial class Main : Control
 
         if (_buyFoodButton is not null)
         {
-            var canBuy = !locked && _sim.Player.Gold > 500 && _sim.Player.FoodPurchases < 9;
+            var canBuy = !locked && _sim.CanPlayerBuyFoodIncrease(out _);
             _buyFoodButton.Disabled = !canBuy;
             UpdateToolCell(
                 _buyFoodButton,
                 "食物补给",
-                ZhHans.Simplify($"{_sim.Player.FoodUsed}/{_sim.Player.FoodCap} → {_sim.Player.FoodCap + 1} · 1000金"),
+                ZhHans.Simplify($"{_sim.Player.FoodUsed}/{_sim.Player.FoodCap} → {_sim.Player.FoodCap + 1} · {BattleSimulation.FoodPurchaseCost}金"),
                 !canBuy);
         }
 
@@ -2010,7 +2204,7 @@ public partial class Main : Control
         UpdatePassiveItemButton(_itemHornButton, "I00A", BattleSimulation.ItemSpeedHornGoldCost,
             "A03T/AOae：全图友军移速+15%、攻速+30%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_manaRuneButton, "I00E", BattleSimulation.ManaRuneGoldCost,
-            "A09X/Aarm：友方有法力的单位回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
+            "A09X/Aarm：友方建筑回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_bloodMoonButton, "I00G", BattleSimulation.BloodMoonGoldCost,
             "A0BN/AHad：所有敌方单位护甲-5，同名不可叠加；购买后永久生效。", locked);
         UpdateTimedAttackButton(_doubleButton, "I008", locked);
@@ -2022,14 +2216,12 @@ public partial class Main : Control
             _repairButton.Text = stacks > 0
                 ? $"修理之歌 {stacks}层\n再购500金·+3.5HP/s"
                 : "修理之歌 500金\n建筑+3.5HP/s·可叠";
-            _repairButton.TooltipText =
-                "I009 修理之歌：对友方建筑每秒治疗3.5生命，可叠加，不可主动使用，永久光环；每次购买500金增加一层，无硬上限。" +
-                "没有持有者站位，按全局友方建筑（含施工中）治疗接入，并与已完工建筑自身回血相加；范围与施工中建筑口径为本作设定。";
+            _repairButton.TooltipText = "在己方半场选点，700 范围内建筑每秒回复 3.5 HP，可叠加。";
         }
         if (_itemShopButton is not null)
         {
             _itemShopButton.Disabled = locked;
-            UpdateToolCell(_itemShopButton, "道具商店", "16项 · 卷轴/核弹/爆破", locked);
+            UpdateToolCell(_itemShopButton, "道具商店", ShopSubtitle(_sim), locked);
         }
         if (_itemShopPanel.Visible && _sim is not null)
         {
@@ -2186,7 +2378,53 @@ public partial class Main : Control
             $"ticks={SimConstants.TicksPerSecond} siege_fort={siegeVsFort:0.00}");
         GD.Print("[BastionDuel] bootstrap ok | " + probe);
         GD.Print(
-            $"[BastionDuel] slice loaded | schema={_slice.Schema} buildings={_slice.Buildings.Count} base_income={_slice.BaseIncomeRate:0.###} castle_hp={_slice.Castle.MaxHp}");
+            $"[BastionDuel] slice loaded | schema={_slice.Schema} buildings={_slice.Buildings.Count} base_income={_slice.BaseIncomeRate:0.###} castle_hp={_slice.Castle.MaxHp} player_race={_playerRace} enemy_race={_enemyRace}");
+    }
+
+    /// <summary>Reads optional --player-race=/--enemy-race= developer arguments.</summary>
+    private string? ApplyRaceArguments(string[] args)
+    {
+        var player = ParseRaceArg(args, "--player-race=") ?? DefaultRaceId;
+        var enemy = ParseRaceArg(args, "--enemy-race=") ?? DefaultRaceId;
+        if (!_gameData.TryGetRaceSlice(player, out _))
+        {
+            return $"unknown player race '{player}'";
+        }
+
+        if (!_gameData.TryGetRaceSlice(enemy, out _))
+        {
+            return $"unknown enemy race '{enemy}'";
+        }
+
+        _playerRace = player;
+        _enemyRace = enemy;
+        return null;
+    }
+
+    private static string? ParseRaceArg(string[] args, string prefix)
+    {
+        foreach (var arg in args)
+        {
+            if (!arg.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var value = arg[prefix.Length..].Trim();
+            if (value.Length == 0)
+            {
+                return null;
+            }
+
+            return value.ToLowerInvariant() switch
+            {
+                "human" or "h" or "人類" or "人类" => "人類",
+                "nightelf" or "night_elf" or "ne" or "n" or "夜精靈" or "夜精灵" => "夜精靈",
+                _ => value,
+            };
+        }
+
+        return null;
     }
 
     private static string? ParseCaptureDirectory(string[] args)
@@ -2219,6 +2457,13 @@ public partial class Main : Control
             if (_sim.IsProduction)
             {
                 await ProbeProductionMenuAsync(directory);
+            }
+            if (_playerRace != DefaultRaceId)
+            {
+                await RunNightElfCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
             }
             _nextSeed = FirstSeed;
             StartMatch();
@@ -2281,7 +2526,8 @@ public partial class Main : Control
                 GD.Print(
                     "[BastionDuel] production capture complete | frames=00-menu,00b-menu-hover,00c-encyclopedia," +
                     "00d-help,01-start,02-item-shop,03-nuclear-warning,04-nuclear-missile,05-nuclear-blast," +
-                    "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast");
+                    "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast," +
+                    "10-staff-preview,11-shop-stock");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -2481,6 +2727,123 @@ public partial class Main : Control
     /// 1 hotkey, pause/resume, R restart, and one real Button mouse click.
     /// It leaves a fresh battle ready for the legacy 01..07 capture.
     /// </summary>
+    /// <summary>
+    /// Capture-only Night Elf showcase: verifies the menu race selectors,
+    /// shop h012 visibility, cell hover HUD, and a mixed Night Elf vs AI
+    /// Human battle painted through the real UI state.
+    /// </summary>
+    private async Task RunNightElfCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        Require(
+            _menuPanel.PlayerRaceButton.IsVisibleInTree() && _menuPanel.EnemyRaceButton.IsVisibleInTree(),
+            "menu race selector cells must be visible.");
+        await HoverControlAsync(_menuPanel.PlayerRaceButton);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
+            "player race cell must show its floating HUD on hover.");
+        await CaptureFrameAsync(directory, "ne-00b-menu-race-hover");
+        await MovePointerAsync(new Vector2(24, 24));
+
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        await ClickControlAsync(_menuPanel.PlayerRaceButton);
+        Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
+        await ClickControlAsync(_menuPanel.PlayerRaceButton);
+        Require(_menuPanel.PlayerRace == initialPlayerRace, "second click must cycle back to the launch race.");
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(_menuPanel.EnemyRace != initialEnemyRace, "clicking the enemy race cell must switch race.");
+        _menuPanel.SelectRaces(initialPlayerRace, initialEnemyRace);
+        await CaptureFrameAsync(directory, "ne-00c-menu-races");
+        // Exercise the 17 -> 13 -> 17 hotkey/bar rebuild before the match.
+        ApplySelectedRaces("人類", initialEnemyRace);
+        Require(_actionButtons.Length == 17, "human action bar must rebuild to 17 buttons.");
+        ApplySelectedRaces(initialPlayerRace, initialEnemyRace);
+        Require(_actionButtons.Length == _slice.Buildings.Count, "nightelf action bar must rebuild to 13 buttons.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "夜精靈" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "nightelf capture must start with the selected races.");
+        await CaptureFrameAsync(directory, "ne-01-start");
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "nightelf shop must hide the human-only vault card h012.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "nightelf shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, "ne-02-item-shop");
+        CloseItemShop();
+
+        var huntressIndex = ActionIndexForBuildingId("h00S");
+        Require(huntressIndex >= 0, "nightelf slice must contain huntress hall h00S.");
+        await HoverControlAsync(_actionButtons[huntressIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("猎人大厅"),
+            $"hovering the huntress hall cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "ne-03-cell-hover");
+        await MovePointerAsync(new Vector2(960, 300));
+
+        var richSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topHuntress = ShowcasePoint(BattleLane.Top, 0.30);
+        Require(
+            _sim.TryPlayerPlace("h00S", topHuntress.X, topHuntress.Y, out var placeMessage),
+            "nightelf capture could not place h00S: " + placeMessage);
+        var bottomShadow = ShowcasePoint(BattleLane.Bottom, 0.62);
+        Require(
+            _sim.TryPlayerPlace("h07M", bottomShadow.X, bottomShadow.Y, out placeMessage),
+            "nightelf capture could not place h07M: " + placeMessage);
+        var topMoon = ShowcasePoint(BattleLane.Top, 0.72);
+        Require(
+            _sim.TryPlayerPlace("h088", topMoon.X, topMoon.Y, out placeMessage),
+            "nightelf capture could not place h088: " + placeMessage);
+        var bottomForest = ShowcasePoint(BattleLane.Bottom, 0.26);
+        Require(
+            _sim.TryPlayerPlace("h073", bottomForest.X, bottomForest.Y, out placeMessage),
+            "nightelf capture could not place h073: " + placeMessage);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "nightelf capture fixture must spawn at least one Night Elf unit.");
+        await CaptureFrameAsync(directory, "ne-04-battle");
+        for (var tick = 0; tick < 900 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "ne-05-combat");
+        GD.Print(
+            "[BastionDuel] nightelf capture complete | frames=ne-00b-menu-race-hover,ne-00c-menu-races," +
+            "ne-01-start,ne-02-item-shop,ne-03-cell-hover,ne-04-battle,ne-05-combat");
+    }
+
     private async Task ProbeInputAsync()
     {
         var startGold = _slice.StartingGold;
@@ -2575,13 +2938,35 @@ public partial class Main : Control
         RequireControlVisible(_menuPanel.EncyclopediaButton, "production menu encyclopedia button");
         RequireControlVisible(_menuPanel.HelpButton, "production menu help button");
 
+        await HoverControlAsync(_menuPanel.StartButton);
+        Require(
+            _hoverHud.Visible && _hoverHud.CurrentTitle.Contains("开始对局"),
+            $"hovering the start menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        RequireMenuHoverHudSide(expectLeft: true, "start");
+
+        await HoverControlAsync(_menuPanel.PlayerRaceButton);
+        Require(
+            _hoverHud.Visible && _hoverHud.CurrentTitle.Contains("我方种族"),
+            $"hovering the player-race menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        RequireMenuHoverHudSide(expectLeft: false, "player-race");
+
         await HoverControlAsync(_menuPanel.EncyclopediaButton);
         Require(
             _hoverHud.Visible &&
             _hoverHud.HasContent &&
             _hoverHud.CurrentTitle.Contains("图鉴"),
             $"hovering the encyclopedia menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        RequireMenuHoverHudSide(expectLeft: true, "encyclopedia");
         await CaptureFrameAsync(directory, "00b-menu-hover");
+
+        await HoverControlAsync(_menuPanel.HelpButton);
+        Require(
+            _hoverHud.Visible &&
+            _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("玩法说明"),
+            $"hovering the help menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        RequireMenuHoverHudSide(expectLeft: false, "help");
+        await CaptureFrameAsync(directory, "00b-menu-hover-right");
 
         await ClickControlAsync(_menuPanel.EncyclopediaButton);
         Require(
@@ -2612,6 +2997,30 @@ public partial class Main : Control
         await MovePointerAsync(new Vector2(24, 24));
         Require(!_hoverHud.Visible, "floating hover HUD must dismiss after leaving the menu cell.");
         GD.Print("[BastionDuel] production menu probe menu_hud_ok=True encyclopedia_ok=True help_ok=True");
+    }
+
+    private void RequireMenuHoverHudSide(bool expectLeft, string label)
+    {
+        Require(_hoverHud.Visible && _hoverHud.HasContent, $"{label}: menu hover HUD is not visible.");
+        var card = _menuPanel.CardRect;
+        var hud = _hoverHud.GetGlobalRect();
+        var overlaps = hud.Position.X < card.End.X - 0.5f &&
+                       hud.End.X > card.Position.X + 0.5f &&
+                       hud.Position.Y < card.End.Y - 0.5f &&
+                       hud.End.Y > card.Position.Y + 0.5f;
+        Require(!overlaps, $"{label}: menu hover HUD must not cover the menu card (card={card}, hud={hud}).");
+        if (expectLeft)
+        {
+            Require(
+                hud.End.X <= card.Position.X + 0.5f,
+                $"{label}: left-side menu cell HUD must dock on the left side of the card (card={card}, hud={hud}).");
+        }
+        else
+        {
+            Require(
+                hud.Position.X >= card.End.X - 0.5f,
+                $"{label}: right-side menu cell HUD must dock on the right side of the card (card={card}, hud={hud}).");
+        }
     }
 
     /// <summary>
@@ -2765,16 +3174,31 @@ public partial class Main : Control
             _mapInputMode == MapInputMode.None,
             "clicking the top placement point must build h003.");
         UpdateButtons();
+        // Opening purse is 500 gold, so h003 (140) leaves 360 and the 250-cost
+        // griffin rook must stay lit. Add h004 (210) to drop the purse to 150:
+        // h015 then grays out while h000 (100) stays affordable.
         Require(
-            _actionButtons[griffinIndex].Disabled &&
-            IsGray(DisabledColor(_actionButtons[griffinIndex])),
-            "h015 must switch to gray-disabled once spending drops gold below its 250 cost.");
+            !_actionButtons[griffinIndex].Disabled &&
+            !IsGray(NormalColor(_actionButtons[griffinIndex])),
+            "h015 must stay enabled while the opening purse still covers its 250 cost.");
         var barracksIndex = ActionIndexForBuildingId("h000");
         Require(
             barracksIndex >= 0 &&
             !_actionButtons[barracksIndex].Disabled &&
             !IsGray(NormalColor(_actionButtons[barracksIndex])),
-            "h000 must stay lit while 110 gold still covers its 100 cost.");
+            "h000 must stay lit while the opening purse still covers its 100 cost.");
+        Require(
+            _sim.TryPlayerAction("h004", out var labBuilt),
+            "affordability probe must be able to place h004: " + labBuilt);
+        UpdateButtons();
+        Require(
+            _actionButtons[griffinIndex].Disabled &&
+            IsGray(DisabledColor(_actionButtons[griffinIndex])),
+            $"h015 must switch to gray-disabled once spending drops gold below its 250 cost (gold={_sim.Player.Gold}).");
+        Require(
+            !_actionButtons[barracksIndex].Disabled &&
+            !IsGray(NormalColor(_actionButtons[barracksIndex])),
+            $"h000 must stay lit while {_sim.Player.Gold} gold still covers its 100 cost.");
         await CaptureFrameAsync(directory, "07-production-placed");
 
         await ClickControlAsync(_itemShopButton!);
@@ -2792,7 +3216,7 @@ public partial class Main : Control
         // I005 scroll flow: capture-only rich fixture, wait for a real spawned
         // friendly unit, open the shop, click the I005 card, preview and
         // confirm on the map. Only a successful confirmation charges gold.
-        var scrollFixture = _gameData.WithSlice(_slice with { StartingGold = 3000 });
+        var scrollFixture = _gameData.WithSlice(_slice with { StartingGold = 3000, StartingLumber = 1000 });
         _sim = new BattleSimulation(scrollFixture, seed: 27, enableAi: false);
         _view.Simulation = _sim;
         _view.Paused = false;
@@ -2808,7 +3232,7 @@ public partial class Main : Control
             _sim.TryPlayerPlace("h037", scrollSpawnPoint.X, scrollSpawnPoint.Y, out var scrollPlaceMessage),
             "scroll fixture must place h037: " + scrollPlaceMessage);
         for (var tick = 0;
-             tick < 125 && !_sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player);
+             tick < 800 && !_sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player);
              tick++)
         {
             _sim.Step();
@@ -2849,7 +3273,41 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "09-scroll-cast");
-        GD.Print("[BastionDuel] production ui probe clicks_ok=True shop_ok=True restart_ok=True scroll_ok=True");
+        var staffGold = _sim.Player.Gold;
+        var staffLumber = _sim.Player.Lumber;
+        var staffPoint = new Vector2(820, 430);
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(_itemShopPanel.ItemButtons["I008"].Disabled, "I008 must wait for its first sale.");
+        await ClickControlAsync(_itemShopPanel.ItemButtons["I001"]);
+        Require(_targetItemId == "I001" && _mapInputMode == MapInputMode.PickScrollTarget,
+            "a staff card must enter map targeting.");
+        await ClickMapAsync(new Vector2(1200, 450));
+        Require(_mapInputMode == MapInputMode.PickScrollTarget && _sim.Player.PlacedItems.Count == 0,
+            "placing a staff on the enemy half must fail.");
+        await RightClickMapAsync(staffPoint);
+        Require(_mapInputMode == MapInputMode.None && _sim.Player.Gold == staffGold &&
+            _sim.Player.Lumber == staffLumber && _sim.GetShopStock("I001") is { Count: 1 },
+            "cancelling the staff preview must preserve both resources and stock.");
+
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        await ClickControlAsync(_itemShopPanel.ItemButtons["I001"]);
+        _pointerPosition = staffPoint;
+        RefreshScrollPreview();
+        Require(_view.ScrollPreview is { Valid: true }, "staff preview must accept a friendly point.");
+        await CaptureFrameAsync(directory, "10-staff-preview");
+        await ClickMapAsync(staffPoint);
+        Require(_mapInputMode == MapInputMode.None && _sim.Player.PlacedItems.Count == 1 &&
+            _sim.Player.Gold == staffGold - BattleSimulation.ExplosiveStaffI001GoldCost &&
+            _sim.Player.Lumber == staffLumber - BattleSimulation.ExplosiveStaffI001LumberCost &&
+            _sim.GetShopStock("I001") is { Count: 0 },
+            "confirming a valid staff point must charge once.");
+        OpenItemShop();
+        Require(_itemShopPanel.ItemButtons["I001"].Disabled, "sold-out staff card must be disabled.");
+        await CaptureFrameAsync(directory, "11-shop-stock");
+        CloseItemShop();
+        GD.Print("[BastionDuel] production ui probe clicks_ok=True shop_ok=True restart_ok=True scroll_ok=True staff_ok=True");
     }
 
     private async Task ProbeUpgradeSourceChoiceAsync()

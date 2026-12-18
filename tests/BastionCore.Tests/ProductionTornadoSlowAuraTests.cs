@@ -32,9 +32,10 @@ public class ProductionTornadoSlowAuraTests
         Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
         var guardian = sim.Player.Slots[0]!;
 
+        Assert.True(sim.TryPlayerPlace("h000", 330, 718, out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out var enemyPlaced), enemyPlaced);
         UnitState? walker = null;
-        for (var tick = 0; tick < 200 && walker is null; tick++)
+        for (var tick = 0; tick < 525 && walker is null; tick++)
         {
             sim.Step();
             walker = sim.Units.FirstOrDefault(unit => unit.IsAlive &&
@@ -43,13 +44,9 @@ public class ProductionTornadoSlowAuraTests
         }
 
         Assert.NotNull(walker);
-        var friendly = sim.Units.FirstOrDefault(unit => unit.IsAlive &&
-                                                        unit.Owner == FactionId.Player &&
-                                                        unit.Definition.Id == "h03A");
-        if (friendly is not null)
-        {
-            Assert.Equal(1.0, sim.GetProductionMoveSpeedFactor(friendly.InstanceId), 6);
-        }
+        var friendly = Assert.Single(sim.Units, unit => unit.IsAlive && unit.Owner == FactionId.Player);
+        Assert.Equal("hfoo", friendly.Definition.Id);
+        Assert.Equal(1.0, sim.GetProductionMoveSpeedFactor(friendly.InstanceId), 6);
 
         var sawOutside = false;
         for (var tick = 0; tick < 1000; tick++)

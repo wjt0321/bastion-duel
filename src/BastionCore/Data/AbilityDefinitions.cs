@@ -65,7 +65,68 @@ public sealed record FlatDamageRule(
     string Code,
     double FlatReduction,
     double MinimumDamage,
+    IReadOnlyList<string> Targets)
+{
+    /// <summary>Assk DataA: chance (percent) for this reduction to apply. Defaults to 100 (always).</summary>
+    public double ChancePercent { get; init; } = 100.0;
+}
+
+/// <summary>Awar pulverize: chance-based extra normal damage around the primary target.</summary>
+public sealed record AreaProcRule(
+    string AbilityId,
+    string Code,
+    double ChancePercent,
+    double Damage,
+    double FullRadius,
+    double HalfRadius,
     IReadOnlyList<string> Targets);
+
+/// <summary>Aroc multi-shot: basic attack also strikes nearby additional targets.</summary>
+public sealed record MultiTargetAttackRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    int TargetCount,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Abfk feedback: burns mana on hit and deals damage proportional to the mana burned.</summary>
+public sealed record ManaBurnRule(
+    string AbilityId,
+    string Code,
+    double ManaBurn,
+    double DamageMultiplier,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Aven poison: on-hit slow (move/attack) plus a 1-second damage-over-time pulse.</summary>
+public sealed record PoisonAttackRule(
+    string AbilityId,
+    string Code,
+    double DamagePerSecond,
+    double MoveSpeedSlow,
+    double AttackSpeedSlow,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    string? BuffId,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Adda death blast: one area spell-damage burst when the owner dies.</summary>
+public sealed record DeathAreaDamageRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    double Damage,
+    IReadOnlyList<string> Targets);
+
+/// <summary>AOwk wind walk: automatic self stealth with a move-speed bonus and a backstab hit.</summary>
+public sealed record WindWalkRule(
+    string AbilityId,
+    string Code,
+    double ManaCost,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    double MoveSpeedBonus,
+    double BackstabDamage,
+    string? BuffId);
 
 public sealed record ArmorAuraRule(
     string AbilityId,
@@ -101,7 +162,13 @@ public sealed record OnAttackSpellRule(
     double? Range,
     double? DurationSeconds,
     string? BuffId,
-    IReadOnlyList<string> Targets);
+    IReadOnlyList<string> Targets)
+{
+    public double ConeLength { get; init; }
+    public double ConeEndRadius { get; init; }
+    public double CooldownSeconds { get; init; }
+    public double HeroDurationSeconds { get; init; }
+}
 
 /// <summary>
 /// Executable MVP ability rules aggregated for a single unit. Script-only
@@ -122,6 +189,13 @@ public sealed record UnitAbilityRules(
     IReadOnlyList<string> ScriptMarkerAbilityIds,
     IReadOnlyList<string> VisualOnlyAbilityIds)
 {
+    public IReadOnlyList<AreaProcRule> AreaProcs { get; init; } = Array.Empty<AreaProcRule>();
+    public MultiTargetAttackRule? MultiTargetAttack { get; init; }
+    public ManaBurnRule? ManaBurn { get; init; }
+    public PoisonAttackRule? PoisonAttack { get; init; }
+    public DeathAreaDamageRule? DeathAreaDamage { get; init; }
+    public WindWalkRule? WindWalk { get; init; }
+
     public static UnitAbilityRules Empty { get; } = new(
         Array.Empty<string>(),
         Array.Empty<UnitPassiveDefinition>(),
@@ -284,11 +358,97 @@ public static class AbilityRulesLoader
             {
                 RequireNoPresetOverrides(preset, dto.Id);
                 var reduction = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
-                var minimum = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var minimum = GameDataLoader.OptionalNumericData(level, "B") ?? 0.0;
+                var chance = GameDataLoader.OptionalNumericData(level, "A") ?? 100.0;
                 RequireRange(reduction, 0.0, double.MaxValue, dto.Id, "DataC flat reduction");
                 RequireRange(minimum, 0.0, double.MaxValue, dto.Id, "DataB minimum damage");
+                RequireRange(chance, 0.0, 100.0, dto.Id, "DataA block chance");
                 return ResolvedAbility.ForFlatDamage(new FlatDamageRule(
-                    dto.Id, code, reduction, minimum, targets));
+                    dto.Id, code, reduction, minimum, targets) { ChancePercent = chance });
+            }
+            case "Awar":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var chance = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var areaDamage = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var fullRadius = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
+                var halfRadius = GameDataLoader.RequiredNumericData(level, "D", dto.Id);
+                RequireRange(chance, 0.0, 100.0, dto.Id, "DataA proc chance");
+                RequireRange(areaDamage, 0.0, double.MaxValue, dto.Id, "DataB area damage");
+                RequireRange(fullRadius, 0.0, double.MaxValue, dto.Id, "DataC full radius", exclusiveMin: true);
+                RequireRange(halfRadius, fullRadius, double.MaxValue, dto.Id, "DataD half radius");
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForAreaProc(new AreaProcRule(
+                    dto.Id, code, chance, areaDamage, fullRadius, halfRadius, targets));
+            }
+            case "Aroc":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = RequirePositive(level.Area, "Area", dto.Id);
+                var extraTargets = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
+                RequireRange(extraTargets, 1.0, 99.0, dto.Id, "DataC extra target count");
+                if (extraTargets % 1 != 0)
+                {
+                    throw new InvalidDataException($"Ability '{dto.Id}' has non-integer DataC target count.");
+                }
+                RequireTargetTypes(targets, dto.Id);
+                // A03N DataC=1 -> 3 targets, A03O DataC=5 -> 7 targets (matches the card text).
+                return ResolvedAbility.ForMultiTargetAttack(new MultiTargetAttackRule(
+                    dto.Id, code, radius, (int)extraTargets + 2, targets));
+            }
+            case "Afbk":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var manaBurn = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var multiplier = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                RequireRange(manaBurn, 0.0, double.MaxValue, dto.Id, "DataA mana burn", exclusiveMin: true);
+                RequireRange(multiplier, 0.0, double.MaxValue, dto.Id, "DataB damage multiplier", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForManaBurn(new ManaBurnRule(
+                    dto.Id, code, manaBurn, multiplier, targets));
+            }
+            case "Aven":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var dps = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var moveSlow = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var attackSlow = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                RequireRange(dps, 0.0, double.MaxValue, dto.Id, "DataA poison damage", exclusiveMin: true);
+                RequireRange(moveSlow, 0.0, 1.0, dto.Id, "DataB movement slow", exclusiveMin: true);
+                RequireRange(attackSlow, 0.0, 1.0, dto.Id, "DataC attack slow", exclusiveMin: true);
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForPoisonAttack(new PoisonAttackRule(
+                    dto.Id, code, dps, moveSlow, attackSlow, duration, heroDuration,
+                    GameDataLoader.Blank(level.BuffId), targets));
+            }
+            case "Adda":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var deathDamage = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                RequireRange(radius, 0.0, double.MaxValue, dto.Id, "DataA death radius", exclusiveMin: true);
+                RequireRange(deathDamage, 0.0, double.MaxValue, dto.Id, "DataB death damage", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForDeathAreaDamage(new DeathAreaDamageRule(
+                    dto.Id, code, radius, deathDamage, targets));
+            }
+            case "AOwk":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var manaCost = RequirePositive(level.ManaCost, "ManaCost", dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                var moveBonus = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var backstab = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
+                RequireRange(moveBonus, 0.0, 10.0, dto.Id, "DataB movement bonus");
+                RequireRange(backstab, 0.0, double.MaxValue, dto.Id, "DataC backstab damage");
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                return ResolvedAbility.ForWindWalk(new WindWalkRule(
+                    dto.Id, code, manaCost, duration, heroDuration, moveBonus, backstab,
+                    GameDataLoader.Blank(level.BuffId)));
             }
             case "AHad":
             {
@@ -343,6 +503,12 @@ public static class AbilityRulesLoader
 
                 var triggeredCode = GameDataLoader.Blank(triggered.Code)
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no code.");
+                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer"))
+                {
+                    throw new InvalidDataException(
+                        $"Ability '{dto.Id}' triggers unsupported ability code '{triggeredCode}'.");
+                }
+
                 var triggeredLevel = triggered.Levels?.FirstOrDefault()
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no level data.");
                 var damage = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
@@ -400,7 +566,15 @@ public static class AbilityRulesLoader
                     triggeredLevel.Range,
                     triggeredLevel.Duration,
                     GameDataLoader.Blank(triggeredLevel.BuffId),
-                    targets));
+                    triggeredCode is "ANbf" or "ANfl" or "AEer"
+                        ? NormalizeTargets(triggeredLevel.Targets)
+                        : targets)
+                {
+                    ConeLength = GameDataLoader.OptionalNumericData(triggeredLevel, "C") ?? 0,
+                    ConeEndRadius = GameDataLoader.OptionalNumericData(triggeredLevel, "D") ?? 0,
+                    CooldownSeconds = triggeredLevel.Cooldown ?? 0,
+                    HeroDurationSeconds = triggeredLevel.HeroDuration ?? triggeredLevel.Duration ?? 0,
+                });
             }
             case "ANcl" or "Asph" or "Amgl":
                 RequireNoPresetOverrides(preset, dto.Id);
@@ -477,6 +651,14 @@ public static class AbilityRulesLoader
             .Where(target => target.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToArray());
+
+    private static void RequireTargetTypes(IReadOnlyList<string> targets, string abilityId)
+    {
+        if (targets.Count == 0)
+        {
+            throw new InvalidDataException($"Ability '{abilityId}' has no target types.");
+        }
+    }
 
     private static double RequirePositive(double? value, string field, string abilityId)
     {
@@ -557,11 +739,17 @@ public static class AbilityRulesLoader
         private readonly List<OnAttackSpellRule> _onAttackSpells = new();
         private readonly List<string> _scriptMarkers = new();
         private readonly List<string> _visualOnly = new();
+        private readonly List<AreaProcRule> _areaProcs = new();
         private DefenseRule? _defense;
         private SpellResistanceRule? _spellResistance;
         private NegativeStatusResistanceRule? _statusResistance;
         private FlatDamageRule? _flatDamage;
         private ArmorAuraRule? _armorAura;
+        private MultiTargetAttackRule? _multiTargetAttack;
+        private ManaBurnRule? _manaBurn;
+        private PoisonAttackRule? _poisonAttack;
+        private DeathAreaDamageRule? _deathAreaDamage;
+        private WindWalkRule? _windWalk;
 
         public void Add(ResolvedAbility rule)
         {
@@ -611,6 +799,49 @@ public static class AbilityRulesLoader
 
                     _armorAura = rule.ArmorAura;
                     break;
+                case ResolvedKind.AreaProc:
+                    _areaProcs.Add(rule.AreaProc!);
+                    break;
+                case ResolvedKind.MultiTargetAttack:
+                    if (_multiTargetAttack is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Aroc rule.");
+                    }
+
+                    _multiTargetAttack = rule.MultiTargetAttack;
+                    break;
+                case ResolvedKind.ManaBurn:
+                    if (_manaBurn is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Afbk rule.");
+                    }
+
+                    _manaBurn = rule.ManaBurn;
+                    break;
+                case ResolvedKind.PoisonAttack:
+                    if (_poisonAttack is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Aven rule.");
+                    }
+
+                    _poisonAttack = rule.PoisonAttack;
+                    break;
+                case ResolvedKind.DeathAreaDamage:
+                    if (_deathAreaDamage is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Adda rule.");
+                    }
+
+                    _deathAreaDamage = rule.DeathAreaDamage;
+                    break;
+                case ResolvedKind.WindWalk:
+                    if (_windWalk is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one AOwk rule.");
+                    }
+
+                    _windWalk = rule.WindWalk;
+                    break;
                 case ResolvedKind.Periodic:
                     _periodics.Add(rule.Periodic!);
                     break;
@@ -640,7 +871,15 @@ public static class AbilityRulesLoader
             Array.AsReadOnly(_periodics.ToArray()),
             Array.AsReadOnly(_onAttackSpells.ToArray()),
             Array.AsReadOnly(_scriptMarkers.ToArray()),
-            Array.AsReadOnly(_visualOnly.ToArray()));
+            Array.AsReadOnly(_visualOnly.ToArray()))
+        {
+            AreaProcs = Array.AsReadOnly(_areaProcs.ToArray()),
+            MultiTargetAttack = _multiTargetAttack,
+            ManaBurn = _manaBurn,
+            PoisonAttack = _poisonAttack,
+            DeathAreaDamage = _deathAreaDamage,
+            WindWalk = _windWalk,
+        };
     }
 
     private enum ResolvedKind
@@ -651,6 +890,12 @@ public static class AbilityRulesLoader
         StatusResistance,
         FlatDamage,
         ArmorAura,
+        AreaProc,
+        MultiTargetAttack,
+        ManaBurn,
+        PoisonAttack,
+        DeathAreaDamage,
+        WindWalk,
         Periodic,
         OnAttackSpell,
         ScriptMarker,
@@ -666,6 +911,12 @@ public static class AbilityRulesLoader
         NegativeStatusResistanceRule? StatusResistance = null,
         FlatDamageRule? FlatDamage = null,
         ArmorAuraRule? ArmorAura = null,
+        AreaProcRule? AreaProc = null,
+        MultiTargetAttackRule? MultiTargetAttack = null,
+        ManaBurnRule? ManaBurn = null,
+        PoisonAttackRule? PoisonAttack = null,
+        DeathAreaDamageRule? DeathAreaDamage = null,
+        WindWalkRule? WindWalk = null,
         PeriodicAbilityRule? Periodic = null,
         OnAttackSpellRule? OnAttackSpell = null)
     {
@@ -686,6 +937,24 @@ public static class AbilityRulesLoader
 
         public static ResolvedAbility ForArmorAura(ArmorAuraRule rule) =>
             new(rule.AbilityId, ResolvedKind.ArmorAura, ArmorAura: rule);
+
+        public static ResolvedAbility ForAreaProc(AreaProcRule rule) =>
+            new(rule.AbilityId, ResolvedKind.AreaProc, AreaProc: rule);
+
+        public static ResolvedAbility ForMultiTargetAttack(MultiTargetAttackRule rule) =>
+            new(rule.AbilityId, ResolvedKind.MultiTargetAttack, MultiTargetAttack: rule);
+
+        public static ResolvedAbility ForManaBurn(ManaBurnRule rule) =>
+            new(rule.AbilityId, ResolvedKind.ManaBurn, ManaBurn: rule);
+
+        public static ResolvedAbility ForPoisonAttack(PoisonAttackRule rule) =>
+            new(rule.AbilityId, ResolvedKind.PoisonAttack, PoisonAttack: rule);
+
+        public static ResolvedAbility ForDeathAreaDamage(DeathAreaDamageRule rule) =>
+            new(rule.AbilityId, ResolvedKind.DeathAreaDamage, DeathAreaDamage: rule);
+
+        public static ResolvedAbility ForWindWalk(WindWalkRule rule) =>
+            new(rule.AbilityId, ResolvedKind.WindWalk, WindWalk: rule);
 
         public static ResolvedAbility ForPeriodic(PeriodicAbilityRule rule) =>
             new(rule.AbilityId, ResolvedKind.Periodic, Periodic: rule);

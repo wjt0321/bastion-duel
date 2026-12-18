@@ -20,12 +20,13 @@ public sealed partial class BattleSimulation
 {
     public TechChainStep? GetNextTechUpgrade(FactionState faction)
     {
-        if (!_slice.IsProduction || !IsTechModeEnabled)
+        var slice = SliceOf(faction.Id);
+        if (!slice.IsProduction || !IsTechModeEnabled)
         {
             return null;
         }
 
-        var rules = _slice.ProductionRules!.Technology;
+        var rules = slice.ProductionRules!.Technology;
         if (faction.TechStructure is not { } structure)
         {
             return rules.First;
@@ -54,7 +55,7 @@ public sealed partial class BattleSimulation
 
     private bool TryAdvanceTechnology(FactionState faction, out string message)
     {
-        if (!_slice.IsProduction || !IsTechModeEnabled)
+        if (!SliceOf(faction.Id).IsProduction || !IsTechModeEnabled)
         {
             message = "科技模式未开启；普通模式已预解锁tec1–3。";
             return false;
@@ -77,7 +78,7 @@ public sealed partial class BattleSimulation
         {
             message = faction.TechStructure is null
                 ? "当前无法开始科技研究。"
-                : "科技3已完成，全部人族科技前置已解锁。";
+                : "科技3已完成，全部科技前置已解锁。";
             return false;
         }
 
