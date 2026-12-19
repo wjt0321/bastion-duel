@@ -47,6 +47,23 @@ public static class ProductionHudCatalog
         "h00B" => "泉",
         "h073" => "林",
         "h011" => "攻",
+        "h05T" => "枪",
+        "h09P" => "厂",
+        "h05U" => "钢",
+        "h05M" => "爆",
+        "h05J" => "机",
+        "h09L" => "直",
+        "h05V" => "魔",
+        "h097" => "金",
+        "h05X" => "坦",
+        "h09I" => "突",
+        "h09B" => "重",
+        "h09H" => "战",
+        "h05L" => "磁",
+        "h09T" => "电",
+        "h069" => "核",
+        "h06J" => "蓝",
+        "h05R" => "红",
         _ => "建",
     };
 
@@ -82,6 +99,23 @@ public static class ProductionHudCatalog
         "h00B" => "精灵龙 · 飞行",
         "h073" => "林精 · 毒藤",
         "h011" => "掷刃者 · 弹跳",
+        "h05T" => "火枪手 · 直线溅射",
+        "h09P" => "榴弹火枪 · 手雷",
+        "h05U" => "钢弹 · 防空减速",
+        "h05M" => "自爆机甲",
+        "h05J" => "直升机 · 对空",
+        "h09L" => "阿帕契 · 重炮",
+        "h05V" => "铁巨人 · 重击",
+        "h097" => "金刚魔像 · 传说",
+        "h05X" => "轻型坦克 · 减甲",
+        "h09I" => "突击坦克 · 溅射",
+        "h09B" => "重型坦克 · 火箭",
+        "h09H" => "M1A2 · 传说战车",
+        "h05L" => "电磁坦克 · 对空",
+        "h09T" => "发电站 · 光环",
+        "h069" => "核电厂 · 强化",
+        "h06J" => "蓝盾发电机",
+        "h05R" => "红盾发电机",
         _ => "建筑",
     };
 
@@ -233,13 +267,19 @@ public static class ProductionHudCatalog
 
     private static HoverHudContent BuildShopTool(BattleSimulation sim, bool locked, bool paused)
     {
-        var hasVault = sim.PlayerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") == true;
+        var production = sim.PlayerSlice.ProductionRules;
+        var hasVault = production?.BuildingCombat.ContainsKey("h012") == true;
+        var exclusive = production?.ExclusiveShopItems ?? Array.Empty<ExclusiveShopItemRule>();
+        var directCount = 15 + (hasVault ? 1 : 0) + exclusive.Count;
+        var entries = hasVault
+            ? $"{directCount} 项：15 项道具直购 + 财宝箱 h012 入口" +
+              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : string.Empty) + " + I00H 信息格"
+            : $"{directCount} 项：15 项道具直购" +
+              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : "（夜精靈不含财宝箱 h012）") + " + I00H 信息格";
         var rows = new List<HudRow>
         {
             new("状态", locked ? LockedStatus(paused) : "可打开（打开期间对局冻结，不补时）"),
-            new("条目", hasVault
-                ? "16 项：15 项道具直购 + 财宝箱 h012 入口 + I00H 信息格"
-                : "15 项：15 项道具直购（夜精靈不含财宝箱 h012）+ I00H 信息格"),
+            new("条目", entries),
         };
         var sections = new List<HudSection>
         {
@@ -247,8 +287,16 @@ public static class ProductionHudCatalog
             new("消耗与爆破", "法杖和修理之歌在己方半场选点。双倍攻击第300秒上架，四倍攻击第600秒上架。库存按对局时间恢复。"),
             new("核战模式", "主菜单开启核战模式后，商店上架 I00B 核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒后每5秒发射，不可拦截。"),
         };
+        if (exclusive.Count > 0)
+        {
+            sections.Add(new HudSection(
+                "机械专属",
+                string.Join("；", exclusive.Select(item =>
+                    $"{item.Id} {ZhHans.Simplify(item.Name)}（{item.GoldCost}金，库存{item.StockCapacity}，{item.RefillSeconds:0}秒补货）：{ZhHans.Simplify(item.Description)}"))));
+        }
+
         return new HoverHudContent(
-            "道具商店", "16 项 · 含卷轴 / 核弹 / 爆破", "店", UiPalette.Accent,
+            "道具商店", $"{directCount} 项 · 含卷轴 / 核弹 / 爆破", "店", UiPalette.Accent,
             rows, sections,
             "点击打开商店浮层；Esc 或关闭按钮返回。",
             ToolHudWidth);
@@ -483,6 +531,16 @@ public static class ProductionHudCatalog
         "h00B" => "奇迹之泉",
         "h073" => "林精之屋",
         "h011" => "攻城工厂",
+        "h05T" or "h09P" => "火枪驻地线",
+        "h05J" or "h09L" => "战机工厂线",
+        "h05V" or "h097" => "魔像工厂线",
+        "h05X" or "h09I" or "h09B" or "h09H" => "坦克工厂线",
+        "h06J" or "h05R" => "护盾发电机线",
+        "h05U" => "钢弹制造厂",
+        "h05M" => "自爆机甲工厂",
+        "h05L" => "电磁坦克工厂",
+        "h09T" => "发电站",
+        "h069" => "核电厂",
         _ => "功能建筑",
     };
 
@@ -564,6 +622,23 @@ public static class ProductionHudCatalog
         "h00B" => "需 tec1；产出精灵龙：飞行、魔攻，自动治疗有机友军175生命（6秒/20蓝），命中反馈25法力。",
         "h073" => "需 tec1；产出林精：命中附加毒素（持续伤害并减速20%），25%几率根须缠绕3秒。",
         "h011" => "需 tec2；产出掷刃者：超远攻城攻击、弹跳最多4目标（逐跳衰减30%），不可攻击飞行。",
+        "h05T" => "建成后每 10 秒产出 1 名火枪手：混乱直线溅射（沿弹道前方 150、宽 90）；死亡爆破 125 范围 vs 外环 250。可升级为兵工厂。",
+        "h09P" => "由火枪驻地升级。每 16 秒产出 1 名榴弹火枪手：手雷（每 15 秒，600 射程，300 范围 20 法术伤害 + 减速 50% 3 秒 + 燃烧最多 100 法力）；死亡时自爆与死亡爆破叠加。",
+        "h05U" => "建成后每 10 秒产出 1 名掠夺者钢弹：400 射程炮击溅射、命中减速 30%；兴奋剂 60% 概率格挡敌方建筑特殊伤害并叠加攻速（每层 +50%，最多 4 层）。",
+        "h05M" => "建成后每 10 秒产出 1 名自爆机甲：死亡时自毁（150 范围 300 法伤，外环 300 范围 150，对建筑 ×0.75）与死亡爆破叠加。",
+        "h05J" => "建成后每 10 秒产出 1 名黑鹰直升机：飞行；对空穿刺 500 射程 / 对地攻城 400 射程双武器；对空 30% 重击（+40 伤害，眩晕 1 秒）。可升级为阿帕契直升机工厂。",
+        "h09L" => "由战斗机工厂升级。每 16 秒产出 1 名阿帕契直升机：飞行；对空穿刺 / 对地攻城溅射（50/120/200）；对空 40% 重击（+50 伤害，眩晕 1.2 秒）。",
+        "h05V" => "建成后每 10 秒产出 1 名铁巨人：法术伤害 ×0.7；25% 重击（+40 伤害，眩晕 2 秒）；25% 粉碎（60 伤害，全额 150 / 半额 250）。可升级为珍贵魔像工厂。",
+        "h097" => "由魔像工厂升级。每 28 秒产出 1 名传说单位金刚魔像（占 1 食物）：法术伤害 ×0.1；50% 重击（+100 伤害，眩晕 2 秒）；50% 粉碎（150 伤害）。",
+        "h05X" => "建成后每 10 秒产出 1 名轻型坦克：每击削减目标 12 护甲（最低 5）。可升级为突击坦克工厂或重型坦克工厂（二选一）。",
+        "h09I" => "由坦克工厂升级。每 18 秒产出 1 名突击坦克：攻城溅射（40/100/150）；每击削减目标 18 护甲（最低 5）。",
+        "h09B" => "由坦克工厂升级。每 18 秒产出 1 名重型坦克：防空火箭（每 1 秒向 850 内随机空中敌人发射 1 枚 50 法伤火箭）；每击削减目标 24 护甲。可升级为 M1A2 战车工厂。",
+        "h09H" => "由重型坦克工厂升级，占 1 食物。每 26 秒产出传说单位 M1A2 战车：防空火箭三连装（各 1 秒冷却）；每击削减目标 28 护甲；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
+        "h05L" => "建成后每 10 秒产出 1 名电磁坦克：对空对地；法术伤害 ×0.6；25% 概率净化攻击（清除目标正面增益并减速 30%，4 秒）；600 范围敌方移速/攻速 -12% 光环。",
+        "h09T" => "功能建筑（不产兵）：180 范围内友方建筑 +4 护甲、+0.15 回蓝；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率清除 252 范围内友军负面效果（当前无建筑负面状态，仅计时）。",
+        "h069" => "功能建筑（不产兵，需 tec3）：180 范围内友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；每 2 秒 50% 概率 252 范围清负面；300 范围友方建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员，400 范围友军建筑与单位每秒回复 2 生命。",
+        "h06J" => "功能建筑（不产兵）：每 7 秒为一名随机存活友军附加蓝盾（+2 护甲，抵挡 1 次敌方建筑特殊伤害）。可升级为红盾发电机。",
+        "h05R" => "由蓝盾发电机升级。每 7 秒为随机存活友军附加红盾（+4 护甲，抵挡 2 次敌方建筑特殊伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
         _ => string.Empty,
     };
 
@@ -603,6 +678,19 @@ public static class ProductionHudCatalog
             "h013" => "火球25伤害，每秒6点持续6秒。普攻25%触发前方70点范围伤害。",
             "hmtm" => "超远射程攻城；分档溅射；不可攻击飞行。",
             "n005" => "魔爆消耗35蓝，冷却12秒。自身每秒基础回蓝1，额外回蓝1，施法后额外回蓝暂停约12秒。",
+            "z002" => "直线溅射：混乱弹道沿前方 150、宽 90；死亡爆破：125 范围 75 法伤（外环 250 范围 38）。",
+            "z003" => "手雷：每 15 秒对 600 内敌方地面投掷，300 范围 20 法术伤害并减速 50%（3 秒），燃烧最多 100 法力；死亡：自爆 125 范围 125 法伤（外环 250 范围 69）。",
+            "n01T" => "炮击溅射（半额 125 / 四分之一 300）；命中减速 30%（1 秒）；兴奋剂：60% 概率格挡敌方建筑特殊伤害并 +1 层攻速（每层 +50%，最多 4 层）。",
+            "n01V" => "自爆：死亡时 150 范围 300 法伤（外环 300 范围 150，对建筑 ×0.75）；死亡爆破：150 范围 150 法伤（外环 280 范围 75）。",
+            "h06Q" => "飞行；双武器：对空穿刺（500 射程）/ 对地攻城（400 射程）；对空 30% 重击（+40 伤害，眩晕 1 秒）。",
+            "h06R" => "飞行；双武器：对空穿刺（500 射程）/ 对地攻城溅射（400 射程，50/120/200）；对空 40% 重击（+50 伤害，眩晕 1.2 秒）。",
+            "n01X" => "法术伤害 ×0.7；25% 重击（+40 伤害，眩晕 2 秒）；25% 粉碎：60 伤害（全额 150 / 半额 250）。",
+            "n024" => "传奇；法术伤害 ×0.1；50% 重击（+100 伤害，眩晕 2 秒）；50% 粉碎：150 伤害（全额 150 / 半额 250）。",
+            "h06T" => "每击削减目标 12 护甲（最低 5）。",
+            "h099" => "攻城溅射（40/100/150）；每击削减目标 18 护甲（最低 5）。",
+            "h06S" => "防空火箭：每 1 秒向 850 内随机敌方空中单位发射 1 枚（50 法伤）；每击削减目标 24 护甲（最低 5）。",
+            "h002" => "传奇；普攻溅射 100/200/250（半额/四分之一）；防空火箭三连装（各 1 秒冷却，每枚 50 法伤）；每击削减目标 28 护甲（最低 5）；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
+            "h01H" => "法术伤害 ×0.6；25% 概率净化攻击：清除目标正面增益并减速 30%（4 秒）；600 范围敌方移速/攻速 -12%。",
             _ => DeriveSkillsLine(unit),
         };
         return $"技能：{skills}";
@@ -651,9 +739,16 @@ public static class ProductionHudCatalog
 
         if (abilities.FlatDamage is { } flat)
         {
-            parts.Add(flat.ChancePercent >= 100.0
-                ? $"硬化皮肤：抵挡{flat.FlatReduction:0.#}伤害"
-                : $"硬化皮肤：{flat.ChancePercent:0.#}%几率抵挡{flat.FlatReduction:0.#}伤害");
+            if (string.Equals(flat.Code, "Assk", StringComparison.Ordinal))
+            {
+                parts.Add($"装甲减伤：每次受到的攻击伤害降低{flat.FlatReduction:0.#}（最低保留{flat.MinimumDamage:0.#}）");
+            }
+            else
+            {
+                parts.Add(flat.ChancePercent >= 100.0
+                    ? $"硬化皮肤：抵挡{flat.FlatReduction:0.#}伤害"
+                    : $"硬化皮肤：{flat.ChancePercent:0.#}%几率抵挡{flat.FlatReduction:0.#}伤害");
+            }
         }
 
         var passiveDescriptions = new HashSet<string>(StringComparer.Ordinal);
@@ -693,7 +788,39 @@ public static class ProductionHudCatalog
 
         if (abilities.DeathAreaDamage is { } death)
         {
-            parts.Add($"死亡爆破：{death.Radius:0}范围{death.Damage:0}法术伤害");
+            parts.Add(death.OuterRadius > death.Radius && death.OuterDamage > 0
+                ? $"死亡爆破：{death.Radius:0}范围{death.Damage:0}法术伤害（外环{death.OuterRadius:0}范围{death.OuterDamage:0}）"
+                : $"死亡爆破：{death.Radius:0}范围{death.Damage:0}法术伤害");
+        }
+
+        if (abilities.SelfDestruct is { } selfDestruct)
+        {
+            parts.Add($"自爆：{selfDestruct.InnerRadius:0}范围{selfDestruct.InnerDamage:0}法术伤害（外环{selfDestruct.OuterRadius:0}范围{selfDestruct.OuterDamage:0}，对建筑×{selfDestruct.StructureFactor:0.##}）");
+        }
+
+        if (abilities.SlowAttack is { } slowAttack)
+        {
+            parts.Add($"命中减速{slowAttack.SlowFactor * 100:0.#}%（{slowAttack.DurationSeconds:0.##}秒）");
+        }
+
+        if (abilities.StimPack is { } stim)
+        {
+            parts.Add($"兴奋剂：{stim.BlockChancePercent:0.#}%概率格挡敌方建筑特殊伤害并叠加攻速（每层+{stim.PerStackBonus * 100:0.#}%，上限+{stim.MaxBonus * 100:0.#}%）");
+        }
+
+        foreach (var rocket in abilities.AntiAirRockets)
+        {
+            parts.Add($"防空火箭：每{rocket.CooldownSeconds:0.#}秒向{rocket.Radius:0}内随机敌方空中单位造成{rocket.Damage:0.#}法术伤害");
+        }
+
+        if (abilities.EnemySlowAura is { } aura)
+        {
+            parts.Add($"减速光环：{aura.Radius:0}范围敌方移速/攻速×{aura.MoveSpeedFactor:0.##}／{aura.AttackSpeedFactor:0.##}");
+        }
+
+        if (abilities.BurningAttack is { } burning)
+        {
+            parts.Add($"燃烧：命中{burning.Radius:0}范围地面敌人每秒{burning.DamagePerSecond:0.#}伤害，持续{burning.DurationSeconds:0.##}秒");
         }
 
         if (abilities.WindWalk is { } windWalk)
@@ -711,6 +838,10 @@ public static class ProductionHudCatalog
             {
                 parts.Add($"{cast.ChancePercent:0.#}%几率连锁闪电：{cast.Damage:0}伤害");
             }
+            else if (cast.TriggeredCode == "Aprg")
+            {
+                parts.Add($"{cast.ChancePercent:0.#}%几率净化：清除正面增益并减速{cast.SlowFactor * 100:0.#}%（{cast.DurationSeconds ?? 0:0.##}秒）");
+            }
         }
 
         if (unit.ProductionAbilities.AutoHeal is { } heal)
@@ -727,6 +858,11 @@ public static class ProductionHudCatalog
         if (unit.ProductionAbilities.MagicBurst is { } burst)
         {
             parts.Add($"魔爆：耗{burst.ManaCost:0.#}蓝，{burst.Radius:0}范围{burst.Damage:0}法术伤害");
+        }
+
+        if (unit.ProductionAbilities.Grenade is { } grenade)
+        {
+            parts.Add($"手雷：每{grenade.CooldownSeconds:0.#}秒投向{grenade.Range:0}内敌方地面，{grenade.Radius:0}范围{grenade.Damage:0.#}法伤并减速{grenade.SlowFactor * 100:0.#}%（{grenade.DurationSeconds:0.#}秒），燃烧最多{grenade.ManaBurnCap:0.#}法力");
         }
 
         return parts.Count == 0

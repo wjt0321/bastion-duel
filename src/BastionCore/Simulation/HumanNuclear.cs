@@ -295,6 +295,11 @@ public sealed partial class BattleSimulation
                 var scaled = NuclearBlastDamagePerRing *
                              _data.GetDamageMultiplier(attackType, unit.Definition.ArmorType) *
                              ArmorFactorFor(unit);
+                if (TryBlockEnemyBuildingEffect(unit, ref scaled))
+                {
+                    continue;
+                }
+
                 DamageUnit(unit, scaled, attackerOwner);
                 unitHits++;
             }

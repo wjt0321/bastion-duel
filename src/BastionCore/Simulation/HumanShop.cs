@@ -1,3 +1,4 @@
+using BastionDuel.Core.Data;
 using BastionDuel.Core.Rules;
 
 namespace BastionDuel.Core.Simulation;
@@ -50,7 +51,20 @@ public sealed partial class BattleSimulation
     /// by the caller; this table mirrors the core purchase costs so the UI
     /// never hardcodes economy values.
     /// </summary>
-    public ShopPrice? GetShopPrice(string itemId) => itemId switch
+    public ShopPrice? GetShopPrice(string itemId)
+    {
+        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } exclusive)
+        {
+            foreach (var item in exclusive)
+            {
+                if (string.Equals(item.Id, itemId, StringComparison.Ordinal))
+                {
+                    return new ShopPrice(item.GoldCost, item.LumberCost);
+                }
+            }
+        }
+
+        return itemId switch
     {
         "I006" or "I00J" => new ShopPrice(LightningBallGoldCost, 0),
         "I008" => new ShopPrice(DoubleAttackGoldCost, 0),
@@ -68,11 +82,38 @@ public sealed partial class BattleSimulation
         "h012" => new ShopPrice(_data.GetBuilding("h012").GoldCost, _data.GetBuilding("h012").LumberCost),
         "I00B" => new ShopPrice(NuclearLauncherGoldCost, 0),
         _ => null,
-    };
+        };
+    }
+
+    private bool TryGetShopSupply(string itemId, out Supply supply)
+    {
+        if (ShopSupplies.TryGetValue(itemId, out supply))
+        {
+            return true;
+        }
+
+        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } exclusive)
+        {
+            foreach (var item in exclusive)
+            {
+                if (string.Equals(item.Id, itemId, StringComparison.Ordinal))
+                {
+                    supply = new Supply(
+                        Math.Max(0, (int)Math.Round(item.FirstAvailableSeconds)),
+                        item.StockCapacity,
+                        Math.Max(1, (int)Math.Round(item.RefillSeconds)));
+                    return true;
+                }
+            }
+        }
+
+        supply = default;
+        return false;
+    }
 
     public ShopStock? GetShopStock(string itemId)
     {
-        if (!_slice.IsProduction || !ShopSupplies.TryGetValue(itemId, out var rule))
+        if (!_slice.IsProduction || !TryGetShopSupply(itemId, out var rule))
         {
             return null;
         }
@@ -103,9 +144,87 @@ public sealed partial class BattleSimulation
             return false;
         }
 
+        if (!TryGetShopSupply(itemId, out var supply))
+        {
+            message = "尚未上架或售罄，请等待补货。";
+            return false;
+        }
+
         var previous = _fullStockAt.GetValueOrDefault(itemId);
-        _fullStockAt[itemId] = Math.Max(previous, Tick) + ShopSupplies[itemId].RefillSeconds * SimConstants.TicksPerSecond;
+        _fullStockAt[itemId] = Math.Max(previous, Tick) + supply.RefillSeconds * SimConstants.TicksPerSecond;
         message = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Buys one race-exclusive shop card from the player's production preset
+    /// (機械: I0M1 超频模块 / I0M2 能量护盾). Other races have no matching
+    /// entries, so the same call cleanly reports that the item is unavailable.
+    /// </summary>
+    public bool TryPlayerBuyExclusiveShopItem(string itemId, out string message)
+    {
+        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        {
+            message = "当前对局不能购买该道具。";
+            return false;
+        }
+
+        ExclusiveShopItemRule? rule = null;
+        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } items)
+        {
+            foreach (var item in items)
+            {
+                if (string.Equals(item.Id, itemId, StringComparison.Ordinal))
+                {
+                    rule = item;
+                    break;
+                }
+            }
+        }
+
+        if (rule is null)
+        {
+            message = "当前种族商店没有该商品。";
+            return false;
+        }
+
+        if (Player.Gold < rule.GoldCost || Player.Lumber < rule.LumberCost)
+        {
+            message = $"{rule.Name}需要 {rule.GoldCost} 金、{rule.LumberCost} 木。";
+            return false;
+        }
+
+        if (!TakeStock(itemId, out message))
+        {
+            return false;
+        }
+
+        Player.Gold -= rule.GoldCost;
+        Player.Lumber -= rule.LumberCost;
+        if (rule.Effect == "attack_speed")
+        {
+            var expires = Tick + ToTicks(rule.DurationSeconds);
+            Player.MechOverclockExpiresAtTick = Math.Max(Player.MechOverclockExpiresAtTick, expires);
+            Player.MechOverclockBonus = rule.Value;
+            message = $"已使用{rule.Name}：全图友军攻击速度提高 {rule.Value * 100:0.#}%，持续 {rule.DurationSeconds:0.#} 秒。";
+            return true;
+        }
+
+        var armor = (int)Math.Round(rule.Value);
+        var affected = 0;
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Owner != FactionId.Player || unit.ShieldLevel > 0)
+            {
+                continue;
+            }
+
+            unit.ShieldLevel = 1;
+            unit.ShieldArmorBonus = armor;
+            affected++;
+        }
+
+        message = $"已使用{rule.Name}：为 {affected} 个存活友军附加蓝盾（+{armor} 护甲，抵挡 1 次敌方建筑特殊伤害）。";
         return true;
     }
 
@@ -191,7 +310,7 @@ public sealed partial class BattleSimulation
 
     private double RepairPerSecond(BuildingState building)
     {
-        var total = 0.0;
+        var total = MechanicalBuildingRegenPerSecond(building);
         foreach (var item in GetFaction(building.Owner).PlacedItems)
         {
             if (item.Id == "I009" && item.DistanceSquared(building.CenterX, building.CenterY) <= RepairRadius * RepairRadius)
@@ -204,7 +323,8 @@ public sealed partial class BattleSimulation
 
     private double BuildingArmorFactor(BuildingState building) =>
         ArmorFormula.DamageFactor(building.Definition.Armor +
-            GetExplosiveStaffArmorBonus(building.Owner, building.CenterX, building.CenterY));
+            GetExplosiveStaffArmorBonus(building.Owner, building.CenterX, building.CenterY) +
+            MechanicalBuildingArmorBonus(building));
 
     public double GetExplosiveStaffArmorBonus(FactionId owner, double x, double y)
     {

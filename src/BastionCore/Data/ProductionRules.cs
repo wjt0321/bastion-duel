@@ -49,6 +49,110 @@ public sealed record ScriptedCastRule(
     bool ExcludeHeroes);
 
 /// <summary>
+/// A09D starcraft grenade (機械 z003): launched as a travelling point blast
+/// once the shared weapon ability cooldown is ready. Numbers come from the
+/// hand-written mechanical preset because the canonical ANpa row only points
+/// at the dummy unit nfbr.
+/// </summary>
+public sealed record GrenadeRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double Range,
+    double Radius,
+    double ProjectileSpeed,
+    double Damage,
+    double SlowFactor,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    double ManaBurnCap,
+    IReadOnlyList<string> TargetTypes,
+    bool ExcludeHeroes);
+
+/// <summary>
+/// Power plant (h09T) and nuclear plant (h069) support rules. Fields set to
+/// zero are disabled for that tier: the power plant has no reactor and no
+/// repair technician, the nuclear plant has both and no tower damage bonus.
+/// </summary>
+public sealed record PowerAuraRule(
+    string BuildingId,
+    double AuraRadius,
+    double BuildingArmorBonus,
+    double BuildingManaRegenBonus,
+    double TowerDamageBonus,
+    double SpawnHpBonus,
+    double SpawnArmorBonus,
+    double SpawnDamageBonus,
+    double SpawnAttackSpeedBonus,
+    double CleanseIntervalSeconds,
+    double CleanseRadius,
+    double CleanseChancePercent,
+    double ReactorRadius,
+    double ReactorRegenPerSecond,
+    double TechnicianIntervalSeconds,
+    double TechnicianDurationSeconds,
+    double TechnicianRadius,
+    double TechnicianRegenPerSecond);
+
+/// <summary>Blue shield generator (h06J) and red shield generator (h05R).</summary>
+public sealed record ShieldGeneratorRule(
+    string BuildingId,
+    double CooldownSeconds,
+    double ArmorBonus,
+    int Hits,
+    double FirstHitHeal,
+    double FirstHitMana,
+    double FirstHitMaxHpBonus);
+
+public sealed record MechanicalRules(
+    GrenadeRule Grenade,
+    PowerAuraRule PowerPlant,
+    PowerAuraRule NuclearPlant,
+    ShieldGeneratorRule BlueShield,
+    ShieldGeneratorRule RedShield);
+
+/// <summary>
+/// Race-exclusive shop card defined by a production preset. These two
+/// mechanical cards are new adopted designs stored as data rather than
+/// hardcoded simulation constants.
+/// </summary>
+public sealed record ExclusiveShopItemRule(
+    string Id,
+    string Name,
+    string Description,
+    int GoldCost,
+    int LumberCost,
+    int StockCapacity,
+    double FirstAvailableSeconds,
+    double RefillSeconds,
+    string Effect,
+    double DurationSeconds,
+    double Value);
+
+/// <summary>
+/// Race-wide cross-race combat tuning stored in the hand-written production
+/// preset. Percent values scale every unit spawned by that race; 100/100 is
+/// the canonical, untuned value. MaxHpPercent scales base max HP; the weapon
+/// damage percent multiplies unit-vs-unit weapon damage (the same scope as
+/// UnitWeaponDamageMultiplier: spells and castle damage are unaffected).
+/// </summary>
+public sealed record CombatTuningRule(double MaxHpPercent, double WeaponDamagePercent)
+{
+    public static readonly CombatTuningRule Identity = new(100, 100);
+}
+
+/// <summary>
+/// Bounded gate-wave rule: while living enemies are within <see cref="Radius"/>
+/// of this faction's castle front, completed producing buildings hold their
+/// ready unit until the hold window closes, then release every held unit on
+/// the same tick. Individual production intervals, spawn protection and the
+/// living-unit cap are unchanged; disabling it keeps immediate single spawns.
+/// </summary>
+public sealed record GateWaveRule(bool Enabled, double Radius, double HoldSeconds)
+{
+    public static readonly GateWaveRule Disabled = new(false, 0, 0);
+}
+
+/// <summary>
 /// Rules that are only active for the full production profiles. Keeping
 /// these explicit (instead of inferring them from the legacy slice schema)
 /// lets the race rules grow without silently changing historical
@@ -84,7 +188,7 @@ public sealed record ProductionRules(
 
     /// <summary>
     /// Multiplier applied to weapon damage dealt between units. Castle damage
-    /// and spell damage are unaffected. 1.0 keeps the original pacing.
+    /// and spell damage are unaffected. 1.0 keeps the baseline pacing.
     /// </summary>
     public double UnitWeaponDamageMultiplier { get; init; } = 1.0;
 
@@ -101,4 +205,29 @@ public sealed record ProductionRules(
     /// </summary>
     public IReadOnlyDictionary<string, double> SpawnIntervalSecondsByBuildingId { get; init; } =
         new Dictionary<string, double>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Race-wide combat tuning (life percent, weapon damage percent). Shared
+    /// by every unit spawned from this preset; identity when absent.
+    /// </summary>
+    public CombatTuningRule CombatTuning { get; init; } = CombatTuningRule.Identity;
+
+    /// <summary>
+    /// Bounded gate-wave behavior applied while the faction's castle front is
+    /// under enemy pressure. Disabled when null.
+    /// </summary>
+    public GateWaveRule GateWave { get; init; } = GateWaveRule.Disabled;
+
+    /// <summary>
+    /// Mechanical race mechanics (grenade, power/nuclear plant auras, shield
+    /// generators). Null for races that do not have them.
+    /// </summary>
+    public MechanicalRules? MechanicalRules { get; init; }
+
+    /// <summary>
+    /// Race-exclusive shop cards. Empty when the soldier shop keeps only the
+    /// shared human item table.
+    /// </summary>
+    public IReadOnlyList<ExclusiveShopItemRule> ExclusiveShopItems { get; init; } =
+        Array.Empty<ExclusiveShopItemRule>();
 }

@@ -479,38 +479,75 @@ public sealed partial class BattleSimulation
         unit.StealthExpiresAtTick = Tick + ToTicks(seconds);
     }
 
-    /// <summary>Adda death blast: one spell-damage burst around the dying owner.</summary>
+    /// <summary>
+    /// Adda death blast plus Asds self destruct. Adda keeps its
+    /// single-radius behavior when DataC/DataD are blank; the mechanical
+    /// rows add an outer ring (DataC radius, DataD damage). n01V carries both
+    /// Asds and Adda, and both blasts stack on death as printed on the card.
+    /// </summary>
     private void ApplyDeathAreaDamage(UnitState deadUnit)
     {
-        if (deadUnit.Definition.Abilities.DeathAreaDamage is not { } rule)
+        var abilities = deadUnit.Definition.Abilities;
+        if (abilities.DeathAreaDamage is { } rule)
         {
-            return;
+            ApplyDeathRing(deadUnit, rule.Radius, rule.Damage, rule.OuterRadius, rule.OuterDamage, rule.Targets);
         }
 
-        var radiusSquared = rule.Radius * rule.Radius + 1e-9;
-        var victims = new List<UnitState>();
+        if (abilities.SelfDestruct is { } selfDestruct)
+        {
+            ApplyDeathRing(
+                deadUnit,
+                selfDestruct.InnerRadius,
+                selfDestruct.InnerDamage,
+                selfDestruct.OuterRadius,
+                selfDestruct.OuterDamage,
+                selfDestruct.Targets);
+        }
+    }
+
+    private void ApplyDeathRing(
+        UnitState deadUnit,
+        double innerRadius,
+        double innerDamage,
+        double outerRadius,
+        double outerDamage,
+        IReadOnlyList<string> targets)
+    {
+        var innerSquared = innerRadius * innerRadius + 1e-9;
+        var outerSquared = outerRadius > innerRadius
+            ? outerRadius * outerRadius + 1e-9
+            : innerSquared;
+        var victims = new List<(UnitState Unit, double Damage)>();
         foreach (var other in _units)
         {
             if (!other.IsAlive ||
                 other.Owner == deadUnit.Owner ||
                 other.Lane != deadUnit.Lane ||
                 !string.Equals(other.Definition.TargetType, "ground", StringComparison.Ordinal) ||
-                !RuleTargetsType(rule.Targets, other.Definition.TargetType))
+                !RuleTargetsType(targets, other.Definition.TargetType))
             {
                 continue;
             }
 
             var dx = other.X - deadUnit.X;
             var dy = other.Y - deadUnit.Y;
-            if (dx * dx + dy * dy <= radiusSquared)
+            var distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared <= innerSquared)
             {
-                victims.Add(other);
+                if (innerDamage > 0)
+                {
+                    victims.Add((other, innerDamage));
+                }
+            }
+            else if (outerRadius > innerRadius && distanceSquared <= outerSquared && outerDamage > 0)
+            {
+                victims.Add((other, outerDamage));
             }
         }
 
-        foreach (var victim in victims)
+        foreach (var (victim, damage) in victims)
         {
-            ApplySpellDamage(deadUnit, victim, rule.Damage);
+            ApplySpellDamage(deadUnit, victim, damage);
         }
     }
 }

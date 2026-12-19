@@ -1,0 +1,961 @@
+using BastionDuel.Core.Data;
+using BastionDuel.Core.Rules;
+
+namespace BastionDuel.Core.Simulation;
+
+/// <summary>
+/// 機械 (mechanical) race mechanics. Every number is read from the
+/// mechanical_rules / exclusive_shop_items block of data/mech_production.json
+/// or from canonical ability rows; adopted interpretations are stored with the
+/// preset notes and covered by regression tests.
+/// </summary>
+public sealed partial class BattleSimulation
+{
+    private sealed record PendingGrenade(
+        UnitState Caster,
+        FactionId Owner,
+        BattleLane Lane,
+        double X,
+        double Y,
+        long ImpactTick,
+        GrenadeRule Rule);
+
+    private readonly List<PendingGrenade> _mechGrenades = new();
+    public int PendingGrenadeCount => _mechGrenades.Count;
+
+    private MechanicalRules? MechanicalRulesOf(FactionId faction) =>
+        SliceOf(faction).ProductionRules?.MechanicalRules;
+
+    private static IEnumerable<BuildingState> CompletedMechanicalBuildings(
+        FactionState faction,
+        string buildingId)
+    {
+        foreach (var slot in faction.Slots)
+        {
+            if (slot is { IsUnderConstruction: false, IsDestroyed: false } building &&
+                string.Equals(building.Definition.Id, buildingId, StringComparison.Ordinal))
+            {
+                yield return building;
+            }
+        }
+    }
+
+    private static bool WithinRadius(double ax, double ay, double bx, double by, double radius)
+    {
+        if (radius <= 0)
+        {
+            return false;
+        }
+
+        var dx = ax - bx;
+        var dy = ay - by;
+        return dx * dx + dy * dy <= radius * radius + 1e-9;
+    }
+
+    // ------------------------------------------------------------------
+    // Spawn buffs from completed power plants near the producing building.
+    // ------------------------------------------------------------------
+
+    private void ApplyMechanicalSpawnBuffs(UnitState unit, BuildingState producer)
+    {
+        var rules = MechanicalRulesOf(producer.Owner);
+        if (rules is null)
+        {
+            return;
+        }
+
+        var faction = GetFaction(producer.Owner);
+        var hp = 0.0;
+        var armor = 0.0;
+        var damage = 0.0;
+        var haste = 0.0;
+        foreach (var rule in new[] { rules.PowerPlant, rules.NuclearPlant })
+        {
+            var active = false;
+            foreach (var plant in CompletedMechanicalBuildings(faction, rule.BuildingId))
+            {
+                if (WithinRadius(plant.CenterX, plant.CenterY, producer.CenterX, producer.CenterY, rule.AuraRadius))
+                {
+                    active = true;
+                    break;
+                }
+            }
+
+            if (!active)
+            {
+                continue;
+            }
+
+            hp = Math.Max(hp, rule.SpawnHpBonus);
+            armor += rule.SpawnArmorBonus;
+            damage += rule.SpawnDamageBonus;
+            haste += rule.SpawnAttackSpeedBonus;
+        }
+
+        if (hp <= 0 && armor <= 0 && damage <= 0 && haste <= 0)
+        {
+            return;
+        }
+
+        unit.MechBonusHp = hp;
+        unit.Hp += hp;
+        unit.MechArmorBonus = armor;
+        unit.MechDamageBonus = damage;
+        unit.MechAttackSpeedBonus = haste;
+    }
+
+    // ------------------------------------------------------------------
+    // Building support auras (armor / mana regen / tower damage / repair).
+    // ------------------------------------------------------------------
+
+    private double MechanicalBuildingArmorBonus(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null || building.IsDestroyed)
+        {
+            return 0.0;
+        }
+
+        var faction = GetFaction(building.Owner);
+        var best = 0.0;
+        foreach (var rule in new[] { rules.PowerPlant, rules.NuclearPlant })
+        {
+            if (rule.BuildingArmorBonus <= best)
+            {
+                continue;
+            }
+
+            foreach (var plant in CompletedMechanicalBuildings(faction, rule.BuildingId))
+            {
+                if (WithinRadius(plant.CenterX, plant.CenterY, building.CenterX, building.CenterY, rule.AuraRadius))
+                {
+                    best = Math.Max(best, rule.BuildingArmorBonus);
+                    break;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private double MechanicalBuildingManaRegenBonus(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null || building.IsDestroyed)
+        {
+            return 0.0;
+        }
+
+        var faction = GetFaction(building.Owner);
+        var best = 0.0;
+        foreach (var rule in new[] { rules.PowerPlant, rules.NuclearPlant })
+        {
+            if (rule.BuildingManaRegenBonus <= best)
+            {
+                continue;
+            }
+
+            foreach (var plant in CompletedMechanicalBuildings(faction, rule.BuildingId))
+            {
+                if (WithinRadius(plant.CenterX, plant.CenterY, building.CenterX, building.CenterY, rule.AuraRadius))
+                {
+                    best = Math.Max(best, rule.BuildingManaRegenBonus);
+                    break;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private double MechanicalTowerDamageBonus(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null || building.IsDestroyed)
+        {
+            return 0.0;
+        }
+
+        var faction = GetFaction(building.Owner);
+        var best = 0.0;
+        foreach (var rule in new[] { rules.PowerPlant, rules.NuclearPlant })
+        {
+            if (rule.TowerDamageBonus <= best)
+            {
+                continue;
+            }
+
+            foreach (var plant in CompletedMechanicalBuildings(faction, rule.BuildingId))
+            {
+                if (WithinRadius(plant.CenterX, plant.CenterY, building.CenterX, building.CenterY, rule.AuraRadius))
+                {
+                    best = Math.Max(best, rule.TowerDamageBonus);
+                    break;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private double MechanicalBuildingRegenPerSecond(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null || building.IsDestroyed)
+        {
+            return 0.0;
+        }
+
+        var plant = rules.NuclearPlant;
+        var faction = GetFaction(building.Owner);
+        var total = 0.0;
+        foreach (var source in CompletedMechanicalBuildings(faction, plant.BuildingId))
+        {
+            if (plant.ReactorRegenPerSecond > 0 &&
+                WithinRadius(source.CenterX, source.CenterY, building.CenterX, building.CenterY, plant.ReactorRadius))
+            {
+                total += plant.ReactorRegenPerSecond;
+            }
+
+            if (plant.TechnicianRegenPerSecond > 0 &&
+                Tick < source.TechnicianActiveUntilTick &&
+                WithinRadius(source.CenterX, source.CenterY, building.CenterX, building.CenterY, plant.TechnicianRadius))
+            {
+                total += plant.TechnicianRegenPerSecond;
+            }
+        }
+
+        return total;
+    }
+
+    private double MechanicalUnitRegenBonus(UnitState unit)
+    {
+        var rules = MechanicalRulesOf(unit.Owner);
+        if (rules is null)
+        {
+            return 0.0;
+        }
+
+        var plant = rules.NuclearPlant;
+        if (plant.TechnicianRegenPerSecond <= 0)
+        {
+            return 0.0;
+        }
+
+        var faction = GetFaction(unit.Owner);
+        var best = 0.0;
+        foreach (var source in CompletedMechanicalBuildings(faction, plant.BuildingId))
+        {
+            if (Tick < source.TechnicianActiveUntilTick &&
+                WithinRadius(source.CenterX, source.CenterY, unit.X, unit.Y, plant.TechnicianRadius))
+            {
+                best = Math.Max(best, plant.TechnicianRegenPerSecond);
+            }
+        }
+
+        return best;
+    }
+
+    // ------------------------------------------------------------------
+    // Functional buildings: power plant, nuclear plant, shield generators.
+    // ------------------------------------------------------------------
+
+    private void OnMechanicalBuildingCompleted(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null)
+        {
+            return;
+        }
+
+        var id = building.Definition.Id;
+        if (string.Equals(id, rules.PowerPlant.BuildingId, StringComparison.Ordinal))
+        {
+            building.CleanseRemainingTicks = rules.PowerPlant.CleanseIntervalSeconds > 0
+                ? ToTicks(rules.PowerPlant.CleanseIntervalSeconds)
+                : 0;
+        }
+        else if (string.Equals(id, rules.NuclearPlant.BuildingId, StringComparison.Ordinal))
+        {
+            building.CleanseRemainingTicks = rules.NuclearPlant.CleanseIntervalSeconds > 0
+                ? ToTicks(rules.NuclearPlant.CleanseIntervalSeconds)
+                : 0;
+            building.AttackCooldownTicksRemaining = rules.NuclearPlant.TechnicianIntervalSeconds > 0
+                ? ToTicks(rules.NuclearPlant.TechnicianIntervalSeconds)
+                : 0;
+            building.TechnicianActiveUntilTick = 0;
+        }
+        else if (string.Equals(id, rules.BlueShield.BuildingId, StringComparison.Ordinal) ||
+                 string.Equals(id, rules.RedShield.BuildingId, StringComparison.Ordinal))
+        {
+            building.AttackCooldownTicksRemaining = 0;
+        }
+    }
+
+    /// <summary>
+    /// Runs the per-tick routine of a mechanical functional building. Returns
+    /// false when the building is not one of the four mechanical structures so
+    /// the caller can fall through to the human structure branches.
+    /// </summary>
+    private bool UpdateMechanicalFunctionalBuilding(BuildingState building)
+    {
+        var rules = MechanicalRulesOf(building.Owner);
+        if (rules is null)
+        {
+            return false;
+        }
+
+        var id = building.Definition.Id;
+        if (string.Equals(id, rules.PowerPlant.BuildingId, StringComparison.Ordinal))
+        {
+            UpdateMechanicalCleanse(building, rules.PowerPlant);
+            return true;
+        }
+
+        if (string.Equals(id, rules.NuclearPlant.BuildingId, StringComparison.Ordinal))
+        {
+            UpdateMechanicalCleanse(building, rules.NuclearPlant);
+            var plant = rules.NuclearPlant;
+            if (plant.TechnicianIntervalSeconds > 0 && building.AttackCooldownTicksRemaining <= 0)
+            {
+                building.TechnicianActiveUntilTick = Tick + ToTicks(plant.TechnicianDurationSeconds);
+                building.AttackCooldownTicksRemaining = ToTicks(plant.TechnicianIntervalSeconds);
+            }
+
+            return true;
+        }
+
+        if (string.Equals(id, rules.BlueShield.BuildingId, StringComparison.Ordinal))
+        {
+            return UpdateShieldGenerator(building, rules.BlueShield, shieldLevel: 1);
+        }
+
+        if (string.Equals(id, rules.RedShield.BuildingId, StringComparison.Ordinal))
+        {
+            return UpdateShieldGenerator(building, rules.RedShield, shieldLevel: 2);
+        }
+
+        return false;
+    }
+
+    private void UpdateMechanicalCleanse(BuildingState building, PowerAuraRule rule)
+    {
+        if (rule.CleanseIntervalSeconds <= 0 || rule.CleanseRadius <= 0)
+        {
+            return;
+        }
+
+        if (building.CleanseRemainingTicks <= 0)
+        {
+            building.CleanseRemainingTicks = ToTicks(rule.CleanseIntervalSeconds);
+        }
+
+        building.CleanseRemainingTicks--;
+        if (building.CleanseRemainingTicks > 0)
+        {
+            return;
+        }
+
+        building.CleanseRemainingTicks = ToTicks(rule.CleanseIntervalSeconds);
+        if (!RollChance(rule.CleanseChancePercent))
+        {
+            return;
+        }
+
+        ClearBuildingDebuffs(building.Owner, building, rule.CleanseRadius);
+    }
+
+    /// <summary>
+    /// The compact engine tracks negative statuses only on units (burn/stun
+    /// and timed slows). Buildings never carry debuffs, so this adopted hook
+    /// is intentionally a no-op; the chance roll and interval are still
+    /// modelled so the routine matches the configured trigger cadence.
+    /// </summary>
+    private void ClearBuildingDebuffs(FactionId owner, BuildingState source, double radius)
+    {
+    }
+
+    private bool UpdateShieldGenerator(BuildingState building, ShieldGeneratorRule rule, int shieldLevel)
+    {
+        if (building.AttackCooldownTicksRemaining > 0)
+        {
+            return true;
+        }
+
+        if (TryCastEnergyShield(building, rule, shieldLevel))
+        {
+            building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+        }
+
+        return true;
+    }
+
+    private bool TryCastEnergyShield(BuildingState building, ShieldGeneratorRule rule, int shieldLevel)
+    {
+        var allies = new List<UnitState>();
+        foreach (var unit in _units)
+        {
+            if (unit.IsAlive && unit.Owner == building.Owner)
+            {
+                allies.Add(unit);
+            }
+        }
+
+        if (allies.Count == 0)
+        {
+            return false;
+        }
+
+        var pick = allies[_rng.NextInt(0, allies.Count - 1)];
+        if (pick.ShieldLevel > 0 && allies.Count > 1)
+        {
+            pick = allies[_rng.NextInt(0, allies.Count - 1)];
+        }
+
+        if (pick.ShieldLevel > 0)
+        {
+            // Both rolls landed on already-shielded units: the cast fizzles
+            // but still consumes the generator's cooldown cycle.
+            return true;
+        }
+
+        pick.ShieldLevel = shieldLevel;
+        pick.ShieldArmorBonus = rule.ArmorBonus;
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Shield / stim-pack blocking of enemy building damage.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Called right before enemy building damage (guard tower shot, remote
+    /// cannon blast, nuclear strike ring) is applied to a unit. Returns true
+    /// when the hit is blocked; on return true damage is reduced to zero.
+    /// </summary>
+    private bool TryBlockEnemyBuildingEffect(UnitState target, ref double damage)
+    {
+        if (!target.IsAlive || damage <= 0)
+        {
+            return false;
+        }
+
+        if (target.ShieldLevel > 0)
+        {
+            damage = 0;
+            if (target.ShieldLevel >= 2)
+            {
+                var rules = MechanicalRulesOf(target.Owner);
+                var oldBonus = target.MechBonusHp;
+                var newBonus = Math.Max(oldBonus, rules?.RedShield.FirstHitMaxHpBonus ?? 0);
+                target.MechBonusHp = newBonus;
+                target.Hp += newBonus - oldBonus;
+                if (rules?.RedShield is { } red)
+                {
+                    target.Hp = Math.Min(target.MaxHp, target.Hp + red.FirstHitHeal);
+                    target.Mana = Math.Min(target.MaxMana, target.Mana + red.FirstHitMana);
+                }
+
+                // A red shield absorbs its first hit and drops to the blue
+                // layer (one remaining hit, blue armor bonus).
+                target.ShieldLevel = 1;
+                target.ShieldArmorBonus = rules?.BlueShield.ArmorBonus ?? 0;
+            }
+            else
+            {
+                target.ShieldLevel = 0;
+                target.ShieldArmorBonus = 0;
+            }
+
+            return true;
+        }
+
+        if (target.Definition.Abilities.StimPack is { } stim &&
+            RollChance(stim.BlockChancePercent))
+        {
+            var maxStacks = (int)Math.Floor(stim.MaxBonus / stim.PerStackBonus + 1e-9);
+            target.StimPackStacks = Math.Min(maxStacks, target.StimPackStacks + 1);
+            damage = 0;
+            return true;
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // Unit attack riders: Afrb, Abof, mline spill, Aprg purge.
+    // ------------------------------------------------------------------
+
+    private void ApplyMechanicalOnHit(UnitState attacker, UnitState primaryTarget, AttackProfile attack)
+    {
+        if (!_slice.IsProduction)
+        {
+            return;
+        }
+
+        var abilities = attacker.Definition.Abilities;
+        if (abilities.SlowAttack is { } slow && primaryTarget.IsAlive &&
+            RuleTargetsType(slow.Targets, primaryTarget.Definition.TargetType))
+        {
+            var seconds = primaryTarget.Definition.IsHero ? slow.HeroDurationSeconds : slow.DurationSeconds;
+            var ticks = ScaleStatusDurationTicks(primaryTarget, ToTicks(seconds));
+            ApplyMechanicalSlow(primaryTarget, 1.0 - slow.SlowFactor, 1.0 - slow.SlowFactor, ticks);
+        }
+
+        if (abilities.BurningAttack is { } burn)
+        {
+            var radiusSquared = burn.Radius * burn.Radius + 1e-9;
+            var victims = new List<(UnitState Unit, double DistanceSquared)>();
+            foreach (var other in _units)
+            {
+                if (!other.IsAlive || other.Owner == attacker.Owner || other.Lane != primaryTarget.Lane)
+                {
+                    continue;
+                }
+
+                if (!string.Equals(other.Definition.TargetType, "ground", StringComparison.Ordinal) ||
+                    !RuleTargetsType(burn.Targets, other.Definition.TargetType))
+                {
+                    continue;
+                }
+
+                var dx = other.X - primaryTarget.X;
+                var dy = other.Y - primaryTarget.Y;
+                var distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared <= radiusSquared)
+                {
+                    victims.Add((other, distanceSquared));
+                }
+            }
+
+            victims.Sort((left, right) =>
+            {
+                var byDistance = left.DistanceSquared.CompareTo(right.DistanceSquared);
+                return byDistance != 0
+                    ? byDistance
+                    : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
+            });
+            var durationTicks = ToTicks(burn.DurationSeconds);
+            const int intervalTicks = SimConstants.TicksPerSecond;
+            var damagePerTick = ToPerTickDamage(burn.DamagePerSecond, intervalTicks);
+            foreach (var (victim, _) in victims)
+            {
+                _statuses.ApplyBurn(
+                    victim,
+                    attacker,
+                    "abof:" + burn.AbilityId,
+                    burn.AbilityId,
+                    damagePerTick,
+                    durationTicks,
+                    intervalTicks);
+            }
+        }
+    }
+
+    /// <summary>
+    /// mline straight-line spill (z002/z003): every same-lane enemy (other
+    /// than the primary target) inside a spillRadius-wide corridor extending
+    /// spillDistance behind the primary target takes full weapon spill damage.
+    /// </summary>
+    private void ApplyLineSpillAttack(
+        UnitState attacker,
+        UnitState primaryTarget,
+        AttackProfile attack,
+        double rawDamage)
+    {
+        if (attack.WeaponKind != "mline" ||
+            (attack.SpillDistance <= 0 && attack.SpillRadius <= 0) ||
+            attack.Targets.Count == 0)
+        {
+            return;
+        }
+
+        var dx = primaryTarget.X - attacker.X;
+        var dy = primaryTarget.Y - attacker.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        double forwardX;
+        double forwardY;
+        if (length > 1e-9)
+        {
+            forwardX = dx / length;
+            forwardY = dy / length;
+        }
+        else
+        {
+            forwardX = attacker.Owner == FactionId.Player ? 1.0 : -1.0;
+            forwardY = 0.0;
+        }
+
+        var spillDistance = Math.Max(0.0, attack.SpillDistance);
+        var spillRadius = Math.Max(0.0, attack.SpillRadius);
+        var victims = new List<(UnitState Unit, double Along, double Perp, double DistanceSquared)>();
+        foreach (var other in _units)
+        {
+            if (!other.IsAlive ||
+                other.Owner == attacker.Owner ||
+                other.Lane != primaryTarget.Lane ||
+                ReferenceEquals(other, primaryTarget) ||
+                !attack.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rx = other.X - primaryTarget.X;
+            var ry = other.Y - primaryTarget.Y;
+            var along = rx * forwardX + ry * forwardY;
+            var perp = Math.Abs(rx * forwardY - ry * forwardX);
+            if (along < -1e-9 || along > spillDistance + 1e-9 || perp > spillRadius + 1e-9)
+            {
+                continue;
+            }
+
+            victims.Add((other, along, perp, rx * rx + ry * ry));
+        }
+
+        victims.Sort((left, right) =>
+        {
+            var byAlong = left.Along.CompareTo(right.Along);
+            return byAlong != 0
+                ? byAlong
+                : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
+        });
+        foreach (var (victim, _, _, _) in victims)
+        {
+            var defenseFactor = AbilityRules.DefenseWeaponFactor(
+                victim.Definition.Abilities.Defense,
+                attack.Type);
+            var multiplier = _data.GetDamageMultiplier(attack.Type, victim.Definition.ArmorType);
+            DamageUnit(
+                victim,
+                ApplyWeaponFlatDamageRule(
+                    victim,
+                    rawDamage * defenseFactor * multiplier * ArmorFactorFor(victim)),
+                attacker);
+        }
+    }
+
+    /// <summary>Aprg purge: strips positive buffs/shields and slows movement.</summary>
+    private void ApplyPurge(UnitState attacker, UnitState target)
+    {
+        if (!target.IsAlive)
+        {
+            return;
+        }
+
+        _innerFireBuffs.Remove(target.InstanceId);
+        _scrollArmorBuffs.Remove(target.InstanceId);
+        target.HasteExpiresAt = 0;
+        target.ShieldLevel = 0;
+        target.ShieldArmorBonus = 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Grenade (A09D) and instant anti-air rockets (Apxf 0.01s rows).
+    // ------------------------------------------------------------------
+
+    private void TryGrenadeCast(UnitState caster, GrenadeRule rule)
+    {
+        var rangeSquared = rule.Range * rule.Range + 1e-9;
+        UnitState? target = null;
+        var bestDistanceSquared = double.PositiveInfinity;
+        foreach (var other in _units)
+        {
+            if (!other.IsAlive ||
+                other.Owner == caster.Owner ||
+                other.Lane != caster.Lane ||
+                other.IsStealthed ||
+                other.SpawnProtectionTicksRemaining > 0 ||
+                (rule.ExcludeHeroes && other.Definition.IsHero) ||
+                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType))
+            {
+                continue;
+            }
+
+            var dx = other.X - caster.X;
+            var dy = other.Y - caster.Y;
+            var distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared > rangeSquared)
+            {
+                continue;
+            }
+
+            if (distanceSquared < bestDistanceSquared ||
+                (distanceSquared == bestDistanceSquared &&
+                 target is not null &&
+                 other.InstanceId < target.InstanceId))
+            {
+                target = other;
+                bestDistanceSquared = distanceSquared;
+            }
+        }
+
+        if (target is null)
+        {
+            return;
+        }
+
+        caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+        var travelTicks = Math.Max(
+            1,
+            (int)Math.Ceiling(bestDistanceSquared <= 0
+                ? 0.0
+                : Math.Sqrt(bestDistanceSquared) / rule.ProjectileSpeed * SimConstants.TicksPerSecond));
+        _mechGrenades.Add(new PendingGrenade(
+            caster,
+            caster.Owner,
+            caster.Lane,
+            target.X,
+            target.Y,
+            Tick + travelTicks,
+            rule));
+    }
+
+    private void UpdateMechanicalProjectiles()
+    {
+        for (var index = 0; index < _mechGrenades.Count && Outcome == BattleOutcome.Ongoing;)
+        {
+            var grenade = _mechGrenades[index];
+            if (grenade.ImpactTick > Tick)
+            {
+                index++;
+                continue;
+            }
+
+            _mechGrenades.RemoveAt(index);
+            ResolveGrenade(grenade);
+        }
+    }
+
+    private void ResolveGrenade(PendingGrenade grenade)
+    {
+        var rule = grenade.Rule;
+        var radiusSquared = rule.Radius * rule.Radius + 1e-9;
+        var victims = new List<(UnitState Unit, double DistanceSquared)>();
+        foreach (var other in _units)
+        {
+            if (!other.IsAlive ||
+                other.Owner == grenade.Owner ||
+                other.Lane != grenade.Lane ||
+                other.IsStealthed ||
+                other.SpawnProtectionTicksRemaining > 0 ||
+                (rule.ExcludeHeroes && other.Definition.IsHero) ||
+                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType))
+            {
+                continue;
+            }
+
+            var dx = other.X - grenade.X;
+            var dy = other.Y - grenade.Y;
+            var distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared <= radiusSquared)
+            {
+                victims.Add((other, distanceSquared));
+            }
+        }
+
+        victims.Sort((left, right) =>
+        {
+            var byDistance = left.DistanceSquared.CompareTo(right.DistanceSquared);
+            return byDistance != 0
+                ? byDistance
+                : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
+        });
+        foreach (var (victim, _) in victims)
+        {
+            ApplySpellDamage(grenade.Caster, victim, rule.Damage);
+            if (!victim.IsAlive)
+            {
+                continue;
+            }
+
+            var seconds = victim.Definition.IsHero ? rule.HeroDurationSeconds : rule.DurationSeconds;
+            var ticks = ScaleStatusDurationTicks(victim, ToTicks(seconds));
+            ApplyMechanicalSlow(victim, 1.0 - rule.SlowFactor, 1.0 - rule.SlowFactor, ticks);
+            var burned = Math.Min(victim.Mana, rule.ManaBurnCap);
+            if (burned > 0 && victim.IsAlive)
+            {
+                victim.Mana -= burned;
+                var burnDamage = burned *
+                    _data.GetDamageMultiplier(AttackType.Chaos, victim.Definition.ArmorType) *
+                    ArmorFactorFor(victim);
+                DamageUnit(victim, burnDamage, grenade.Caster);
+            }
+        }
+    }
+
+    private void UpdateAntiAirRockets(UnitState unit)
+    {
+        var rockets = unit.Definition.Abilities.AntiAirRockets;
+        if (rockets.Count == 0)
+        {
+            return;
+        }
+
+        if (unit.AntiAirRocketCooldownTicks is null ||
+            unit.AntiAirRocketCooldownTicks.Length != rockets.Count)
+        {
+            unit.AntiAirRocketCooldownTicks = new int[rockets.Count];
+        }
+
+        var cooldowns = unit.AntiAirRocketCooldownTicks;
+        for (var index = 0; index < cooldowns.Length; index++)
+        {
+            if (cooldowns[index] > 0)
+            {
+                cooldowns[index]--;
+            }
+        }
+
+        if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < rockets.Count; index++)
+        {
+            if (cooldowns[index] > 0)
+            {
+                continue;
+            }
+
+            var rocket = rockets[index];
+            var radiusSquared = rocket.Radius * rocket.Radius + 1e-9;
+            var candidates = new List<UnitState>();
+            foreach (var other in _units)
+            {
+                if (!other.IsAlive ||
+                    other.Owner == unit.Owner ||
+                    other.Lane != unit.Lane ||
+                    !other.Definition.IsFlying ||
+                    other.IsStealthed ||
+                    other.SpawnProtectionTicksRemaining > 0 ||
+                    !RuleTargetsType(rocket.Targets, other.Definition.TargetType))
+                {
+                    continue;
+                }
+
+                var dx = other.X - unit.X;
+                var dy = other.Y - unit.Y;
+                if (dx * dx + dy * dy <= radiusSquared)
+                {
+                    candidates.Add(other);
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                continue;
+            }
+
+            var victim = candidates[_rng.NextInt(0, candidates.Count - 1)];
+            cooldowns[index] = ToTicks(rocket.CooldownSeconds);
+            ApplySpellDamage(unit, victim, rocket.Damage);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Slows and attack / movement factors.
+    // ------------------------------------------------------------------
+
+    private static void ApplyMechanicalSlow(UnitState target, double moveFactor, double attackFactor, int ticks)
+    {
+        if (!target.IsAlive || ticks <= 0)
+        {
+            return;
+        }
+
+        if (target.SlowTicksRemaining <= 0)
+        {
+            target.SlowMoveSpeedFactor = 1.0;
+            target.SlowAttackSpeedFactor = 1.0;
+        }
+
+        target.SlowMoveSpeedFactor = Math.Min(target.SlowMoveSpeedFactor, Math.Clamp(moveFactor, 0.05, 1.0));
+        target.SlowAttackSpeedFactor = Math.Min(target.SlowAttackSpeedFactor, Math.Clamp(attackFactor, 0.05, 1.0));
+        target.SlowTicksRemaining = Math.Max(target.SlowTicksRemaining, ticks);
+    }
+
+    private (double Move, double Attack) EnemySlowAuraFactors(UnitState target)
+    {
+        if (!_slice.IsProduction)
+        {
+            return (1.0, 1.0);
+        }
+
+        var move = 1.0;
+        var attack = 1.0;
+        foreach (var source in _units)
+        {
+            if (!source.IsAlive ||
+                source.Owner == target.Owner ||
+                source.Lane != target.Lane)
+            {
+                continue;
+            }
+
+            if (source.Definition.Abilities.EnemySlowAura is not { } aura ||
+                !RuleTargetsType(aura.Targets, target.Definition.TargetType))
+            {
+                continue;
+            }
+
+            var dx = target.X - source.X;
+            var dy = target.Y - source.Y;
+            if (dx * dx + dy * dy > aura.Radius * aura.Radius + 1e-9)
+            {
+                continue;
+            }
+
+            move = Math.Min(move, aura.MoveSpeedFactor);
+            attack = Math.Min(attack, aura.AttackSpeedFactor);
+        }
+
+        return (move, attack);
+    }
+
+    private double MechanicalMovementFactor(UnitState unit)
+    {
+        var timed = unit.SlowTicksRemaining > 0 ? unit.SlowMoveSpeedFactor : 1.0;
+        var (auraMove, _) = EnemySlowAuraFactors(unit);
+        return timed * auraMove;
+    }
+
+    private double MechanicalAttackSlowFactor(UnitState unit)
+    {
+        var timed = unit.SlowTicksRemaining > 0 ? unit.SlowAttackSpeedFactor : 1.0;
+        var (_, auraAttack) = EnemySlowAuraFactors(unit);
+        return timed * auraAttack;
+    }
+
+    private double MechanicalHasteBonus(UnitState unit)
+    {
+        var bonus = unit.MechAttackSpeedBonus;
+        if (unit.Definition.Abilities.StimPack is { } stim)
+        {
+            var stimBonus = Math.Min(stim.MaxBonus, unit.StimPackStacks * stim.PerStackBonus);
+            bonus += stimBonus;
+        }
+
+        var faction = GetFaction(unit.Owner);
+        if (faction.MechOverclockExpiresAtTick > Tick)
+        {
+            bonus += faction.MechOverclockBonus;
+        }
+
+        return bonus;
+    }
+
+    public double GetMechanicalHasteBonus(long unitInstanceId)
+    {
+        var unit = _units.FirstOrDefault(candidate => candidate.InstanceId == unitInstanceId);
+        return unit is null ? 0.0 : MechanicalHasteBonus(unit);
+    }
+
+    public double GetMechOverclockRemainingSeconds(FactionId faction)
+    {
+        var state = GetFaction(faction);
+        return state.MechOverclockExpiresAtTick > Tick
+            ? (state.MechOverclockExpiresAtTick - Tick) * SimConstants.SecondsPerTick
+            : 0.0;
+    }
+}

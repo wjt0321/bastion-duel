@@ -57,7 +57,12 @@ try {
     $raceCases = @(
         @{ Label = 'NightElf vs Human'; Player = 'nightelf'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
         @{ Label = 'Human vs NightElf'; Player = 'human'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'NightElf vs NightElf'; Player = 'nightelf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' }
+        @{ Label = 'NightElf vs NightElf'; Player = 'nightelf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'Mech vs Mech'; Player = 'mech'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'Mech vs Human'; Player = 'mech'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'Human vs Mech'; Player = 'human'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
+        @{ Label = 'Mech vs NightElf'; Player = 'mech'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'NightElf vs Mech'; Player = 'nightelf'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' }
     )
     foreach ($case in $raceCases) {
         $raceLog = & $env:GODOT_EXE --headless --path $projectRoot --quit-after 10 -- --smoke "--player-race=$($case.Player)" "--enemy-race=$($case.Enemy)" 2>&1 | Out-String

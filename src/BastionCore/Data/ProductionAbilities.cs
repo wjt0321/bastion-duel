@@ -64,6 +64,7 @@ public sealed record ProductionUnitAbilities(
     ManaRegenAuraRule? ManaRegenAura)
 {
     public ScriptedCastRule? ScriptedCast { get; init; }
+    public GrenadeRule? Grenade { get; init; }
 
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
@@ -78,6 +79,7 @@ public static class ProductionAbilityLoader
         var document = GameDataLoader.ReadDocument<AbilitiesDocument>(abilitiesPath);
         var builders = new Dictionary<string, Builder>(StringComparer.Ordinal);
         var usedScriptedCasts = new HashSet<string>(StringComparer.Ordinal);
+        var usedGrenades = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
             if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab") ||
@@ -138,6 +140,14 @@ public static class ProductionAbilityLoader
                             RequiredPositive(level.Range, "Range", dto.Id));
                         break;
                     case "ANpa":
+                        if (production.MechanicalRules?.Grenade is { } grenade &&
+                            string.Equals(grenade.AbilityId, dto.Id, StringComparison.Ordinal))
+                        {
+                            builder.Grenade = grenade;
+                            usedGrenades.Add(dto.Id);
+                            break;
+                        }
+
                         if (production.ScriptedCasts.TryGetValue(dto.Id, out var scripted))
                         {
                             if (scripted.TriggeredCode != "AEer")
@@ -187,6 +197,13 @@ public static class ProductionAbilityLoader
             }
         }
 
+        if (production.MechanicalRules?.Grenade is { } grenadeRule &&
+            !usedGrenades.Contains(grenadeRule.AbilityId))
+        {
+            throw new InvalidDataException(
+                $"Production mechanical grenade '{grenadeRule.AbilityId}' does not match any ANpa ability on this slice's units.");
+        }
+
         return new ReadOnlyDictionary<string, ProductionUnitAbilities>(
             builders.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), StringComparer.Ordinal));
     }
@@ -230,11 +247,13 @@ public static class ProductionAbilityLoader
         public RangedDamageAuraRule? RangedDamageAura { get; set; }
         public ManaRegenAuraRule? ManaRegenAura { get; set; }
         public ScriptedCastRule? ScriptedCast { get; set; }
+        public GrenadeRule? Grenade { get; set; }
 
         public ProductionUnitAbilities Build() =>
             new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
             {
                 ScriptedCast = ScriptedCast,
+                Grenade = Grenade,
             };
     }
 }

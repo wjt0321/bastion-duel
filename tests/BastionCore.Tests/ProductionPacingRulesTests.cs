@@ -120,6 +120,31 @@ public class ProductionPacingRulesTests
             Assert.Equal(seconds, elfRules.SpawnIntervalSecondsByBuildingId[id]);
         }
 
+        var mech = Profile.GetRaceSlice("機械");
+        var mechRules = Assert.IsType<ProductionRules>(mech.ProductionRules);
+        Assert.Equal(1.5, mechRules.SpawnProtectionSeconds);
+        Assert.Equal(0.6, mechRules.UnitWeaponDamageMultiplier);
+        Assert.Equal(16, mechRules.MaxAliveUnits);
+        Assert.Equal(13, mechRules.SpawnIntervalSecondsByBuildingId.Count);
+        foreach (var id in new[] { "h05T", "h05U", "h05M", "h05J", "h05V", "h05X", "h05L" })
+        {
+            Assert.Equal(10.0, mechRules.SpawnIntervalSecondsByBuildingId[id]);
+        }
+
+        var mechUpgrades = new Dictionary<string, double>
+        {
+            ["h09P"] = 16.0,
+            ["h09L"] = 16.0,
+            ["h097"] = 28.0,
+            ["h09I"] = 18.0,
+            ["h09B"] = 18.0,
+            ["h09H"] = 26.0,
+        };
+        foreach (var (id, seconds) in mechUpgrades)
+        {
+            Assert.Equal(seconds, mechRules.SpawnIntervalSecondsByBuildingId[id]);
+        }
+
         // Canonical units.json keeps the audited 20-56s values; the effective
         // cycle is the preset override layered on top by IntervalTicksFor.
         Assert.Equal(20.0, Profile.GetUnit("hfoo").SpawnIntervalSeconds);

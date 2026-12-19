@@ -16,7 +16,10 @@ public sealed record AbilityRuleConfig(
     double? DurationFactor,
     string? TargetMode,
     bool? VisualOnly,
-    double? MissileSpeed)
+    double? MissileSpeed,
+    double? SlowFactor = null,
+    double? CapFactor = null,
+    double? ChancePercent = null)
 {
     public static AbilityRuleConfig Empty { get; } = new(null, null, null, null, null, null);
 
@@ -26,7 +29,10 @@ public sealed record AbilityRuleConfig(
         DurationFactor is not null ||
         TargetMode is not null ||
         VisualOnly is not null ||
-        MissileSpeed is not null;
+        MissileSpeed is not null ||
+        SlowFactor is not null ||
+        CapFactor is not null ||
+        ChancePercent is not null;
 }
 
 public sealed record EvasionRule(
@@ -109,12 +115,77 @@ public sealed record PoisonAttackRule(
     string? BuffId,
     IReadOnlyList<string> Targets);
 
-/// <summary>Adda death blast: one area spell-damage burst when the owner dies.</summary>
+/// <summary>
+/// Adda death blast: one area spell-damage burst when the owner dies. The
+/// mechanical variants additionally carry an outer ring (DataC radius, DataD
+/// damage): victims inside the inner DataA radius take DataB, victims in
+/// (DataA, DataC] take DataD. Legacy rows leave both at zero.
+/// </summary>
 public sealed record DeathAreaDamageRule(
     string AbilityId,
     string Code,
     double Radius,
     double Damage,
+    IReadOnlyList<string> Targets)
+{
+    public double OuterRadius { get; init; }
+    public double OuterDamage { get; init; }
+}
+
+/// <summary>Asds self destruct (n01V): inner ring DataC damage, outer ring DataD damage.</summary>
+public sealed record SelfDestructRule(
+    string AbilityId,
+    string Code,
+    double InnerRadius,
+    double InnerDamage,
+    double OuterRadius,
+    double OuterDamage,
+    double StructureFactor,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Afrb concussive shell: on-hit move and attack slow on the primary target.</summary>
+public sealed record SlowAttackRule(
+    string AbilityId,
+    string Code,
+    double SlowFactor,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    string? BuffId,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Apxf instant anti-air rocket (DataB empty, Duration 0.01).</summary>
+public sealed record AntiAirRocketRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    double Damage,
+    double CooldownSeconds,
+    IReadOnlyList<string> Targets);
+
+/// <summary>AIas stim pack: stacking attack speed and building-ability block chance.</summary>
+public sealed record StimPackRule(
+    string AbilityId,
+    string Code,
+    double PerStackBonus,
+    double MaxBonus,
+    double BlockChancePercent);
+
+/// <summary>AOae electromagnetic aura: enemy move/attack slow inside Area.</summary>
+public sealed record EnemySlowAuraRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    double MoveSpeedFactor,
+    double AttackSpeedFactor,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Abof burning cannon: on-hit area burn around the primary target.</summary>
+public sealed record BurningAttackRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    double DamagePerSecond,
+    double DurationSeconds,
     IReadOnlyList<string> Targets);
 
 /// <summary>AOwk wind walk: automatic self stealth with a move-speed bonus and a backstab hit.</summary>
@@ -168,6 +239,8 @@ public sealed record OnAttackSpellRule(
     public double ConeEndRadius { get; init; }
     public double CooldownSeconds { get; init; }
     public double HeroDurationSeconds { get; init; }
+    /// <summary>Aprg purge slow factor (0..1); zero for every other triggered code.</summary>
+    public double SlowFactor { get; init; }
 }
 
 /// <summary>
@@ -195,6 +268,12 @@ public sealed record UnitAbilityRules(
     public PoisonAttackRule? PoisonAttack { get; init; }
     public DeathAreaDamageRule? DeathAreaDamage { get; init; }
     public WindWalkRule? WindWalk { get; init; }
+    public SelfDestructRule? SelfDestruct { get; init; }
+    public SlowAttackRule? SlowAttack { get; init; }
+    public IReadOnlyList<AntiAirRocketRule> AntiAirRockets { get; init; } = Array.Empty<AntiAirRocketRule>();
+    public StimPackRule? StimPack { get; init; }
+    public EnemySlowAuraRule? EnemySlowAura { get; init; }
+    public BurningAttackRule? BurningAttack { get; init; }
 
     public static UnitAbilityRules Empty { get; } = new(
         Array.Empty<string>(),
@@ -256,7 +335,7 @@ public static class AbilityRulesLoader
                     $"Preset ability_rules references unknown ability '{abilityId}' in {path}.");
             }
 
-            resolved[abilityId] = ResolveRule(dto, preset, byId);
+            resolved[abilityId] = ResolveRule(dto, preset, byId, presets);
         }
 
         var builders = new Dictionary<string, UnitRulesBuilder>(StringComparer.Ordinal);
@@ -307,7 +386,8 @@ public static class AbilityRulesLoader
     private static ResolvedAbility ResolveRule(
         AbilityDto dto,
         AbilityRuleConfig preset,
-        IReadOnlyDictionary<string, AbilityDto> catalog)
+        IReadOnlyDictionary<string, AbilityDto> catalog,
+        IReadOnlyDictionary<string, AbilityRuleConfig> presets)
     {
         var code = GameDataLoader.Blank(dto.Code)
             ?? throw new InvalidDataException($"Ability '{dto.Id}' has no code.");
@@ -429,11 +509,110 @@ public static class AbilityRulesLoader
                 RequireNoPresetOverrides(preset, dto.Id);
                 var radius = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
                 var deathDamage = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var outerRadius = GameDataLoader.OptionalNumericData(level, "C") ?? 0.0;
+                var outerDamage = GameDataLoader.OptionalNumericData(level, "D") ?? 0.0;
                 RequireRange(radius, 0.0, double.MaxValue, dto.Id, "DataA death radius", exclusiveMin: true);
                 RequireRange(deathDamage, 0.0, double.MaxValue, dto.Id, "DataB death damage", exclusiveMin: true);
+                RequireRange(outerRadius, 0.0, double.MaxValue, dto.Id, "DataC death outer radius");
+                RequireRange(outerDamage, 0.0, double.MaxValue, dto.Id, "DataD death outer damage");
+                if (outerRadius > 0 && outerRadius + 1e-9 < radius)
+                {
+                    throw new InvalidDataException(
+                        $"Ability '{dto.Id}' has outer death radius {outerRadius} smaller than inner radius {radius}.");
+                }
                 RequireTargetTypes(targets, dto.Id);
                 return ResolvedAbility.ForDeathAreaDamage(new DeathAreaDamageRule(
-                    dto.Id, code, radius, deathDamage, targets));
+                    dto.Id, code, radius, deathDamage, targets)
+                {
+                    OuterRadius = outerRadius,
+                    OuterDamage = outerDamage,
+                });
+            }
+            case "Asds":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var innerRadius = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var outerRadius = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var innerDamage = GameDataLoader.RequiredNumericData(level, "C", dto.Id);
+                var outerDamage = GameDataLoader.RequiredNumericData(level, "D", dto.Id);
+                var structureFactor = GameDataLoader.RequiredNumericData(level, "E", dto.Id);
+                RequireRange(innerRadius, 0.0, double.MaxValue, dto.Id, "DataA inner radius", exclusiveMin: true);
+                RequireRange(outerRadius, innerRadius, double.MaxValue, dto.Id, "DataB outer radius");
+                RequireRange(innerDamage, 0.0, double.MaxValue, dto.Id, "DataC inner damage");
+                RequireRange(outerDamage, 0.0, double.MaxValue, dto.Id, "DataD outer damage");
+                RequireRange(structureFactor, 0.0, 1.0, dto.Id, "DataE structure factor", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForSelfDestruct(new SelfDestructRule(
+                    dto.Id, code, innerRadius, innerDamage, outerRadius, outerDamage, structureFactor, targets));
+            }
+            case "Afrb":
+            {
+                var slowFactor = RequirePresetRange(
+                    preset.SlowFactor, "slow_factor", dto.Id, 0.0, 1.0, exclusiveMin: true);
+                RequireOnlyPreset(preset, dto.Id, "slow_factor");
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForSlowAttack(new SlowAttackRule(
+                    dto.Id, code, slowFactor, duration, heroDuration,
+                    GameDataLoader.Blank(level.BuffId), targets));
+            }
+            case "AIas":
+            {
+                RequireOnlyPreset(preset, dto.Id, "cap_factor", "chance_percent");
+                var perStack = 0.0;
+                foreach (var item in dto.Levels ?? new())
+                {
+                    var step = GameDataLoader.OptionalNumericData(item, "A");
+                    if (step is > 0)
+                    {
+                        perStack = step.Value;
+                        break;
+                    }
+                }
+
+                if (!(perStack > 0))
+                {
+                    throw new InvalidDataException($"Ability '{dto.Id}' has no positive DataA attack-speed step.");
+                }
+
+                var maxBonus = RequirePresetRange(
+                    preset.CapFactor, "cap_factor", dto.Id, 0.0, 10.0, exclusiveMin: true);
+                var chance = RequirePresetRange(
+                    preset.ChancePercent, "chance_percent", dto.Id, 0.0, 100.0, exclusiveMin: true);
+                return ResolvedAbility.ForStimPack(new StimPackRule(dto.Id, code, perStack, maxBonus, chance));
+            }
+            case "AOae":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = RequirePositive(level.Area, "Area", dto.Id);
+                var moveDelta = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var attackDelta = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                RequireRange(moveDelta, -1.0, 0.0, dto.Id, "DataA move slow", exclusiveMin: true, exclusiveMax: true);
+                RequireRange(attackDelta, -1.0, 0.0, dto.Id, "DataB attack slow", exclusiveMin: true, exclusiveMax: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForEnemySlowAura(new EnemySlowAuraRule(
+                    dto.Id, code, radius, 1.0 + moveDelta, 1.0 + attackDelta, targets));
+            }
+            case "Abof":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = RequirePositive(level.Area, "Area", dto.Id);
+                var pulseDamage = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var pulseInterval = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                RequireRange(pulseDamage, 0.0, double.MaxValue, dto.Id, "DataA burning damage", exclusiveMin: true);
+                RequireRange(pulseInterval, 0.0, double.MaxValue, dto.Id, "DataB burning interval", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForBurningAttack(new BurningAttackRule(
+                    dto.Id, code, radius, pulseDamage / pulseInterval, duration, targets));
+            }
+            case "Aprg":
+            {
+                RequirePresetRange(preset.SlowFactor, "slow_factor", dto.Id, 0.0, 1.0, exclusiveMin: true);
+                RequireOnlyPreset(preset, dto.Id, "slow_factor");
+                return ResolvedAbility.ForScriptMarker(dto.Id);
             }
             case "AOwk":
             {
@@ -468,6 +647,19 @@ public static class AbilityRulesLoader
                 var cooldown = RequirePositive(level.Cooldown, "Cooldown", dto.Id);
                 var radius = RequirePositive(level.Area, "Area", dto.Id);
                 var instantDamage = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                if (GameDataLoader.OptionalNumericData(level, "B") is null &&
+                    (level.Duration ?? 0.0) <= 0.05)
+                {
+                    // Mechanical anti-air rockets (A09F / A0C4..A0C6) carry only
+                    // DataA damage and a 0.01s duration: instant damage to one
+                    // random flying enemy in range, no projectile or burn.
+                    RequireNoPresetOverrides(preset, dto.Id);
+                    RequireRange(instantDamage, 0.0, double.MaxValue, dto.Id, "DataA rocket damage");
+                    RequireTargetTypes(targets, dto.Id);
+                    return ResolvedAbility.ForAntiAirRocket(new AntiAirRocketRule(
+                        dto.Id, code, radius, instantDamage, cooldown, targets));
+                }
+
                 var dotPerSecond = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
                 var duration = RequirePositive(level.Duration, "Duration", dto.Id);
                 RequireRange(instantDamage, 0.0, double.MaxValue, dto.Id, "DataA instant damage");
@@ -503,7 +695,7 @@ public static class AbilityRulesLoader
 
                 var triggeredCode = GameDataLoader.Blank(triggered.Code)
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no code.");
-                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer"))
+                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg"))
                 {
                     throw new InvalidDataException(
                         $"Ability '{dto.Id}' triggers unsupported ability code '{triggeredCode}'.");
@@ -511,11 +703,28 @@ public static class AbilityRulesLoader
 
                 var triggeredLevel = triggered.Levels?.FirstOrDefault()
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no level data.");
-                var damage = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
-                RequireRange(damage, 0.0, double.MaxValue, triggeredId, "DataA spell damage");
-
+                double damage;
                 int? maxTargets = null;
                 double? damageReduction = null;
+                double slowFactor = 0.0;
+                if (triggeredCode == "Aprg")
+                {
+                    if (!presets.TryGetValue(triggeredId, out var purgePreset))
+                    {
+                        throw new InvalidDataException(
+                            $"Ability '{dto.Id}' triggers Aprg '{triggeredId}' without a preset entry.");
+                    }
+
+                    slowFactor = RequirePresetRange(
+                        purgePreset.SlowFactor, "slow_factor", triggeredId, 0.0, 1.0, exclusiveMin: true);
+                    damage = 0.0;
+                }
+                else
+                {
+                    damage = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
+                    RequireRange(damage, 0.0, double.MaxValue, triggeredId, "DataA spell damage");
+                }
+
                 if (triggeredCode is "AOcl" or "ANfl")
                 {
                     if (GameDataLoader.OptionalNumericData(triggeredLevel, "B") is { } rawMaxTargets)
@@ -566,7 +775,7 @@ public static class AbilityRulesLoader
                     triggeredLevel.Range,
                     triggeredLevel.Duration,
                     GameDataLoader.Blank(triggeredLevel.BuffId),
-                    triggeredCode is "ANbf" or "ANfl" or "AEer"
+                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg"
                         ? NormalizeTargets(triggeredLevel.Targets)
                         : targets)
                 {
@@ -574,6 +783,7 @@ public static class AbilityRulesLoader
                     ConeEndRadius = GameDataLoader.OptionalNumericData(triggeredLevel, "D") ?? 0,
                     CooldownSeconds = triggeredLevel.Cooldown ?? 0,
                     HeroDurationSeconds = triggeredLevel.HeroDuration ?? triggeredLevel.Duration ?? 0,
+                    SlowFactor = slowFactor,
                 });
             }
             case "ANcl" or "Asph" or "Amgl":
@@ -713,17 +923,40 @@ public static class AbilityRulesLoader
         }
     }
 
+    private static double RequirePresetRange(
+        double? value,
+        string field,
+        string abilityId,
+        double min,
+        double max,
+        bool exclusiveMin = false,
+        bool exclusiveMax = false)
+    {
+        if (value is null || !double.IsFinite(value.Value))
+        {
+            throw new InvalidDataException(
+                $"Preset ability_rules['{abilityId}'] is missing required '{field}'.");
+        }
+
+        RequireRange(value.Value, min, max, abilityId, field, exclusiveMin, exclusiveMax);
+        return value.Value;
+    }
+
     private static void RequireOnlyPreset(
         AbilityRuleConfig preset,
         string abilityId,
-        string allowedProperty)
+        params string[] allowedProperties)
     {
-        if ((allowedProperty != "move_speed_factor" && preset.MoveSpeedFactor is not null) ||
-            (allowedProperty != "spell_damage_factor" && preset.SpellDamageFactor is not null) ||
-            (allowedProperty != "duration_factor" && preset.DurationFactor is not null) ||
-            (allowedProperty != "target_mode" && preset.TargetMode is not null) ||
-            (allowedProperty != "visual_only" && preset.VisualOnly is not null) ||
-            (allowedProperty != "missile_speed" && preset.MissileSpeed is not null))
+        bool Allowed(string name) => allowedProperties.Contains(name, StringComparer.Ordinal);
+        if ((!Allowed("move_speed_factor") && preset.MoveSpeedFactor is not null) ||
+            (!Allowed("spell_damage_factor") && preset.SpellDamageFactor is not null) ||
+            (!Allowed("duration_factor") && preset.DurationFactor is not null) ||
+            (!Allowed("target_mode") && preset.TargetMode is not null) ||
+            (!Allowed("visual_only") && preset.VisualOnly is not null) ||
+            (!Allowed("missile_speed") && preset.MissileSpeed is not null) ||
+            (!Allowed("slow_factor") && preset.SlowFactor is not null) ||
+            (!Allowed("cap_factor") && preset.CapFactor is not null) ||
+            (!Allowed("chance_percent") && preset.ChancePercent is not null))
         {
             throw new InvalidDataException(
                 $"Preset ability_rules['{abilityId}'] contains unexpected parameters.");
@@ -750,6 +983,12 @@ public static class AbilityRulesLoader
         private PoisonAttackRule? _poisonAttack;
         private DeathAreaDamageRule? _deathAreaDamage;
         private WindWalkRule? _windWalk;
+        private SelfDestructRule? _selfDestruct;
+        private SlowAttackRule? _slowAttack;
+        private readonly List<AntiAirRocketRule> _antiAirRockets = new();
+        private StimPackRule? _stimPack;
+        private EnemySlowAuraRule? _enemySlowAura;
+        private BurningAttackRule? _burningAttack;
 
         public void Add(ResolvedAbility rule)
         {
@@ -842,6 +1081,49 @@ public static class AbilityRulesLoader
 
                     _windWalk = rule.WindWalk;
                     break;
+                case ResolvedKind.SelfDestruct:
+                    if (_selfDestruct is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Asds rule.");
+                    }
+
+                    _selfDestruct = rule.SelfDestruct;
+                    break;
+                case ResolvedKind.SlowAttack:
+                    if (_slowAttack is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Afrb rule.");
+                    }
+
+                    _slowAttack = rule.SlowAttack;
+                    break;
+                case ResolvedKind.AntiAirRocket:
+                    _antiAirRockets.Add(rule.AntiAirRocket!);
+                    break;
+                case ResolvedKind.StimPack:
+                    if (_stimPack is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one AIas rule.");
+                    }
+
+                    _stimPack = rule.StimPack;
+                    break;
+                case ResolvedKind.EnemySlowAura:
+                    if (_enemySlowAura is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one AOae rule.");
+                    }
+
+                    _enemySlowAura = rule.EnemySlowAura;
+                    break;
+                case ResolvedKind.BurningAttack:
+                    if (_burningAttack is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Abof rule.");
+                    }
+
+                    _burningAttack = rule.BurningAttack;
+                    break;
                 case ResolvedKind.Periodic:
                     _periodics.Add(rule.Periodic!);
                     break;
@@ -879,6 +1161,12 @@ public static class AbilityRulesLoader
             PoisonAttack = _poisonAttack,
             DeathAreaDamage = _deathAreaDamage,
             WindWalk = _windWalk,
+            SelfDestruct = _selfDestruct,
+            SlowAttack = _slowAttack,
+            AntiAirRockets = Array.AsReadOnly(_antiAirRockets.ToArray()),
+            StimPack = _stimPack,
+            EnemySlowAura = _enemySlowAura,
+            BurningAttack = _burningAttack,
         };
     }
 
@@ -896,6 +1184,12 @@ public static class AbilityRulesLoader
         PoisonAttack,
         DeathAreaDamage,
         WindWalk,
+        SelfDestruct,
+        SlowAttack,
+        AntiAirRocket,
+        StimPack,
+        EnemySlowAura,
+        BurningAttack,
         Periodic,
         OnAttackSpell,
         ScriptMarker,
@@ -917,6 +1211,12 @@ public static class AbilityRulesLoader
         PoisonAttackRule? PoisonAttack = null,
         DeathAreaDamageRule? DeathAreaDamage = null,
         WindWalkRule? WindWalk = null,
+        SelfDestructRule? SelfDestruct = null,
+        SlowAttackRule? SlowAttack = null,
+        AntiAirRocketRule? AntiAirRocket = null,
+        StimPackRule? StimPack = null,
+        EnemySlowAuraRule? EnemySlowAura = null,
+        BurningAttackRule? BurningAttack = null,
         PeriodicAbilityRule? Periodic = null,
         OnAttackSpellRule? OnAttackSpell = null)
     {
@@ -955,6 +1255,24 @@ public static class AbilityRulesLoader
 
         public static ResolvedAbility ForWindWalk(WindWalkRule rule) =>
             new(rule.AbilityId, ResolvedKind.WindWalk, WindWalk: rule);
+
+        public static ResolvedAbility ForSelfDestruct(SelfDestructRule rule) =>
+            new(rule.AbilityId, ResolvedKind.SelfDestruct, SelfDestruct: rule);
+
+        public static ResolvedAbility ForSlowAttack(SlowAttackRule rule) =>
+            new(rule.AbilityId, ResolvedKind.SlowAttack, SlowAttack: rule);
+
+        public static ResolvedAbility ForAntiAirRocket(AntiAirRocketRule rule) =>
+            new(rule.AbilityId, ResolvedKind.AntiAirRocket, AntiAirRocket: rule);
+
+        public static ResolvedAbility ForStimPack(StimPackRule rule) =>
+            new(rule.AbilityId, ResolvedKind.StimPack, StimPack: rule);
+
+        public static ResolvedAbility ForEnemySlowAura(EnemySlowAuraRule rule) =>
+            new(rule.AbilityId, ResolvedKind.EnemySlowAura, EnemySlowAura: rule);
+
+        public static ResolvedAbility ForBurningAttack(BurningAttackRule rule) =>
+            new(rule.AbilityId, ResolvedKind.BurningAttack, BurningAttack: rule);
 
         public static ResolvedAbility ForPeriodic(PeriodicAbilityRule rule) =>
             new(rule.AbilityId, ResolvedKind.Periodic, Periodic: rule);

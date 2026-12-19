@@ -112,6 +112,8 @@ public sealed class FactionState
     public int UnitsLost { get; internal set; }
     public int UnitsSpawned { get; internal set; }
     public int UnitsRevived { get; internal set; }
+    /// <summary>Tick when the current bounded gate wave started holding ready producers; -1 when inactive.</summary>
+    public long GateWaveHoldStartTick { get; internal set; } = -1;
     public int FirstConstructionReward { get; internal set; }
     public int FoodPurchases { get; internal set; }
     public TechStructureState? TechStructure { get; internal set; }
@@ -160,6 +162,8 @@ public sealed class FactionState
     public int BountyGoldEarned { get; internal set; }
     public int FoodCap { get; internal set; }
     public int TechLevel { get; internal set; }
+    public long MechOverclockExpiresAtTick { get; internal set; }
+    public double MechOverclockBonus { get; internal set; }
     public int FoodUsed => Slots.Count(slot => slot?.Definition.IsLegendary == true);
     public IReadOnlyList<BuildingState?> Slots => _slots;
     internal BuildingState?[] SlotsMutable => _slots;
@@ -201,6 +205,8 @@ public sealed class BuildingState
     public (double X, double Y)? ArtilleryTarget { get; internal set; }
     public double ProductionIncomeRateContribution { get; internal set; }
     public bool IsAutoSpawnEnabled { get; internal set; } = true;
+    internal int CleanseRemainingTicks { get; set; }
+    internal long TechnicianActiveUntilTick { get; set; }
     public BattleLane Lane => BattleGeometry.LaneForY(CenterY);
 
     public double ConstructionFraction
@@ -249,7 +255,8 @@ public sealed class UnitState
         UnitDefinition definition,
         BattleLane lane,
         double x,
-        double y)
+        double y,
+        CombatTuningRule? tuning = null)
     {
         InstanceId = instanceId;
         Owner = owner;
@@ -257,7 +264,9 @@ public sealed class UnitState
         Lane = lane;
         X = x;
         Y = y;
-        Hp = definition.MaxHp;
+        TuningMaxHpScale = tuning is null ? 1.0 : tuning.MaxHpPercent / 100.0;
+        TuningWeaponDamageScale = tuning is null ? 1.0 : tuning.WeaponDamagePercent / 100.0;
+        Hp = MaxHp;
     }
 
     public long InstanceId { get; }
@@ -269,7 +278,20 @@ public sealed class UnitState
     public double Hp { get; internal set; }
     public double Mana { get; internal set; }
     public int BlessingHpBonus { get; internal set; }
-    public double MaxHp => Definition.MaxHp + BlessingHpBonus;
+    public double MechBonusHp { get; internal set; }
+    public double MechArmorBonus { get; internal set; }
+    public double MechDamageBonus { get; internal set; }
+    public double MechAttackSpeedBonus { get; internal set; }
+    public int StimPackStacks { get; internal set; }
+    public int ShieldLevel { get; internal set; }
+    public double ShieldArmorBonus { get; internal set; }
+    internal int SlowTicksRemaining { get; set; }
+    internal double SlowMoveSpeedFactor { get; set; } = 1.0;
+    internal double SlowAttackSpeedFactor { get; set; } = 1.0;
+    internal int[]? AntiAirRocketCooldownTicks { get; set; }
+    internal double TuningMaxHpScale { get; } = 1.0;
+    internal double TuningWeaponDamageScale { get; } = 1.0;
+    public double MaxHp => Definition.MaxHp * TuningMaxHpScale + BlessingHpBonus + MechBonusHp;
     internal long InnerFireReadyAt { get; set; }
     internal long ResurrectionReadyAt { get; set; }
     internal long ManaBonusRestoredAt { get; set; }
@@ -1063,6 +1085,7 @@ public sealed partial class BattleSimulation
             FireExplosiveStaves();
             UpdatePeriodicAbilities();
             _projectiles.Step(SimConstants.SecondsPerTick, OnPeriodicProjectileHit, ApplyItemSpellDamage);
+            UpdateMechanicalProjectiles();
             UpdateProductionStructures();
             if (Outcome != BattleOutcome.Ongoing)
             {
@@ -1140,7 +1163,15 @@ public sealed partial class BattleSimulation
 
     private void UpdateBuildings(FactionState faction)
     {
-        var maxAliveUnits = SliceOf(faction.Id).ProductionRules?.MaxAliveUnits ?? 0;
+        var rules = SliceOf(faction.Id).ProductionRules;
+        var maxAliveUnits = rules?.MaxAliveUnits ?? 0;
+        var gateWave = rules?.GateWave;
+        var gatePressure = gateWave is { Enabled: true } && IsGateUnderPressure(faction.Id, gateWave.Radius);
+        if (!gatePressure)
+        {
+            faction.GateWaveHoldStartTick = -1;
+        }
+
         for (var index = 0; index < faction.SlotsMutable.Length; index++)
         {
             var building = faction.SlotsMutable[index];
@@ -1160,8 +1191,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (!building.IsAutoSpawnEnabled || building.SpawnIntervalTicks <= 0 ||
-                building.Definition.SpawnUnitId is null)
+            if (!IsGateWaveProducer(building))
             {
                 continue;
             }
@@ -1178,12 +1208,123 @@ public sealed partial class BattleSimulation
                 building.SpawnRemainingTicks--;
             }
 
-            if (building.SpawnRemainingTicks <= 0)
+            if (building.SpawnRemainingTicks > 0)
             {
-                SpawnUnitFromBuilding(building, faction);
-                building.SpawnRemainingTicks = building.SpawnIntervalTicks;
+                continue;
+            }
+
+            if (gatePressure)
+            {
+                // Hold ready producers for the bounded wave release below.
+                continue;
+            }
+
+            SpawnUnitFromBuilding(building, faction);
+            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
+        }
+
+        if (gateWave is { Enabled: true } && gatePressure &&
+            maxAliveUnits > 0 && GetAliveUnitCount(faction.Id) >= maxAliveUnits)
+        {
+            return;
+        }
+
+        if (gateWave is { Enabled: true } && gatePressure && HasReadyGateWaveProducer(faction))
+        {
+            if (faction.GateWaveHoldStartTick < 0)
+            {
+                faction.GateWaveHoldStartTick = Tick;
+            }
+
+            var holdTicks = ToTicks(gateWave.HoldSeconds);
+            if (AllGateWaveProducersReady(faction) || Tick - faction.GateWaveHoldStartTick >= holdTicks)
+            {
+                ReleaseGateWave(faction, maxAliveUnits);
             }
         }
+    }
+
+    private static bool IsGateWaveProducer(BuildingState building) =>
+        !building.IsUnderConstruction && !building.IsDestroyed &&
+        building.IsAutoSpawnEnabled && building.SpawnIntervalTicks > 0 &&
+        building.Definition.SpawnUnitId is not null;
+
+    private bool IsGateUnderPressure(FactionId owner, double radius)
+    {
+        var frontX = owner == FactionId.Player
+            ? BattleGeometry.PlayerCastleFrontX
+            : BattleGeometry.EnemyCastleFrontX;
+        var radiusSquared = radius * radius + 1e-6;
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Owner == owner)
+            {
+                continue;
+            }
+
+            var dx = unit.X - frontX;
+            var dy = unit.Y - BattleGeometry.SingleLaneCenterY;
+            if (dx * dx + dy * dy <= radiusSquared)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasReadyGateWaveProducer(FactionState faction)
+    {
+        foreach (var building in faction.SlotsMutable)
+        {
+            if (building is not null && IsGateWaveProducer(building) && building.SpawnRemainingTicks <= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool AllGateWaveProducersReady(FactionState faction)
+    {
+        var any = false;
+        foreach (var building in faction.SlotsMutable)
+        {
+            if (building is null || !IsGateWaveProducer(building))
+            {
+                continue;
+            }
+
+            any = true;
+            if (building.SpawnRemainingTicks > 0)
+            {
+                return false;
+            }
+        }
+
+        return any;
+    }
+
+    private void ReleaseGateWave(FactionState faction, int maxAliveUnits)
+    {
+        foreach (var building in faction.SlotsMutable)
+        {
+            if (building is null || !IsGateWaveProducer(building) || building.SpawnRemainingTicks > 0)
+            {
+                continue;
+            }
+
+            if (maxAliveUnits > 0 && GetAliveUnitCount(faction.Id) >= maxAliveUnits)
+            {
+                break;
+            }
+
+            SpawnUnitFromBuilding(building, faction);
+            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
+        }
+
+        faction.GateWaveHoldStartTick = -1;
     }
 
     /// <summary>Living units currently on the field for the given faction.</summary>
@@ -1255,6 +1396,7 @@ public sealed partial class BattleSimulation
         building.SpawnIntervalTicks = IntervalTicksFor(definition);
         building.SpawnRemainingTicks = building.SpawnIntervalTicks;
         building.IsAutoSpawnEnabled = true;
+        OnMechanicalBuildingCompleted(building);
         if (building.SpawnIntervalTicks > 0 && slice.SpawnImmediatelyOnCompletion)
         {
             SpawnUnitFromBuilding(building, faction);
@@ -1298,7 +1440,8 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var original = SpawnUnitInstance(faction, definition, lane);
+        var spawnedUnit = SpawnUnitInstance(faction, definition, lane);
+        ApplyMechanicalSpawnBuffs(spawnedUnit, building);
         if (production is not null && !definition.AbilityIds.Contains("A07H"))
         {
             var completedTemples = faction.Slots.Count(
@@ -1313,7 +1456,8 @@ public sealed partial class BattleSimulation
 
                 if (RollChance(production.HeroTempleDuplicateChancePercent))
                 {
-                    SpawnUnitInstance(faction, definition, lane, original);
+                    var duplicate = SpawnUnitInstance(faction, definition, lane, spawnedUnit);
+                    ApplyMechanicalSpawnBuffs(duplicate, building);
                 }
             }
         }
@@ -1323,14 +1467,15 @@ public sealed partial class BattleSimulation
         FactionState faction,
         UnitDefinition definition,
         BattleLane lane,
-        UnitState? original = null)
+        UnitState? spawnedUnit = null)
     {
         _nextUnitInstanceId++;
-        var x = original?.X ?? (faction.Id == FactionId.Player
+        var x = spawnedUnit?.X ?? (faction.Id == FactionId.Player
             ? BattleGeometry.PlayerSpawnX
             : BattleGeometry.EnemySpawnX);
-        var y = original?.Y ?? BattleGeometry.SpawnY(lane, _laneSpawnSequence[(int)faction.Id, (int)lane]++);
-        var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y);
+        var y = spawnedUnit?.Y ?? BattleGeometry.SpawnY(lane, _laneSpawnSequence[(int)faction.Id, (int)lane]++);
+        var tuning = SliceOf(faction.Id).ProductionRules?.CombatTuning;
+        var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y, tuning);
         var protectionSeconds = SliceOf(faction.Id).ProductionRules?.SpawnProtectionSeconds ?? 0.0;
         if (protectionSeconds > 0)
         {
@@ -1362,7 +1507,7 @@ public sealed partial class BattleSimulation
         var bloodMoon = opponent.HasItemAura("I00G") ? BloodMoonEnemyArmor : 0.0;
         return ArmorFormula.DamageFactor(
             target.Definition.Armor + _armorAuras.GetBonusArmor(target.InstanceId) +
-            ProductionArmorBonus(target) - bloodMoon);
+            ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus - bloodMoon);
     }
 
     /// <summary>
@@ -1403,7 +1548,8 @@ public sealed partial class BattleSimulation
 
             if (unit.Hp < unit.MaxHp)
             {
-                var regen = unit.Definition.HpRegen + ProductionHpRegenBonus(unit);
+                var regen = unit.Definition.HpRegen + ProductionHpRegenBonus(unit) +
+                            MechanicalUnitRegenBonus(unit);
                 unit.Hp = Math.Min(unit.MaxHp, unit.Hp + regen * dt);
             }
 
@@ -1432,6 +1578,16 @@ public sealed partial class BattleSimulation
             if (unit.VenomTicksRemaining > 0)
             {
                 unit.VenomTicksRemaining--;
+            }
+
+            if (unit.SlowTicksRemaining > 0)
+            {
+                unit.SlowTicksRemaining--;
+                if (unit.SlowTicksRemaining == 0)
+                {
+                    unit.SlowMoveSpeedFactor = 1.0;
+                    unit.SlowAttackSpeedFactor = 1.0;
+                }
             }
 
             if (unit.IsStealthed && Tick >= unit.StealthExpiresAtTick)
@@ -1932,6 +2088,7 @@ public sealed partial class BattleSimulation
         ApplyManaBurnOnHit(attacker, target);
         ApplyPoisonOnHit(attacker, target);
         ApplyAreaProcs(attacker, target);
+        ApplyMechanicalOnHit(attacker, target, attack);
 
         // 4. AIsb on-attack spells resolve after the weapon's passives and
         // primary hit (including bash bonus/stun) and before splash.
@@ -1944,6 +2101,11 @@ public sealed partial class BattleSimulation
         else
         {
             ApplySplashDamage(attacker, target, attack, rawDamage);
+        }
+
+        if (attack.WeaponKind == "mline")
+        {
+            ApplyLineSpillAttack(attacker, target, attack, rawDamage);
         }
 
         ApplyMultiTargetAttack(attacker, target, attack);
@@ -1963,6 +2125,25 @@ public sealed partial class BattleSimulation
         {
             if (!RollChance(spell.ChancePercent))
             {
+                continue;
+            }
+
+            if (spell.TriggeredCode == "Aprg")
+            {
+                if (IsSpellTarget(attacker, primaryTarget, spell))
+                {
+                    ApplyPurge(attacker, primaryTarget);
+                    var slowFactor = 1.0 - spell.SlowFactor;
+                    var seconds = primaryTarget.Definition.IsHero
+                        ? spell.HeroDurationSeconds
+                        : spell.DurationSeconds ?? 0.0;
+                    if (slowFactor < 1.0 && seconds > 0)
+                    {
+                        var ticks = ScaleStatusDurationTicks(primaryTarget, ToTicks(seconds));
+                        ApplyMechanicalSlow(primaryTarget, slowFactor, 1.0, ticks);
+                    }
+                }
+
                 continue;
             }
 
@@ -2176,7 +2357,8 @@ public sealed partial class BattleSimulation
     /// Scales unit weapon damage without touching castle or spell damage.
     /// </summary>
     private double UnitWeaponDamageScale(UnitState attacker) =>
-        SliceOf(attacker.Owner).ProductionRules?.UnitWeaponDamageMultiplier ?? 1.0;
+        (SliceOf(attacker.Owner).ProductionRules?.UnitWeaponDamageMultiplier ?? 1.0) *
+        attacker.TuningWeaponDamageScale;
 
     private double RollDamage(AttackProfile attack)
     {

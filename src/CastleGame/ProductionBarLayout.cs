@@ -45,6 +45,7 @@ public sealed class ProductionBarLayout
     public const float FamilyGap = 20f;
     public const float StandaloneGap = 8f;
     public const float FallbackCellWidth = 217.33333f;
+    public const float MinLegendWidth = 180f;
 
     private sealed class FamilyTemp
     {
@@ -225,25 +226,56 @@ public sealed class ProductionBarLayout
             .OrderBy(family => indexOf[family.RootId])
             .ToList();
 
+        // Both chained rows share one cell width, derived from the tighter
+        // row. A race with many two-node chains (機械: 4 cells on row 0 and
+        // 8 on row 1) then stays inside the fixed bar instead of overflowing
+        // into the tool column.
         var cellWidth = FallbackCellWidth;
         var row0Cells = row0.Sum(family => family.Nodes.Count);
+        var row1Cells = row1.Sum(family => family.Nodes.Count);
+        var widthLimit = double.MaxValue;
         if (row0Cells > 0)
         {
             var internalGaps = row0.Sum(family => Math.Max(0, family.Nodes.Count - 1));
             var familyGaps = Math.Max(0, row0.Count - 1);
-            cellWidth = (BarWidth - internalGaps * ChainGap - familyGaps * FamilyGap) / row0Cells;
+            widthLimit = Math.Min(widthLimit, (BarWidth - internalGaps * ChainGap - familyGaps * FamilyGap) / row0Cells);
         }
 
-        var row1Cells = row1.Sum(family => family.Nodes.Count);
+        if (row1Cells > 0)
+        {
+            var internalGaps = row1.Sum(family => Math.Max(0, family.Nodes.Count - 1));
+            var familyGaps = Math.Max(0, row1.Count - 1);
+            widthLimit = Math.Min(widthLimit, (BarWidth - internalGaps * ChainGap - familyGaps * FamilyGap) / row1Cells);
+        }
+
+        if (widthLimit < double.MaxValue)
+        {
+            cellWidth = (float)widthLimit;
+        }
+
+        var row0InternalGaps = row0.Sum(family => Math.Max(0, family.Nodes.Count - 1));
+        var row0End = BarX + row0Cells * cellWidth +
+                      row0InternalGaps * ChainGap +
+                      Math.Max(0, row0.Count - 1) * FamilyGap;
         var row1InternalGaps = row1.Sum(family => Math.Max(0, family.Nodes.Count - 1));
         var row1End = BarX + row1Cells * cellWidth +
                       row1InternalGaps * ChainGap +
                       Math.Max(0, row1.Count - 1) * FamilyGap;
+        var barRight = BarX + BarWidth;
+        // The legend docks beside row 1 when there is room; when row 1 fills
+        // the bar it docks beside row 0 instead of being squeezed to zero.
         var legendStart = row1.Count > 0 ? row1End + 16f : BarX;
+        var legendY = FirstRowY + RowPitch;
+        if (row1.Count > 0 && barRight - legendStart < MinLegendWidth)
+        {
+            legendStart = row0.Count > 0 ? row0End + 16f : BarX;
+            legendY = FirstRowY;
+        }
+
         var layout = new ProductionBarLayout(ids.Count, new Rect2(
             legendStart,
-            FirstRowY + RowPitch,
-            BarX + BarWidth - legendStart,
+            legendY,
+            Math.Max(0f, barRight - legendStart),
             RowHeight));
 
         var nextFamilyIndex = 0;
@@ -362,7 +394,12 @@ public sealed class ProductionBarLayout
             children.TryGetValue(parent, out var siblings) &&
             siblings.Count > 1)
         {
-            var index = siblings.IndexOf(buildingId);
+            // Same Ordinal ordering as BadgeFor so the cell, the hover HUD
+            // and the capture probe agree on sibling letters.
+            var index = siblings
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToList()
+                .IndexOf(buildingId);
             if (index >= 0 && index < 26)
             {
                 badge += (char)('A' + index);

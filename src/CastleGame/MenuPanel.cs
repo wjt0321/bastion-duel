@@ -32,7 +32,7 @@ public partial class MenuPanel : Control
     public bool TechModeEnabled { get; private set; }
     public Button NuclearModeButton { get; private set; } = null!;
     public bool NuclearModeEnabled { get; private set; }
-    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈" };
+    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械" };
     public string PlayerRace { get; private set; } = "人類";
     public string EnemyRace { get; private set; } = "人類";
     public Button PlayerRaceButton { get; private set; } = null!;
@@ -103,7 +103,7 @@ public partial class MenuPanel : Control
         content.AddChild(UiKit.CreateLabel(
             "Title", "BASTION DUEL", 64, UiPalette.BrightText, center: true));
         content.AddChild(UiKit.CreateLabel(
-            "Subtitle", "堡垒对决 · 人族 / 夜精靈 双种族对战", 25, UiPalette.SoftText, center: true));
+            "Subtitle", "堡垒对决 · 人族 / 夜精靈 / 機械 三族对战", 25, UiPalette.SoftText, center: true));
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -194,7 +194,7 @@ public partial class MenuPanel : Control
         content.AddChild(_controlsHint);
         content.AddChild(UiKit.CreateLabel(
             "ScopeHint",
-            $"双种族：人族 17 项 / 夜精靈 13 项建筑升级 · 各 13 兵种 · 菜单可选我方/敌方种族 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
+            $"三族：人族 17 项 / 夜精靈 13 项 / 機械 17 项建筑升级（13 产兵 + 4 功能）· 各 13 兵种 · 菜单可选我方/敌方种族 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
             14,
             UiPalette.DimText,
             wrap: true,
@@ -291,13 +291,22 @@ public partial class MenuPanel : Control
         RefreshModeCells();
     }
 
-    private static string NextRace(string race) =>
-        race == PlayableRaceIds[0] ? PlayableRaceIds[1] : PlayableRaceIds[0];
+    private static string NextRace(string race)
+    {
+        var index = Array.IndexOf(PlayableRaceIds, race);
+        return index < 0
+            ? PlayableRaceIds[0]
+            : PlayableRaceIds[(index + 1) % PlayableRaceIds.Length];
+    }
 
     private static string RaceName(string race) => ZhHans.Simplify(race);
 
-    private static string RaceSummary(string race) =>
-        race == "夜精靈" ? "13 项 / 13 兵种" : "17 项 / 13 兵种";
+    private static string RaceSummary(string race) => race switch
+    {
+        "夜精靈" => "13 项 / 13 兵种",
+        "機械" => "17 项 / 13 兵种（含 4 功能建筑 · 2 专属商店项）",
+        _ => "17 项 / 13 兵种",
+    };
 
     public void SelectRaces(string playerRace, string enemyRace)
     {
@@ -362,7 +371,7 @@ public partial class MenuPanel : Control
                 {
                     new HudSection("目标", "摧毁敌方主堡即获胜；我方主堡被摧毁则战败。"),
                     new HudSection("操作", $"点击或按 {PlayerHotkeyHint()} 选择建筑，再在己方发光建造区左键落点；悬停底部格子可查看造价、收入、兵种属性、技能与不可下单原因。"),
-                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱 h012）；夜精靈 13 项建筑/升级，两族各 13 种产兵，均开放科技/核战/通用商店。"),
+                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱 h012）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品），三族各 13 种产兵，均开放科技/核战/通用商店。"),
                 },
                 "点击开始；对局内悬停底部格子可随时查看详细数据。",
                 470f,
@@ -437,7 +446,7 @@ public partial class MenuPanel : Control
                 },
                 new[]
                 {
-                    new HudSection("之后会放什么", "双种族建筑/升级、13 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
+                    new HudSection("之后会放什么", "三族建筑/升级、13 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
                     new HudSection("现在怎么看", "底部建筑格鼠标悬停会显示造价、升级线、单位属性与技能；玩法说明已精简为速查卡片。"),
                 },
                 "点击进入占位页查看分类，Esc 或返回按钮回到主菜单。",
@@ -529,7 +538,8 @@ public partial class MenuPanel : Control
             {
                 new HudSection("人族", "17 项建筑/升级、13 种产兵与 4 座功能建筑；商店含财宝箱 h012。"),
                 new HudSection("夜精靈", "13 项建筑/升级、13 种产兵；隐身背刺、根须缠绕、毒素减速、多重射击、弹跳攻击与死亡爆破。"),
-                new HudSection("通用系统", "两族均开放科技模式、核战模式 I00B 与通用道具商店；夜精靈不含财宝箱 h012。"),
+                new HudSection("機械", "17 项建筑/升级、13 种产兵与 4 座功能建筑（发电站、核电厂、蓝/红盾发电机）；手雷、防空火箭、燃烧弹、护盾与维修光环。"),
+                new HudSection("通用系统", "三族均开放科技模式、核战模式 I00B 与通用道具商店；人族含财宝箱 h012，機械另有 2 项专属商品。"),
             },
             "点击切换种族；开局前可反复切换，默认 人族 vs 人族。",
             470f,

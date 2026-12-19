@@ -153,6 +153,17 @@ public static class UiLayout
             "h00B" => UiKit.ActionFamily.ArcaneSanctum,
             "h073" => UiKit.ActionFamily.WeaponLab,
             "h011" => UiKit.ActionFamily.Support,
+            // Mechanical chains: one colour per upgrade line, functional
+            // buildings in the neutral support family.
+            "h05X" or "h09I" or "h09B" or "h09H" => UiKit.ActionFamily.Army,
+            "h05T" or "h09P" => UiKit.ActionFamily.Rifle,
+            "h05J" or "h09L" => UiKit.ActionFamily.Griffin,
+            "h05V" or "h097" => UiKit.ActionFamily.Church,
+            "h06J" or "h05R" => UiKit.ActionFamily.ArcaneSanctum,
+            "h05U" => UiKit.ActionFamily.WeaponLab,
+            "h05M" => UiKit.ActionFamily.FireMage,
+            "h05L" => UiKit.ActionFamily.Army,
+            "h09T" or "h069" => UiKit.ActionFamily.Support,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -1159,6 +1170,10 @@ public partial class BattleView : Control
                 "h05G" => "神殿 · 15%复制",
                 "h012" => "财宝箱 · 收入倍率",
                 "h06K" => "核弹 · 每5秒发射",
+                "h09T" => "发电站 · 光环",
+                "h069" => "核电厂 · 强化",
+                "h06J" => "蓝盾 · +2甲",
+                "h05R" => "红盾 · +4甲",
                 _ => "功能建筑 · 不产兵",
             };
             DrawString(
@@ -2011,6 +2026,20 @@ public partial class BattleView : Control
             "e000" => ("龙", 18f),
             "e00I" => ("林", 18f),
             "e002" => ("刃", 19f),
+            // Mechanical roster badges.
+            "z002" => ("枪", 19f),
+            "z003" => ("榴", 21f),
+            "n01T" => ("钢", 24f),
+            "n01V" => ("爆", 18f),
+            "h06Q" => ("鹰", 18f),
+            "h06R" => ("帕", 21f),
+            "n01X" => ("铁", 21f),
+            "n024" => ("刚", 26f),
+            "h06T" => ("轻", 19f),
+            "h099" => ("突", 21f),
+            "h06S" => ("重", 22f),
+            "h002" => ("战", 26f),
+            "h01H" => ("磁", 21f),
             _ => ("?", 18f),
         };
 

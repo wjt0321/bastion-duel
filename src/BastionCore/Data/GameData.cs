@@ -22,7 +22,9 @@ public sealed record AttackProfile(
     double HalfDamageFactor,
     double QuarterDamageFactor,
     int TargetCount,
-    double DamageLoss);
+    double DamageLoss,
+    double SpillDistance,
+    double SpillRadius);
 
 /// <summary>
 /// A supported on-attack passive loaded from canonical abilities.json. Only the
@@ -148,6 +150,62 @@ public sealed record BuildingPlacementConfig(
     PlacementZoneConfig EnemyTop,
     PlacementZoneConfig EnemyBottom);
 
+/// <summary>
+/// Optional per-attack override stored in a hand-written race preset. Every
+/// null field keeps the canonical units.json value; `attacks[index]` maps to
+/// the same index of UnitDefinition.Attacks (enabled weapon slots in order).
+/// </summary>
+public sealed record UnitAttackOverride
+{
+    public AttackType? Type { get; init; }
+    public int? DamageDice { get; init; }
+    public int? DamageSides { get; init; }
+    public int? DamagePlus { get; init; }
+    public double? CooldownSeconds { get; init; }
+    public double? Range { get; init; }
+    public double? MinRange { get; init; }
+    public double? FullDamageArea { get; init; }
+    public double? HalfDamageArea { get; init; }
+    public double? QuarterDamageArea { get; init; }
+    public double? HalfDamageFactor { get; init; }
+    public double? QuarterDamageFactor { get; init; }
+    public int? TargetCount { get; init; }
+    public double? DamageLoss { get; init; }
+    public double? SpillDistance { get; init; }
+    public double? SpillRadius { get; init; }
+}
+
+/// <summary>
+/// Optional unit stat override stored in a hand-written race preset. Applied on
+/// top of the generated canonical units.json when the production data loads, so
+/// balance experiments never edit generated data.
+/// </summary>
+public sealed record UnitOverride
+{
+    public int? MaxHp { get; init; }
+    public int? Armor { get; init; }
+    public string? ArmorType { get; init; }
+    public double? MoveSpeed { get; init; }
+    public double? SpawnIntervalSeconds { get; init; }
+    public int? BountyGold { get; init; }
+    public double? HpRegen { get; init; }
+    public int? ManaMax { get; init; }
+    public int? ManaStart { get; init; }
+    public double? ManaRegenPerSecond { get; init; }
+    public IReadOnlyList<UnitAttackOverride?>? Attacks { get; init; }
+}
+
+/// <summary>Optional building stat override stored in a hand-written race preset.</summary>
+public sealed record BuildingOverride
+{
+    public int? GoldCost { get; init; }
+    public int? LumberCost { get; init; }
+    public double? BuildTimeSeconds { get; init; }
+    public int? MaxHp { get; init; }
+    public int? Armor { get; init; }
+    public string? ArmorType { get; init; }
+}
+
 public sealed record SliceConfig(
     string Schema,
     string Title,
@@ -173,6 +231,10 @@ public sealed record SliceConfig(
 {
     public ProductionRules? ProductionRules { get; init; }
     public AiPlanConfig? AiPlan { get; init; }
+    public IReadOnlyDictionary<string, UnitOverride> UnitOverrides { get; init; } =
+        new Dictionary<string, UnitOverride>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, BuildingOverride> BuildingOverrides { get; init; } =
+        new Dictionary<string, BuildingOverride>(StringComparer.Ordinal);
     public bool IsProduction => ProductionRules is not null;
 }
 
@@ -385,6 +447,11 @@ public static class GameDataLoader
             presetFiles.Add("nightelf_production.json");
         }
 
+        if (File.Exists(Path.Combine(dataDirectory, "mech_production.json")))
+        {
+            presetFiles.Add("mech_production.json");
+        }
+
         var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
         var slices = presetFiles
             .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
@@ -423,6 +490,7 @@ public static class GameDataLoader
                 }
             }
 
+            ApplySliceOverrides(slice, buildings, units, allowedUnits);
             var productionAbilities = ProductionAbilityLoader.Load(
                 Path.Combine(dataDirectory, "abilities.json"),
                 slice.ProductionRules!,
@@ -579,6 +647,7 @@ public static class GameDataLoader
                 left.GuardTowerTargets != right.GuardTowerTargets ||
                 left.MagicBurstRadius != right.MagicBurstRadius ||
                 left.MagicBurstDamage != right.MagicBurstDamage ||
+                !Equals(left.GateWave, right.GateWave) ||
                 left.Technology.StartingLevelWhenEnabled != right.Technology.StartingLevelWhenEnabled ||
                 !left.Technology.Chain.SequenceEqual(right.Technology.Chain))
             {
@@ -707,6 +776,18 @@ public static class GameDataLoader
             Path.Combine(dataDirectory, "abilities.json"),
             slice.AbilityRules);
         var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities, slice.IsProduction);
+        if (slice.UnitOverrides.Count > 0 || slice.BuildingOverrides.Count > 0)
+        {
+            ApplySliceOverrides(
+                slice,
+                buildings,
+                units,
+                slice.Buildings
+                    .Select(id => buildings[id].SpawnUnitId)
+                    .OfType<string>()
+                    .ToHashSet(StringComparer.Ordinal));
+        }
+
         if (slice.ProductionRules is { } productionRules)
         {
             var productionAbilities = ProductionAbilityLoader.Load(
@@ -947,10 +1028,14 @@ public static class GameDataLoader
             FullDamageArea: dto.FullDamageArea ?? 0,
             HalfDamageArea: dto.HalfDamageArea ?? 0,
             QuarterDamageArea: dto.QuarterDamageArea ?? 0,
-            HalfDamageFactor: dto.HalfDamageFactor ?? 0,
-            QuarterDamageFactor: dto.QuarterDamageFactor ?? 0,
+            // Canonical msplash rows with an area but a blank factor (h002)
+            // use the standard defaults of 1/2 and 1/4.
+            HalfDamageFactor: dto.HalfDamageFactor ?? (dto.HalfDamageArea is > 0 ? 0.5 : 0),
+            QuarterDamageFactor: dto.QuarterDamageFactor ?? (dto.QuarterDamageArea is > 0 ? 0.25 : 0),
             TargetCount: dto.TargetCount ?? 1,
-            DamageLoss: dto.DamageLoss ?? 0);
+            DamageLoss: dto.DamageLoss ?? 0,
+            SpillDistance: dto.SpillDistance ?? 0,
+            SpillRadius: dto.SpillRadius ?? 0);
     }
 
     private static DamageMatrix LoadDamage(string path)
@@ -1073,10 +1158,15 @@ public static class GameDataLoader
                         pair.Value.DurationFactor,
                         Blank(pair.Value.TargetMode),
                         pair.Value.VisualOnly,
-                        pair.Value.MissileSpeed),
+                        pair.Value.MissileSpeed,
+                        pair.Value.SlowFactor,
+                        pair.Value.CapFactor,
+                        pair.Value.ChancePercent),
                 StringComparer.Ordinal));
 
         var aiPlan = ReadAiPlan(document.AiPlan, path);
+        var unitOverrides = ReadUnitOverrides(document.UnitOverrides, path);
+        var buildingOverrides = ReadBuildingOverrides(document.BuildingOverrides, path);
         var slice = new SliceConfig(
             Schema: document.Schema!,
             Title: document.Title ?? "BastionDuel",
@@ -1105,6 +1195,8 @@ public static class GameDataLoader
         {
             ProductionRules = production,
             AiPlan = aiPlan,
+            UnitOverrides = unitOverrides,
+            BuildingOverrides = buildingOverrides,
         };
         return slice;
     }
@@ -1122,6 +1214,295 @@ public static class GameDataLoader
         }
 
         return new AiPlanConfig(dto.FallbackRootId, dto.RootPlan.AsReadOnly());
+    }
+
+    private static IReadOnlyDictionary<string, UnitOverride> ReadUnitOverrides(
+        Dictionary<string, UnitOverrideDto?>? dto,
+        string path)
+    {
+        var result = new Dictionary<string, UnitOverride>(StringComparer.Ordinal);
+        if (dto is null)
+        {
+            return result;
+        }
+
+        foreach (var (unitId, overrideDto) in dto)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || overrideDto is null)
+            {
+                throw new InvalidDataException($"Slice preset unit_overrides has an empty entry in {path}.");
+            }
+
+            if (overrideDto.MaxHp is <= 0 ||
+                overrideDto.Armor is < 0 or > 1000 ||
+                overrideDto.MoveSpeed is { } moveSpeed && (!double.IsFinite(moveSpeed) || moveSpeed <= 0) ||
+                overrideDto.SpawnIntervalSeconds is { } interval && (!double.IsFinite(interval) || interval <= 0) ||
+                overrideDto.BountyGold is < 0 ||
+                overrideDto.HpRegen is { } regen && (!double.IsFinite(regen) || regen < 0) ||
+                overrideDto.ManaMax is < 0 ||
+                overrideDto.ManaStart is < 0 ||
+                overrideDto.ManaRegenPerSecond is { } manaRegen && (!double.IsFinite(manaRegen) || manaRegen < 0))
+            {
+                throw new InvalidDataException(
+                    $"Slice preset unit_overrides['{unitId}'] has invalid numeric values in {path}.");
+            }
+
+            var attacks = overrideDto.Attacks;
+            if (attacks is not null)
+            {
+                if (attacks.Count == 0)
+                {
+                    throw new InvalidDataException(
+                        $"Slice preset unit_overrides['{unitId}'].attacks must not be empty in {path}.");
+                }
+
+                foreach (var attack in attacks)
+                {
+                    if (attack is null)
+                    {
+                        continue;
+                    }
+
+                    if (attack.DamageDice is < 0 ||
+                        attack.DamageSides is < 0 ||
+                        attack.DamagePlus is < 0 ||
+                        attack.CooldownSeconds is { } cooldown && (!double.IsFinite(cooldown) || cooldown <= 0) ||
+                        !IsOptionalNonNegativeFinite(attack.Range) ||
+                        !IsOptionalNonNegativeFinite(attack.MinRange) ||
+                        !IsOptionalNonNegativeFinite(attack.FullDamageArea) ||
+                        !IsOptionalNonNegativeFinite(attack.HalfDamageArea) ||
+                        !IsOptionalNonNegativeFinite(attack.QuarterDamageArea) ||
+                        attack.HalfDamageFactor is { } halfFactor && (!double.IsFinite(halfFactor) || halfFactor < 0 || halfFactor > 1) ||
+                        attack.QuarterDamageFactor is { } quarterFactor && (!double.IsFinite(quarterFactor) || quarterFactor < 0 || quarterFactor > 1) ||
+                        attack.TargetCount is { } targetCount && targetCount < 1 ||
+                        attack.DamageLoss is { } loss && (!double.IsFinite(loss) || loss < 0 || loss > 1) ||
+                        !IsOptionalNonNegativeFinite(attack.SpillDistance) ||
+                        !IsOptionalNonNegativeFinite(attack.SpillRadius))
+                    {
+                        throw new InvalidDataException(
+                            $"Slice preset unit_overrides['{unitId}'] has an invalid attack override in {path}.");
+                    }
+                }
+            }
+
+            result[unitId] = new UnitOverride
+            {
+                MaxHp = overrideDto.MaxHp,
+                Armor = overrideDto.Armor,
+                ArmorType = Blank(overrideDto.ArmorType),
+                MoveSpeed = overrideDto.MoveSpeed,
+                SpawnIntervalSeconds = overrideDto.SpawnIntervalSeconds,
+                BountyGold = overrideDto.BountyGold,
+                HpRegen = overrideDto.HpRegen,
+                ManaMax = overrideDto.ManaMax,
+                ManaStart = overrideDto.ManaStart,
+                ManaRegenPerSecond = overrideDto.ManaRegenPerSecond,
+                Attacks = attacks?.Select(ReadUnitAttackOverride).ToArray(),
+            };
+        }
+
+        return new ReadOnlyDictionary<string, UnitOverride>(result);
+    }
+
+    private static UnitAttackOverride? ReadUnitAttackOverride(UnitAttackOverrideDto? dto)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        return new UnitAttackOverride
+        {
+            Type = dto.Type is null ? null : ParseAttackType(dto.Type, "unit_override.attacks"),
+            DamageDice = dto.DamageDice,
+            DamageSides = dto.DamageSides,
+            DamagePlus = dto.DamagePlus,
+            CooldownSeconds = dto.CooldownSeconds,
+            Range = dto.Range,
+            MinRange = dto.MinRange,
+            FullDamageArea = dto.FullDamageArea,
+            HalfDamageArea = dto.HalfDamageArea,
+            QuarterDamageArea = dto.QuarterDamageArea,
+            HalfDamageFactor = dto.HalfDamageFactor,
+            QuarterDamageFactor = dto.QuarterDamageFactor,
+            TargetCount = dto.TargetCount,
+            DamageLoss = dto.DamageLoss,
+            SpillDistance = dto.SpillDistance,
+            SpillRadius = dto.SpillRadius,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, BuildingOverride> ReadBuildingOverrides(
+        Dictionary<string, BuildingOverrideDto?>? dto,
+        string path)
+    {
+        var result = new Dictionary<string, BuildingOverride>(StringComparer.Ordinal);
+        if (dto is null)
+        {
+            return result;
+        }
+
+        foreach (var (buildingId, overrideDto) in dto)
+        {
+            if (string.IsNullOrWhiteSpace(buildingId) || overrideDto is null)
+            {
+                throw new InvalidDataException($"Slice preset building_overrides has an empty entry in {path}.");
+            }
+
+            if (overrideDto.GoldCost is < 0 ||
+                overrideDto.LumberCost is < 0 ||
+                overrideDto.BuildTimeSeconds is { } buildTime && (!double.IsFinite(buildTime) || buildTime < 0) ||
+                overrideDto.MaxHp is <= 0 ||
+                overrideDto.Armor is < 0 or > 1000)
+            {
+                throw new InvalidDataException(
+                    $"Slice preset building_overrides['{buildingId}'] has invalid numeric values in {path}.");
+            }
+
+            result[buildingId] = new BuildingOverride
+            {
+                GoldCost = overrideDto.GoldCost,
+                LumberCost = overrideDto.LumberCost,
+                BuildTimeSeconds = overrideDto.BuildTimeSeconds,
+                MaxHp = overrideDto.MaxHp,
+                Armor = overrideDto.Armor,
+                ArmorType = Blank(overrideDto.ArmorType),
+            };
+        }
+
+        return new ReadOnlyDictionary<string, BuildingOverride>(result);
+    }
+
+    private static bool IsOptionalNonNegativeFinite(double? value) =>
+        value is null || (double.IsFinite(value.Value) && value.Value >= 0);
+
+    private static void ApplySliceOverrides(
+        SliceConfig slice,
+        Dictionary<string, BuildingDefinition> buildings,
+        Dictionary<string, UnitDefinition> units,
+        IReadOnlySet<string> allowedUnits)
+    {
+        foreach (var (buildingId, over) in slice.BuildingOverrides)
+        {
+            if (!slice.Buildings.Contains(buildingId, StringComparer.Ordinal))
+            {
+                throw new InvalidDataException(
+                    $"Building override '{buildingId}' is outside the '{slice.PlayerRace}' slice.");
+            }
+
+            var definition = buildings[buildingId];
+            if (over.GoldCost is { } gold) definition = definition with { GoldCost = gold };
+            if (over.LumberCost is { } lumber) definition = definition with { LumberCost = lumber };
+            if (over.BuildTimeSeconds is { } buildTime) definition = definition with { BuildTimeSeconds = buildTime };
+            if (over.MaxHp is { } maxHp) definition = definition with { MaxHp = maxHp };
+            if (over.Armor is { } armor) definition = definition with { Armor = armor };
+            if (over.ArmorType is not null)
+            {
+                definition = definition with { ArmorType = ParseArmorType(over.ArmorType, buildingId) };
+            }
+
+            if (definition.MaxHp <= 0 || definition.GoldCost < 0 || definition.LumberCost < 0 ||
+                definition.BuildTimeSeconds < 0 || definition.Armor < 0)
+            {
+                throw new InvalidDataException(
+                    $"Building override '{buildingId}' leaves invalid building stats.");
+            }
+
+            buildings[buildingId] = definition;
+        }
+
+        foreach (var (unitId, over) in slice.UnitOverrides)
+        {
+            if (!allowedUnits.Contains(unitId))
+            {
+                throw new InvalidDataException(
+                    $"Unit override '{unitId}' is not produced by the '{slice.PlayerRace}' slice.");
+            }
+
+            var definition = units[unitId];
+            if (over.MaxHp is { } maxHp) definition = definition with { MaxHp = maxHp };
+            if (over.Armor is { } armor) definition = definition with { Armor = armor };
+            if (over.ArmorType is not null)
+            {
+                definition = definition with { ArmorType = ParseArmorType(over.ArmorType, unitId) };
+            }
+
+            if (over.MoveSpeed is { } moveSpeed) definition = definition with { MoveSpeed = moveSpeed };
+            if (over.SpawnIntervalSeconds is { } interval) definition = definition with { SpawnIntervalSeconds = interval };
+            if (over.BountyGold is { } bounty) definition = definition with { BountyGold = bounty };
+            if (over.HpRegen is { } regen) definition = definition with { HpRegen = regen };
+            if (over.ManaMax is { } manaMax) definition = definition with { ManaMax = manaMax };
+            if (over.ManaStart is { } manaStart) definition = definition with { ManaStart = manaStart };
+            if (over.ManaRegenPerSecond is { } manaRegen) definition = definition with { ManaRegenPerSecond = manaRegen };
+
+            if (over.Attacks is not null)
+            {
+                if (over.Attacks.Count != definition.Attacks.Count)
+                {
+                    throw new InvalidDataException(
+                        $"Unit override '{unitId}' attacks has {over.Attacks.Count} entries but the canonical unit has {definition.Attacks.Count}.");
+                }
+
+                var attacks = new AttackProfile[definition.Attacks.Count];
+                for (var index = 0; index < attacks.Length; index++)
+                {
+                    attacks[index] = ApplyAttackOverride(definition.Attacks[index], over.Attacks[index], unitId, index);
+                }
+
+                definition = definition with { Attacks = attacks };
+            }
+
+            if (definition.MaxHp <= 0 || definition.Armor < 0 || definition.MoveSpeed <= 0 ||
+                definition.SpawnIntervalSeconds <= 0 || definition.BountyGold < 0 ||
+                definition.ManaMax < 0 || definition.ManaStart < 0 || definition.HpRegen < 0)
+            {
+                throw new InvalidDataException(
+                    $"Unit override '{unitId}' leaves invalid combat stats.");
+            }
+
+            units[unitId] = definition;
+        }
+    }
+
+    private static AttackProfile ApplyAttackOverride(
+        AttackProfile attack,
+        UnitAttackOverride? over,
+        string unitId,
+        int index)
+    {
+        if (over is null)
+        {
+            return attack;
+        }
+
+        if (over.Type is { } type) attack = attack with { Type = type };
+        if (over.DamageDice is { } dice) attack = attack with { Dice = dice };
+        if (over.DamageSides is { } sides) attack = attack with { Sides = sides };
+        if (over.DamagePlus is { } plus) attack = attack with { Plus = plus };
+        if (over.CooldownSeconds is { } cooldown) attack = attack with { CooldownSeconds = cooldown };
+        if (over.Range is { } range) attack = attack with { Range = range };
+        if (over.MinRange is { } minRange) attack = attack with { MinRange = minRange };
+        if (over.FullDamageArea is { } full) attack = attack with { FullDamageArea = full };
+        if (over.HalfDamageArea is { } half) attack = attack with { HalfDamageArea = half };
+        if (over.QuarterDamageArea is { } quarter) attack = attack with { QuarterDamageArea = quarter };
+        if (over.HalfDamageFactor is { } halfFactor) attack = attack with { HalfDamageFactor = halfFactor };
+        if (over.QuarterDamageFactor is { } quarterFactor) attack = attack with { QuarterDamageFactor = quarterFactor };
+        if (over.TargetCount is { } targets) attack = attack with { TargetCount = targets };
+        if (over.DamageLoss is { } loss) attack = attack with { DamageLoss = loss };
+        if (over.SpillDistance is { } spillDistance) attack = attack with { SpillDistance = spillDistance };
+        if (over.SpillRadius is { } spillRadius) attack = attack with { SpillRadius = spillRadius };
+
+        if (attack.Dice < 0 || attack.Sides < 0 || attack.Plus < 0 || attack.CooldownSeconds <= 0 ||
+            attack.Range < 0 || attack.MinRange < 0 || attack.TargetCount < 1 ||
+            attack.HalfDamageFactor < 0 || attack.HalfDamageFactor > 1 ||
+            attack.QuarterDamageFactor < 0 || attack.QuarterDamageFactor > 1 ||
+            attack.DamageLoss < 0 || attack.DamageLoss > 1)
+        {
+            throw new InvalidDataException(
+                $"Unit override '{unitId}' leaves attack slot {index} invalid.");
+        }
+
+        return attack;
     }
 
     private static ProductionRules ReadProductionRules(ProductionRulesDto? dto, string path)
@@ -1212,6 +1593,11 @@ public static class GameDataLoader
             }
         }
 
+        var mechanicalRules = ReadMechanicalRules(dto.MechanicalRules, path);
+        var exclusiveShopItems = ReadExclusiveShopItems(dto.ExclusiveShopItems, path);
+        var gateWave = ReadGateWave(dto.GateWave, path);
+        var combatTuning = ReadCombatTuning(dto.CombatTuning, path);
+
         return new ProductionRules(
             dto.StartingFoodCap.Value,
             dto.LegendaryFoodCost.Value,
@@ -1240,7 +1626,253 @@ public static class GameDataLoader
             UnitWeaponDamageMultiplier = unitWeaponDamageMultiplier,
             MaxAliveUnits = maxAliveUnits,
             SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(spawnIntervalByBuilding),
+            MechanicalRules = mechanicalRules,
+            ExclusiveShopItems = exclusiveShopItems,
+            GateWave = gateWave,
+            CombatTuning = combatTuning,
         };
+    }
+
+    private static CombatTuningRule ReadCombatTuning(CombatTuningDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return CombatTuningRule.Identity;
+        }
+
+        if (dto.MaxHpPercent is null || dto.WeaponDamagePercent is null)
+        {
+            throw new InvalidDataException($"Production combat_tuning is incomplete in {path}.");
+        }
+
+        var hp = dto.MaxHpPercent.Value;
+        var damage = dto.WeaponDamagePercent.Value;
+        if (!double.IsFinite(hp) || !double.IsFinite(damage) ||
+            hp < 25 || hp > 400 || damage < 25 || damage > 400)
+        {
+            throw new InvalidDataException($"Production combat_tuning has invalid numeric values in {path}.");
+        }
+
+        return new CombatTuningRule(hp, damage);
+    }
+
+    private static GateWaveRule ReadGateWave(GateWaveDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return GateWaveRule.Disabled;
+        }
+
+        if (dto.Enabled is null || dto.Radius is null || dto.HoldSeconds is null)
+        {
+            throw new InvalidDataException($"Production gate_wave is incomplete in {path}.");
+        }
+
+        var radius = dto.Radius.Value;
+        var holdSeconds = dto.HoldSeconds.Value;
+        if (!double.IsFinite(radius) || !double.IsFinite(holdSeconds) ||
+            (dto.Enabled.Value && (radius <= 0 || holdSeconds <= 0 || holdSeconds > 30)) ||
+            radius < 0 || holdSeconds < 0)
+        {
+            throw new InvalidDataException($"Production gate_wave has invalid numeric values in {path}.");
+        }
+
+        return dto.Enabled.Value
+            ? new GateWaveRule(true, radius, holdSeconds)
+            : GateWaveRule.Disabled;
+    }
+
+    private static readonly HashSet<string> BuiltInShopItemIds = new(StringComparer.Ordinal)
+    {
+        "I006", "I00J", "I008", "I007", "I003", "I00A", "I00G", "I00E",
+        "I009", "I001", "I002", "I00C", "I00F", "I005", "I00B", "h012",
+    };
+
+    private static MechanicalRules? ReadMechanicalRules(MechanicalRulesDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (dto.Grenade is null || dto.PowerPlant is null || dto.NuclearPlant is null ||
+            dto.BlueShield is null || dto.RedShield is null)
+        {
+            throw new InvalidDataException($"Production mechanical_rules is incomplete in {path}.");
+        }
+
+        var grenade = dto.Grenade;
+        if (string.IsNullOrWhiteSpace(grenade.AbilityId) || grenade.CooldownSeconds is null ||
+            grenade.Range is null || grenade.Radius is null || grenade.ProjectileSpeed is null ||
+            grenade.Damage is null || grenade.SlowFactor is null || grenade.DurationSeconds is null ||
+            grenade.HeroDurationSeconds is null || grenade.ManaBurnCap is null ||
+            grenade.TargetTypes is null || grenade.TargetTypes.Count == 0 || grenade.ExcludeHeroes is null)
+        {
+            throw new InvalidDataException($"Production mechanical_rules.grenade is incomplete in {path}.");
+        }
+
+        var grenadeRule = new GrenadeRule(
+            grenade.AbilityId,
+            RequiredNumber(grenade.CooldownSeconds, "grenade.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.Range, "grenade.range", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.Radius, "grenade.radius", path, 0),
+            RequiredNumber(grenade.ProjectileSpeed, "grenade.projectile_speed", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.Damage, "grenade.damage", path, 0),
+            RequiredNumber(grenade.SlowFactor, "grenade.slow_factor", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.DurationSeconds, "grenade.duration_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.HeroDurationSeconds, "grenade.hero_duration_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(grenade.ManaBurnCap, "grenade.mana_burn_cap", path, 0),
+            grenade.TargetTypes.AsReadOnly(),
+            grenade.ExcludeHeroes.Value);
+        if (grenadeRule.SlowFactor > 1.0)
+        {
+            throw new InvalidDataException($"Production mechanical_rules.grenade.slow_factor is invalid in {path}.");
+        }
+
+        return new MechanicalRules(
+            grenadeRule,
+            ReadPowerAuraRule(dto.PowerPlant, "mechanical_rules.power_plant", path),
+            ReadPowerAuraRule(dto.NuclearPlant, "mechanical_rules.nuclear_plant", path),
+            ReadShieldGeneratorRule(dto.BlueShield, "mechanical_rules.blue_shield", path),
+            ReadShieldGeneratorRule(dto.RedShield, "mechanical_rules.red_shield", path));
+    }
+
+    private static PowerAuraRule ReadPowerAuraRule(PowerAuraDto? dto, string context, string path)
+    {
+        if (dto is null || string.IsNullOrWhiteSpace(dto.BuildingId))
+        {
+            throw new InvalidDataException($"Production {context} is incomplete in {path}.");
+        }
+
+        var cleanseChance = RequiredNumber(
+            dto.CleanseChancePercent, context + ".cleanse_chance_percent", path, 0);
+        if (cleanseChance > 100)
+        {
+            throw new InvalidDataException($"Production {context}.cleanse_chance_percent is invalid in {path}.");
+        }
+
+        return new PowerAuraRule(
+            dto.BuildingId,
+            RequiredNumber(dto.AuraRadius, context + ".aura_radius", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.BuildingArmorBonus, context + ".building_armor_bonus", path, 0),
+            RequiredNumber(dto.BuildingManaRegenBonus, context + ".building_mana_regen_bonus", path, 0),
+            RequiredNumber(dto.TowerDamageBonus, context + ".tower_damage_bonus", path, 0),
+            RequiredNumber(dto.SpawnHpBonus, context + ".spawn_hp_bonus", path, 0),
+            RequiredNumber(dto.SpawnArmorBonus, context + ".spawn_armor_bonus", path, 0),
+            RequiredNumber(dto.SpawnDamageBonus, context + ".spawn_damage_bonus", path, 0),
+            RequiredNumber(dto.SpawnAttackSpeedBonus, context + ".spawn_attack_speed_bonus", path, 0),
+            RequiredNumber(dto.CleanseIntervalSeconds, context + ".cleanse_interval_seconds", path, 0),
+            RequiredNumber(dto.CleanseRadius, context + ".cleanse_radius", path, 0),
+            cleanseChance,
+            RequiredNumber(dto.ReactorRadius, context + ".reactor_radius", path, 0),
+            RequiredNumber(dto.ReactorRegenPerSecond, context + ".reactor_regen_per_second", path, 0),
+            RequiredNumber(dto.TechnicianIntervalSeconds, context + ".technician_interval_seconds", path, 0),
+            RequiredNumber(dto.TechnicianDurationSeconds, context + ".technician_duration_seconds", path, 0),
+            RequiredNumber(dto.TechnicianRadius, context + ".technician_radius", path, 0),
+            RequiredNumber(dto.TechnicianRegenPerSecond, context + ".technician_regen_per_second", path, 0));
+    }
+
+    private static ShieldGeneratorRule ReadShieldGeneratorRule(ShieldGeneratorDto? dto, string context, string path)
+    {
+        if (dto is null || string.IsNullOrWhiteSpace(dto.BuildingId) || dto.Hits is null)
+        {
+            throw new InvalidDataException($"Production {context} is incomplete in {path}.");
+        }
+
+        if (dto.Hits < 1)
+        {
+            throw new InvalidDataException($"Production {context}.hits is invalid in {path}.");
+        }
+
+        return new ShieldGeneratorRule(
+            dto.BuildingId,
+            RequiredNumber(dto.CooldownSeconds, context + ".cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.ArmorBonus, context + ".armor_bonus", path, 0),
+            dto.Hits.Value,
+            RequiredNumber(dto.FirstHitHeal, context + ".first_hit_heal", path, 0),
+            RequiredNumber(dto.FirstHitMana, context + ".first_hit_mana", path, 0),
+            RequiredNumber(dto.FirstHitMaxHpBonus, context + ".first_hit_max_hp_bonus", path, 0));
+    }
+
+    private static IReadOnlyList<ExclusiveShopItemRule> ReadExclusiveShopItems(
+        List<ExclusiveShopItemDto>? dtos,
+        string path)
+    {
+        if (dtos is null || dtos.Count == 0)
+        {
+            return Array.Empty<ExclusiveShopItemRule>();
+        }
+
+        var result = new List<ExclusiveShopItemRule>(dtos.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dto in dtos)
+        {
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Id) ||
+                string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Description) ||
+                dto.GoldCost is null || dto.LumberCost is null || dto.StockCapacity is null ||
+                dto.FirstAvailableSeconds is null || dto.RefillSeconds is null ||
+                string.IsNullOrWhiteSpace(dto.Effect) || dto.DurationSeconds is null || dto.Value is null)
+            {
+                throw new InvalidDataException($"Production exclusive_shop_items entry is incomplete in {path}.");
+            }
+
+            if (!seen.Add(dto.Id) || BuiltInShopItemIds.Contains(dto.Id))
+            {
+                throw new InvalidDataException(
+                    $"Production exclusive shop item '{dto.Id}' duplicates another shop or building id in {path}.");
+            }
+
+            if (dto.GoldCost < 0 || dto.LumberCost < 0 || dto.StockCapacity < 1 ||
+                dto.FirstAvailableSeconds < 0 || dto.RefillSeconds <= 0 || dto.Value <= 0 ||
+                dto.Effect is not ("attack_speed" or "shield"))
+            {
+                throw new InvalidDataException(
+                    $"Production exclusive shop item '{dto.Id}' has invalid values in {path}.");
+            }
+
+            if (dto.Effect == "attack_speed" && dto.DurationSeconds <= 0)
+            {
+                throw new InvalidDataException(
+                    $"Production exclusive shop item '{dto.Id}' needs positive duration_seconds in {path}.");
+            }
+
+            if (dto.DurationSeconds < 0)
+            {
+                throw new InvalidDataException(
+                    $"Production exclusive shop item '{dto.Id}' has invalid duration_seconds in {path}.");
+            }
+
+            result.Add(new ExclusiveShopItemRule(
+                dto.Id,
+                dto.Name,
+                dto.Description,
+                dto.GoldCost.Value,
+                dto.LumberCost.Value,
+                dto.StockCapacity.Value,
+                dto.FirstAvailableSeconds.Value,
+                dto.RefillSeconds.Value,
+                dto.Effect,
+                dto.DurationSeconds.Value,
+                dto.Value.Value));
+        }
+
+        return result.AsReadOnly();
+    }
+
+    private static double RequiredNumber(
+        double? value,
+        string field,
+        string path,
+        double minimum,
+        bool exclusiveMin = false)
+    {
+        if (value is null || !double.IsFinite(value.Value) ||
+            (exclusiveMin ? value.Value <= minimum : value.Value < minimum))
+        {
+            throw new InvalidDataException($"Production {field} is missing or invalid in {path}.");
+        }
+
+        return value.Value;
     }
 
     private static TechRules ReadTechnology(TechnologyDto dto, string path)
@@ -1517,6 +2149,33 @@ public static class GameDataLoader
             }
         }
 
+        if (slice.ProductionRules is { MechanicalRules: { } mechanicalRules } mechanicalProduction)
+        {
+            foreach (var buildingId in new[]
+                     {
+                         mechanicalRules.PowerPlant.BuildingId,
+                         mechanicalRules.NuclearPlant.BuildingId,
+                         mechanicalRules.BlueShield.BuildingId,
+                         mechanicalRules.RedShield.BuildingId,
+                     })
+            {
+                if (!allowed.Contains(buildingId))
+                {
+                    throw new InvalidDataException(
+                        $"Mechanical rules reference building '{buildingId}' outside the slice.");
+                }
+            }
+
+            foreach (var item in mechanicalProduction.ExclusiveShopItems)
+            {
+                if (allowed.Contains(item.Id))
+                {
+                    throw new InvalidDataException(
+                        $"Exclusive shop item '{item.Id}' conflicts with a building id in the slice.");
+                }
+            }
+        }
+
         // Building upgrades must form acyclic chains inside the selected set.
         foreach (var start in slice.Buildings)
         {
@@ -1552,11 +2211,17 @@ public static class GameDataLoader
         IsOptionalUnitFactor(rule.MoveSpeedFactor) &&
         IsOptionalUnitFactor(rule.SpellDamageFactor) &&
         IsOptionalUnitFactor(rule.DurationFactor) &&
+        IsOptionalUnitFactor(rule.SlowFactor) &&
+        IsOptionalPresetFactor(rule.CapFactor, 10.0) &&
+        IsOptionalPresetFactor(rule.ChancePercent, 100.0) &&
         (rule.TargetMode is null || rule.TargetMode == "attack_target") &&
         (rule.MissileSpeed is null || (double.IsFinite(rule.MissileSpeed.Value) && rule.MissileSpeed.Value > 0));
 
     private static bool IsOptionalUnitFactor(double? value) =>
         value is null || (double.IsFinite(value.Value) && value.Value > 0 && value.Value <= 1);
+
+    private static bool IsOptionalPresetFactor(double? value, double maximum) =>
+        value is null || (double.IsFinite(value.Value) && value.Value > 0 && value.Value <= maximum);
 
     internal static T ReadDocument<T>(string path)
     {
@@ -1686,6 +2351,8 @@ public static class GameDataLoader
         public double? QuarterDamageFactor { get; set; }
         public int? TargetCount { get; set; }
         public double? DamageLoss { get; set; }
+        public double? SpillDistance { get; set; }
+        public double? SpillRadius { get; set; }
     }
 
     internal sealed class AbilitiesDocument
@@ -1764,6 +2431,56 @@ public static class GameDataLoader
         public List<string>? Notes { get; set; }
         public ProductionRulesDto? ProductionRules { get; set; }
         public AiPlanDto? AiPlan { get; set; }
+        public Dictionary<string, UnitOverrideDto?>? UnitOverrides { get; set; }
+        public Dictionary<string, BuildingOverrideDto?>? BuildingOverrides { get; set; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed class UnitOverrideDto
+    {
+        public int? MaxHp { get; set; }
+        public int? Armor { get; set; }
+        public string? ArmorType { get; set; }
+        public double? MoveSpeed { get; set; }
+        public double? SpawnIntervalSeconds { get; set; }
+        public int? BountyGold { get; set; }
+        public double? HpRegen { get; set; }
+        public int? ManaMax { get; set; }
+        public int? ManaStart { get; set; }
+        public double? ManaRegenPerSecond { get; set; }
+        public List<UnitAttackOverrideDto?>? Attacks { get; set; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed class UnitAttackOverrideDto
+    {
+        public string? Type { get; set; }
+        public int? DamageDice { get; set; }
+        public int? DamageSides { get; set; }
+        public int? DamagePlus { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Range { get; set; }
+        public double? MinRange { get; set; }
+        public double? FullDamageArea { get; set; }
+        public double? HalfDamageArea { get; set; }
+        public double? QuarterDamageArea { get; set; }
+        public double? HalfDamageFactor { get; set; }
+        public double? QuarterDamageFactor { get; set; }
+        public int? TargetCount { get; set; }
+        public double? DamageLoss { get; set; }
+        public double? SpillDistance { get; set; }
+        public double? SpillRadius { get; set; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed class BuildingOverrideDto
+    {
+        public int? GoldCost { get; set; }
+        public int? LumberCost { get; set; }
+        public double? BuildTimeSeconds { get; set; }
+        public int? MaxHp { get; set; }
+        public int? Armor { get; set; }
+        public string? ArmorType { get; set; }
     }
 
     private sealed class AiPlanDto
@@ -1796,6 +2513,96 @@ public static class GameDataLoader
         public Dictionary<string, BuildingCombatDto>? BuildingCombat { get; set; }
         public TechnologyDto? Technology { get; set; }
         public Dictionary<string, ScriptedCastDto>? ScriptedCasts { get; set; }
+        public MechanicalRulesDto? MechanicalRules { get; set; }
+        public List<ExclusiveShopItemDto>? ExclusiveShopItems { get; set; }
+        public GateWaveDto? GateWave { get; set; }
+        public CombatTuningDto? CombatTuning { get; set; }
+    }
+
+    private sealed class CombatTuningDto
+    {
+        public double? MaxHpPercent { get; set; }
+        public double? WeaponDamagePercent { get; set; }
+    }
+
+    private sealed class GateWaveDto
+    {
+        public bool? Enabled { get; set; }
+        public double? Radius { get; set; }
+        public double? HoldSeconds { get; set; }
+    }
+
+    private sealed class MechanicalRulesDto
+    {
+        public GrenadeDto? Grenade { get; set; }
+        public PowerAuraDto? PowerPlant { get; set; }
+        public PowerAuraDto? NuclearPlant { get; set; }
+        public ShieldGeneratorDto? BlueShield { get; set; }
+        public ShieldGeneratorDto? RedShield { get; set; }
+    }
+
+    private sealed class GrenadeDto
+    {
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Range { get; set; }
+        public double? Radius { get; set; }
+        public double? ProjectileSpeed { get; set; }
+        public double? Damage { get; set; }
+        public double? SlowFactor { get; set; }
+        public double? DurationSeconds { get; set; }
+        public double? HeroDurationSeconds { get; set; }
+        public double? ManaBurnCap { get; set; }
+        public List<string>? TargetTypes { get; set; }
+        public bool? ExcludeHeroes { get; set; }
+    }
+
+    private sealed class PowerAuraDto
+    {
+        public string? BuildingId { get; set; }
+        public double? AuraRadius { get; set; }
+        public double? BuildingArmorBonus { get; set; }
+        public double? BuildingManaRegenBonus { get; set; }
+        public double? TowerDamageBonus { get; set; }
+        public double? SpawnHpBonus { get; set; }
+        public double? SpawnArmorBonus { get; set; }
+        public double? SpawnDamageBonus { get; set; }
+        public double? SpawnAttackSpeedBonus { get; set; }
+        public double? CleanseIntervalSeconds { get; set; }
+        public double? CleanseRadius { get; set; }
+        public double? CleanseChancePercent { get; set; }
+        public double? ReactorRadius { get; set; }
+        public double? ReactorRegenPerSecond { get; set; }
+        public double? TechnicianIntervalSeconds { get; set; }
+        public double? TechnicianDurationSeconds { get; set; }
+        public double? TechnicianRadius { get; set; }
+        public double? TechnicianRegenPerSecond { get; set; }
+    }
+
+    private sealed class ShieldGeneratorDto
+    {
+        public string? BuildingId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? ArmorBonus { get; set; }
+        public int? Hits { get; set; }
+        public double? FirstHitHeal { get; set; }
+        public double? FirstHitMana { get; set; }
+        public double? FirstHitMaxHpBonus { get; set; }
+    }
+
+    private sealed class ExclusiveShopItemDto
+    {
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public string? Description { get; set; }
+        public int? GoldCost { get; set; }
+        public int? LumberCost { get; set; }
+        public int? StockCapacity { get; set; }
+        public double? FirstAvailableSeconds { get; set; }
+        public double? RefillSeconds { get; set; }
+        public string? Effect { get; set; }
+        public double? DurationSeconds { get; set; }
+        public double? Value { get; set; }
     }
 
     private sealed class ScriptedCastDto
@@ -1880,6 +2687,9 @@ public static class GameDataLoader
         public string? TargetMode { get; set; }
         public bool? VisualOnly { get; set; }
         public double? MissileSpeed { get; set; }
+        public double? SlowFactor { get; set; }
+        public double? CapFactor { get; set; }
+        public double? ChancePercent { get; set; }
     }
 
     private sealed class CastleDto

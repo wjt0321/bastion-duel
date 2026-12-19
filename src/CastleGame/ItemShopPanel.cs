@@ -1,3 +1,4 @@
+using BastionDuel.Core.Data;
 using BastionDuel.Core.Simulation;
 using Godot;
 
@@ -21,6 +22,8 @@ public partial class ItemShopPanel : Control
     public Button CloseButton { get; private set; } = null!;
     public readonly Dictionary<string, Button> ItemButtons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _itemLit = new(StringComparer.Ordinal);
+    private readonly List<string> _exclusiveIds = new();
+    private GridContainer _grid = null!;
     private Label _eyebrow = null!;
     private Label _resources = null!;
     private Label _staffStatus = null!;
@@ -66,21 +69,21 @@ public partial class ItemShopPanel : Control
             UiPalette.DimText,
             wrap: true,
             center: true));
-        var grid = new GridContainer { Name = "ShopGrid", Columns = 3 };
-        grid.AddThemeConstantOverride("h_separation", 14);
-        grid.AddThemeConstantOverride("v_separation", 8);
-        content.AddChild(grid);
-        AddItem(grid, "I006", "闪电球 I006");
-        AddItem(grid, "I00J", "神奇法珠 I00J");
-        AddItem(grid, "I008", "双倍攻击 I008");
-        AddItem(grid, "I007", "四倍攻击 I007");
-        AddItem(grid, "I003", "攻击战鼓 I003");
-        AddItem(grid, "I00A", "加速号角 I00A");
-        AddItem(grid, "I00E", "法力恢复符文 I00E");
-        AddItem(grid, "I00G", "血月之心 I00G");
-        AddItem(grid, "I009", "修理之歌 I009");
-        AddItem(grid, "I001", "爆破法杖 I001");
-        AddItem(grid, "I002", "强效爆破法杖 I002");
+        _grid = new GridContainer { Name = "ShopGrid", Columns = 3 };
+        _grid.AddThemeConstantOverride("h_separation", 14);
+        _grid.AddThemeConstantOverride("v_separation", 8);
+        content.AddChild(_grid);
+        AddItem(_grid, "I006", "闪电球 I006");
+        AddItem(_grid, "I00J", "神奇法珠 I00J");
+        AddItem(_grid, "I008", "双倍攻击 I008");
+        AddItem(_grid, "I007", "四倍攻击 I007");
+        AddItem(_grid, "I003", "攻击战鼓 I003");
+        AddItem(_grid, "I00A", "加速号角 I00A");
+        AddItem(_grid, "I00E", "法力恢复符文 I00E");
+        AddItem(_grid, "I00G", "血月之心 I00G");
+        AddItem(_grid, "I009", "修理之歌 I009");
+        AddItem(_grid, "I001", "爆破法杖 I001");
+        AddItem(_grid, "I002", "强效爆破法杖 I002");
         _highStaffInfo = UiKit.CreateLabel(
             "I00HInfo",
             "至尊爆破法杖 I00H\n合成产物，不直接出售\nI001+I002 → I00H",
@@ -90,12 +93,12 @@ public partial class ItemShopPanel : Control
             center: true);
         _highStaffInfo.CustomMinimumSize = new Vector2(392, 84);
         _highStaffInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        grid.AddChild(_highStaffInfo);
-        AddItem(grid, "I00C", "地雷 I00C");
-        AddItem(grid, "I00F", "RS-魔法 I00F");
-        AddItem(grid, "I005", "治疗卷轴 I005");
-        AddItem(grid, "h012", "财宝箱 h012");
-        AddItem(grid, "I00B", "核弹发射器 I00B");
+        _grid.AddChild(_highStaffInfo);
+        AddItem(_grid, "I00C", "地雷 I00C");
+        AddItem(_grid, "I00F", "RS-魔法 I00F");
+        AddItem(_grid, "I005", "治疗卷轴 I005");
+        AddItem(_grid, "h012", "财宝箱 h012");
+        AddItem(_grid, "I00B", "核弹发射器 I00B");
         CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 23, accent: true);
         CloseButton.CustomMinimumSize = new Vector2(0, 58);
         CloseButton.Pressed += () => EmitSignal(SignalName.CloseRequested);
@@ -125,6 +128,7 @@ public partial class ItemShopPanel : Control
     {
         var p = sim.Player;
         var hasVault = sim.PlayerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") == true;
+        SyncExclusiveItems(sim);
         _eyebrow.Text = ZhHans.Simplify($"{sim.PlayerSlice.PlayerRace}商店 · 选购期间暂停对局");
         if (ItemButtons.TryGetValue("h012", out var vaultButton))
         {
@@ -179,6 +183,91 @@ public partial class ItemShopPanel : Control
         }
 
         UpdateNuclearLauncher(sim);
+        UpdateExclusiveItems(sim);
+    }
+
+    /// <summary>
+    /// Adds or removes the current race's preset-exclusive cards (機械:
+    /// I0M1 超频模块 / I0M2 能量护盾) so switching races never leaves a
+    /// stale card from another slice in the grid.
+    /// </summary>
+    private void SyncExclusiveItems(BattleSimulation sim)
+    {
+        var rules = sim.PlayerSlice.ProductionRules?.ExclusiveShopItems;
+        var count = rules?.Count ?? 0;
+        var matches = count == _exclusiveIds.Count;
+        if (matches && rules is not null)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (!string.Equals(rules[i].Id, _exclusiveIds[i], StringComparison.Ordinal))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+        }
+
+        if (matches)
+        {
+            return;
+        }
+
+        foreach (var id in _exclusiveIds)
+        {
+            if (ItemButtons.Remove(id, out var oldButton))
+            {
+                _itemLit.Remove(id);
+                if (oldButton.GetParent() == _grid)
+                {
+                    _grid.RemoveChild(oldButton);
+                }
+
+                oldButton.QueueFree();
+            }
+        }
+
+        _exclusiveIds.Clear();
+        if (rules is null)
+        {
+            return;
+        }
+
+        foreach (var rule in rules)
+        {
+            AddItem(_grid, rule.Id, $"{ZhHans.Simplify(rule.Name)} {rule.Id}");
+            _exclusiveIds.Add(rule.Id);
+        }
+    }
+
+    private void UpdateExclusiveItems(BattleSimulation sim)
+    {
+        var rules = sim.PlayerSlice.ProductionRules?.ExclusiveShopItems;
+        if (rules is null || rules.Count == 0)
+        {
+            return;
+        }
+
+        var player = sim.Player;
+        var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == player.Id);
+        foreach (var rule in rules)
+        {
+            if (rule.Effect == "attack_speed")
+            {
+                var remaining = sim.GetMechOverclockRemainingSeconds(player.Id);
+                var description = remaining > 0
+                    ? $"生效中 {remaining:0.0} 秒 · 全图友军攻速 +{rule.Value * 100:0.#}%"
+                    : $"消耗型 · {rule.DurationSeconds:0.#}秒全图友军攻速 +{rule.Value * 100:0.#}%";
+                SetItem(sim, rule.Id,
+                    $"{ZhHans.Simplify(rule.Name)} {rule.Id} · {rule.GoldCost}金", true, description);
+            }
+            else if (rule.Effect == "shield")
+            {
+                SetItem(sim, rule.Id,
+                    $"{ZhHans.Simplify(rule.Name)} {rule.Id} · {rule.GoldCost}金", hasFriendlyUnit,
+                    $"全体存活友军 +{rule.Value:0} 护甲蓝盾（挡 1 次建筑特殊伤害）");
+            }
+        }
     }
 
     private void UpdateNuclearLauncher(BattleSimulation sim)

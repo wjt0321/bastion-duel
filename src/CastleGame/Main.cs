@@ -97,6 +97,7 @@ public partial class Main : Control
     private bool _smokeRequested;
     private bool _captureMode;
     private string? _captureDirectory;
+    private Vector2I? _captureWindowSize;
     private ulong _nextSeed = FirstSeed;
     private ulong _freshRngState;
     private int _battleGeneration;
@@ -123,16 +124,17 @@ public partial class Main : Control
         var args = OS.GetCmdlineUserArgs();
         _smokeRequested = args.Contains("--smoke");
         _captureDirectory = ParseCaptureDirectory(args);
+        _captureWindowSize = ParseCaptureSizeArg(args, out var captureSizeError);
         _perfDirectory = ParseModeDirectory(args, "--perf=", out var perfRequested, out var perfError);
         _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
         _perfMode = perfRequested;
         _soakMode = soakRequested;
         _captureMode = _captureDirectory is not null;
         var developerModeFlags = (_captureMode ? 1 : 0) + (_perfMode ? 1 : 0) + (_soakMode ? 1 : 0);
-        if (perfError is not null || soakError is not null || developerModeFlags > 1)
+        if (perfError is not null || soakError is not null || captureSizeError is not null || developerModeFlags > 1)
         {
             GD.PrintErr(
-                $"[BastionDuel] invalid developer mode arguments: {perfError ?? soakError ?? "only one of --capture/--perf/--soak may be used"}");
+                $"[BastionDuel] invalid developer mode arguments: {perfError ?? soakError ?? captureSizeError ?? "only one of --capture/--perf/--soak may be used"}");
             GetTree().Quit(1);
             return;
         }
@@ -774,8 +776,11 @@ public partial class Main : Control
 
     private static string ShopSubtitle(BattleSimulation sim)
     {
-        var hasVault = sim.PlayerSlice.ProductionRules?.BuildingCombat.ContainsKey("h012") == true;
-        return hasVault ? "16项 · 卷轴/核弹/爆破" : "15项 · 卷轴/核弹/爆破";
+        var production = sim.PlayerSlice.ProductionRules;
+        var hasVault = production?.BuildingCombat.ContainsKey("h012") == true;
+        var exclusiveCount = production?.ExclusiveShopItems.Count ?? 0;
+        var count = 15 + (hasVault ? 1 : 0) + exclusiveCount;
+        return $"{count}项 · 卷轴/核弹/爆破";
     }
 
     private T AddPanel<T>(T panel) where T : Control
@@ -1248,6 +1253,18 @@ public partial class Main : Control
             // placement flow, then confirm through TryPlayerPlace(h012,...).
             CloseItemShop();
             BeginPlacement("h012");
+            return;
+        }
+
+        var exclusiveItems = _sim.PlayerSlice.ProductionRules?.ExclusiveShopItems;
+        if (exclusiveItems is not null &&
+            exclusiveItems.Any(item => string.Equals(item.Id, itemId, StringComparison.Ordinal)))
+        {
+            var exclusiveBought = _sim.TryPlayerBuyExclusiveShopItem(itemId, out var exclusiveMessage);
+            SetStatus(exclusiveMessage, isError: !exclusiveBought);
+            _itemShopPanel.UpdateView(_sim);
+            UpdateButtons();
+            _view.QueueRedraw();
             return;
         }
 
@@ -2452,8 +2469,38 @@ public partial class Main : Control
             {
                 "human" or "h" or "人類" or "人类" => "人類",
                 "nightelf" or "night_elf" or "ne" or "n" or "夜精靈" or "夜精灵" => "夜精靈",
+                "mech" or "mechanical" or "m" or "機械" or "机械" => "機械",
                 _ => value,
             };
+        }
+
+        return null;
+    }
+
+    /// <summary>Optional --capture-size=WxH window override for the capture probe only.</summary>
+    private static Vector2I? ParseCaptureSizeArg(string[] args, out string? error)
+    {
+        error = null;
+        const string prefix = "--capture-size=";
+        foreach (var arg in args)
+        {
+            if (!arg.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var parts = arg[prefix.Length..].Split('x');
+            if (parts.Length == 2 &&
+                int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var width) &&
+                int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var height) &&
+                width >= UiLayout.MinWindowWidth && height >= UiLayout.MinWindowHeight &&
+                width <= 7680 && height <= 4320)
+            {
+                return new Vector2I(width, height);
+            }
+
+            error = $"{prefix} expects WxH between {UiLayout.MinWindowWidth}x{UiLayout.MinWindowHeight} and 7680x4320.";
+            return null;
         }
 
         return null;
@@ -2484,12 +2531,25 @@ public partial class Main : Control
         {
             var directory = _captureDirectory!;
             Directory.CreateDirectory(directory);
+            if (_captureWindowSize is { } captureSize)
+            {
+                await SetWindowSizeAsync(captureSize.X, captureSize.Y);
+            }
+
             ShowMenu();
             await CaptureFrameAsync(directory, "00-menu");
             if (_sim.IsProduction)
             {
                 await ProbeProductionMenuAsync(directory);
             }
+            if (_playerRace == "機械")
+            {
+                await RunMechanicalCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
             if (_playerRace != DefaultRaceId)
             {
                 await RunNightElfCaptureAsync(directory);
@@ -2780,10 +2840,18 @@ public partial class Main : Control
         await MovePointerAsync(new Vector2(24, 24));
 
         var initialPlayerRace = _menuPanel.PlayerRace;
-        await ClickControlAsync(_menuPanel.PlayerRaceButton);
-        Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
-        await ClickControlAsync(_menuPanel.PlayerRaceButton);
-        Require(_menuPanel.PlayerRace == initialPlayerRace, "second click must cycle back to the launch race.");
+        for (var click = 0; click < MenuPanel.PlayableRaceIds.Length; click++)
+        {
+            await ClickControlAsync(_menuPanel.PlayerRaceButton);
+            if (click < MenuPanel.PlayableRaceIds.Length - 1)
+            {
+                Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
+            }
+        }
+
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace,
+            "clicking through every race must cycle back to the launch race.");
         var initialEnemyRace = _menuPanel.EnemyRace;
         await ClickControlAsync(_menuPanel.EnemyRaceButton);
         Require(_menuPanel.EnemyRace != initialEnemyRace, "clicking the enemy race cell must switch race.");
@@ -2897,6 +2965,195 @@ public partial class Main : Control
             "[BastionDuel] nightelf capture complete | frames=ne-00b-menu-race-hover,ne-00c-menu-races," +
             "ne-01-start,ne-02-item-shop,ne-03-cell-hover,ne-04-battle,ne-05-combat," +
             "ne-06-shop-unaffordable,ne-07-shop-affordable");
+    }
+
+    /// <summary>
+    /// Capture-only mechanical showcase: verifies three-race menu cycling,
+    /// the 17-cell layout (4+8+5 rows, legend beside row 0), exclusive shop
+    /// cards, cell hover HUD and a mixed 機械 vs AI battle painted through
+    /// the real UI state.
+    /// </summary>
+    private async Task RunMechanicalCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        Require(
+            _menuPanel.PlayerRaceButton.IsVisibleInTree() && _menuPanel.EnemyRaceButton.IsVisibleInTree(),
+            "menu race selector cells must be visible.");
+        await HoverControlAsync(_menuPanel.PlayerRaceButton);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
+            "player race cell must show its floating HUD on hover.");
+        await CaptureFrameAsync(directory, "mech-00b-menu-race-hover");
+        await MovePointerAsync(new Vector2(24, 24));
+
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        for (var click = 0; click < MenuPanel.PlayableRaceIds.Length; click++)
+        {
+            await ClickControlAsync(_menuPanel.PlayerRaceButton);
+            if (click < MenuPanel.PlayableRaceIds.Length - 1)
+            {
+                Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
+            }
+        }
+
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace,
+            "clicking through every race must cycle back to the launch race.");
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(_menuPanel.EnemyRace != initialEnemyRace, "clicking the enemy race cell must switch race.");
+        _menuPanel.SelectRaces(initialPlayerRace, initialEnemyRace);
+        await CaptureFrameAsync(directory, "mech-00c-menu-races");
+        // 17 (human) -> 13 (night elf) -> 17 (mechanical) bar rebuild before the match.
+        ApplySelectedRaces("人類", initialEnemyRace);
+        Require(_actionButtons.Length == 17, "human action bar must rebuild to 17 buttons.");
+        ApplySelectedRaces("夜精靈", initialEnemyRace);
+        Require(
+            _actionButtons.Length == _gameData.GetRaceSlice("夜精靈").Buildings.Count,
+            "nightelf action bar must rebuild to 13 buttons.");
+        ApplySelectedRaces(initialPlayerRace, initialEnemyRace);
+        Require(_actionButtons.Length == _slice.Buildings.Count, "mechanical action bar must rebuild to 17 buttons.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "機械" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "mechanical capture must start with the selected races.");
+        await CaptureFrameAsync(directory, "mech-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h05X"] = 0, ["h09I"] = 0, ["h09B"] = 0, ["h09H"] = 0,
+                ["h05T"] = 1, ["h09P"] = 1, ["h05J"] = 1, ["h09L"] = 1,
+                ["h05V"] = 1, ["h097"] = 1, ["h06J"] = 1, ["h05R"] = 1,
+                ["h05U"] = 2, ["h05M"] = 2, ["h05L"] = 2, ["h09T"] = 2, ["h069"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h05X"] = "Ⅰ", ["h09B"] = "ⅡA", ["h09I"] = "ⅡB", ["h09H"] = "Ⅲ",
+                ["h09P"] = "Ⅱ", ["h09L"] = "Ⅱ", ["h097"] = "Ⅱ", ["h05R"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 5,
+            expectedConnectors: 7,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] mech layout probe chain_layout_ok=True rows=4+8+5 families=10 connectors=7");
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "mechanical shop must hide the human-only vault card h012.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "mechanical shop must keep the nuclear launcher card.");
+        Require(
+            _itemShopPanel.ItemButtons.ContainsKey("I0M1") && _itemShopPanel.ItemButtons["I0M1"].Visible &&
+            _itemShopPanel.ItemButtons.ContainsKey("I0M2") && _itemShopPanel.ItemButtons["I0M2"].Visible,
+            "mechanical shop must show its two exclusive cards I0M1 and I0M2.");
+        await CaptureFrameAsync(directory, "mech-02-item-shop");
+        CloseItemShop();
+
+        var rifleIndex = ActionIndexForBuildingId("h05T");
+        Require(rifleIndex >= 0, "mechanical slice must contain fire rifle post h05T.");
+        await HoverControlAsync(_actionButtons[rifleIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("火枪驻地"),
+            $"hovering the fire rifle post cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "mech-03-cell-hover");
+        await MovePointerAsync(new Vector2(960, 300));
+
+        // Hover all 17 production cells (13 unit lines + 4 functional
+        // buildings) so each tooltip is checked at the capture resolution.
+        var hoveredCells = 0;
+        var hoveredUnitLines = 0;
+        foreach (var cell in _productionLayout!.Cells.OrderBy(cell => cell.ActionIndex))
+        {
+            await HoverControlAsync(_actionButtons[cell.ActionIndex]);
+            var buildingDefinition = _gameData.GetBuilding(cell.BuildingId);
+            var expectedTitle = ZhHans.Simplify(buildingDefinition.Name);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle == expectedTitle,
+                $"hovering mechanical cell {cell.BuildingId} must show '{expectedTitle}', got '{_hoverHud.CurrentTitle}'.");
+            var viewportSize = GetViewport().GetVisibleRect().Size;
+            var hudRect = _hoverHud.GetGlobalRect();
+            Require(
+                hudRect.Position.X >= -0.01f && hudRect.Position.Y >= -0.01f &&
+                hudRect.End.X <= viewportSize.X + 0.01f && hudRect.End.Y <= viewportSize.Y + 0.01f,
+                $"mechanical cell HUD {cell.BuildingId} must stay inside {viewportSize}, got {hudRect}.");
+            await CaptureFrameAsync(directory, $"mech-cell-{cell.ActionIndex + 1:00}-{cell.BuildingId}");
+            hoveredCells++;
+            if (buildingDefinition.SpawnUnitId is not null)
+            {
+                hoveredUnitLines++;
+            }
+        }
+
+        Require(hoveredCells == 17, $"mechanical cell hover probe must cover 17 buildings, got {hoveredCells}.");
+        Require(hoveredUnitLines == 13, $"mechanical cell hover probe must cover 13 unit lines, got {hoveredUnitLines}.");
+        await MovePointerAsync(new Vector2(960, 300));
+        GD.Print($"[BastionDuel] mech cell hover probe cells={hoveredCells} unit_lines={hoveredUnitLines} hover_ok=True");
+
+        var richSlice = _slice with { StartingGold = 6000, StartingLumber = 6000 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        // The lower plot is only 176 tall, so two 84-tall footprints that must
+        // stay inside one 180 aura radius stack vertically 90 apart instead of
+        // sitting side by side (which would overlap horizontally).
+        var bottomRifleCenter = ShowcasePoint(PlacementPlot.Lower, 0.52);
+        var bottomRifle = new Vector2(bottomRifleCenter.X, bottomRifleCenter.Y + 45f);
+        Require(
+            _sim.TryPlayerPlace("h05T", bottomRifle.X, bottomRifle.Y, out var placeMessage),
+            "mechanical capture could not place h05T: " + placeMessage);
+        var bottomPlant = new Vector2(bottomRifle.X, bottomRifle.Y - 90f);
+        Require(
+            _sim.TryPlayerPlace("h09T", bottomPlant.X, bottomPlant.Y, out placeMessage),
+            "mechanical capture could not place h09T: " + placeMessage);
+        var topShield = ShowcasePoint(PlacementPlot.Upper, 0.30);
+        Require(
+            _sim.TryPlayerPlace("h06J", topShield.X, topShield.Y, out placeMessage),
+            "mechanical capture could not place h06J: " + placeMessage);
+        var topTank = ShowcasePoint(PlacementPlot.Upper, 0.72);
+        Require(
+            _sim.TryPlayerPlace("h05X", topTank.X, topTank.Y, out placeMessage),
+            "mechanical capture could not place h05X: " + placeMessage);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "mechanical capture fixture must spawn at least one mechanical unit.");
+        await CaptureFrameAsync(directory, "mech-04-battle");
+        for (var tick = 0; tick < 900 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "mech-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "mech-");
+        GD.Print(
+            "[BastionDuel] mechanical capture complete | frames=mech-00b-menu-race-hover,mech-00c-menu-races," +
+            "mech-01-start,mech-02-item-shop,mech-03-cell-hover,mech-04-battle,mech-05-combat," +
+            "mech-06-shop-unaffordable,mech-07-shop-affordable,mech-cell-01..17");
     }
 
     private async Task ProbeInputAsync()
@@ -3151,17 +3408,21 @@ public partial class Main : Control
         {
             Require(
                 layout.LegendRect.Size.X > 0 && layout.LegendRect.Size.Y > 0,
-                "row 1 legend must have a visible rect.");
-            foreach (var cell in rowOneCells)
+                "legend must have a visible rect.");
+            // A full row 1 (機械 has four 2-node chains) moves the legend
+            // beside row 0, so check the legend against whichever chained
+            // row it was docked on.
+            var legendRow = Math.Abs(layout.LegendRect.Position.Y - ProductionBarLayout.FirstRowY) < 0.5f ? 0 : 1;
+            foreach (var cell in layout.Cells.Where(cell => cell.Row == legendRow))
             {
                 Require(
                     cell.Rect.End.X <= layout.LegendRect.Position.X + 0.01f,
-                    $"row 1 legend must not overlap cell {cell.BuildingId}.");
+                    $"legend must not overlap cell {cell.BuildingId}.");
             }
 
             Require(
                 layout.LegendRect.End.X <= ProductionBarLayout.BarX + ProductionBarLayout.BarWidth + 0.5f,
-                "row 1 legend must stay inside the production bar.");
+                "legend must stay inside the production bar.");
         }
     }
 
@@ -3561,8 +3822,18 @@ public partial class Main : Control
         bool IsGray(Color color) =>
             Math.Abs(color.R - color.G) < 0.08f && Math.Abs(color.G - color.B) < 0.08f;
 
-        string UnaffordableFrame() => prefix == "ne-" ? "ne-06-shop-unaffordable" : "12-shop-unaffordable";
-        string AffordableFrame() => prefix == "ne-" ? "ne-07-shop-affordable" : "13-shop-affordable";
+        string UnaffordableFrame() => prefix switch
+        {
+            "ne-" => "ne-06-shop-unaffordable",
+            "mech-" => "mech-06-shop-unaffordable",
+            _ => "12-shop-unaffordable",
+        };
+        string AffordableFrame() => prefix switch
+        {
+            "ne-" => "ne-07-shop-affordable",
+            "mech-" => "mech-07-shop-affordable",
+            _ => "13-shop-affordable",
+        };
 
         Install(BoundarySim(149, 200));
         UpdateButtons();
@@ -4499,6 +4770,13 @@ public partial class Main : Control
         if (image.IsEmpty())
         {
             throw new InvalidOperationException($"Viewport image for '{name}' is empty.");
+        }
+
+        if (_captureWindowSize is { } expectedSize &&
+            (image.GetWidth() != expectedSize.X || image.GetHeight() != expectedSize.Y))
+        {
+            throw new InvalidOperationException(
+                $"Capture frame '{name}' is {image.GetWidth()}x{image.GetHeight()}, expected {expectedSize.X}x{expectedSize.Y}.");
         }
 
         var path = Path.Combine(directory, name + ".png");

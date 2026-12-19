@@ -13,11 +13,13 @@
 | damage_matrix.json | 攻击类型 × 护甲类型伤害矩阵 | bastionduel.canonical.damage_matrix.v1 |
 | human_production.json | 正式生产人族预设（17 项建筑/升级、13 个产兵单位、15 个建筑位等） | bastionduel.production.human.v1 |
 | nightelf_production.json | 正式生产夜精靈预设（13 项建筑/升级、13 个产兵单位、共享科技链与 scripted_casts 等） | bastionduel.production.race.v1 |
+| mech_production.json | 正式生产機械预设（17 项建筑/升级：13 条产兵线 + 4 座功能建筑、13 个产兵单位、专属商店与 mechanical_rules） | bastionduel.production.race.v1 |
 | m1/human_mirror.json | 人类镜像 MVP 预设（历史兼容切片） | bastionduel.mvp.human.v2 |
 
 说明：
 
 - 伤害矩阵与技能/单位/建筑/道具数据由核心库直接加载；修改 schema 或字段前请同步检查 src/BastionCore 与 tests/BastionCore.Tests。
-- human_production.json 与 nightelf_production.json 为默认正式生产预设，两族共享 15 个建筑位、主堡与科技链；m1/human_mirror.json 保留给历史回归测试使用。
+- human_production.json、nightelf_production.json 与 mech_production.json 为默认正式生产预设，三族共享 15 个建筑位、主堡与科技链；m1/human_mirror.json 保留给历史回归测试使用。
+- 三族数值平衡可通过 production_rules（combat_tuning、gate_wave 等）与顶层 building_overrides / unit_overrides 调整；生成的数据 JSON 保持导入结果。
 - 夜精靈建筑 h028（暗影庭園）在 buildings.json 中标记为传说建筑（is_p_flagged=true），用于食物占用判定。
 - 运行测试与游戏时请保持本目录文件完整，不要删除 m1/human_mirror.json。

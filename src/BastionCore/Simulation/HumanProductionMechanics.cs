@@ -161,6 +161,7 @@ public sealed partial class BattleSimulation
             return 1.0;
         }
 
+        var factor = 1.0;
         var opposing = GetFaction(OpponentOf(unit.Owner));
         foreach (var building in opposing.Slots)
         {
@@ -174,17 +175,20 @@ public sealed partial class BattleSimulation
             var dy = unit.Y - building.CenterY;
             if (dx * dx + dy * dy <= EternalGuardSlowRadius * EternalGuardSlowRadius + 1e-9)
             {
-                return EternalGuardMoveSpeedFactor;
+                factor = EternalGuardMoveSpeedFactor;
+                break;
             }
         }
 
-        return 1.0;
+        return factor * MechanicalMovementFactor(unit);
     }
 
     public double GetProductionArmorBonus(long unitInstanceId)
     {
         var unit = _units.FirstOrDefault(candidate => candidate.InstanceId == unitInstanceId);
-        return unit is null ? 0.0 : ProductionArmorBonus(unit);
+        return unit is null
+            ? 0.0
+            : ProductionArmorBonus(unit) + unit.MechArmorBonus + unit.ShieldArmorBonus;
     }
 
     public double GetProductionHpRegenBonus(long unitInstanceId)
@@ -196,7 +200,7 @@ public sealed partial class BattleSimulation
     public double GetProductionAttackSpeedBonus(long unitInstanceId)
     {
         var unit = _units.FirstOrDefault(candidate => candidate.InstanceId == unitInstanceId);
-        return unit is null ? 0 : HornHaste(unit);
+        return unit is null ? 0 : HornHaste(unit) + MechanicalHasteBonus(unit);
     }
 
     private double HornHaste(UnitState unit) =>
@@ -204,7 +208,8 @@ public sealed partial class BattleSimulation
 
     private void UpdateHorn(BuildingState horn)
     {
-        var regen = GetFaction(horn.Owner).HasItemAura("I00E") ? 1.0 + ManaRuneRegenBonus : 1.0;
+        var regen = (GetFaction(horn.Owner).HasItemAura("I00E") ? 1.0 + ManaRuneRegenBonus : 1.0) *
+                    (1.0 + MechanicalBuildingManaRegenBonus(horn));
         horn.Mana = Math.Min(HornMaxMana, horn.Mana + regen * SimConstants.SecondsPerTick);
         if (horn.Mana + 1e-9 < HornManaCost || horn.AttackCooldownTicksRemaining > 0)
         {
@@ -331,8 +336,16 @@ public sealed partial class BattleSimulation
         for (var index = 0; index < casterCount; index++)
         {
             var unit = _units[index];
-            if (!unit.IsAlive || Outcome != BattleOutcome.Ongoing ||
-                unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0 ||
+            if (!unit.IsAlive || Outcome != BattleOutcome.Ongoing)
+            {
+                continue;
+            }
+
+            // Anti-air rockets run on their own per-rocket cooldowns even when
+            // the shared weapon ability cooldown is busy.
+            UpdateAntiAirRockets(unit);
+
+            if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0 ||
                 unit.AbilityCooldownTicksRemaining > 0)
             {
                 continue;
@@ -347,6 +360,11 @@ public sealed partial class BattleSimulation
             if (abilities.ScriptedCast is { } scriptedCast)
             {
                 TryScriptedCast(unit, scriptedCast);
+            }
+
+            if (abilities.Grenade is { } grenade)
+            {
+                TryGrenadeCast(unit, grenade);
             }
 
             if (abilities.AutoHeal is { } heal)
@@ -478,7 +496,8 @@ public sealed partial class BattleSimulation
             fallenUnit.Definition,
             fallenUnit.Lane,
             fallenUnit.X,
-            fallenUnit.Y)
+            fallenUnit.Y,
+            SliceOf(caster.Owner).ProductionRules?.CombatTuning)
         {
             Mana = fallenUnit.Definition.Id == "h03C"
                 ? 30
@@ -659,13 +678,14 @@ public sealed partial class BattleSimulation
 
     private double WeaponCooldownTicks(UnitState unit, double baseCooldownSeconds)
     {
-        var haste = HornHaste(unit);
+        var haste = HornHaste(unit) + MechanicalHasteBonus(unit);
         if (GetFaction(unit.Owner).HasItemAura("I00A"))
         {
             haste += ItemSpeedHornAttackSpeedBonus;
         }
         var venom = unit.VenomTicksRemaining > 0 ? unit.VenomAttackSpeedFactor : 1.0;
-        return baseCooldownSeconds * SimConstants.TicksPerSecond / ((1.0 + haste) * venom) +
+        var mechanicalSlow = MechanicalAttackSlowFactor(unit);
+        return baseCooldownSeconds * SimConstants.TicksPerSecond / ((1.0 + haste) * venom * mechanicalSlow) +
                unit.AttackTickRemainder;
     }
 
@@ -709,6 +729,11 @@ public sealed partial class BattleSimulation
                 if (building.Definition.Id == "h010")
                 {
                     UpdateHorn(building);
+                    continue;
+                }
+
+                if (UpdateMechanicalFunctionalBuilding(building))
+                {
                     continue;
                 }
 
@@ -815,8 +840,14 @@ public sealed partial class BattleSimulation
             }
 
             var raw = _rng.NextInt(1, 36) + 44;
-            var scaled = raw * _data.GetDamageMultiplier(AttackType.Chaos, target.Definition.ArmorType) *
+            var scaled = raw * (1.0 + MechanicalTowerDamageBonus(tower)) *
+                         _data.GetDamageMultiplier(AttackType.Chaos, target.Definition.ArmorType) *
                          ArmorFactorFor(target);
+            if (TryBlockEnemyBuildingEffect(target, ref scaled))
+            {
+                continue;
+            }
+
             DamageUnit(target, ApplyWeaponFlatDamageRule(target, scaled), tower.Owner);
         }
     }
@@ -827,8 +858,10 @@ public sealed partial class BattleSimulation
         var distance = double.Hypot(cannon.CenterX - x, cannon.CenterY - y);
         var travel = Math.Max(1, (int)Math.Ceiling(distance * SimConstants.TicksPerSecond / CannonMissileSpeed));
         cannon.AttackCooldownTicksRemaining = ToTicks(SliceOf(cannon.Owner).ProductionRules!.RemoteCannonCooldownSeconds);
+        var rawCannon = (int)Math.Round((_rng.NextInt(1, 131) + 399) *
+                                        (1.0 + MechanicalTowerDamageBonus(cannon)));
         _cannonShots.Add(new CannonShot(cannon.Owner, cannon.CenterX, cannon.CenterY,
-            x, y, _rng.NextInt(1, 131) + 399, Tick, Tick + travel));
+            x, y, rawCannon, Tick, Tick + travel));
     }
 
     private void ResolveCannonImpact(CannonShot shot)
@@ -856,6 +889,11 @@ public sealed partial class BattleSimulation
             var damage = DamageAt(distance, target.Definition.ArmorType, ArmorFactorFor(target));
             if (damage > 0)
             {
+                if (TryBlockEnemyBuildingEffect(target, ref damage))
+                {
+                    continue;
+                }
+
                 DamageUnit(target, ApplyWeaponFlatDamageRule(target, damage), shot.Owner);
             }
         }

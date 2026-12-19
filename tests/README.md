@@ -1,6 +1,6 @@
 # 测试说明
 
-tests/BastionCore.Tests 使用 xUnit 对 BastionCore（纯 .NET 战斗模拟核心）进行回归测试，覆盖数据加载与 schema 校验、伤害矩阵、护甲公式、建筑放置与升级、两路经济、AI 决策、技能与道具、核战模式与财宝箱等内容。
+tests/BastionCore.Tests 使用 xUnit 对 BastionCore（纯 .NET 战斗模拟核心）进行回归测试，覆盖数据加载与 schema 校验、三族预设与覆盖层、伤害矩阵、护甲公式、建筑放置与升级、经济与 AI 决策、技能与道具、核战模式与财宝箱、机械机制等内容。
 
 ## 运行
 
