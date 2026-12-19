@@ -375,6 +375,23 @@ public sealed record AiActionStatus(
     bool SavingForTechnology = false);
 
 /// <summary>
+/// One resolved damage application during the most recent
+/// <see cref="BattleSimulation.Step"/>. Amount is the effective HP removed
+/// after guards and on-hit modifiers. This is read-only telemetry for
+/// deterministic balance probes and never feeds combat or AI decisions.
+/// </summary>
+public sealed record StepDamageEvent(
+    long Tick,
+    FactionId SourceOwner,
+    long? SourceInstanceId,
+    string? SourceUnitId,
+    FactionId TargetOwner,
+    long? TargetInstanceId,
+    string? TargetUnitId,
+    bool TargetIsCastle,
+    double Amount);
+
+/// <summary>
 /// Deterministic fixed-tick simulation for the small human-mirror slice.
 /// All rules live here; the Godot layer only reads state and forwards intent.
 /// </summary>
@@ -397,6 +414,7 @@ public sealed partial class BattleSimulation
     private readonly ProjectileBoard _projectiles = new();
     private readonly UnitArmorAuraBoard _armorAuras = new();
     private readonly List<AttackFxEvent> _attackFx = new();
+    private readonly List<StepDamageEvent> _stepDamageEvents = new();
     private AiEconomyPhase _aiPhase = AiEconomyPhase.Opening;
     private long _nextAttackFxId;
     private long _nextUnitInstanceId;
@@ -518,6 +536,11 @@ public sealed partial class BattleSimulation
     /// presentation history only: none of its values feed combat or AI.
     /// </summary>
     public IReadOnlyList<AttackFxEvent> RecentAttackFx => _attackFx;
+    /// <summary>
+    /// Effective damage resolved during the most recent Step (cleared at the
+    /// start of each Step). Telemetry only; never feeds combat or AI.
+    /// </summary>
+    public IReadOnlyList<StepDamageEvent> StepDamageEvents => _stepDamageEvents;
     public ulong RngState => _rng.State;
     public int TicksUntilNextIncome =>
         _incomeIntervalTicks - (int)(Tick % _incomeIntervalTicks);
@@ -1064,6 +1087,7 @@ public sealed partial class BattleSimulation
         }
 
         Tick++;
+        _stepDamageEvents.Clear();
         _attackFx.RemoveAll(attack => Tick - attack.Tick > AttackFxCatalog.MaxEventAgeTicks);
         _abilityFx.RemoveAll(fx => Tick - fx.Tick > AbilityFxCatalog.MaxEventAgeTicks);
         RegenerateCastles();
@@ -2382,7 +2406,21 @@ public sealed partial class BattleSimulation
             damage *= 1.0 + berserkRule.DamageTakenBonus;
         }
 
+        var effectiveDamage = Math.Min(damage, target.Hp);
         target.Hp -= damage;
+        if (effectiveDamage > 0)
+        {
+            _stepDamageEvents.Add(new StepDamageEvent(
+                Tick,
+                killer?.Owner ?? attackerOwner,
+                killer?.InstanceId,
+                killer?.Definition.Id,
+                target.Owner,
+                target.InstanceId,
+                target.Definition.Id,
+                TargetIsCastle: false,
+                effectiveDamage));
+        }
         if (target.Hp > 0)
         {
             return;
@@ -2407,7 +2445,21 @@ public sealed partial class BattleSimulation
         var castle = SliceOf(defender.Id).Castle;
         var multiplier = _data.GetDamageMultiplier(attack.Type, castle.ArmorType);
         var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(castle.Armor);
+        var effectiveDamage = Math.Min(damage, defender.CastleHp);
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - damage);
+        if (effectiveDamage > 0)
+        {
+            _stepDamageEvents.Add(new StepDamageEvent(
+                Tick,
+                attacker.Owner,
+                attacker.InstanceId,
+                attacker.Definition.Id,
+                defender.Id,
+                TargetInstanceId: null,
+                TargetUnitId: null,
+                TargetIsCastle: true,
+                effectiveDamage));
+        }
 
         if (defender.CastleHp <= 0)
         {

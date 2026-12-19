@@ -171,4 +171,52 @@ public class AttackPresentationTests
         Assert.DoesNotContain(sim.RecentAttackFx, attack => attack.EventId == launch.EventId);
         Assert.Equal(gameplayProjectilesBefore, sim.Projectiles.ToArray());
     }
+
+    [Fact]
+    public void StepDamageEvents_RecordUnitDamageSourceTargetAndEffectiveAmount()
+    {
+        var sim = new BattleSimulation(TestData.Load(), seed: 7, enableAi: false);
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h000", out _));
+        Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
+
+        SimHarness.StepUntil(
+            sim,
+            () => sim.StepDamageEvents.Any(damage => !damage.TargetIsCastle),
+            900);
+
+        var hit = sim.StepDamageEvents.First(damage => !damage.TargetIsCastle);
+        Assert.Equal(sim.Tick, hit.Tick);
+        Assert.True(hit.Amount > 0);
+        Assert.NotNull(hit.SourceInstanceId);
+        Assert.Equal("hfoo", hit.SourceUnitId);
+        Assert.Equal("hfoo", hit.TargetUnitId);
+        Assert.NotNull(hit.TargetInstanceId);
+        Assert.NotEqual(hit.SourceInstanceId, hit.TargetInstanceId);
+        Assert.NotEqual(hit.SourceOwner, hit.TargetOwner);
+        Assert.All(sim.StepDamageEvents, damage => Assert.Equal(sim.Tick, damage.Tick));
+    }
+
+    [Fact]
+    public void StepDamageEvents_RecordUnitDamageToCastleAsEffectiveHpLoss()
+    {
+        var sim = new BattleSimulation(TestData.Load(), seed: 1, enableAi: false);
+        Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
+        var castleBefore = sim.Enemy.CastleHp;
+
+        SimHarness.StepUntil(
+            sim,
+            () => sim.StepDamageEvents.Any(damage => damage.TargetIsCastle),
+            1200);
+
+        var hit = sim.StepDamageEvents.First(damage => damage.TargetIsCastle);
+        Assert.Equal(sim.Tick, hit.Tick);
+        Assert.Equal(FactionId.Player, hit.SourceOwner);
+        Assert.Equal(FactionId.Enemy, hit.TargetOwner);
+        Assert.NotNull(hit.SourceInstanceId);
+        Assert.Equal("h013", hit.SourceUnitId);
+        Assert.Null(hit.TargetInstanceId);
+        Assert.Null(hit.TargetUnitId);
+        Assert.True(hit.Amount > 0);
+        Assert.Equal(castleBefore - sim.Enemy.CastleHp, hit.Amount, precision: 6);
+    }
 }
