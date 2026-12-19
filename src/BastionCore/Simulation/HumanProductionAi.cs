@@ -700,21 +700,24 @@ public sealed partial class BattleSimulation
         var emptySlotCount = Enemy.Slots.Count(slot => slot is null);
         var empty = emptySlotCount > 0;
         var phase = empty ? AiEconomyPhase.Opening : AiEconomyPhase.Growth;
+        // Age 2+ banking toward a current-age producer upgrade is not a
+        // research wait: report the target building as the next step so the
+        // HUD does not mislabel it as "科技研究". Check before the waiting
+        // branch: ChooseProductionAiAction() returns the unaffordable tier
+        // upgrade as its nominal decision rather than null.
+        if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer() &&
+            ChooseTechTierUpgrade(onlyAffordable: false) is { } bankedTierUpgrade &&
+            !IsProductionAiDecisionReady(bankedTierUpgrade))
+        {
+            return new AiActionStatus(
+                phase,
+                bankedTierUpgrade.Definition.Id,
+                WaitingForResources: true);
+        }
+
         var decision = ChooseProductionAiAction();
         if (decision is null)
         {
-            // Age 2+ banking toward a current-age producer upgrade is not a
-            // research wait: report the target building as the next step so
-            // the HUD does not mislabel it as "科技研究".
-            if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer() &&
-                ChooseTechTierUpgrade(onlyAffordable: false) is { } bankedTierUpgrade)
-            {
-                return new AiActionStatus(
-                    phase,
-                    bankedTierUpgrade.Definition.Id,
-                    WaitingForResources: true);
-            }
-
             if (IsTechModeEnabled &&
                 (GetNextTechUpgrade(Enemy) is not null || Enemy.TechStructure is { IsBusy: true }))
             {
