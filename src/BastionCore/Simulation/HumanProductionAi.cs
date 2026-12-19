@@ -704,10 +704,13 @@ public sealed partial class BattleSimulation
         // research wait: report the target building as the next step so the
         // HUD does not mislabel it as "科技研究". Check before the waiting
         // branch: ChooseProductionAiAction() returns the unaffordable tier
-        // upgrade as its nominal decision rather than null.
+        // upgrade as its nominal decision rather than null. If another
+        // current-age upgrade is already affordable, fall through so the
+        // status reports the upgrade RunProductionAi will actually pick.
         if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer() &&
             ChooseTechTierUpgrade(onlyAffordable: false) is { } bankedTierUpgrade &&
-            !IsProductionAiDecisionReady(bankedTierUpgrade))
+            !IsProductionAiDecisionReady(bankedTierUpgrade) &&
+            ChooseTechTierUpgrade(onlyAffordable: true) is null)
         {
             return new AiActionStatus(
                 phase,
