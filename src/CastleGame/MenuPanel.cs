@@ -276,7 +276,7 @@ public partial class MenuPanel : Control
             "核战模式",
             NuclearModeEnabled
                 ? "开 · 上架核弹发射器"
-                : "关 · 不上架 I00B");
+                : "关 · 不上架核弹发射器");
     }
 
     private void ToggleTechMode()
@@ -371,7 +371,7 @@ public partial class MenuPanel : Control
                 {
                     new HudSection("目标", "摧毁敌方主堡即获胜；我方主堡被摧毁则战败。"),
                     new HudSection("操作", $"点击或按 {PlayerHotkeyHint()} 选择建筑，再在己方发光建造区左键落点；悬停底部格子可查看造价、收入、兵种属性、技能与不可下单原因。"),
-                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱 h012）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品），三族各 13 种产兵，均开放科技/核战/通用商店。"),
+                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品），三族各 13 种产兵，均开放科技/核战/通用商店。"),
                 },
                 "点击开始；对局内悬停底部格子可随时查看详细数据。",
                 470f,
@@ -392,18 +392,18 @@ public partial class MenuPanel : Control
         {
             return new HoverHudContent(
                 "科技模式",
-                TechModeEnabled ? "当前：开（初始封锁，需研究 tec1–3）" : "当前：关（普通模式）",
+                TechModeEnabled ? "当前：开（初始封锁，需逐级研究科技）" : "当前：关（普通模式）",
                 "科",
                 UiPalette.Blue,
                 new[]
                 {
-                    new HudRow("当前状态", TechModeEnabled ? "开启 · 开局科技 0 级" : "关闭 · 开局拥有 tec1–3"),
+                    new HudRow("当前状态", TechModeEnabled ? "开启 · 开局科技 0 级" : "关闭 · 开局拥有科技1–3级"),
                     new HudRow("适用", "下一局生效；可在开局前反复切换"),
                 },
                 new[]
                 {
-                    new HudSection("关闭（默认）", "普通模式，开局即拥有 tec1–3，本族建筑没有科技硬门槛。"),
-                    new HudSection("开启", "双方从 0 级开始；对局中按 T 或点底栏“科技研究”，依次研究科技帐篷 → 科技小屋 → 科技馆 → 科技馆，获得 tec1–3 后才能建造/升级对应建筑。"),
+                    new HudSection("关闭（默认）", "普通模式，开局即拥有科技1–3级，本族建筑没有科技硬门槛。"),
+                    new HudSection("开启", "双方从 0 级开始；对局中按 T 或点底栏“科技研究”，依次研究科技帐篷 → 科技小屋 → 科技馆 → 科技馆，获得科技1–3级后才能建造/升级对应建筑。"),
                 },
                 "点击切换开关；详细说明随状态更新。",
                 460f,
@@ -414,20 +414,20 @@ public partial class MenuPanel : Control
         {
             return new HoverHudContent(
                 "核战模式",
-                NuclearModeEnabled ? "当前：开（商店上架 I00B）" : "当前：关（商店不上架 I00B）",
+                NuclearModeEnabled ? "当前：开（商店上架核弹发射器）" : "当前：关（商店不上架核弹发射器）",
                 "核",
                 UiPalette.Red,
                 new[]
                 {
-                    new HudRow("当前状态", NuclearModeEnabled ? "开启 · 本局可用 I00B" : "关闭 · 本局禁用 I00B"),
+                    new HudRow("当前状态", NuclearModeEnabled ? "开启 · 本局可用核弹发射器" : "关闭 · 本局禁用核弹发射器"),
                     new HudRow("适用", "下一局生效；AI 不购买、不建造核弹发射器"),
                 },
                 new[]
                 {
-                    new HudSection("关闭（默认）", "道具商店不上架 I00B 核弹发射器，商店该卡灰显。"),
-                    new HudSection("开启", "商店上架 I00B：1200金，库存上限10、每120秒恢复1；部署施工20秒，完工每5秒发射，5秒后导弹出现并飞行10秒落地，不可拦截；落点按400/800/1200三环各结算600英雄/火焰伤害（仅伤敌方）。"),
+                    new HudSection("关闭（默认）", "道具商店不上架核弹发射器，商店该卡灰显。"),
+                    new HudSection("开启", "商店上架核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒，完工每5秒发射，5秒后导弹出现并飞行10秒落地，不可拦截；落点按400/800/1200三环各结算600英雄/火焰伤害（仅伤敌方）。"),
                 },
-                "点击切换开关；本模式说明随状态更新。",
+                "点击切换开关；开启后本局商店上架核弹发射器。",
                 460f,
                 PlaceRight: true);
         }
@@ -536,10 +536,10 @@ public partial class MenuPanel : Control
             },
             new[]
             {
-                new HudSection("人族", "17 项建筑/升级、13 种产兵与 4 座功能建筑；商店含财宝箱 h012。"),
+                new HudSection("人族", "17 项建筑/升级、13 种产兵与 4 座功能建筑；商店含财宝箱。"),
                 new HudSection("夜精靈", "13 项建筑/升级、13 种产兵；隐身背刺、根须缠绕、毒素减速、多重射击、弹跳攻击与死亡爆破。"),
                 new HudSection("機械", "17 项建筑/升级、13 种产兵与 4 座功能建筑（发电站、核电厂、蓝/红盾发电机）；手雷、防空火箭、燃烧弹、护盾与维修光环。"),
-                new HudSection("通用系统", "三族均开放科技模式、核战模式 I00B 与通用道具商店；人族含财宝箱 h012，機械另有 2 项专属商品。"),
+                new HudSection("通用系统", "三族均开放科技模式、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。"),
             },
             "点击切换种族；开局前可反复切换，默认 人族 vs 人族。",
             470f,

@@ -233,7 +233,7 @@ public sealed partial class BattleSimulation
         if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing ||
             itemId is not ("I001" or "I002" or "I009"))
         {
-            message = "当前无法放置该道具，I00H 需合成。";
+            message = "当前无法放置该道具，至尊爆破法杖需合成。";
             return false;
         }
 
@@ -303,10 +303,19 @@ public sealed partial class BattleSimulation
 
         items.Add(new PlacedItem(result, x, y));
         message = result == itemId
-            ? $"已在所选位置放置 {result}，消耗 {gold} 金、{lumber} 木。"
-            : $"已合成 {result}，在新落点生效。";
+            ? $"已在所选位置放置{PlacedItemDisplayName(result)}，消耗 {gold} 金、{lumber} 木。"
+            : $"已合成{PlacedItemDisplayName(result)}，在新落点生效。";
         return true;
     }
+
+    private static string PlacedItemDisplayName(string itemId) => itemId switch
+    {
+        "I001" => "爆破法杖",
+        "I002" => "强效爆破法杖",
+        "I00H" => "至尊爆破法杖",
+        "I009" => "修理之歌",
+        _ => "该道具",
+    };
 
     private double RepairPerSecond(BuildingState building)
     {

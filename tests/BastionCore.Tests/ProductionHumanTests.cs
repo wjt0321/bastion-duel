@@ -680,7 +680,7 @@ public class ProductionHumanTests
         var armoredFactorAfterBloodMoon = sim.GetProductionArmorFactor(enemyUnit.InstanceId);
 
         Assert.True(sim.TryPlayerBuyPassiveItem("I00E", out var synthesized), synthesized);
-        Assert.Contains("合成", synthesized);
+        Assert.Contains("合作力量", synthesized);
         Assert.True(sim.Player.HasPassiveItem("I00I"));
         Assert.True(sim.Player.HasPassiveItem("I00J"));
         Assert.True(sim.Player.HasLightningJadeItem);
@@ -946,7 +946,7 @@ public class ProductionHumanTests
         SimHarness.StepTicks(sim, 2250);
         gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out var twoLow));
-        Assert.Contains("I002", twoLow);
+        Assert.Contains("强效爆破法杖", twoLow);
         Assert.Equal((0, 1, 0), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
         Assert.Equal(gold - 150, sim.Player.Gold);
@@ -956,7 +956,7 @@ public class ProductionHumanTests
         gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I001", out var midPlusLow));
         Assert.Equal(gold - 150, sim.Player.Gold);
-        Assert.Contains("I00H", midPlusLow);
+        Assert.Contains("至尊爆破法杖", midPlusLow);
         Assert.Equal((0, 0, 1), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
 
@@ -968,7 +968,7 @@ public class ProductionHumanTests
         Assert.Equal((1, 0, 1), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
         Assert.True(sim.TryPlayerBuyExplosiveStaff("I002", out var secondHigh));
-        Assert.Contains("I00H", secondHigh);
+        Assert.Contains("至尊爆破法杖", secondHigh);
         Assert.Equal((0, 0, 2), (sim.Player.ExplosiveStaffI001Count, sim.Player.ExplosiveStaffI002Count,
             sim.Player.ExplosiveStaffI00HCount));
         Assert.Equal(gold - 450, sim.Player.Gold);

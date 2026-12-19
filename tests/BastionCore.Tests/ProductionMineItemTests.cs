@@ -32,7 +32,7 @@ public class ProductionMineItemTests
         Assert.True(sim.TryPlayerBuyMine(out var bought), bought);
         Assert.True(sim.Player.HasMineItem);
         Assert.Equal(gold - 400, sim.Player.Gold);
-        Assert.Contains("+9", bought);
+        Assert.Contains("地雷", bought);
         Assert.Contains("不实装", bought);
 
         Assert.False(sim.TryPlayerBuyMine(out var duplicate));

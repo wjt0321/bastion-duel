@@ -188,8 +188,8 @@ public static class ProductionHudCatalog
             rows.Add(new HudRow(
                 "科技",
                 sim.IsTechModeEnabled
-                    ? $"需 tec{definition.RequiredTechLevel}（当前科技 {player.TechLevel}/3）"
-                    : $"需 tec{definition.RequiredTechLevel}（普通模式已解锁）"));
+                    ? $"需科技 {definition.RequiredTechLevel} 级（当前科技 {player.TechLevel}/3）"
+                    : $"需科技 {definition.RequiredTechLevel} 级（普通模式已解锁）"));
         }
 
         if (action.IsUpgrade)
@@ -272,10 +272,10 @@ public static class ProductionHudCatalog
         var exclusive = production?.ExclusiveShopItems ?? Array.Empty<ExclusiveShopItemRule>();
         var directCount = 15 + (hasVault ? 1 : 0) + exclusive.Count;
         var entries = hasVault
-            ? $"{directCount} 项：15 项道具直购 + 财宝箱 h012 入口" +
-              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : string.Empty) + " + I00H 信息格"
+            ? $"{directCount} 项：15 项道具直购 + 财宝箱入口" +
+              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : string.Empty) + " + 至尊爆破法杖信息格"
             : $"{directCount} 项：15 项道具直购" +
-              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : "（夜精靈不含财宝箱 h012）") + " + I00H 信息格";
+              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : "（夜精靈不含财宝箱）") + " + 至尊爆破法杖信息格";
         var rows = new List<HudRow>
         {
             new("状态", locked ? LockedStatus(paused) : "可打开（打开期间对局冻结，不补时）"),
@@ -283,16 +283,16 @@ public static class ProductionHudCatalog
         };
         var sections = new List<HudSection>
         {
-            new("常用道具", "I005 治疗卷轴 150金（选点，半径1000：回血400 / 法力150 / +8护甲30秒）。I006 闪电球与 I00J 神奇法珠：首次各550金，1000法伤最多10跳。I003/I00A/I00E/I00G 四件套自动合成 I00I 并赠 I00J。"),
+            new("常用道具", "治疗卷轴 150金（选点，半径1000：回血400 / 法力150 / +8护甲30秒）。闪电球与神奇法珠：首次各550金，1000法伤最多10跳。攻击战鼓、加速号角、法力恢复符文、血月之心四件套自动合成合作力量并赠神奇法珠。"),
             new("消耗与爆破", "法杖和修理之歌在己方半场选点。双倍攻击第300秒上架，四倍攻击第600秒上架。库存按对局时间恢复。"),
-            new("核战模式", "主菜单开启核战模式后，商店上架 I00B 核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒后每5秒发射，不可拦截。"),
+            new("核战模式", "主菜单开启核战模式后，商店上架核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒后每5秒发射，不可拦截。"),
         };
         if (exclusive.Count > 0)
         {
             sections.Add(new HudSection(
                 "机械专属",
                 string.Join("；", exclusive.Select(item =>
-                    $"{item.Id} {ZhHans.Simplify(item.Name)}（{item.GoldCost}金，库存{item.StockCapacity}，{item.RefillSeconds:0}秒补货）：{ZhHans.Simplify(item.Description)}"))));
+                    $"{ZhHans.Simplify(item.Name)}（{item.GoldCost}金，库存{item.StockCapacity}，{item.RefillSeconds:0}秒补货）：{ZhHans.Simplify(item.Description)}"))));
         }
 
         return new HoverHudContent(
@@ -352,14 +352,14 @@ public static class ProductionHudCatalog
     {
         var rows = new List<HudRow>
         {
-            new("科技模式", sim.IsTechModeEnabled ? "开 · 初始封锁，需逐级研究" : "关 · 普通模式（tec1–3 全解锁）"),
+            new("科技模式", sim.IsTechModeEnabled ? "开 · 初始封锁，需逐级研究" : "关 · 普通模式（科技1–3级全解锁）"),
             new("当前科技", $"{sim.Player.TechLevel}/3"),
         };
         if (sim.IsTechModeEnabled)
         {
             if (sim.Player.TechStructure is { IsBusy: true } busy)
             {
-                rows.Add(new HudRow("研究中", $"{ZhHans.Simplify(busy.Definition.Name)}（完成后发放对应 tec 标记）"));
+                rows.Add(new HudRow("研究中", $"{ZhHans.Simplify(busy.Definition.Name)}（完成后解锁对应科技等级）"));
             }
             else
             {
@@ -392,8 +392,8 @@ public static class ProductionHudCatalog
 
         var sections = new List<HudSection>
         {
-            new("科技链", "科技帐篷(400金) → 科技小屋(125金+200木，tec1) → 科技馆(300金+400木，tec2) → 科技馆(400金+550木，tec3)。每级研究时间1秒，不占17项建筑格。"),
-            new("说明", "关闭科技模式时开局即拥有 tec1–3；开启后双方从0级开始，需要先研究科技才能建造/升级有科技要求的建筑。"),
+            new("科技链", "科技帐篷(400金) → 科技小屋(125金+200木，科技1级) → 科技馆(300金+400木，科技2级) → 科技馆(400金+550木，科技3级)。每级研究时间1秒，不占17项建筑格。"),
+            new("说明", "关闭科技模式时开局即拥有科技1–3级；开启后双方从0级开始，需要先研究科技才能建造/升级有科技要求的建筑。"),
         };
         return new HoverHudContent(
             "科技研究", sim.IsTechModeEnabled ? $"科技 {sim.Player.TechLevel}/3 · 按 T 推进" : "关闭 · 主菜单可开启科技模式", "科", UiPalette.Blue,
@@ -617,11 +617,11 @@ public static class ProductionHudCatalog
         "h028" => "影之公会升级，占1食物。产出传说单位阿尔法：反馈、影袭、刺心、死亡爆破、40%闪避与传奇法术抗性。",
         "h088" => "建成后产出德鲁伊：远程混乱攻击与30%溅射，自动对800范围内敌人施放根须缠绕（5秒，15/秒）。",
         "h07D" => "月亮神殿升级；产出大德鲁伊长老：55%溅射，根须缠绕最多3个目标（8秒，35/秒）。",
-        "h07O" => "需 tec1；产出石巨人：近战普通攻击，50%几率硬化皮肤抵挡35伤害。可升级为山之古。",
-        "h07N" => "石头人营升级，需 tec3；产出山地巨人：75%几率硬化皮肤抵挡50伤害，25%粉碎（100伤害）。",
-        "h00B" => "需 tec1；产出精灵龙：飞行、魔攻，自动治疗有机友军175生命（6秒/20蓝），命中反馈25法力。",
-        "h073" => "需 tec1；产出林精：命中附加毒素（持续伤害并减速20%），25%几率根须缠绕3秒。",
-        "h011" => "需 tec2；产出掷刃者：超远攻城攻击、弹跳最多4目标（逐跳衰减30%），不可攻击飞行。",
+        "h07O" => "需科技1级；产出石巨人：近战普通攻击，50%几率硬化皮肤抵挡35伤害。可升级为山之古。",
+        "h07N" => "石头人营升级，需科技3级；产出山地巨人：75%几率硬化皮肤抵挡50伤害，25%粉碎（100伤害）。",
+        "h00B" => "需科技1级；产出精灵龙：飞行、魔攻，自动治疗有机友军175生命（6秒/20蓝），命中反馈25法力。",
+        "h073" => "需科技1级；产出林精：命中附加毒素（持续伤害并减速20%），25%几率根须缠绕3秒。",
+        "h011" => "需科技2级；产出掷刃者：超远攻城攻击、弹跳最多4目标（逐跳衰减30%），不可攻击飞行。",
         "h05T" => "建成后每 10 秒产出 1 名火枪手：混乱直线溅射（沿弹道前方 150、宽 90）；死亡爆破 125 范围 vs 外环 250。可升级为兵工厂。",
         "h09P" => "由火枪驻地升级。每 16 秒产出 1 名榴弹火枪手：手雷（每 15 秒，600 射程，300 范围 20 法术伤害 + 减速 50% 3 秒 + 燃烧最多 100 法力）；死亡时自爆与死亡爆破叠加。",
         "h05U" => "建成后每 10 秒产出 1 名掠夺者钢弹：400 射程炮击溅射、命中减速 30%；兴奋剂 60% 概率格挡敌方建筑特殊伤害并叠加攻速（每层 +50%，最多 4 层）。",
@@ -636,7 +636,7 @@ public static class ProductionHudCatalog
         "h09H" => "由重型坦克工厂升级，占 1 食物。每 26 秒产出传说单位 M1A2 战车：防空火箭三连装（各 1 秒冷却）；每击削减目标 28 护甲；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
         "h05L" => "建成后每 10 秒产出 1 名电磁坦克：对空对地；法术伤害 ×0.6；25% 概率净化攻击（清除目标正面增益并减速 30%，4 秒）；600 范围敌方移速/攻速 -12% 光环。",
         "h09T" => "功能建筑（不产兵）：180 范围内友方建筑 +4 护甲、+0.15 回蓝；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率清除 252 范围内友军负面效果（当前无建筑负面状态，仅计时）。",
-        "h069" => "功能建筑（不产兵，需 tec3）：180 范围内友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；每 2 秒 50% 概率 252 范围清负面；300 范围友方建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员，400 范围友军建筑与单位每秒回复 2 生命。",
+        "h069" => "功能建筑（不产兵，需科技3级）：180 范围内友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；每 2 秒 50% 概率 252 范围清负面；300 范围友方建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员，400 范围友军建筑与单位每秒回复 2 生命。",
         "h06J" => "功能建筑（不产兵）：每 7 秒为一名随机存活友军附加蓝盾（+2 护甲，抵挡 1 次敌方建筑特殊伤害）。可升级为红盾发电机。",
         "h05R" => "由蓝盾发电机升级。每 7 秒为随机存活友军附加红盾（+4 护甲，抵挡 2 次敌方建筑特殊伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
         _ => string.Empty,

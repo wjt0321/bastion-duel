@@ -874,7 +874,7 @@ public sealed partial class BattleSimulation
         {
             if (!IsNuclearModeEnabled)
             {
-                message = "核弹发射器 I00B 仅在主菜单开启“核战模式”后可用。";
+                message = "核弹发射器仅在主菜单开启“核战模式”后可用。";
                 return false;
             }
 

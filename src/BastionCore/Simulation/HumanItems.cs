@@ -91,13 +91,13 @@ public sealed partial class BattleSimulation
 
         if (Player.HasMineItem)
         {
-            message = "地雷I00C已生效；本作不可重复购买。";
+            message = "地雷已生效；库存上限为1，不可重复购买。";
             return false;
         }
 
         if (Player.Gold < MineItemGoldCost)
         {
-            message = $"地雷I00C需要{MineItemGoldCost}金。";
+            message = $"地雷需要{MineItemGoldCost}金。";
             return false;
         }
 
@@ -107,7 +107,7 @@ public sealed partial class BattleSimulation
         }
         Player.Gold -= MineItemGoldCost;
         Player.HasMineItem = true;
-        message = $"已购入地雷I00C：本作采用全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}，对敌方单位与主堡生效；爆炸效果不实装。";
+        message = $"已购入地雷：全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}；不实装无依据的引爆效果。";
         return true;
     }
 
@@ -145,7 +145,7 @@ public sealed partial class BattleSimulation
 
         if (Player.Gold < SpellbookI00FGoldCost)
         {
-            message = $"RS-魔法I00F需要{SpellbookI00FGoldCost}金。";
+            message = $"RS-魔法需要{SpellbookI00FGoldCost}金。";
             return false;
         }
 
@@ -187,8 +187,8 @@ public sealed partial class BattleSimulation
             }
         }
 
-        message = $"已花{SpellbookI00FGoldCost}金使用RS-魔法I00F：以最早生成的敌方单位为中心，" +
-                  $"半径{SpellbookI00FArea:0}内{affected.Count}个敌方单位承受3波各{SpellbookI00FDamagePerWave:0}法术伤害；法术池仅有A0BH，不随机。";
+        message = $"已花{SpellbookI00FGoldCost}金使用RS-魔法：以最早生成的敌方单位为中心，" +
+                  $"半径{SpellbookI00FArea:0}内{affected.Count}个敌方单位承受3波各{SpellbookI00FDamagePerWave:0}法术伤害；固定法术，不随机。";
         return true;
     }
 
@@ -241,7 +241,7 @@ public sealed partial class BattleSimulation
 
         if (Player.Gold < HealingScrollGoldCost)
         {
-            message = $"治疗卷轴I005需要{HealingScrollGoldCost}金。";
+            message = $"治疗卷轴需要{HealingScrollGoldCost}金。";
             return false;
         }
 
@@ -284,7 +284,7 @@ public sealed partial class BattleSimulation
         }
 
         LastHealingScrollAffectedUnits = affected.Count;
-        message = $"已花{HealingScrollGoldCost}金使用治疗卷轴I005：半径{HealingScrollRadius:0}内{affected.Count}个友方单位" +
+        message = $"已花{HealingScrollGoldCost}金使用治疗卷轴：半径{HealingScrollRadius:0}内{affected.Count}个友方单位" +
                   $"回复{HealingScrollHeal:0}生命、{HealingScrollMana:0}法力（仅有法力池者），并获得+{HealingScrollArmorBonus:0}护甲持续{HealingScrollDurationSeconds:0}秒。";
         return true;
     }
@@ -297,7 +297,7 @@ public sealed partial class BattleSimulation
     {
         if (itemId is not ("I001" or "I002"))
         {
-            message = "I00H 只能通过合成获得。";
+            message = "至尊爆破法杖只能通过合成获得。";
             return false;
         }
         return TryPlayerPlaceItem(itemId, BattleGeometry.PlayerSpawnX, BattleGeometry.SingleLaneCenterY, out message);
@@ -383,13 +383,13 @@ public sealed partial class BattleSimulation
             // creates its own 29s interval; the active window is their union.
             Player.DoubleAttackExpiresAtTick = Math.Max(Player.DoubleAttackExpiresAtTick, expires);
             Player.DoubleAttackItemUses++;
-            message = "已使用雙倍攻擊I008：29秒內友方地面/空中單位傷害+100%（加法係數+1.00），不作用建築。";
+            message = "已使用双倍攻击：29秒内友方地面/空中单位伤害+100%，不作用建筑。";
         }
         else
         {
             Player.QuadAttackExpiresAtTick = Math.Max(Player.QuadAttackExpiresAtTick, expires);
             Player.QuadAttackItemUses++;
-            message = "已使用四倍攻擊I007：29秒內友方地面/空中單位傷害+300%（加法係數+3.00），不作用建築。";
+            message = "已使用四倍攻击：29秒内友方地面/空中单位伤害+300%，不作用建筑。";
         }
 
         return true;
@@ -472,7 +472,7 @@ public sealed partial class BattleSimulation
             Player.GrantPassiveItem("I00I");
             Player.GrantPassiveItem("I00J");
             Player.HasLightningJadeItem = true;
-            message += " 四件套已合成：四件消耗为合作力量I00I（保留四光环），并额外获得神奇法珠I00J（闪电球能力）。";
+            message += " 四件套已合成合作力量（保留四光环），并额外获得神奇法珠（闪电球能力）。";
         }
 
         return true;
@@ -497,7 +497,7 @@ public sealed partial class BattleSimulation
             ? faction.LightningJadeCooldownTicksRemaining
             : faction.LightningCooldownTicksRemaining;
         var ownsOrb = useJade ? faction.HasLightningJadeItem : faction.HasLightningBallItem;
-        var itemName = useJade ? "I00J神奇法珠" : "I006閃電球";
+        var itemName = useJade ? "神奇法珠" : "闪电球";
         if (cooldownRemaining > 0)
         {
             message = $"{itemName}冷却中：还剩{cooldownRemaining * SimConstants.SecondsPerTick:0.0}秒。";

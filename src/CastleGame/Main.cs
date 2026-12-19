@@ -1025,7 +1025,7 @@ public partial class Main : Control
             $"按 {hotkeyText} 或点下方格子，再选己方发光建造区；鼠标悬停格子看悬浮 HUD 详情。";
         if (_sim.IsProduction && _sim.IsNuclearModeEnabled)
         {
-            productionHint += " 核战模式：开 —— 道具商店已上架核弹发射器 I00B（1200金/库存10/每120秒恢复1；施工20秒；完工每5秒发射，落地三环400/800/1200各600英雄伤害）。";
+            productionHint += " 核战模式：开 —— 道具商店已上架核弹发射器（1200金/库存10/每120秒恢复1；施工20秒；完工每5秒发射，落地三环400/800/1200各600英雄伤害）。";
         }
 
         SetStatus(
@@ -1222,7 +1222,7 @@ public partial class Main : Control
         {
             if (!_sim.IsNuclearModeEnabled)
             {
-                SetStatus("核弹发射器 I00B 仅在主菜单开启“核战模式”后上架；本局未开启核战模式。", isError: true);
+                SetStatus("核弹发射器仅在主菜单开启“核战模式”后上架；本局未开启核战模式。", isError: true);
                 _itemShopPanel.UpdateView(_sim);
                 UpdateButtons();
                 _view.QueueRedraw();
@@ -2249,13 +2249,13 @@ public partial class Main : Control
         UpdateOrbButton(_jadeButton, useJade: true, hasHostileUnit, locked);
 
         UpdatePassiveItemButton(_drumButton, "I003", BattleSimulation.AttackDrumGoldCost,
-            "A02F/AOae：全图友军攻击伤害+33%，同名不可叠加；购买后永久生效。", locked);
+            "全图友军攻击伤害+33%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_itemHornButton, "I00A", BattleSimulation.ItemSpeedHornGoldCost,
-            "A03T/AOae：全图友军移速+15%、攻速+30%，同名不可叠加；购买后永久生效。", locked);
+            "全图友军移速+15%、攻速+30%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_manaRuneButton, "I00E", BattleSimulation.ManaRuneGoldCost,
-            "A09X/Aarm：友方建筑回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
+            "友方建筑回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_bloodMoonButton, "I00G", BattleSimulation.BloodMoonGoldCost,
-            "A0BN/AHad：所有敌方单位护甲-5，同名不可叠加；购买后永久生效。", locked);
+            "所有敌方单位护甲-5，同名不可叠加；购买后永久生效。", locked);
         UpdateTimedAttackButton(_doubleButton, "I008", locked);
         UpdateTimedAttackButton(_quadButton, "I007", locked);
         if (_repairButton is not null)
@@ -2319,8 +2319,8 @@ public partial class Main : Control
         }
 
         button.TooltipText = owned
-            ? effectTooltip + " 已拥有，或四件套合成后由合作力量I00I提供。"
-            : effectTooltip + $" 价格{cost}金；只需购买一次。本界面没有六格背包，但四件全部购入会自动消耗并合成合作力量I00I，额外赠送神奇法珠I00J。";
+            ? effectTooltip + " 已拥有，或四件套合成后由合作力量提供。"
+            : effectTooltip + $" 价格{cost}金；只需购买一次。本界面没有六格背包，但四件全部购入会自动消耗并合成合作力量，额外赠送神奇法珠。";
     }
 
     private void UpdateOrbButton(Button? button, bool useJade, bool hasTarget, bool locked)
@@ -2337,16 +2337,16 @@ public partial class Main : Control
         var cooldownSeconds = cooldown * SimConstants.SecondsPerTick;
         button.Disabled = locked || cooldown > 0 || !hasTarget || (!owned && _sim.Player.Gold < 550);
         button.Text = cooldown > 0
-            ? $"{(useJade ? "法珠I00J" : "闪电球I006")}冷却 {cooldownSeconds:0.0}s\n已拥有·可免费再用"
+            ? $"{(useJade ? "法珠" : "闪电球")}冷却 {cooldownSeconds:0.0}s\n已拥有·可免费再用"
             : owned
-                ? $"{(useJade ? "法珠I00J" : "闪电球I006")}已拥有\n免费释放·60s冷却"
+                ? $"{(useJade ? "法珠" : "闪电球")}已拥有\n免费释放·60s冷却"
                 : hasTarget
                     ? $"{(useJade ? "法珠" : "闪电球")} 首次550金\n1000伤·{(useJade ? "独立" : "")}60s冷却"
-                    : $"{(useJade ? "法珠I00J" : "闪电球I006")} 首次550金\n等待敌方单位目标";
+                    : $"{(useJade ? "法珠" : "闪电球")} 首次550金\n等待敌方单位目标";
         button.TooltipText = (useJade
-            ? "I00J神奇法珠：可独立花550金首次买入，也可由四件套合成免费获得；冷却组ANef。"
-            : "I006闪电球：首次购买550金后永久持有；冷却组AOcl。") +
-            " 两者都使用A02H：1000法术伤害，最多10目标、每次衰减10%、半径600、各自60秒冷却(1500 ticks)，可分别释放。手动选首目标；本界面自动选最早生成存活敌方单位，再跳最近目标。";
+            ? "神奇法珠：可独立花550金首次买入，也可由四件套合成免费获得。"
+            : "闪电球：首次购买550金后永久持有。") +
+            " 两者均为1000法术伤害，最多10目标、每次衰减10%、半径600、各自60秒冷却，可分别释放。自动选最早生成的存活敌方单位为首个目标，再跳最近目标。";
     }
 
     private void UpdateTimedAttackButton(Button? button, string itemId, bool locked)
@@ -2366,9 +2366,9 @@ public partial class Main : Control
             ? $"{(isDouble ? "双倍" : "四倍")}攻击 生效{remaining:0.0}s\n再购{cost}金可延长"
             : $"{(isDouble ? "双倍" : "四倍")}攻击 {cost}金\n29秒·伤害+{(isDouble ? "100" : "300")}%";
         button.TooltipText = (isDouble
-            ? "I008 双倍攻击：一次性消耗品，使用后由A06D光环提供+100%伤害，实际持续29秒（不是卡面30秒）。"
-            : "I007 四倍攻击：一次性消耗品，使用后由A06C光环提供+300%伤害，实际持续29秒（不是卡面30秒）。") +
-            " 只作用友方地面/空中单位，不作用建筑；同来源重复使用不叠加，只延长生效窗口。I003战鼓+33%、I008+100%、I007+300%按加法合计(本作采用值)，再与既有远程增伤A0BR乘算。";
+            ? "双倍攻击：一次性消耗品，使用后全图友军+100%伤害，实际持续29秒（不是卡面30秒）。"
+            : "四倍攻击：一次性消耗品，使用后全图友军+300%伤害，实际持续29秒（不是卡面30秒）。") +
+            " 只作用友方地面/空中单位，不作用建筑；同来源重复使用不叠加，只延长生效窗口。战鼓+33%、双倍攻击+100%、四倍攻击+300%按加法合计，再与既有远程增伤乘算。";
     }
 
     private static int HotkeyNumberForAction(int actionIndex)
@@ -2588,7 +2588,7 @@ public partial class Main : Control
                 {
                     throw new InvalidOperationException("capture could not place nuclear launcher: " + nuclearPlaceMessage);
                 }
-                SetStatus("核战模式截图：下部建造区核弹发射器（h06K），完工后每5秒发射，落地按400/800/1200三环结算。", isError: false);
+                SetStatus("核战模式截图：下部建造区核弹发射器，完工后每5秒发射，落地按400/800/1200三环结算。", isError: false);
                 UpdateButtons();
                 _view.QueueRedraw();
                 while (_sim.Tick < 650 && _sim.Outcome == BattleOutcome.Ongoing)
@@ -3383,7 +3383,7 @@ public partial class Main : Control
                 $"cell title for {cell.BuildingId} must show its level/branch badge '{cell.Badge}', got '{title?.Text}'.");
             if (cell.Row == 2)
             {
-                Require(cell.Badge == "独", $"standalone cell {cell.BuildingId} must carry the 独 badge.");
+                Require(cell.Badge == "独", $"standalone cell must carry the 独 badge.");
             }
         }
 
@@ -3811,7 +3811,7 @@ public partial class Main : Control
                 sim.Player.Gold == targetGold && sim.Player.Lumber == lumber,
                 $"shop probe fixture expected {targetGold}金/{lumber}木, got {sim.Player.Gold}金/{sim.Player.Lumber}木.");
             Require(sim.GetShopStock("I001") is { Count: > 0 }, "I001 must be on sale at 30s.");
-            Require(sim.GetShopPrice("I001") == new ShopPrice(150, 200), "I001 must quote 150金/200木.");
+            Require(sim.GetShopPrice("I001") == new ShopPrice(150, 200), "爆破法杖 must quote 150金/200木.");
             return sim;
         }
 

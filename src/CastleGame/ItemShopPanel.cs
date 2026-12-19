@@ -73,20 +73,20 @@ public partial class ItemShopPanel : Control
         _grid.AddThemeConstantOverride("h_separation", 14);
         _grid.AddThemeConstantOverride("v_separation", 8);
         content.AddChild(_grid);
-        AddItem(_grid, "I006", "闪电球 I006");
-        AddItem(_grid, "I00J", "神奇法珠 I00J");
-        AddItem(_grid, "I008", "双倍攻击 I008");
-        AddItem(_grid, "I007", "四倍攻击 I007");
-        AddItem(_grid, "I003", "攻击战鼓 I003");
-        AddItem(_grid, "I00A", "加速号角 I00A");
-        AddItem(_grid, "I00E", "法力恢复符文 I00E");
-        AddItem(_grid, "I00G", "血月之心 I00G");
-        AddItem(_grid, "I009", "修理之歌 I009");
-        AddItem(_grid, "I001", "爆破法杖 I001");
-        AddItem(_grid, "I002", "强效爆破法杖 I002");
+        AddItem(_grid, "I006", "闪电球");
+        AddItem(_grid, "I00J", "神奇法珠");
+        AddItem(_grid, "I008", "双倍攻击");
+        AddItem(_grid, "I007", "四倍攻击");
+        AddItem(_grid, "I003", "攻击战鼓");
+        AddItem(_grid, "I00A", "加速号角");
+        AddItem(_grid, "I00E", "法力恢复符文");
+        AddItem(_grid, "I00G", "血月之心");
+        AddItem(_grid, "I009", "修理之歌");
+        AddItem(_grid, "I001", "爆破法杖");
+        AddItem(_grid, "I002", "强效爆破法杖");
         _highStaffInfo = UiKit.CreateLabel(
             "I00HInfo",
-            "至尊爆破法杖 I00H\n合成产物，不直接出售\nI001+I002 → I00H",
+            "至尊爆破法杖\n合成产物，不直接出售\n爆破法杖+强效爆破法杖 → 至尊爆破法杖",
             18,
             UiPalette.DimText,
             wrap: true,
@@ -94,11 +94,11 @@ public partial class ItemShopPanel : Control
         _highStaffInfo.CustomMinimumSize = new Vector2(392, 84);
         _highStaffInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _grid.AddChild(_highStaffInfo);
-        AddItem(_grid, "I00C", "地雷 I00C");
-        AddItem(_grid, "I00F", "RS-魔法 I00F");
-        AddItem(_grid, "I005", "治疗卷轴 I005");
-        AddItem(_grid, "h012", "财宝箱 h012");
-        AddItem(_grid, "I00B", "核弹发射器 I00B");
+        AddItem(_grid, "I00C", "地雷");
+        AddItem(_grid, "I00F", "RS-魔法");
+        AddItem(_grid, "I005", "治疗卷轴");
+        AddItem(_grid, "h012", "财宝箱");
+        AddItem(_grid, "I00B", "核弹发射器");
         CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 23, accent: true);
         CloseButton.CustomMinimumSize = new Vector2(0, 58);
         CloseButton.Pressed += () => EmitSignal(SignalName.CloseRequested);
@@ -135,51 +135,51 @@ public partial class ItemShopPanel : Control
             vaultButton.Visible = hasVault;
         }
 
-        _resources.Text = $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动 {string.Join("、", p.PassiveItemIds)}";
+        _resources.Text = $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动 {PassiveItemsText(p)}";
         _staffStatus.Text =
-            $"爆破法杖持有：I001×{p.ExplosiveStaffI001Count}　I002×{p.ExplosiveStaffI002Count}　I00H×{p.ExplosiveStaffI00HCount}　" +
+            $"爆破法杖持有：爆破法杖×{p.ExplosiveStaffI001Count}　强效爆破法杖×{p.ExplosiveStaffI002Count}　至尊爆破法杖×{p.ExplosiveStaffI00HCount}　" +
             "射程 750 · 护甲半径 500 · 修理半径 700";
         _highStaffInfo.Text =
-            $"至尊爆破法杖 I00H ×{p.ExplosiveStaffI00HCount}\n2×I001 → I002，I001+I002 → I00H\n每0.8秒200伤 · 范围护甲+4";
+            $"至尊爆破法杖 ×{p.ExplosiveStaffI00HCount}\n2×爆破法杖 → 强效爆破法杖；爆破法杖+强效爆破法杖 → 至尊爆破法杖\n每0.8秒200伤 · 范围护甲+4";
 
         var hasEnemy = sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy);
         var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == p.Id);
-        UpdateOrb(sim, "I006", "闪电球 I006", p.HasLightningBallItem,
+        UpdateOrb(sim, "I006", "闪电球", p.HasLightningBallItem,
             p.LightningCooldownTicksRemaining, hasEnemy);
-        UpdateOrb(sim, "I00J", "神奇法珠 I00J", p.HasLightningJadeItem,
+        UpdateOrb(sim, "I00J", "神奇法珠", p.HasLightningJadeItem,
             p.LightningJadeCooldownTicksRemaining, hasEnemy);
         var remainingDouble = Math.Max(0, p.DoubleAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
-        SetItem(sim, "I008", "双倍攻击 I008 · 600金", true,
+        SetItem(sim, "I008", "双倍攻击 · 600金", true,
             remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
         var remainingQuad = Math.Max(0, p.QuadAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
-        SetItem(sim, "I007", "四倍攻击 I007 · 1400金", true,
+        SetItem(sim, "I007", "四倍攻击 · 1400金", true,
             remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
-        UpdatePassive(sim, "I003", "攻击战鼓 I003 · 650金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00A", "加速号角 I00A · 600金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00E", "法力恢复符文 I00E · 500金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
-        UpdatePassive(sim, "I00G", "血月之心 I00G · 620金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
-        SetItem(sim, "I009", $"修理之歌 I009 · 500金 · 已购{p.RepairSongStacks}层", true,
+        UpdatePassive(sim, "I003", "攻击战鼓 · 650金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00A", "加速号角 · 600金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00E", "法力恢复符文 · 500金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I00G", "血月之心 · 620金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
+        SetItem(sim, "I009", $"修理之歌 · 500金 · 已购{p.RepairSongStacks}层", true,
             "700范围友方建筑每秒回复3.5生命\n在己方半场选点，可叠加");
-        SetItem(sim, "I001", "爆破法杖 I001 · 150金/200木", true,
-            "每秒60伤 · 护甲+2 · 选点放置\n两把合成 I002，和 I002 合成 I00H");
-        SetItem(sim, "I002", "强效爆破法杖 I002 · 300金/600木", true,
-            "每秒140伤 · 护甲+3 · 选点放置\n和 I001 合成 I00H");
-        SetItem(sim, "I00C", "地雷 I00C · 400金", !p.HasMineItem,
+        SetItem(sim, "I001", "爆破法杖 · 150金/200木", true,
+            "每秒60伤 · 护甲+2 · 选点放置\n两把合成强效爆破法杖；爆破法杖+强效爆破法杖合成至尊爆破法杖");
+        SetItem(sim, "I002", "强效爆破法杖 · 300金/600木", true,
+            "每秒140伤 · 护甲+3 · 选点放置\n和爆破法杖合成至尊爆破法杖");
+        SetItem(sim, "I00C", "地雷 · 400金", !p.HasMineItem,
             p.HasMineItem
                 ? "已生效 · 武器基础伤害 +9\n全图友军生效；爆炸效果不实装"
                 : "友方单位武器伤害 +9\n全图友军生效；爆炸效果不实装");
-        SetItem(sim, "I00F", "RS-魔法 I00F · 325金", hasEnemy,
-            hasEnemy ? "自动对最早的敌兵释放3波范围伤害\n法术池仅 A0BH"
+        SetItem(sim, "I00F", "RS-魔法 · 325金", hasEnemy,
+            hasEnemy ? "自动对最早的敌兵释放3波范围伤害\n固定法术，不随机"
                      : "暂无敌军目标\n购买时释放3波范围伤害");
-        SetItem(sim, "I005", "治疗卷轴 I005 · 150金", hasFriendlyUnit,
+        SetItem(sim, "I005", "治疗卷轴 · 150金", hasFriendlyUnit,
             hasFriendlyUnit
                 ? "范围1000 · +400血 +150蓝 +8甲30秒\n选定有友军的落点后消耗"
                 : "尚无存活友方单位\n+400生命 +150法力 +8护甲30秒");
         if (hasVault)
         {
             var vaults = sim.GetTreasuryVaultCount(p.Id);
-            SetItem(sim, "h012", $"财宝箱 h012 · 350金/500木 · 已建{vaults}", true,
-                $"点此进入地图落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需tec3 · 1秒650HP · 完工才计入，被毁即回落");
+            SetItem(sim, "h012", $"财宝箱 · 350金/500木 · 已建{vaults}", true,
+                $"点此进入地图落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需科技3级 · 1秒650HP · 完工才计入，被毁即回落");
         }
 
         UpdateNuclearLauncher(sim);
@@ -235,7 +235,7 @@ public partial class ItemShopPanel : Control
 
         foreach (var rule in rules)
         {
-            AddItem(_grid, rule.Id, $"{ZhHans.Simplify(rule.Name)} {rule.Id}");
+            AddItem(_grid, rule.Id, ZhHans.Simplify(rule.Name));
             _exclusiveIds.Add(rule.Id);
         }
     }
@@ -259,12 +259,12 @@ public partial class ItemShopPanel : Control
                     ? $"生效中 {remaining:0.0} 秒 · 全图友军攻速 +{rule.Value * 100:0.#}%"
                     : $"消耗型 · {rule.DurationSeconds:0.#}秒全图友军攻速 +{rule.Value * 100:0.#}%";
                 SetItem(sim, rule.Id,
-                    $"{ZhHans.Simplify(rule.Name)} {rule.Id} · {rule.GoldCost}金", true, description);
+                    $"{ZhHans.Simplify(rule.Name)} · {rule.GoldCost}金", true, description);
             }
             else if (rule.Effect == "shield")
             {
                 SetItem(sim, rule.Id,
-                    $"{ZhHans.Simplify(rule.Name)} {rule.Id} · {rule.GoldCost}金", hasFriendlyUnit,
+                    $"{ZhHans.Simplify(rule.Name)} · {rule.GoldCost}金", hasFriendlyUnit,
                     $"全体存活友军 +{rule.Value:0} 护甲蓝盾（挡 1 次建筑特殊伤害）");
             }
         }
@@ -276,7 +276,7 @@ public partial class ItemShopPanel : Control
         var max = BattleSimulation.NuclearLauncherMaxStock;
         if (!sim.IsNuclearModeEnabled)
         {
-            SetItem(sim, "I00B", "核弹发射器 I00B · 1200金 · 核战未开启", false,
+            SetItem(sim, "I00B", "核弹发射器 · 1200金 · 核战未开启", false,
                 "需在主菜单开启“核战模式”后上架\n库存10 · 每120秒恢复1 · 20秒施工");
             return;
         }
@@ -292,7 +292,7 @@ public partial class ItemShopPanel : Control
         var info = stock <= 0
             ? "核战模式 · 点此进入地图部署落点\n库存恢复后可再次部署"
             : $"核战模式 · 已部署 {built} 座\n点此进入地图落点 · 确认后扣1200金与1库存\n20秒建成1000HP · 完工每5秒发射 · 被毁不取消已发射导弹";
-        SetItem(sim, "I00B", $"核弹发射器 I00B · 1200金 · {status}", stock > 0, info);
+        SetItem(sim, "I00B", $"核弹发射器 · 1200金 · {status}", stock > 0, info);
     }
 
     private void UpdateOrb(BattleSimulation sim, string id, string name, bool owned, int cooldown, bool hasTarget)
@@ -316,7 +316,7 @@ public partial class ItemShopPanel : Control
     {
         var owned = sim.Player.HasItemAura(id);
         SetItem(sim, id, name, !owned,
-            owned ? "已生效（可能由合作力量 I00I 提供）\n永久 · 同名不可叠加" : normal);
+            owned ? "已生效（可能由合作力量提供）\n永久 · 同名不可叠加" : normal);
     }
 
     /// <summary>
@@ -405,6 +405,29 @@ public partial class ItemShopPanel : Control
             UiKit.ApplyShopItemStyle(button, 19, enabled);
             _itemLit[id] = enabled;
         }
+    }
+
+    private static string PassiveItemsText(FactionState player)
+    {
+        var names = new List<string>();
+        foreach (var id in player.PassiveItemIds)
+        {
+            var name = id switch
+            {
+                "I003" => "攻击战鼓",
+                "I00A" => "加速号角",
+                "I00E" => "法力恢复符文",
+                "I00G" => "血月之心",
+                "I00I" => "合作力量",
+                _ => null,
+            };
+            if (name is not null)
+            {
+                names.Add(name);
+            }
+        }
+
+        return names.Count > 0 ? string.Join("、", names) : "无";
     }
 
     private static string ShortfallText(int shortGold, int shortLumber)

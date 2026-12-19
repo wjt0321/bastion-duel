@@ -57,7 +57,7 @@ public sealed partial class BattleSimulation
     {
         if (!SliceOf(faction.Id).IsProduction || !IsTechModeEnabled)
         {
-            message = "科技模式未开启；普通模式已预解锁tec1–3。";
+            message = "科技模式未开启；普通模式已预解锁科技1–3级。";
             return false;
         }
 
@@ -100,7 +100,7 @@ public sealed partial class BattleSimulation
         }
 
         faction.TechStructure.RemainingTicks = ToTicks(next.BuildTimeSeconds);
-        message = $"开始科技「{next.Name}」，需{next.BuildTimeSeconds:0.0}秒；完成后发放tec{next.GrantsTechLevel}。";
+        message = $"开始科技「{next.Name}」，需{next.BuildTimeSeconds:0.0}秒；完成后提升至科技{next.GrantsTechLevel}级。";
         return true;
     }
 
