@@ -495,7 +495,7 @@ public sealed partial class BattleSimulation
 
         var abilities = attacker.Definition.Abilities;
         if (abilities.SlowAttack is { } slow && primaryTarget.IsAlive &&
-            RuleTargetsType(slow.Targets, primaryTarget.Definition.TargetType))
+            RuleTargetsType(slow.Targets, primaryTarget.EffectiveTargetType))
         {
             var seconds = primaryTarget.Definition.IsHero ? slow.HeroDurationSeconds : slow.DurationSeconds;
             var ticks = ScaleStatusDurationTicks(primaryTarget, ToTicks(seconds));
@@ -513,8 +513,8 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
-                if (!string.Equals(other.Definition.TargetType, "ground", StringComparison.Ordinal) ||
-                    !RuleTargetsType(burn.Targets, other.Definition.TargetType))
+                if (!string.Equals(other.EffectiveTargetType, "ground", StringComparison.Ordinal) ||
+                    !RuleTargetsType(burn.Targets, other.EffectiveTargetType))
                 {
                     continue;
                 }
@@ -595,7 +595,7 @@ public sealed partial class BattleSimulation
                 other.Owner == attacker.Owner ||
                 other.Lane != primaryTarget.Lane ||
                 ReferenceEquals(other, primaryTarget) ||
-                !attack.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                !attack.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -663,10 +663,10 @@ public sealed partial class BattleSimulation
             if (!other.IsAlive ||
                 other.Owner == caster.Owner ||
                 other.Lane != caster.Lane ||
-                other.IsStealthed ||
+                IsHiddenFrom(caster, other) ||
                 other.SpawnProtectionTicksRemaining > 0 ||
                 (rule.ExcludeHeroes && other.Definition.IsHero) ||
-                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType))
+                !RuleTargetsType(rule.TargetTypes, other.EffectiveTargetType))
             {
                 continue;
             }
@@ -736,10 +736,10 @@ public sealed partial class BattleSimulation
             if (!other.IsAlive ||
                 other.Owner == grenade.Owner ||
                 other.Lane != grenade.Lane ||
-                other.IsStealthed ||
+                IsHiddenFrom(grenade.Caster, other) ||
                 other.SpawnProtectionTicksRemaining > 0 ||
                 (rule.ExcludeHeroes && other.Definition.IsHero) ||
-                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType))
+                !RuleTargetsType(rule.TargetTypes, other.EffectiveTargetType))
             {
                 continue;
             }
@@ -826,10 +826,10 @@ public sealed partial class BattleSimulation
                 if (!other.IsAlive ||
                     other.Owner == unit.Owner ||
                     other.Lane != unit.Lane ||
-                    !other.Definition.IsFlying ||
-                    other.IsStealthed ||
+                    other.EffectiveTargetType != "air" ||
+                    IsHiddenFrom(unit, other) ||
                     other.SpawnProtectionTicksRemaining > 0 ||
-                    !RuleTargetsType(rocket.Targets, other.Definition.TargetType))
+                    !RuleTargetsType(rocket.Targets, other.EffectiveTargetType))
                 {
                     continue;
                 }
@@ -894,7 +894,7 @@ public sealed partial class BattleSimulation
             }
 
             if (source.Definition.Abilities.EnemySlowAura is not { } aura ||
-                !RuleTargetsType(aura.Targets, target.Definition.TargetType))
+                !RuleTargetsType(aura.Targets, target.EffectiveTargetType))
             {
                 continue;
             }
@@ -917,14 +917,16 @@ public sealed partial class BattleSimulation
     {
         var timed = unit.SlowTicksRemaining > 0 ? unit.SlowMoveSpeedFactor : 1.0;
         var (auraMove, _) = EnemySlowAuraFactors(unit);
-        return timed * auraMove;
+        var (wardMove, _) = OrcWardSlowFactors(unit);
+        return timed * auraMove * wardMove;
     }
 
     private double MechanicalAttackSlowFactor(UnitState unit)
     {
         var timed = unit.SlowTicksRemaining > 0 ? unit.SlowAttackSpeedFactor : 1.0;
         var (_, auraAttack) = EnemySlowAuraFactors(unit);
-        return timed * auraAttack;
+        var (_, wardAttack) = OrcWardSlowFactors(unit);
+        return timed * auraAttack * wardAttack;
     }
 
     private double MechanicalHasteBonus(UnitState unit)

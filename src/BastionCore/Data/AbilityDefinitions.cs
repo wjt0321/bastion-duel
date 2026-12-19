@@ -207,6 +207,45 @@ public sealed record ArmorAuraRule(
     string? BuffId,
     IReadOnlyList<string> Targets);
 
+/// <summary>
+/// Absk berserk (n00V/n01O A02I): a kill refreshes a timed self buff that adds
+/// attack speed (DataB 2 = +200%), movement speed (DataA 0.25 = +25%) and
+/// increases damage taken (DataC 0.1 = +10%).
+/// </summary>
+public sealed record BerserkRule(
+    string AbilityId,
+    string Code,
+    double MoveSpeedBonus,
+    double AttackSpeedBonus,
+    double DamageTakenBonus,
+    double DurationSeconds,
+    double HeroDurationSeconds);
+
+/// <summary>
+/// Aweb/Aens grounding (n01O A0F8, n00V A06H): auto-cast on an airborne enemy
+/// in range; the victim is rooted on the ground and counts as a ground unit
+/// for targeting and splash so melee units can attack it.
+/// </summary>
+public sealed record GroundingRule(
+    string AbilityId,
+    string Code,
+    double CooldownSeconds,
+    double Range,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Adts detection (Gul'dan A0EH): reveals stealthed enemies within Range.</summary>
+public sealed record DetectionRule(string AbilityId, string Code, double Radius);
+
+/// <summary>Aoar self-healing aura with a non-zero DataA (n01O A0BO: +8 HP/s).</summary>
+public sealed record HealingAuraRule(
+    string AbilityId,
+    string Code,
+    double HpPerSecond,
+    double Radius,
+    IReadOnlyList<string> Targets);
+
 public sealed record PeriodicAbilityRule(
     string AbilityId,
     string Code,
@@ -241,6 +280,14 @@ public sealed record OnAttackSpellRule(
     public double HeroDurationSeconds { get; init; }
     /// <summary>Aprg purge slow factor (0..1); zero for every other triggered code.</summary>
     public double SlowFactor { get; init; }
+    /// <summary>ANab voodoo (A0EX): DataA movement slowdown fraction (0.15 = −15%).</summary>
+    public double MoveSpeedSlow { get; init; }
+    /// <summary>ANab voodoo (A0EX): DataB attack slowdown fraction (0.15 = −15%).</summary>
+    public double AttackSpeedSlow { get; init; }
+    /// <summary>ANab voodoo (A0EX): DataC temporary armor reduction.</summary>
+    public double ArmorReduction { get; init; }
+    /// <summary>ANab voodoo (A0EX): DataD damage per second burn.</summary>
+    public double DamagePerSecond { get; init; }
 }
 
 /// <summary>
@@ -274,6 +321,10 @@ public sealed record UnitAbilityRules(
     public StimPackRule? StimPack { get; init; }
     public EnemySlowAuraRule? EnemySlowAura { get; init; }
     public BurningAttackRule? BurningAttack { get; init; }
+    public BerserkRule? Berserk { get; init; }
+    public GroundingRule? Grounding { get; init; }
+    public DetectionRule? Detection { get; init; }
+    public HealingAuraRule? HealingAura { get; init; }
 
     public static UnitAbilityRules Empty { get; } = new(
         Array.Empty<string>(),
@@ -695,7 +746,7 @@ public static class AbilityRulesLoader
 
                 var triggeredCode = GameDataLoader.Blank(triggered.Code)
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no code.");
-                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg"))
+                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg" or "ANab"))
                 {
                     throw new InvalidDataException(
                         $"Ability '{dto.Id}' triggers unsupported ability code '{triggeredCode}'.");
@@ -707,6 +758,10 @@ public static class AbilityRulesLoader
                 int? maxTargets = null;
                 double? damageReduction = null;
                 double slowFactor = 0.0;
+                double voodooMoveSlow = 0.0;
+                double voodooAttackSlow = 0.0;
+                double voodooArmorReduction = 0.0;
+                double voodooDamagePerSecond = 0.0;
                 if (triggeredCode == "Aprg")
                 {
                     if (!presets.TryGetValue(triggeredId, out var purgePreset))
@@ -717,6 +772,25 @@ public static class AbilityRulesLoader
 
                     slowFactor = RequirePresetRange(
                         purgePreset.SlowFactor, "slow_factor", triggeredId, 0.0, 1.0, exclusiveMin: true);
+                    damage = 0.0;
+                }
+                else if (triggeredCode == "ANab")
+                {
+                    // A0EX voodoo: DataA/DataB are negative slow deltas, DataC is
+                    // armor reduction, DataD is burn DPS. Area/Duration/Cooldown
+                    // are read from the canonical triggered row below.
+                    var moveDelta = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
+                    var attackDelta = GameDataLoader.RequiredNumericData(triggeredLevel, "B", triggeredId);
+                    var armorReduction = GameDataLoader.RequiredNumericData(triggeredLevel, "C", triggeredId);
+                    var voodooDps = GameDataLoader.RequiredNumericData(triggeredLevel, "D", triggeredId);
+                    RequireRange(moveDelta, -1.0, 0.0, triggeredId, "DataA move slow", exclusiveMin: true, exclusiveMax: true);
+                    RequireRange(attackDelta, -1.0, 0.0, triggeredId, "DataB attack slow", exclusiveMin: true, exclusiveMax: true);
+                    RequireRange(armorReduction, 0.0, double.MaxValue, triggeredId, "DataC armor reduction", exclusiveMin: true);
+                    RequireRange(voodooDps, 0.0, double.MaxValue, triggeredId, "DataD damage per second", exclusiveMin: true);
+                    voodooMoveSlow = -moveDelta;
+                    voodooAttackSlow = -attackDelta;
+                    voodooArmorReduction = armorReduction;
+                    voodooDamagePerSecond = voodooDps;
                     damage = 0.0;
                 }
                 else
@@ -761,6 +835,17 @@ public static class AbilityRulesLoader
                 }
 
                 RequireOnlyPreset(preset, dto.Id, "target_mode");
+                if (triggeredCode == "ANab")
+                {
+                    RequireRange(
+                        triggeredLevel.Area ?? 0.0, 0.0, double.MaxValue, triggeredId, "Area", exclusiveMin: true);
+                    RequireRange(
+                        triggeredLevel.Cooldown ?? 0.0, 0.0, double.MaxValue, triggeredId, "Cooldown", exclusiveMin: true);
+                    RequireRange(
+                        triggeredLevel.Duration ?? 0.0, 0.0, double.MaxValue, triggeredId, "Duration", exclusiveMin: true);
+                    RequireTargetTypes(targets, dto.Id);
+                }
+
                 return ResolvedAbility.ForOnAttackSpell(new OnAttackSpellRule(
                     dto.Id,
                     code,
@@ -775,7 +860,7 @@ public static class AbilityRulesLoader
                     triggeredLevel.Range,
                     triggeredLevel.Duration,
                     GameDataLoader.Blank(triggeredLevel.BuffId),
-                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg"
+                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg" or "ANab"
                         ? NormalizeTargets(triggeredLevel.Targets)
                         : targets)
                 {
@@ -784,20 +869,77 @@ public static class AbilityRulesLoader
                     CooldownSeconds = triggeredLevel.Cooldown ?? 0,
                     HeroDurationSeconds = triggeredLevel.HeroDuration ?? triggeredLevel.Duration ?? 0,
                     SlowFactor = slowFactor,
+                    MoveSpeedSlow = voodooMoveSlow,
+                    AttackSpeedSlow = voodooAttackSlow,
+                    ArmorReduction = voodooArmorReduction,
+                    DamagePerSecond = voodooDamagePerSecond,
                 });
+            }
+            case "Absk":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                var moveBonus = GameDataLoader.OptionalNumericData(level, "A") ?? 0.0;
+                var attackBonus = GameDataLoader.OptionalNumericData(level, "B") ?? 0.0;
+                var damageTaken = GameDataLoader.OptionalNumericData(level, "C") ?? 0.0;
+                RequireRange(moveBonus, 0.0, 10.0, dto.Id, "DataA movement bonus");
+                RequireRange(attackBonus, 0.0, 10.0, dto.Id, "DataB attack speed bonus");
+                RequireRange(damageTaken, 0.0, 10.0, dto.Id, "DataC damage taken bonus");
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                return ResolvedAbility.ForBerserk(new BerserkRule(
+                    dto.Id, code, moveBonus, attackBonus, damageTaken, duration, heroDuration));
+            }
+            case "Aweb":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var cooldown = RequirePositive(level.Cooldown, "Cooldown", dto.Id);
+                var range = RequirePositive(level.Range, "Range", dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForGrounding(new GroundingRule(
+                    dto.Id, code, cooldown, range, duration, heroDuration, targets));
+            }
+            case "Adts":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = RequirePositive(level.Range, "Range", dto.Id);
+                return ResolvedAbility.ForDetection(new DetectionRule(dto.Id, code, radius));
+            }
+            case "Aasl":
+            {
+                if (preset.VisualOnly != true)
+                {
+                    throw new InvalidDataException(
+                        $"Slow aura '{dto.Id}' has no numeric data in the canonical pack; preset must declare visual_only=true.");
+                }
+
+                RequireOnlyPreset(preset, dto.Id, "visual_only");
+                return ResolvedAbility.ForVisualOnly(dto.Id);
             }
             case "ANcl" or "Asph" or "Amgl":
                 RequireNoPresetOverrides(preset, dto.Id);
                 return ResolvedAbility.ForScriptMarker(dto.Id);
             case "Aoar":
-                if (preset.VisualOnly != true)
+                if (preset.VisualOnly == true)
                 {
-                    throw new InvalidDataException(
-                        $"Healing aura '{dto.Id}' requires preset visual_only=true in the MVP.");
+                    RequireOnlyPreset(preset, dto.Id, "visual_only");
+                    return ResolvedAbility.ForVisualOnly(dto.Id);
                 }
 
-                RequireOnlyPreset(preset, dto.Id, "visual_only");
-                return ResolvedAbility.ForVisualOnly(dto.Id);
+                RequireOnlyPreset(preset, dto.Id);
+                if (targets.Count == 1 && targets[0] == "self" &&
+                    GameDataLoader.OptionalNumericData(level, "A") is { } hpPerSecond && hpPerSecond > 0 &&
+                    double.IsFinite(hpPerSecond))
+                {
+                    return ResolvedAbility.ForHealingAura(new HealingAuraRule(
+                        dto.Id, code, hpPerSecond, level.Area ?? 0.0, targets));
+                }
+
+                throw new InvalidDataException(
+                    $"Healing aura '{dto.Id}' requires preset visual_only=true or a self-target DataA heal value.");
             default:
                 throw new InvalidDataException(
                     $"Ability '{dto.Id}' has unsupported MVP ability code '{code}'.");
@@ -989,6 +1131,10 @@ public static class AbilityRulesLoader
         private StimPackRule? _stimPack;
         private EnemySlowAuraRule? _enemySlowAura;
         private BurningAttackRule? _burningAttack;
+        private BerserkRule? _berserk;
+        private GroundingRule? _grounding;
+        private DetectionRule? _detection;
+        private HealingAuraRule? _healingAura;
 
         public void Add(ResolvedAbility rule)
         {
@@ -1133,6 +1279,38 @@ public static class AbilityRulesLoader
                 case ResolvedKind.ScriptMarker:
                     _scriptMarkers.Add(rule.AbilityId);
                     break;
+                case ResolvedKind.Berserk:
+                    if (_berserk is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Absk rule.");
+                    }
+
+                    _berserk = rule.Berserk;
+                    break;
+                case ResolvedKind.Grounding:
+                    if (_grounding is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Aweb rule.");
+                    }
+
+                    _grounding = rule.Grounding;
+                    break;
+                case ResolvedKind.Detection:
+                    if (_detection is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Adts rule.");
+                    }
+
+                    _detection = rule.Detection;
+                    break;
+                case ResolvedKind.HealingAura:
+                    if (_healingAura is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one healing Aoar rule.");
+                    }
+
+                    _healingAura = rule.HealingAura;
+                    break;
                 case ResolvedKind.VisualOnly:
                     _visualOnly.Add(rule.AbilityId);
                     break;
@@ -1167,6 +1345,10 @@ public static class AbilityRulesLoader
             StimPack = _stimPack,
             EnemySlowAura = _enemySlowAura,
             BurningAttack = _burningAttack,
+            Berserk = _berserk,
+            Grounding = _grounding,
+            Detection = _detection,
+            HealingAura = _healingAura,
         };
     }
 
@@ -1194,6 +1376,10 @@ public static class AbilityRulesLoader
         OnAttackSpell,
         ScriptMarker,
         VisualOnly,
+        Berserk,
+        Grounding,
+        Detection,
+        HealingAura,
     }
 
     private sealed record ResolvedAbility(
@@ -1218,7 +1404,11 @@ public static class AbilityRulesLoader
         EnemySlowAuraRule? EnemySlowAura = null,
         BurningAttackRule? BurningAttack = null,
         PeriodicAbilityRule? Periodic = null,
-        OnAttackSpellRule? OnAttackSpell = null)
+        OnAttackSpellRule? OnAttackSpell = null,
+        BerserkRule? Berserk = null,
+        GroundingRule? Grounding = null,
+        DetectionRule? Detection = null,
+        HealingAuraRule? HealingAura = null)
     {
         public static ResolvedAbility ForEvasion(EvasionRule rule) =>
             new(rule.AbilityId, ResolvedKind.Evasion, Evasion: rule);
@@ -1285,5 +1475,17 @@ public static class AbilityRulesLoader
 
         public static ResolvedAbility ForVisualOnly(string abilityId) =>
             new(abilityId, ResolvedKind.VisualOnly);
+
+        public static ResolvedAbility ForBerserk(BerserkRule rule) =>
+            new(rule.AbilityId, ResolvedKind.Berserk, Berserk: rule);
+
+        public static ResolvedAbility ForGrounding(GroundingRule rule) =>
+            new(rule.AbilityId, ResolvedKind.Grounding, Grounding: rule);
+
+        public static ResolvedAbility ForDetection(DetectionRule rule) =>
+            new(rule.AbilityId, ResolvedKind.Detection, Detection: rule);
+
+        public static ResolvedAbility ForHealingAura(HealingAuraRule rule) =>
+            new(rule.AbilityId, ResolvedKind.HealingAura, HealingAura: rule);
     }
 }

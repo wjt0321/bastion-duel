@@ -9,6 +9,7 @@ public sealed partial class BattleSimulation
     {
         public int ArmorBonus { get; init; }
         public double HpRegenPerSecond { get; init; }
+        public double BonusDamageFactor { get; init; }
         public long ExpiresAtTick { get; set; }
     }
 
@@ -127,7 +128,11 @@ public sealed partial class BattleSimulation
             itemBonus += QuadAttackBonus;
         }
 
-        return (1.0 + aura) * (1.0 + itemBonus);
+        var fireBonus = _innerFireBuffs.TryGetValue(attacker.InstanceId, out var fire) &&
+                        Tick < fire.ExpiresAtTick
+            ? fire.BonusDamageFactor
+            : 0.0;
+        return (1.0 + aura) * (1.0 + itemBonus) * (1.0 + fireBonus);
     }
 
     // audited from raw Aasl: Area1=600, DataA1=-.6, BuffID Basl. Both h036
@@ -200,7 +205,7 @@ public sealed partial class BattleSimulation
     public double GetProductionAttackSpeedBonus(long unitInstanceId)
     {
         var unit = _units.FirstOrDefault(candidate => candidate.InstanceId == unitInstanceId);
-        return unit is null ? 0 : HornHaste(unit) + MechanicalHasteBonus(unit);
+        return unit is null ? 0 : HornHaste(unit) + MechanicalHasteBonus(unit) + BerserkHaste(unit);
     }
 
     private double HornHaste(UnitState unit) =>
@@ -273,7 +278,9 @@ public sealed partial class BattleSimulation
                 foreach (var recipient in _units)
                 {
                     if (!recipient.IsAlive || recipient.Owner != source.Owner ||
-                        recipient.Lane != source.Lane || !IsRangedUnit(recipient.Definition))
+                        recipient.Lane != source.Lane ||
+                        !(damageAura.AffectsRanged && IsRangedUnit(recipient.Definition)) &&
+                        !(damageAura.AffectsMelee && !IsRangedUnit(recipient.Definition)))
                     {
                         continue;
                     }
@@ -357,9 +364,19 @@ public sealed partial class BattleSimulation
                 TryWindWalk(unit, windWalk);
             }
 
+            if (unit.Definition.Abilities.Grounding is { } grounding)
+            {
+                TryGroundingCast(unit, grounding);
+            }
+
             if (abilities.ScriptedCast is { } scriptedCast)
             {
                 TryScriptedCast(unit, scriptedCast);
+            }
+
+            if (abilities.WardCast is { } wardCast)
+            {
+                TryWardCast(unit, wardCast);
             }
 
             if (abilities.Grenade is { } grenade)
@@ -370,6 +387,10 @@ public sealed partial class BattleSimulation
             if (abilities.AutoHeal is { } heal)
             {
                 TryAutoHeal(unit, heal);
+            }
+            else if (abilities.InnerFire is { } innerFire)
+            {
+                TryInnerFireBlessing(unit, innerFire);
             }
             else if (abilities.MagicBurst is { } burst)
             {
@@ -414,6 +435,15 @@ public sealed partial class BattleSimulation
         best.Hp = Math.Min(best.MaxHp, best.Hp + rule.HealAmount);
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+        RecordAbilityFx(
+            AbilityFxKind.AutoHeal,
+            caster,
+            best,
+            caster.X,
+            caster.Y,
+            best.X,
+            best.Y,
+            rule.Range);
 
         // A03K issues Inner Fire on its heal target. Only A03I also carries
         // the paladin's blessing and resurrection trigger.
@@ -431,9 +461,19 @@ public sealed partial class BattleSimulation
             {
                 ArmorBonus = fire.ArmorBonus,
                 HpRegenPerSecond = fire.HpRegenPerSecond,
+                BonusDamageFactor = fire.BonusDamageFactor,
                 ExpiresAtTick = Tick + ToTicks(fire.DurationSeconds),
             };
         }
+
+        RecordAbilityFx(
+            AbilityFxKind.InnerFire,
+            caster,
+            best,
+            caster.X,
+            caster.Y,
+            best.X,
+            best.Y);
 
         if (fire.AbilityId == "A03I")
         {
@@ -570,7 +610,7 @@ public sealed partial class BattleSimulation
         var victims = _units
             .Where(other => other.IsAlive && !ReferenceEquals(other, primaryTarget) &&
                             other.Owner != attacker.Owner && other.Lane == primaryTarget.Lane &&
-                            other.Definition.TargetType == "ground")
+                            other.EffectiveTargetType == "ground")
             .Select(other => (Unit: other, Dx: other.X - primaryTarget.X, Dy: other.Y - primaryTarget.Y))
             .Where(item => item.Dx * item.Dx + item.Dy * item.Dy <= radiusSquared + 1e-9)
             .OrderBy(item => item.Dx * item.Dx + item.Dy * item.Dy)
@@ -630,7 +670,7 @@ public sealed partial class BattleSimulation
         foreach (var other in _units)
         {
             if (!other.IsAlive || other.Owner == attacker.Owner ||
-                !spell.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                !spell.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -678,7 +718,7 @@ public sealed partial class BattleSimulation
 
     private double WeaponCooldownTicks(UnitState unit, double baseCooldownSeconds)
     {
-        var haste = HornHaste(unit) + MechanicalHasteBonus(unit);
+        var haste = HornHaste(unit) + MechanicalHasteBonus(unit) + BerserkHaste(unit);
         if (GetFaction(unit.Owner).HasItemAura("I00A"))
         {
             haste += ItemSpeedHornAttackSpeedBonus;

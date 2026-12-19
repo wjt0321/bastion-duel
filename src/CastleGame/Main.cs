@@ -595,7 +595,7 @@ public partial class Main : Control
                 1, accentStyle: false, "autospawn");
             _autoSpawnButton.Pressed += OnAutoSpawnPressed;
             _techButton = CreateToolCellButton(
-                "TechButton", "科", UiPalette.BlueRim, "科技研究", "关 · 主菜单开启",
+                "TechButton", "科", UiPalette.BlueRim, "科技研究", "关 · 全兵种免研究",
                 2, accentStyle: false, "tech");
             _techButton.Pressed += OnTechPressed;
             _buyWoodButton = CreateToolCellButton(
@@ -2207,7 +2207,7 @@ public partial class Main : Control
             if (!_sim.IsTechModeEnabled)
             {
                 techDisabled = true;
-                techSubtitle = "关 · 主菜单开启";
+                techSubtitle = "关 · 全兵种免研究";
             }
             else if (_sim.Player.TechStructure is { IsBusy: true } structure)
             {
@@ -2470,6 +2470,7 @@ public partial class Main : Control
                 "human" or "h" or "人類" or "人类" => "人類",
                 "nightelf" or "night_elf" or "ne" or "n" or "夜精靈" or "夜精灵" => "夜精靈",
                 "mech" or "mechanical" or "m" or "機械" or "机械" => "機械",
+                "orc" or "o" or "獸人" or "兽人" => "獸人",
                 _ => value,
             };
         }
@@ -2550,9 +2551,17 @@ public partial class Main : Control
                 return;
             }
 
-            if (_playerRace != DefaultRaceId)
+            if (_playerRace == "夜精靈")
             {
                 await RunNightElfCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "獸人")
+            {
+                await RunOrcCaptureAsync(directory);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -2826,36 +2835,126 @@ public partial class Main : Control
     /// shop h012 visibility, cell hover HUD, and a mixed Night Elf vs AI
     /// Human battle painted through the real UI state.
     /// </summary>
-    private async Task RunNightElfCaptureAsync(string directory)
+    /// <summary>
+    /// Capture-only race dropdown probe: verifies the trigger hover, the open
+    /// dropdown list and option hover, every selectable race on both sides,
+    /// toggle/outside-click closing, and restores the launch races.
+    /// </summary>
+    private async Task ProbeRaceDropdownsAsync(string prefix, string directory)
     {
-        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
         Require(
             _menuPanel.PlayerRaceButton.IsVisibleInTree() && _menuPanel.EnemyRaceButton.IsVisibleInTree(),
-            "menu race selector cells must be visible.");
+            "menu race dropdown triggers must be visible.");
         await HoverControlAsync(_menuPanel.PlayerRaceButton);
         Require(
             _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
-            "player race cell must show its floating HUD on hover.");
-        await CaptureFrameAsync(directory, "ne-00b-menu-race-hover");
+            "player race trigger must show its floating HUD on hover.");
+        await CaptureFrameAsync(directory, $"{prefix}-00b-menu-race-hover");
         await MovePointerAsync(new Vector2(24, 24));
 
         var initialPlayerRace = _menuPanel.PlayerRace;
-        for (var click = 0; click < MenuPanel.PlayableRaceIds.Length; click++)
+        var initialEnemyRace = _menuPanel.EnemyRace;
+
+        await ClickControlAsync(_menuPanel.PlayerRaceButton);
+        Require(_menuPanel.HasOpenRaceDropdown, "clicking the player race trigger must open its dropdown.");
+        Require(
+            _menuPanel.OpenRaceOptionButtons.Count == MenuPanel.PlayableRaceIds.Length,
+            "player race dropdown must list all four playable races.");
+        await HoverControlAsync(_menuPanel.OpenRaceOptionButtons[1]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
+            "hovering a player race dropdown option must show its floating HUD.");
+        await CaptureFrameAsync(directory, $"{prefix}-00b2-menu-race-dropdown");
+
+        for (var i = 0; i < MenuPanel.PlayableRaceIds.Length; i++)
         {
-            await ClickControlAsync(_menuPanel.PlayerRaceButton);
-            if (click < MenuPanel.PlayableRaceIds.Length - 1)
+            var targetRace = MenuPanel.PlayableRaceIds[i];
+            if (!_menuPanel.HasOpenRaceDropdown)
             {
-                Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
+                await ClickControlAsync(_menuPanel.PlayerRaceButton);
+                Require(_menuPanel.HasOpenRaceDropdown, "player race dropdown must reopen.");
             }
+
+            var option = _menuPanel.GetOpenRaceOptionButton(targetRace)
+                ?? throw new InvalidOperationException($"player race dropdown is missing option '{targetRace}'.");
+            await ClickControlAsync(option);
+            Require(
+                _menuPanel.PlayerRace == targetRace,
+                $"selecting '{targetRace}' from the player race dropdown must set the player race.");
+            Require(
+                !_menuPanel.HasOpenRaceDropdown,
+                "selecting a player race option must close the dropdown.");
         }
 
-        Require(
-            _menuPanel.PlayerRace == initialPlayerRace,
-            "clicking through every race must cycle back to the launch race.");
-        var initialEnemyRace = _menuPanel.EnemyRace;
-        await ClickControlAsync(_menuPanel.EnemyRaceButton);
-        Require(_menuPanel.EnemyRace != initialEnemyRace, "clicking the enemy race cell must switch race.");
         _menuPanel.SelectRaces(initialPlayerRace, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "race dropdown probe must restore the launch races.");
+
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(_menuPanel.HasOpenRaceDropdown, "clicking the enemy race trigger must open its dropdown.");
+        Require(
+            _menuPanel.OpenRaceOptionButtons.Count == MenuPanel.PlayableRaceIds.Length,
+            "enemy race dropdown must list all four playable races.");
+        await HoverControlAsync(_menuPanel.OpenRaceOptionButtons[0]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("敌方种族"),
+            "hovering an enemy race dropdown option must show its floating HUD.");
+        var enemyTarget = MenuPanel.PlayableRaceIds.First(race => race != initialEnemyRace);
+        var enemyOption = _menuPanel.GetOpenRaceOptionButton(enemyTarget)
+            ?? throw new InvalidOperationException($"enemy race dropdown is missing option '{enemyTarget}'.");
+        await ClickControlAsync(enemyOption);
+        Require(
+            _menuPanel.EnemyRace == enemyTarget,
+            $"selecting '{enemyTarget}' from the enemy race dropdown must set the enemy race.");
+        Require(!_menuPanel.HasOpenRaceDropdown, "selecting an enemy race option must close the dropdown.");
+
+        // Clicking the open trigger again closes through the backdrop; an
+        // outside click on the card chrome also closes without changing races.
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(_menuPanel.HasOpenRaceDropdown, "enemy race dropdown must reopen.");
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(!_menuPanel.HasOpenRaceDropdown, "clicking the open trigger again must close the dropdown.");
+
+        await ClickControlAsync(_menuPanel.EnemyRaceButton);
+        Require(_menuPanel.HasOpenRaceDropdown, "enemy race dropdown must reopen for the outside-click check.");
+        var card = _menuPanel.CardRect;
+        await ClickPointAsync(new Vector2(card.Position.X + 12f, card.Position.Y + 12f));
+        Require(!_menuPanel.HasOpenRaceDropdown, "clicking outside the dropdown must close it.");
+        Require(
+            _menuPanel.EnemyRace == enemyTarget,
+            "closing the dropdown by outside click must not change the selected race.");
+
+        _menuPanel.SelectRaces(initialPlayerRace, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "race dropdown probe must leave the launch races selected.");
+        await MovePointerAsync(new Vector2(24, 24));
+    }
+
+    private async Task SelectRaceViaDropdownAsync(bool playerSide, string race)
+    {
+        var trigger = playerSide ? _menuPanel.PlayerRaceButton : _menuPanel.EnemyRaceButton;
+        if (!_menuPanel.IsRaceDropdownOpen(playerSide))
+        {
+            await ClickControlAsync(trigger);
+            Require(
+                _menuPanel.IsRaceDropdownOpen(playerSide),
+                "race dropdown must open before selecting an option.");
+        }
+
+        var option = _menuPanel.GetOpenRaceOptionButton(race)
+            ?? throw new InvalidOperationException($"race dropdown is missing option '{race}'.");
+        await ClickControlAsync(option);
+        Require(!_menuPanel.HasOpenRaceDropdown, "selecting a race option must close the dropdown.");
+    }
+
+    private async Task RunNightElfCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync("ne", directory);
         await CaptureFrameAsync(directory, "ne-00c-menu-races");
         // Exercise the 17 -> 13 -> 17 hotkey/bar rebuild before the match.
         ApplySelectedRaces("人類", initialEnemyRace);
@@ -2968,7 +3067,337 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Capture-only mechanical showcase: verifies three-race menu cycling,
+    /// Capture-only Orc showcase: verifies four-race menu cycling, the 13-cell
+    /// layout (6+4+3 rows), hidden vault card, cell hover HUD and a mixed
+    /// Orc vs AI battle painted through the real UI state.
+    /// </summary>
+    private async Task RunOrcCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync("orc", directory);
+        await CaptureFrameAsync(directory, "orc-00c-menu-races");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
+            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "orc-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("高级兵需研究"),
+            $"tech limitation on hover must state the research-gated meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "orc-00e-menu-tech-on");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        await MovePointerAsync(new Vector2(24, 24));
+        // A changed pairing picked only through the dropdowns must reach the
+        // started match; then restore the launch pairing the same way.
+        await SelectRaceViaDropdownAsync(playerSide: true, "人類");
+        await SelectRaceViaDropdownAsync(playerSide: false, "機械");
+        Require(
+            _menuPanel.PlayerRace == "人類" && _menuPanel.EnemyRace == "機械",
+            "dropdown selections must form the human vs mechanical pairing.");
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "人類" && _sim.EnemySlice.PlayerRace == "機械",
+            "starting a match must use the races picked from the dropdowns.");
+        Require(_actionButtons.Length == 17, "human action bar must rebuild to 17 buttons.");
+
+        ShowMenu();
+        await WaitCaptureFramesAsync(2);
+        await SelectRaceViaDropdownAsync(playerSide: true, initialPlayerRace);
+        await SelectRaceViaDropdownAsync(playerSide: false, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "dropdowns must restore the launch races before the orc showcase.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "獸人" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "orc capture must start with the selected races.");
+        Require(_actionButtons.Length == _slice.Buildings.Count, "orc action bar must rebuild to 13 buttons.");
+        await CaptureFrameAsync(directory, "orc-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h029"] = 0, ["h02U"] = 0, ["h031"] = 0,
+                ["h02K"] = 0, ["h092"] = 0, ["h035"] = 0,
+                ["h02B"] = 1, ["h02J"] = 1, ["h02H"] = 1, ["h05E"] = 1,
+                ["h02P"] = 2, ["h02I"] = 2, ["o000"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h029"] = "Ⅰ", ["h02U"] = "Ⅱ", ["h031"] = "Ⅲ",
+                ["h02K"] = "Ⅰ", ["h092"] = "ⅡB", ["h035"] = "ⅡA",
+                ["h02B"] = "Ⅰ", ["h02J"] = "Ⅱ", ["h02H"] = "Ⅰ", ["h05E"] = "Ⅱ",
+                ["h02P"] = "独", ["h02I"] = "独", ["o000"] = "独",
+            },
+            expectedFamilies: 7,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] orc layout probe chain_layout_ok=True rows=6+4+3 families=7 connectors=6");
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "orc shop must hide the human-only vault card h012.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "orc shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, "orc-02-item-shop");
+        CloseItemShop();
+
+        var warriorIndex = ActionIndexForBuildingId("h029");
+        Require(warriorIndex >= 0, "orc slice must contain warrior hall h029.");
+        await HoverControlAsync(_actionButtons[warriorIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("战士大厅"),
+            $"hovering the warrior hall cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "orc-03-cell-hover");
+        foreach (var (buildingId, frame, title) in new[]
+        {
+            ("h031", "orc-03b-hover-blademaster", "超级战士大厅"),
+            ("h02J", "orc-03c-hover-guldan", "降神殿"),
+            ("h05E", "orc-03d-hover-troll-lord", "巨魔领地"),
+        })
+        {
+            var hoverIndex = ActionIndexForBuildingId(buildingId);
+            Require(hoverIndex >= 0, $"orc slice must contain {buildingId}.");
+            await HoverControlAsync(_actionButtons[hoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(title),
+                $"hovering {buildingId} must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+            await CaptureFrameAsync(directory, frame);
+            await MovePointerAsync(new Vector2(960, 300));
+        }
+
+        var richSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topWarrior = ShowcasePoint(PlacementPlot.Upper, 0.30);
+        Require(
+            _sim.TryPlayerPlace("h029", topWarrior.X, topWarrior.Y, out var placeMessage),
+            "orc capture could not place h029: " + placeMessage);
+        var bottomKodo = ShowcasePoint(PlacementPlot.Lower, 0.62);
+        Require(
+            _sim.TryPlayerPlace("h02K", bottomKodo.X, bottomKodo.Y, out placeMessage),
+            "orc capture could not place h02K: " + placeMessage);
+        var topTroll = ShowcasePoint(PlacementPlot.Upper, 0.72);
+        Require(
+            _sim.TryPlayerPlace("h02H", topTroll.X, topTroll.Y, out placeMessage),
+            "orc capture could not place h02H: " + placeMessage);
+        var bottomShaman = ShowcasePoint(PlacementPlot.Lower, 0.26);
+        Require(
+            _sim.TryPlayerPlace("h02B", bottomShaman.X, bottomShaman.Y, out placeMessage),
+            "orc capture could not place h02B: " + placeMessage);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "orc capture fixture must spawn at least one Orc unit.");
+        await CaptureFrameAsync(directory, "orc-04-battle");
+        for (var tick = 0; tick < 900 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "orc-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "orc-");
+        await CaptureOrcSkillShowcaseAsync(directory);
+        GD.Print(
+            "[BastionDuel] orc capture complete | frames=orc-00b-menu-race-hover,orc-00c-menu-races," +
+            "orc-00d-menu-tech-off,orc-00e-menu-tech-on," +
+            "orc-01-start,orc-02-item-shop,orc-03-cell-hover," +
+            "orc-03b-hover-blademaster,orc-03c-hover-guldan,orc-03d-hover-troll-lord," +
+            "orc-04-battle,orc-05-combat,orc-06-shop-unaffordable,orc-07-shop-affordable," +
+            "orc-08-mana-bars,orc-09-skill-inner-fire,orc-10-skill-berserk,orc-11-skill-voodoo," +
+            "orc-12-skill-wards,orc-13-skill-grounding");
+    }
+
+    /// <summary>
+    /// Capture-only ability showcase: places two shaman tents and a troll hut,
+    /// upgrades one shaman tent into Gul'dan's temple, and stages human
+    /// footmen (organic ground) plus gryphon riders (air) on the enemy side.
+    /// Steps the real simulation until every orc active/triggered skill has
+    /// fired, saving one frame per skill plus a frame with mana-using units.
+    /// </summary>
+    private async Task CaptureOrcSkillShowcaseAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        // Rich player economy funds the four producers and the h02J upgrade
+        // without waiting; both castles keep their normal 5000 HP so the HUD
+        // reads like a real match while the showcase runs its first ~45s.
+        var skillSlice = _slice with { StartingGold = 6000, StartingLumber = 2000 };
+        var skillFixture = _gameData.WithSlice(skillSlice);
+        _sim = new BattleSimulation(
+            skillFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topShaman = ShowcasePoint(PlacementPlot.Upper, 0.30);
+        RequireMessage(
+            _sim.TryPlayerPlace("h02B", topShaman.X, topShaman.Y, out var placeMessage),
+            placeMessage,
+            "orc skill capture could not place h02B: ");
+        var bottomShaman = ShowcasePoint(PlacementPlot.Lower, 0.62);
+        RequireMessage(
+            _sim.TryPlayerPlace("h02B", bottomShaman.X, bottomShaman.Y, out placeMessage),
+            placeMessage,
+            "orc skill capture could not place second h02B: ");
+        var topTroll = ShowcasePoint(PlacementPlot.Upper, 0.72);
+        RequireMessage(
+            _sim.TryPlayerPlace("h02H", topTroll.X, topTroll.Y, out placeMessage),
+            placeMessage,
+            "orc skill capture could not place h02H: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h000", out placeMessage),
+            placeMessage,
+            "orc skill capture could not place enemy h000: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h015", out placeMessage),
+            placeMessage,
+            "orc skill capture could not place enemy h015: ");
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        Require(
+            _sim.TryPlayerUpgrade("h02J", 1, out placeMessage),
+            "orc skill capture could not upgrade slot 1 to h02J: " + placeMessage);
+
+        var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
+        var sawManaBars = false;
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        const int skillCaptureTicks = 25 * 240;
+        for (var tick = 0;
+             tick < skillCaptureTicks &&
+             _sim.Outcome == BattleOutcome.Ongoing &&
+             (capturedFrames.Count < 5 || !sawManaBars);
+             tick++)
+        {
+            _sim.Step();
+            if (!sawManaBars &&
+                _sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player &&
+                    unit.Definition.Id == "o003" && unit.MaxMana > 0 && unit.Mana < unit.MaxMana - 1e-6) &&
+                _sim.Units.Any(unit => unit.IsAlive && unit.Owner == FactionId.Player &&
+                    unit.Definition.Id == "h06U" && unit.MaxMana > 0))
+            {
+                sawManaBars = true;
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "orc-08-mana-bars");
+            }
+
+            var newFrames = new List<string>();
+            foreach (var fx in _sim.RecentAbilityFx)
+            {
+                if (fx.EventId <= seenFxId)
+                {
+                    continue;
+                }
+
+                seenFxId = fx.EventId;
+                if (fx.Owner != FactionId.Player)
+                {
+                    continue;
+                }
+
+                var frame = fx.Kind switch
+                {
+                    AbilityFxKind.InnerFire => "orc-09-skill-inner-fire",
+                    AbilityFxKind.Berserk => "orc-10-skill-berserk",
+                    AbilityFxKind.VoodooHex => "orc-11-skill-voodoo",
+                    AbilityFxKind.HealWard or AbilityFxKind.HexWard => "orc-12-skill-wards",
+                    AbilityFxKind.Grounding => "orc-13-skill-grounding",
+                    _ => null,
+                };
+                if (frame is not null && capturedFrames.Add(frame))
+                {
+                    newFrames.Add(frame);
+                }
+            }
+
+            foreach (var frame in newFrames)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, frame);
+            }
+        }
+
+        Require(sawManaBars, "orc skill capture never had both mana-using units alive for the mana bar frame.");
+        foreach (var frame in new[]
+                 {
+                     "orc-09-skill-inner-fire",
+                     "orc-10-skill-berserk",
+                     "orc-11-skill-voodoo",
+                     "orc-12-skill-wards",
+                     "orc-13-skill-grounding",
+                 })
+        {
+            Require(capturedFrames.Contains(frame), $"orc skill capture never observed {frame}.");
+        }
+
+        GD.Print(
+            "[BastionDuel] orc skill probe skills_ok=True mana_ok=True " +
+            "kinds=inner_fire,berserk,voodoo,wards,grounding tick=" + _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only mechanical showcase: verifies four-race menu cycling,
     /// the 17-cell layout (4+8+5 rows, legend beside row 0), exclusive shop
     /// cards, cell hover HUD and a mixed 機械 vs AI battle painted through
     /// the real UI state.
@@ -2976,33 +3405,9 @@ public partial class Main : Control
     private async Task RunMechanicalCaptureAsync(string directory)
     {
         Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
-        Require(
-            _menuPanel.PlayerRaceButton.IsVisibleInTree() && _menuPanel.EnemyRaceButton.IsVisibleInTree(),
-            "menu race selector cells must be visible.");
-        await HoverControlAsync(_menuPanel.PlayerRaceButton);
-        Require(
-            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
-            "player race cell must show its floating HUD on hover.");
-        await CaptureFrameAsync(directory, "mech-00b-menu-race-hover");
-        await MovePointerAsync(new Vector2(24, 24));
-
         var initialPlayerRace = _menuPanel.PlayerRace;
-        for (var click = 0; click < MenuPanel.PlayableRaceIds.Length; click++)
-        {
-            await ClickControlAsync(_menuPanel.PlayerRaceButton);
-            if (click < MenuPanel.PlayableRaceIds.Length - 1)
-            {
-                Require(_menuPanel.PlayerRace != initialPlayerRace, "clicking the player race cell must switch race.");
-            }
-        }
-
-        Require(
-            _menuPanel.PlayerRace == initialPlayerRace,
-            "clicking through every race must cycle back to the launch race.");
         var initialEnemyRace = _menuPanel.EnemyRace;
-        await ClickControlAsync(_menuPanel.EnemyRaceButton);
-        Require(_menuPanel.EnemyRace != initialEnemyRace, "clicking the enemy race cell must switch race.");
-        _menuPanel.SelectRaces(initialPlayerRace, initialEnemyRace);
+        await ProbeRaceDropdownsAsync("mech", directory);
         await CaptureFrameAsync(directory, "mech-00c-menu-races");
         // 17 (human) -> 13 (night elf) -> 17 (mechanical) bar rebuild before the match.
         ApplySelectedRaces("人類", initialEnemyRace);
@@ -4609,6 +5014,32 @@ public partial class Main : Control
             {
                 Position = center,
                 GlobalPosition = center,
+                ButtonIndex = MouseButton.Left,
+                Pressed = false,
+            });
+        await WaitCaptureFramesAsync(2);
+    }
+
+    private async Task ClickPointAsync(Vector2 point)
+    {
+        PushSyntheticInput(
+            new InputEventMouseMotion { Position = point, GlobalPosition = point });
+        await WaitCaptureFramesAsync(1);
+        PushSyntheticInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Left,
+                ButtonMask = MouseButtonMask.Left,
+                Pressed = true,
+            });
+        await WaitCaptureFramesAsync(1);
+        PushSyntheticInput(
+            new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
                 ButtonIndex = MouseButton.Left,
                 Pressed = false,
             });

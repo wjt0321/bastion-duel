@@ -82,7 +82,7 @@
   "castle": {
     "id": "hcas",
     "name": "主堡",
-    "max_hp": 5000,
+    "max_hp": 10000,
     "armor": 5,
     "armor_type": "fort",
     "hp_regen_per_second": 0.5,
@@ -321,7 +321,7 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 400,
+          "gold_cost": 120,
           "lumber_cost": 0,
           "build_time_seconds": 1,
           "max_hp": 1000,
@@ -331,8 +331,8 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 125,
-          "lumber_cost": 200,
+          "gold_cost": 80,
+          "lumber_cost": 60,
           "build_time_seconds": 1,
           "max_hp": 1250,
           "grants_tech_level": 1
@@ -341,8 +341,8 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 300,
-          "lumber_cost": 400,
+          "gold_cost": 130,
+          "lumber_cost": 120,
           "build_time_seconds": 1,
           "max_hp": 1500,
           "grants_tech_level": 2
@@ -351,8 +351,8 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 400,
-          "lumber_cost": 550,
+          "gold_cost": 180,
+          "lumber_cost": 180,
           "build_time_seconds": 1,
           "max_hp": 1750,
           "grants_tech_level": 3
@@ -367,6 +367,7 @@
     "收入/返木倍率沿用人族按 kind 的系数：Wc/EC 收入 ×2 后为 0.4（返木 1.0），oC(h011) 收入 ×2 后为 0.36（返木 0.75）；建筑回血与赏金由各建筑注册的战斗规则给出。",
     "单路中央战线调整：战场逻辑宽 2880、兵线中心 y=548、出兵点 x=270/2610、主堡前沿 x=210/2670；保留上下两张己方建造区与 15 槽自由布防，所有单位只走中央战线；路权只判定单路（claim_center_x=1440、claim_half_width=700），主导方下一次收入 ×1.05。",
     "2026-12-18 节奏与滚雪球优化：7 座基础产兵建筑出兵间隔 10 秒、单位互伤武器倍率 0.6、新兵出生保护 1.5 秒（保护期内不可选中、不可行动且停在出生位置，配蓝色出生保护光环）、同时在场上限 16（达上限冻结出兵计时）；6 座升级产兵建筑纳入周期覆盖：h03D=16、h03E=26、h07L=16、h028=28、h07D=18、h07N=20 秒；units.json 的 20–56 秒规范值不变。",
-    "2026-12-19 三族平衡：夜精靈单位基础生命与对单位武器伤害 ×1.67；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。"
+    "2026-12-19 三族平衡：夜精靈单位基础生命与对单位武器伤害 ×1.67；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。",
+    "2026-12-19 方案 A 科技节奏：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 120/0 → 科技小屋 80/60 → 科技馆(2) 130/120 → 科技馆(3) 180/180。"
   ]
 }

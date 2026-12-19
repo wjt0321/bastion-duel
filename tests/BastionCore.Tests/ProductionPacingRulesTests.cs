@@ -85,12 +85,12 @@ public class ProductionPacingRulesTests
 
         var humanUpgrades = new Dictionary<string, double>
         {
-            ["h039"] = 18.0,
-            ["h036"] = 26.0,
-            ["h05D"] = 17.0,
-            ["h0A1"] = 18.0,
-            ["h038"] = 22.0,
-            ["h09J"] = 26.0,
+            ["h039"] = 11.0,
+            ["h036"] = 14.0,
+            ["h05D"] = 11.0,
+            ["h0A1"] = 11.0,
+            ["h038"] = 14.0,
+            ["h09J"] = 14.0,
         };
         foreach (var (id, seconds) in humanUpgrades)
         {
@@ -160,8 +160,8 @@ public class ProductionPacingRulesTests
 
         Assert.True(sim.TryPlayerUpgrade("h038", 1, out _));
         SimHarness.StepTicks(sim, 25);
-        Assert.Equal(550, sim.Player.Slots[1]!.SpawnIntervalTicks);
-        Assert.Equal(550, sim.Player.Slots[1]!.SpawnRemainingTicks);
+        Assert.Equal(350, sim.Player.Slots[1]!.SpawnIntervalTicks);
+        Assert.Equal(350, sim.Player.Slots[1]!.SpawnRemainingTicks);
     }
 
     [Fact]

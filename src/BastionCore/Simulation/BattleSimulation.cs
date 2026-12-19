@@ -302,6 +302,15 @@ public sealed class UnitState
     internal int VenomTicksRemaining { get; set; }
     internal double VenomMoveSpeedFactor { get; set; } = 1.0;
     internal double VenomAttackSpeedFactor { get; set; } = 1.0;
+    /// <summary>Aweb/Aens grounding: while positive the unit counts as ground and cannot move.</summary>
+    internal int GroundedTicksRemaining { get; set; }
+    /// <summary>Absk berserk expiry tick (Tick &lt; expiry is active).</summary>
+    internal long BerserkExpiresAtTick { get; set; }
+    /// <summary>A0EX voodoo temporary armor reduction.</summary>
+    internal int VoodooArmorShredTicksRemaining { get; set; }
+    internal double VoodooArmorShredAmount { get; set; }
+    /// <summary>A0EV/A0EX voodoo cooldown; independent from the A095 ward cast cooldown.</summary>
+    internal long VoodooReadyAtTick { get; set; }
     public bool IsStealthed { get; internal set; }
     internal long StealthExpiresAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
@@ -319,6 +328,12 @@ public sealed class UnitState
     public bool IsBombardingCastle { get; internal set; }
     public double EffectiveMoveSpeed =>
         Definition.MoveSpeed * (Definition.Abilities.Defense?.MoveSpeedFactor ?? 1.0);
+    /// <summary>
+    /// Target classification used by weapon selection, splash and spells. A
+    /// grounded flying unit (Aweb/Aens) reads as ground so melee attacks can
+    /// reach it; every other unit keeps its canonical target type.
+    /// </summary>
+    public string EffectiveTargetType => GroundedTicksRemaining > 0 ? "ground" : Definition.TargetType;
     public bool IsRooted => RootTicksRemaining > 0;
     public bool IsPoisoned => VenomTicksRemaining > 0;
     public double HealthFraction => Math.Clamp(Hp / MaxHp, 0.0, 1.0);
@@ -356,7 +371,8 @@ public sealed record AiActionStatus(
     AiEconomyPhase Phase,
     string? NextBuildingId,
     bool WaitingForResources,
-    BattleLane? TargetLane = null);
+    BattleLane? TargetLane = null,
+    bool SavingForTechnology = false);
 
 /// <summary>
 /// Deterministic fixed-tick simulation for the small human-mirror slice.
@@ -1049,6 +1065,7 @@ public sealed partial class BattleSimulation
 
         Tick++;
         _attackFx.RemoveAll(attack => Tick - attack.Tick > AttackFxCatalog.MaxEventAgeTicks);
+        _abilityFx.RemoveAll(fx => Tick - fx.Tick > AbilityFxCatalog.MaxEventAgeTicks);
         RegenerateCastles();
 
         if (Tick % _incomeIntervalTicks == 0)
@@ -1083,6 +1100,7 @@ public sealed partial class BattleSimulation
         {
             _statuses.Advance(_units, ApplySpellDamage);
             FireExplosiveStaves();
+            UpdateOrcWards();
             UpdatePeriodicAbilities();
             _projectiles.Step(SimConstants.SecondsPerTick, OnPeriodicProjectileHit, ApplyItemSpellDamage);
             UpdateMechanicalProjectiles();
@@ -1505,9 +1523,13 @@ public sealed partial class BattleSimulation
     {
         var opponent = target.Owner == FactionId.Player ? Enemy : Player;
         var bloodMoon = opponent.HasItemAura("I00G") ? BloodMoonEnemyArmor : 0.0;
+        var voodooShred = target.VoodooArmorShredTicksRemaining > 0
+            ? target.VoodooArmorShredAmount
+            : 0.0;
         return ArmorFormula.DamageFactor(
             target.Definition.Armor + _armorAuras.GetBonusArmor(target.InstanceId) +
-            ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus - bloodMoon);
+            ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus -
+            voodooShred - bloodMoon);
     }
 
     /// <summary>
@@ -1549,7 +1571,8 @@ public sealed partial class BattleSimulation
             if (unit.Hp < unit.MaxHp)
             {
                 var regen = unit.Definition.HpRegen + ProductionHpRegenBonus(unit) +
-                            MechanicalUnitRegenBonus(unit);
+                            MechanicalUnitRegenBonus(unit) +
+                            (unit.Definition.Abilities.HealingAura?.HpPerSecond ?? 0.0);
                 unit.Hp = Math.Min(unit.MaxHp, unit.Hp + regen * dt);
             }
 
@@ -1578,6 +1601,20 @@ public sealed partial class BattleSimulation
             if (unit.VenomTicksRemaining > 0)
             {
                 unit.VenomTicksRemaining--;
+            }
+
+            if (unit.GroundedTicksRemaining > 0)
+            {
+                unit.GroundedTicksRemaining--;
+            }
+
+            if (unit.VoodooArmorShredTicksRemaining > 0)
+            {
+                unit.VoodooArmorShredTicksRemaining--;
+                if (unit.VoodooArmorShredTicksRemaining == 0)
+                {
+                    unit.VoodooArmorShredAmount = 0.0;
+                }
             }
 
             if (unit.SlowTicksRemaining > 0)
@@ -1797,9 +1834,9 @@ public sealed partial class BattleSimulation
             if (other.Owner == caster.Owner ||
                 other.Lane != caster.Lane ||
                 !other.IsAlive ||
-                other.IsStealthed ||
+                IsHiddenFrom(caster, other) ||
                 other.SpawnProtectionTicksRemaining > 0 ||
-                !periodic.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                !periodic.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -1868,7 +1905,7 @@ public sealed partial class BattleSimulation
                 other.Owner == attacker.Owner ||
                 other.Lane != attacker.Lane ||
                 !other.IsAlive ||
-                other.IsStealthed ||
+                IsHiddenFrom(attacker, other) ||
                 other.SpawnProtectionTicksRemaining > 0)
             {
                 continue;
@@ -1884,7 +1921,7 @@ public sealed partial class BattleSimulation
 
             var attack = CombatTargeting.SelectAttack(
                 attacker.Definition,
-                other.Definition.TargetType,
+                other.EffectiveTargetType,
                 Math.Sqrt(distanceSquared));
             if (attack is not null)
             {
@@ -1921,7 +1958,10 @@ public sealed partial class BattleSimulation
         var stealth = unit.IsStealthed && unit.Definition.Abilities.WindWalk is { } walk
             ? 1.0 + walk.MoveSpeedBonus
             : 1.0;
-        return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * venom * stealth *
+        var berserk = Tick < unit.BerserkExpiresAtTick && unit.Definition.Abilities.Berserk is { } rage
+            ? 1.0 + rage.MoveSpeedBonus
+            : 1.0;
+        return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * venom * stealth * berserk *
                SimConstants.SecondsPerTick;
     }
 
@@ -1999,7 +2039,7 @@ public sealed partial class BattleSimulation
         // 1. Evasion (AEev) only avoids weapon attacks; a miss consumes no damage dice.
         foreach (var evasion in targetAbilities.Evasions)
         {
-            if (evasion.AppliesTo(target.Definition.TargetType) &&
+            if (evasion.AppliesTo(target.EffectiveTargetType) &&
                 AbilityRules.Evades(evasion.EvasionChance * 100.0, ref _rng))
             {
                 return;
@@ -2029,7 +2069,7 @@ public sealed partial class BattleSimulation
         // materialized in UnitDefinition.Passives.
         foreach (var passive in attacker.Definition.Passives)
         {
-            if (!passive.AppliesTo(target.Definition.TargetType) ||
+            if (!passive.AppliesTo(target.EffectiveTargetType) ||
                 !RollChance(passive.ChancePercent))
             {
                 continue;
@@ -2164,6 +2204,22 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
+            if (spell.TriggeredCode == "ANab")
+            {
+                // A0EV/A0EX voodoo: 100% on-attack area hex around the primary
+                // target on its own 15s cooldown, independent from A095 wards.
+                if (Tick < attacker.VoodooReadyAtTick ||
+                    !IsSpellTarget(attacker, primaryTarget, spell) ||
+                    !OrganicAllowed(spell.Targets, primaryTarget))
+                {
+                    continue;
+                }
+
+                ApplyVoodooHex(attacker, primaryTarget, spell);
+                attacker.VoodooReadyAtTick = Tick + ToTicks(spell.CooldownSeconds);
+                continue;
+            }
+
             if (_slice.IsProduction && spell.TriggeredCode is "ANbf" or "ANfl")
             {
                 ApplyDirectionalSpell(attacker, primaryTarget, spell);
@@ -2203,7 +2259,7 @@ public sealed partial class BattleSimulation
             foreach (var unit in _units)
             {
                 if (spell.Targets.Count == 0 ||
-                    spell.Targets.Contains(unit.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                    spell.Targets.Contains(unit.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
                 {
                     eligible.Add(unit);
                 }
@@ -2233,7 +2289,7 @@ public sealed partial class BattleSimulation
         target.Owner != attacker.Owner &&
         target.Lane == attacker.Lane &&
         (spell.Targets.Count == 0 ||
-         spell.Targets.Contains(target.Definition.TargetType, StringComparer.OrdinalIgnoreCase));
+         spell.Targets.Contains(target.EffectiveTargetType, StringComparer.OrdinalIgnoreCase));
 
     private void ApplySplashDamage(
         UnitState attacker,
@@ -2262,14 +2318,14 @@ public sealed partial class BattleSimulation
 
             // Splash follows the weapon's ordinary unit-target set; structures
             // and non-unit target classes are not modeled as area victims.
-            if (!attack.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+            if (!attack.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             if (!attack.SplashTargets.Contains("enemies", StringComparer.OrdinalIgnoreCase) &&
                 !attack.SplashTargets.Contains("enemy", StringComparer.OrdinalIgnoreCase) &&
-                !attack.SplashTargets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                !attack.SplashTargets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -2307,16 +2363,23 @@ public sealed partial class BattleSimulation
         }
     }
 
-    private void DamageUnit(UnitState target, double damage, UnitState attacker)
-    {
-        DamageUnit(target, damage, attacker.Owner);
-    }
+    private void DamageUnit(UnitState target, double damage, UnitState attacker) =>
+        DamageUnit(target, damage, attacker.Owner, attacker);
 
-    private void DamageUnit(UnitState target, double damage, FactionId attackerOwner)
+    private void DamageUnit(UnitState target, double damage, FactionId attackerOwner) =>
+        DamageUnit(target, damage, attackerOwner, killer: null);
+
+    private void DamageUnit(UnitState target, double damage, FactionId attackerOwner, UnitState? killer)
     {
         if (!target.IsAlive || damage <= 0 || target.SpawnProtectionTicksRemaining > 0)
         {
             return;
+        }
+
+        // Absk berserk raises every damage instance taken while active.
+        if (Tick < target.BerserkExpiresAtTick && target.Definition.Abilities.Berserk is { } berserkRule)
+        {
+            damage *= 1.0 + berserkRule.DamageTakenBonus;
         }
 
         target.Hp -= damage;
@@ -2334,6 +2397,7 @@ public sealed partial class BattleSimulation
         attackerFaction.BountyGoldEarned += target.Definition.BountyGold;
         attackerFaction.Gold += target.Definition.BountyGold;
         victimFaction.UnitsLost++;
+        OnUnitKilled(killer, target);
         ApplyDeathAreaDamage(target);
     }
 
@@ -2388,7 +2452,8 @@ public sealed partial class BattleSimulation
 
         if (_slice.IsProduction)
         {
-            if (IsTechModeEnabled && Enemy.TechStructure is not { IsBusy: true } &&
+            if (IsTechModeEnabled && TechOpeningComplete && TechResearchRosterReady &&
+                Enemy.TechStructure is not { IsBusy: true } &&
                 TryAdvanceTechnology(Enemy, out _))
             {
                 return;

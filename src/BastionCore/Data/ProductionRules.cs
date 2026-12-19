@@ -111,6 +111,29 @@ public sealed record MechanicalRules(
     ShieldGeneratorRule RedShield);
 
 /// <summary>
+/// Orc Gul'dan ward cast (A095, script handler kh 9683–9700). One cast spawns
+/// two temporary invulnerable wards offset by random angles around the caster:
+/// a hex ward (o00F: S00A slow aura 700 + A0F7 periodic 25 spell damage every
+/// second in 650, 8 seconds by HP 8 regenHP -1) and a heal ward (o00G: A0F0
+/// 2% max HP/s to non-mechanical friendly organic units in 700, 10 seconds by
+/// HP 10 regenHP -1). Cooldown, mana and range come from canonical A095; the
+/// ward numbers live here because o00F/o00G are not in the canonical units
+/// projection.
+/// </summary>
+public sealed record OrcWardCastRule(
+    string AbilityId,
+    double HexWardDurationSeconds,
+    double HexWardDamagePerSecond,
+    double HexWardDamageRadius,
+    double HexWardSlowRadius,
+    double HexWardSlowFactor,
+    double HealWardDurationSeconds,
+    double HealWardRadius,
+    double HealWardPercentPerSecond);
+
+public sealed record OrcRules(OrcWardCastRule WardCast);
+
+/// <summary>
 /// Race-exclusive shop card defined by a production preset. These two
 /// mechanical cards are new adopted designs stored as data rather than
 /// hardcoded simulation constants.
@@ -223,6 +246,12 @@ public sealed record ProductionRules(
     /// generators). Null for races that do not have them.
     /// </summary>
     public MechanicalRules? MechanicalRules { get; init; }
+
+    /// <summary>
+    /// Orc race mechanics (Gul'dan hex/heal wards). Null for races that do not
+    /// have them.
+    /// </summary>
+    public OrcRules? OrcRules { get; init; }
 
     /// <summary>
     /// Race-exclusive shop cards. Empty when the soldier shop keeps only the

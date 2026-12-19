@@ -18,6 +18,152 @@ public sealed partial class BattleSimulation
     private readonly List<string> _productionAiRemainingRoots;
     private string ProductionAiFallbackRootId => _enemySlice.AiPlan?.FallbackRootId ?? "h000";
 
+    private const int TechOpeningProducerTarget = 2;
+
+    private int ProductionAiProducerCount() =>
+        Enemy.Slots.Count(slot => slot?.Definition.SpawnUnitId is not null);
+
+    /// <summary>
+    /// In tech-limited mode, once an age is reached the AI stops opening new
+    /// producer buildings from older ages so its gold flows into the current
+    /// technology tier instead of endless basic barracks. A lower-age producer
+    /// stays allowed while it is the base of an upgrade unlocked at the current
+    /// tech level (e.g. Orc h02K feeds h092/h035), so closing the opening tier
+    /// must not cut off a race's mid-game units.
+    /// </summary>
+    private bool IsTechModeBlockedBasicRoot(BuildingDefinition definition)
+    {
+        if (!IsTechModeEnabled || definition.SpawnUnitId is null)
+        {
+            return false;
+        }
+
+        var techLevel = Enemy.TechLevel;
+        if (techLevel < 1 || definition.RequiredTechLevel >= techLevel)
+        {
+            return false;
+        }
+
+        var alreadyOwned = Enemy.Slots.Any(slot => slot?.Definition.Id == definition.Id);
+        if (!alreadyOwned)
+        {
+            foreach (var buildingId in _enemySlice.Buildings)
+            {
+                var candidate = _data.GetBuilding(buildingId);
+                if (candidate.PreviousBuildingId == definition.Id &&
+                    candidate.SpawnUnitId is not null &&
+                    candidate.RequiredTechLevel > definition.RequiredTechLevel &&
+                    candidate.RequiredTechLevel <= techLevel &&
+                    !Enemy.Slots.Any(slot => slot?.Definition.Id == candidate.Id))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Before advancing to the next technology tier the AI must have finished
+    /// at least one building unlocked by the previous tier. This keeps each age
+    /// populated with its own units instead of banking through the whole chain.
+    /// </summary>
+    private bool TechResearchRosterReady
+    {
+        get
+        {
+            if (!IsTechModeEnabled)
+            {
+                return true;
+            }
+
+            var next = GetNextTechUpgrade(Enemy);
+            if (next is null)
+            {
+                return false;
+            }
+
+            if (next.GrantsTechLevel < 2)
+            {
+                return true;
+            }
+
+            var requiredTier = next.GrantsTechLevel - 1;
+            return Enemy.Slots.Any(slot => slot is { IsUnderConstruction: false } &&
+                                            slot.Definition.SpawnUnitId is not null &&
+                                            slot.Definition.RequiredTechLevel == requiredTier);
+        }
+    }
+
+    private bool HasCurrentTechTierProducer() =>
+        Enemy.TechLevel >= 1 &&
+        Enemy.Slots.Any(slot => slot?.Definition.SpawnUnitId is not null &&
+                                slot.Definition.RequiredTechLevel >= Enemy.TechLevel);
+
+    /// <summary>
+    /// In tech-limited mode, once the AI reaches age 2 or later it first
+    /// upgrades an existing producer into a unit of the current age before
+    /// opening more roots. Without this rule the root plan keeps spending on
+    /// older buildings (including upgrade bases) and the age's units never
+    /// reach the field in short games. Only zero-lumber upgrades qualify so the
+    /// AI does not bank for a legendary tier-3 building while its army idles.
+    /// </summary>
+    private ProductionAiDecision? ChooseTechTierUpgrade(bool onlyAffordable)
+    {
+        if (!IsTechModeEnabled || Enemy.TechLevel < 2 || HasCurrentTechTierProducer())
+        {
+            return null;
+        }
+
+        foreach (var upgradeId in ProductionAiUpgradeOrder())
+        {
+            if (upgradeId is null)
+            {
+                continue;
+            }
+
+            var upgrade = _data.GetBuilding(upgradeId);
+            if (upgrade.RequiredTechLevel != Enemy.TechLevel || upgrade.LumberCost > 0)
+            {
+                continue;
+            }
+
+            var sourceId = upgrade.PreviousBuildingId!;
+            var completed = Enemy.Slots
+                .Select((slot, index) => (Slot: slot, Index: index))
+                .FirstOrDefault(item => item.Slot is { IsUnderConstruction: false } &&
+                                        item.Slot.Definition.Id == sourceId);
+            if (completed.Slot is null)
+            {
+                continue;
+            }
+
+            if (onlyAffordable && !CanAfford(Enemy, upgrade))
+            {
+                continue;
+            }
+
+            return new ProductionAiDecision(
+                upgrade,
+                completed.Index,
+                IsUpgrade: true,
+                NeedsFoodPurchase: false);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Research gets priority over construction once the opening two producers
+    /// exist, but only when it is actually affordable. No gold is reserved for
+    /// research: the AI keeps buying every affordable unlocked plan entry just
+    /// like in the default (tech-off) mode, and only banks gold for the next
+    /// research step after all unlocked plan entries have been built.
+    /// </summary>
+    private bool TechOpeningComplete =>
+        !IsTechModeEnabled || ProductionAiProducerCount() >= TechOpeningProducerTarget;
+
     private bool IsTechLocked(BuildingDefinition definition)
     {
         var production = _enemySlice.ProductionRules;
@@ -123,28 +269,73 @@ public sealed partial class BattleSimulation
         faction.FoodPurchases++;
     }
 
+    /// <summary>
+    /// While the next research step is age 2 and already unlocked (opening
+    /// complete and roster ready), the AI banks toward it instead of buying
+    /// cheap older upgrades one at a time (Orc h02U repeatedly siphoned the
+    /// 130 gold and pushed age 2 back by ~50 seconds).
+    /// </summary>
+    private bool SavingForTech2()
+    {
+        if (!IsTechModeEnabled || !TechOpeningComplete || !TechResearchRosterReady ||
+            Enemy.TechStructure is { IsBusy: true })
+        {
+            return false;
+        }
+
+        var next = GetNextTechUpgrade(Enemy);
+        return next is { GrantsTechLevel: 2 } &&
+               (Enemy.Gold < next.GoldCost || Enemy.Lumber < next.LumberCost);
+    }
+
     private ProductionAiDecision? ChooseProductionAiAction(bool onlyAffordable = false)
     {
+        if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer())
+        {
+            var tierUpgrade = ChooseTechTierUpgrade(onlyAffordable);
+            if (tierUpgrade is not null)
+            {
+                return tierUpgrade;
+            }
+
+            if (ChooseTechTierUpgrade(onlyAffordable: false) is not null)
+            {
+                // A current-age upgrade is reachable but not affordable yet:
+                // bank toward it instead of spending on roots or older upgrades.
+                return null;
+            }
+        }
+
         var emptySlotCount = Enemy.Slots.Count(slot => slot is null);
         if (emptySlotCount > 0)
         {
             if (!onlyAffordable)
             {
-                if (_productionAiRemainingRoots.Count > 0)
+                for (var index = 0; index < _productionAiRemainingRoots.Count; index++)
                 {
-                    var planned = CreateProductionAiRootDecision(
-                        _data.GetBuilding(_productionAiRemainingRoots[0]), 0);
+                    var candidate = _data.GetBuilding(_productionAiRemainingRoots[index]);
+                    if (IsTechModeBlockedBasicRoot(candidate))
+                    {
+                        continue;
+                    }
+
+                    var planned = CreateProductionAiRootDecision(candidate, index);
                     if (planned is not null)
                     {
                         return planned;
                     }
                 }
-                else
+
+                if (_productionAiRemainingRoots.Count == 0)
                 {
-                    var fallback = CreateProductionAiRootDecision(_data.GetBuilding(ProductionAiFallbackRootId), null);
-                    if (fallback is not null)
+                    var fallbackDefinition = _data.GetBuilding(ProductionAiFallbackRootId);
+                    if (!IsTechModeBlockedBasicRoot(fallbackDefinition))
                     {
-                        return fallback;
+                        var fallback = CreateProductionAiRootDecision(fallbackDefinition, null);
+                        if (fallback is not null)
+                        {
+                            return fallback;
+                        }
                     }
                 }
             }
@@ -158,7 +349,8 @@ public sealed partial class BattleSimulation
                 {
                     var candidate = _data.GetBuilding(_productionAiRemainingRoots[index]);
                     var needsFood = candidate.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-                    if (needsFood || !CanAfford(Enemy, candidate) || IsTechLocked(candidate))
+                    if (needsFood || !CanAfford(Enemy, candidate) || IsTechLocked(candidate) ||
+                        IsTechModeBlockedBasicRoot(candidate))
                     {
                         continue;
                     }
@@ -173,7 +365,8 @@ public sealed partial class BattleSimulation
                 if (_productionAiRemainingRoots.Count == 0)
                 {
                     var fallback = _data.GetBuilding(ProductionAiFallbackRootId);
-                    if (CanAfford(Enemy, fallback) && !IsTechLocked(fallback))
+                    if (CanAfford(Enemy, fallback) && !IsTechLocked(fallback) &&
+                        !IsTechModeBlockedBasicRoot(fallback))
                     {
                         var affordable = CreateProductionAiRootDecision(fallback, null);
                         if (affordable is not null)
@@ -183,6 +376,11 @@ public sealed partial class BattleSimulation
                     }
                 }
             }
+        }
+
+        if (onlyAffordable && SavingForTech2())
+        {
+            return null;
         }
 
         foreach (var upgradeId in ProductionAiUpgradeOrder())
@@ -315,8 +513,13 @@ public sealed partial class BattleSimulation
         // RunProductionAi only buys food while keeping a >1000 gold buffer;
         // below that a food-gated legendary is treated as waiting so other
         // affordable plan entries can still be built meanwhile.
-        return !decision.NeedsFoodPurchase ||
-               (Enemy.Gold > FoodPurchaseCost && Enemy.FoodPurchases < FoodPurchaseLimit);
+        if (decision.NeedsFoodPurchase)
+        {
+            return Enemy.Gold > FoodPurchaseCost &&
+                   Enemy.FoodPurchases < FoodPurchaseLimit;
+        }
+
+        return true;
     }
 
     private int? FirstEmptyProductionAiSlot()
@@ -425,7 +628,9 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if ((definition.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap) || IsTechLocked(definition))
+            if ((definition.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap) ||
+                IsTechLocked(definition) ||
+                IsTechModeBlockedBasicRoot(definition))
             {
                 continue;
             }
@@ -440,7 +645,8 @@ public sealed partial class BattleSimulation
         if (_productionAiRemainingRoots.Count == 0 && emptySlotCount > 0)
         {
             var fallback = _data.GetBuilding(ProductionAiFallbackRootId);
-            if (fallback.LumberCost <= Enemy.Lumber && !fallback.IsLegendary && !IsTechLocked(fallback))
+            if (fallback.LumberCost <= Enemy.Lumber && !fallback.IsLegendary &&
+                !IsTechLocked(fallback) && !IsTechModeBlockedBasicRoot(fallback))
             {
                 var decision = CreateProductionAiRootDecision(fallback, null);
                 if (decision is not null)
@@ -493,9 +699,33 @@ public sealed partial class BattleSimulation
     {
         var emptySlotCount = Enemy.Slots.Count(slot => slot is null);
         var empty = emptySlotCount > 0;
+        var phase = empty ? AiEconomyPhase.Opening : AiEconomyPhase.Growth;
         var decision = ChooseProductionAiAction();
         if (decision is null)
         {
+            // Age 2+ banking toward a current-age producer upgrade is not a
+            // research wait: report the target building as the next step so
+            // the HUD does not mislabel it as "科技研究".
+            if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer() &&
+                ChooseTechTierUpgrade(onlyAffordable: false) is { } bankedTierUpgrade)
+            {
+                return new AiActionStatus(
+                    phase,
+                    bankedTierUpgrade.Definition.Id,
+                    WaitingForResources: true);
+            }
+
+            if (IsTechModeEnabled &&
+                (GetNextTechUpgrade(Enemy) is not null || Enemy.TechStructure is { IsBusy: true }))
+            {
+                return new AiActionStatus(
+                    phase,
+                    null,
+                    Enemy.TechStructure is not { IsBusy: true },
+                    null,
+                    SavingForTechnology: true);
+            }
+
             return new AiActionStatus(AiEconomyPhase.Complete, null, false);
         }
 
@@ -518,6 +748,19 @@ public sealed partial class BattleSimulation
                 {
                     decision = upcoming;
                 }
+                else if (IsTechLocked(decision.Definition) &&
+                         (GetNextTechUpgrade(Enemy) is not null ||
+                          Enemy.TechStructure is { IsBusy: true }))
+                {
+                    // Every remaining plan entry waits on the next research
+                    // step: report that saving instead of naming a locked building.
+                    return new AiActionStatus(
+                        phase,
+                        null,
+                        Enemy.TechStructure is not { IsBusy: true },
+                        null,
+                        SavingForTechnology: true);
+                }
             }
         }
 
@@ -525,7 +768,7 @@ public sealed partial class BattleSimulation
             ? DefaultLaneForSlot(slot)
             : null;
         return new AiActionStatus(
-            empty ? AiEconomyPhase.Opening : AiEconomyPhase.Growth,
+            phase,
             decision.Definition.Id,
             waiting,
             lane);

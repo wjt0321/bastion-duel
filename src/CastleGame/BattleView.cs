@@ -164,6 +164,16 @@ public static class UiLayout
             "h05M" => UiKit.ActionFamily.FireMage,
             "h05L" => UiKit.ActionFamily.Army,
             "h09T" or "h069" => UiKit.ActionFamily.Support,
+            // Orc chains: warrior hall, kodo fork, shaman tent, troll hut,
+            // falcon camp, siege factory and spirit hall keep the same
+            // colour-per-upgrade-line language as the other three races.
+            "h029" or "h02U" or "h031" => UiKit.ActionFamily.Army,
+            "h02K" or "h092" or "h035" => UiKit.ActionFamily.Rifle,
+            "h02B" or "h02J" => UiKit.ActionFamily.Church,
+            "h02H" or "h05E" => UiKit.ActionFamily.Griffin,
+            "h02P" => UiKit.ActionFamily.FireMage,
+            "h02I" => UiKit.ActionFamily.WeaponLab,
+            "o000" => UiKit.ActionFamily.ArcaneSanctum,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -270,6 +280,14 @@ public partial class BattleView : Control
     private static readonly Color NuclearHot = Color.FromHtml("#fff3bd");
     private static readonly Color BurnMarker = Color.FromHtml("#ff9a3c");
     private static readonly Color StunMarker = Color.FromHtml("#ffe08a");
+    private static readonly Color ManaBlue = Color.FromHtml("#3fa9ff");
+    private static readonly Color InnerFireRing = Color.FromHtml("#ffd36a");
+    private static readonly Color AutoHealColor = Color.FromHtml("#86e6a2");
+    private static readonly Color HealWardColor = Color.FromHtml("#6fdc95");
+    private static readonly Color HexWardColor = Color.FromHtml("#b98cff");
+    private static readonly Color VoodooRing = Color.FromHtml("#c58bff");
+    private static readonly Color BerserkRing = Color.FromHtml("#ff7b54");
+    private static readonly Color GroundingRing = Color.FromHtml("#63d7c0");
     private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
     private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
     private static readonly Color SpawnShieldRing = new(0.55f, 0.9f, 1f, 0.9f);
@@ -350,6 +368,9 @@ public partial class BattleView : Control
         DrawCastle(sim, FactionId.Enemy, font);
         DrawLaneLabel(sim, font);
 
+        // Wards sit behind building cards and the top/bottom HUD so their
+        // large 650–700 range ellipses never paint over UI chrome.
+        DrawActiveWards(sim, font);
         DrawBuildZones(sim, font);
         for (var index = 0; index < sim.Player.Slots.Count; index++)
         {
@@ -384,6 +405,7 @@ public partial class BattleView : Control
         }
 
         DrawAttackEffects(sim);
+        DrawAbilityEffects(sim, font);
         DrawProjectiles(sim);
         DrawNuclearEffects(sim, font);
     }
@@ -883,12 +905,6 @@ public partial class BattleView : Control
         }
 
         var status = sim.GetAiStatus();
-        if (status.NextBuildingId is null)
-        {
-            return $"{baseLabel} · 计划已完成";
-        }
-
-        var next = sim.Data.GetBuilding(status.NextBuildingId);
         var phase = status.Phase switch
         {
             AiEconomyPhase.Opening => "前期",
@@ -896,6 +912,29 @@ public partial class BattleView : Control
             AiEconomyPhase.Late => "后期",
             _ => string.Empty,
         };
+        if (status.SavingForTechnology)
+        {
+            if (sim.Enemy.TechStructure is { IsBusy: true })
+            {
+                return ZhHans.Simplify($"{baseLabel} · {phase} · 科技研究中");
+            }
+
+            var techLabel = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：科技研究");
+            if (!status.WaitingForResources)
+            {
+                return techLabel;
+            }
+
+            color = InvulnerableText;
+            return $"{techLabel} · 等待资源";
+        }
+
+        if (status.NextBuildingId is null)
+        {
+            return $"{baseLabel} · 计划已完成";
+        }
+
+        var next = sim.Data.GetBuilding(status.NextBuildingId);
         var label = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：{next.Name}");
         if (!status.WaitingForResources)
         {
@@ -1443,8 +1482,232 @@ public partial class BattleView : Control
             DrawRect(new Rect2(barX, barY, barWidth * fraction, barHeight), HealthColor(fraction));
             DrawRect(new Rect2(barX, barY, barWidth, barHeight), BarBorder, false, 1f);
 
+            if (unit.MaxMana > 0)
+            {
+                const float manaHeight = 3f;
+                var manaY = barY + barHeight + 1.5f;
+                var manaWidth = barWidth * (float)Math.Clamp(unit.Mana / unit.MaxMana, 0.0, 1.0);
+                DrawRect(new Rect2(barX, manaY, barWidth, manaHeight), BarBackground);
+                if (manaWidth > 0.2f)
+                {
+                    DrawRect(new Rect2(barX, manaY, manaWidth, manaHeight), ManaBlue);
+                }
+
+                DrawRect(new Rect2(barX, manaY, barWidth, manaHeight), BarBorder, false, 1f);
+            }
+
+            if (sim.IsGrounded(unit))
+            {
+                DrawGroundedNet(center, radius + 2f, Fade(GroundingRing, 0.85f));
+            }
+
+            DrawUnitAbilityMarkers(sim, unit, center, radius);
             DrawUnitStatuses(sim, unit, center, radius);
         }
+    }
+
+    private void DrawUnitAbilityMarkers(BattleSimulation sim, UnitState unit, Vector2 center, float radius)
+    {
+        if (sim.HasInnerFireBlessing(unit.InstanceId))
+        {
+            DrawArc(center, radius + 9f, 0f, Mathf.Tau, 36, InnerFireRing, 2.2f, true);
+            DrawArc(center, radius + 12.5f, 0f, Mathf.Tau, 36, Fade(InnerFireRing, 0.32f), 1.4f, true);
+        }
+
+        if (sim.IsBerserkActive(unit))
+        {
+            var pulse = 0.7f + 0.3f * MathF.Sin((float)(sim.ElapsedSeconds * 12.0));
+            DrawArc(center, radius + 11f, 0f, Mathf.Tau, 36, Fade(BerserkRing, 0.95f), 2.6f, true);
+            DrawArc(center, radius + 14f + pulse * 2.5f, 0f, Mathf.Tau, 36, Fade(BerserkRing, 0.35f), 1.5f, true);
+        }
+
+        if (sim.IsVoodooHexed(unit.InstanceId))
+        {
+            for (var segment = 0; segment < 6; segment++)
+            {
+                var start = segment * MathF.Tau / 6f;
+                DrawArc(center, radius + 8f, start, start + MathF.Tau / 12f, 8, VoodooRing, 2.2f, true);
+            }
+        }
+    }
+
+    private void DrawGroundedNet(Vector2 center, float radius, Color color)
+    {
+        for (var index = 0; index < 4; index++)
+        {
+            var angle = MathF.PI * 0.25f + index * MathF.PI * 0.25f;
+            var dx = MathF.Cos(angle) * radius;
+            var dy = MathF.Sin(angle) * radius;
+            DrawLine(
+                center - new Vector2(dx, dy),
+                center + new Vector2(dx, dy),
+                color,
+                1.8f);
+        }
+
+        DrawArc(center, radius + 3f, 0f, Mathf.Tau, 32, Fade(color, 0.65f), 1.8f, true);
+    }
+
+    private void DrawActiveWards(BattleSimulation sim, Font font)
+    {
+        foreach (var ward in sim.ActiveOrcWards)
+        {
+            var center = UiLayout.WorldPoint(ward.X, ward.Y);
+            var totalTicks = Math.Max(1L, ward.ExpiresAtTick - ward.CreatedAtTick);
+            var remaining = Math.Clamp(
+                (float)(ward.ExpiresAtTick - sim.Tick) / totalTicks,
+                0f,
+                1f);
+            var color = ward.IsHex ? HexWardColor : HealWardColor;
+            var outerX = (float)ward.OuterRadius * UiLayout.WorldScaleX;
+            var outerY = (float)ward.OuterRadius;
+            DrawEllipseDisc(center, outerX, outerY, Fade(color, 0.055f + 0.035f * remaining));
+            DrawEllipseArc(
+                center,
+                outerX,
+                outerY,
+                Fade(color, 0.35f + 0.4f * remaining),
+                2.4f,
+                96);
+            if (ward.IsHex && Math.Abs(ward.Radius - ward.OuterRadius) > 1.0)
+            {
+                DrawEllipseArc(
+                    center,
+                    (float)ward.Radius * UiLayout.WorldScaleX,
+                    (float)ward.Radius,
+                    Fade(HexWardColor, 0.28f),
+                    1.4f,
+                    96);
+            }
+
+            var label = ward.IsHex ? "妖风结界" : "治疗结界";
+            var labelPosition = new Vector2(
+                Math.Clamp(center.X, 90f, UiLayout.Width - 90f),
+                Math.Clamp(center.Y - 16f, LaneTop + 8f, LaneBottom - 22f));
+            DrawAbilityLabel(
+                font,
+                label,
+                labelPosition,
+                Fade(color, 0.55f + 0.35f * remaining));
+        }
+    }
+
+    private void DrawAbilityEffects(BattleSimulation sim, Font font)
+    {
+        const float lifetime = 1.8f;
+        foreach (var fx in sim.RecentAbilityFx)
+        {
+            var age = MathF.Max(0f, (sim.Tick - fx.Tick) * (float)SimConstants.SecondsPerTick);
+            if (age > lifetime)
+            {
+                continue;
+            }
+
+            var progress = Math.Clamp(age / lifetime, 0f, 1f);
+            var alpha = 1f - progress * progress;
+            var from = UiLayout.WorldPoint(fx.FromX, fx.FromY);
+            var to = UiLayout.WorldPoint(fx.ToX, fx.ToY);
+            var (color, label) = fx.Kind switch
+            {
+                AbilityFxKind.InnerFire => (InnerFireRing, "心灵之火"),
+                AbilityFxKind.AutoHeal => (AutoHealColor, "治疗"),
+                AbilityFxKind.HealWard => (HealWardColor, "治疗结界"),
+                AbilityFxKind.HexWard => (HexWardColor, "妖风结界"),
+                AbilityFxKind.VoodooHex => (VoodooRing, "妖术"),
+                AbilityFxKind.Berserk => (BerserkRing, "狂暴"),
+                AbilityFxKind.Grounding => (GroundingRing, "天罗地网"),
+                _ => (BrightText, string.Empty),
+            };
+
+            switch (fx.Kind)
+            {
+                case AbilityFxKind.HealWard:
+                case AbilityFxKind.HexWard:
+                {
+                    // The persistent ward label is painted once by
+                    // DrawActiveWards; this burst only marks the cast point
+                    // so the two ward names never duplicate on the cast tick.
+                    var burst = 26f + progress * 56f;
+                    DrawArc(to, burst, 0f, Mathf.Tau, 36, Fade(color, 0.9f * alpha), 3f, true);
+                    DrawArc(to, burst * 0.62f, 0f, Mathf.Tau, 28, Fade(color, 0.5f * alpha), 2f, true);
+                    break;
+                }
+                case AbilityFxKind.InnerFire:
+                case AbilityFxKind.AutoHeal:
+                case AbilityFxKind.Grounding:
+                {
+                    if ((to - from).Length() > 2f)
+                    {
+                        DrawLine(from, to, Fade(color, 0.25f * alpha), 9f);
+                        DrawLine(from, to, Fade(color, 0.9f * alpha), 2.6f);
+                    }
+
+                    var targetRing = 20f + progress * 34f;
+                    DrawArc(to, targetRing, 0f, Mathf.Tau, 32, Fade(color, 0.9f * alpha), 3f, true);
+                    if (fx.Kind == AbilityFxKind.Grounding)
+                    {
+                        DrawGroundedNet(to, targetRing * 0.95f, Fade(color, alpha));
+                    }
+
+                    DrawAbilityLabel(
+                        font,
+                        label,
+                        to + new Vector2(0f, -58f - progress * 20f),
+                        Fade(color, alpha));
+                    break;
+                }
+                case AbilityFxKind.VoodooHex:
+                {
+                    var radiusX = MathF.Max(28f, (float)fx.Radius * UiLayout.WorldScaleX) * (0.55f + 0.45f * progress);
+                    var radiusY = MathF.Max(28f, (float)fx.Radius) * (0.55f + 0.45f * progress);
+                    DrawEllipseDisc(to, radiusX, radiusY, Fade(color, 0.07f * alpha));
+                    DrawEllipseArc(to, radiusX, radiusY, Fade(color, 0.8f * alpha), 2.8f, 64);
+                    DrawAbilityLabel(
+                        font,
+                        label,
+                        to + new Vector2(0f, -58f - progress * 18f),
+                        Fade(color, alpha));
+                    break;
+                }
+                case AbilityFxKind.Berserk:
+                {
+                    var burst = 24f + progress * 40f;
+                    DrawArc(to, burst, 0f, Mathf.Tau, 32, Fade(color, 0.95f * alpha), 3.4f, true);
+                    for (var index = 0; index < 6; index++)
+                    {
+                        var ray = index * MathF.Tau / 6f + progress * 0.8f;
+                        var direction = new Vector2(MathF.Cos(ray), MathF.Sin(ray));
+                        DrawLine(
+                            to + direction * (burst * 0.55f),
+                            to + direction * (burst * 1.15f),
+                            Fade(color, 0.8f * alpha),
+                            2.2f);
+                    }
+
+                    DrawAbilityLabel(
+                        font,
+                        label,
+                        to + new Vector2(0f, -54f - progress * 20f),
+                        Fade(color, alpha));
+                    break;
+                }
+            }
+        }
+    }
+
+    private void DrawAbilityLabel(Font font, string text, Vector2 position, Color color)
+    {
+        const float width = 150f;
+        var origin = new Vector2(position.X - width * 0.5f, position.Y);
+        DrawString(
+            font,
+            origin + new Vector2(0f, 1.5f),
+            text,
+            HorizontalAlignment.Center,
+            width,
+            15,
+            new Color(0f, 0f, 0f, color.A * 0.78f));
+        DrawString(font, origin, text, HorizontalAlignment.Center, width, 15, color);
     }
 
     private void DrawAuraPlaceholders(UnitState unit, Vector2 center, float radius)
@@ -2040,6 +2303,20 @@ public partial class BattleView : Control
             "h06S" => ("重", 22f),
             "h002" => ("战", 26f),
             "h01H" => ("磁", 21f),
+            // Orc roster badges.
+            "o002" => ("战", 18f),
+            "o004" => ("进", 19f),
+            "o005" => ("斧", 24f),
+            "o003" => ("萨", 19f),
+            "h06U" => ("古", 28f),
+            "o007" => ("科", 20f),
+            "o00B" => ("破", 20f),
+            "o008" => ("攻", 20f),
+            "n00V" => ("猎", 19f),
+            "n01O" => ("森", 26f),
+            "o009" => ("鹰", 20f),
+            "o001" => ("车", 21f),
+            "o00E" => ("魂", 21f),
             _ => ("?", 18f),
         };
 

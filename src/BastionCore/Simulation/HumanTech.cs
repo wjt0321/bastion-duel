@@ -57,7 +57,7 @@ public sealed partial class BattleSimulation
     {
         if (!SliceOf(faction.Id).IsProduction || !IsTechModeEnabled)
         {
-            message = "科技模式未开启；普通模式已预解锁科技1–3级。";
+            message = "科技限制未开启（全兵种免研究）；普通模式已预解锁科技1–3级。";
             return false;
         }
 

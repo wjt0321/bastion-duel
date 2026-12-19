@@ -24,7 +24,18 @@ public sealed record InnerFireRule(
     double HpRegenPerSecond,
     double CooldownSeconds,
     double Range,
-    double DurationSeconds);
+    double DurationSeconds)
+{
+    /// <summary>
+    /// Ainf DataA outgoing damage bonus (orc A02M = 0.33 → +33%). Human
+    /// A03I/A03M leave DataA blank, so their bonus stays zero.
+    /// </summary>
+    public double BonusDamageFactor { get; init; }
+    /// <summary>Ainf ManaCost (orc A02M = 35; human A03I/A03M blank → 0).</summary>
+    public double ManaCost { get; init; }
+    /// <summary>Ainf Targets (canonical list; empty = every target type).</summary>
+    public IReadOnlyList<string> Targets { get; init; } = Array.Empty<string>();
+}
 
 public sealed record ResurrectRule(
     string AbilityId,
@@ -44,7 +55,32 @@ public sealed record MagicBurstRule(
 public sealed record RangedDamageAuraRule(
     string AbilityId,
     double Radius,
-    double BonusFraction);
+    double BonusFraction)
+{
+    /// <summary>AEar DataB=1: the aura also boosts friendly melee units (orc A035).</summary>
+    public bool AffectsMelee { get; init; }
+    /// <summary>AEar DataC=1: the aura boosts friendly ranged units (human A0BR).</summary>
+    public bool AffectsRanged { get; init; } = true;
+}
+
+/// <summary>
+/// Gul'dan A095 ward cast materialized from canonical ANpa cooldown/mana/range
+/// plus the explicit orc_rules.ward_cast numbers (o00F/o00G are not in the
+/// canonical units projection).
+/// </summary>
+public sealed record WardCastRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double HexWardDurationSeconds,
+    double HexWardDamagePerSecond,
+    double HexWardDamageRadius,
+    double HexWardSlowRadius,
+    double HexWardSlowFactor,
+    double HealWardDurationSeconds,
+    double HealWardRadius,
+    double HealWardPercentPerSecond);
 
 public sealed record ManaRegenAuraRule(string AbilityId, double ManaPerSecond);
 
@@ -65,6 +101,7 @@ public sealed record ProductionUnitAbilities(
 {
     public ScriptedCastRule? ScriptedCast { get; init; }
     public GrenadeRule? Grenade { get; init; }
+    public WardCastRule? WardCast { get; init; }
 
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
@@ -80,6 +117,7 @@ public static class ProductionAbilityLoader
         var builders = new Dictionary<string, Builder>(StringComparer.Ordinal);
         var usedScriptedCasts = new HashSet<string>(StringComparer.Ordinal);
         var usedGrenades = new HashSet<string>(StringComparer.Ordinal);
+        var usedWardCasts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
             if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab") ||
@@ -123,13 +161,32 @@ public static class ProductionAbilityLoader
                         };
                         break;
                     case "Ainf":
+                        var bonusDamageFactor = GameDataLoader.OptionalNumericData(level, "A") ?? 0.0;
+                        if (!double.IsFinite(bonusDamageFactor) || bonusDamageFactor < 0 || bonusDamageFactor > 10)
+                        {
+                            throw new InvalidDataException(
+                                $"Production ability '{dto.Id}' has invalid DataA damage bonus {bonusDamageFactor}.");
+                        }
+
+                        var innerFireManaCost = level.ManaCost ?? 0.0;
+                        if (!double.IsFinite(innerFireManaCost) || innerFireManaCost < 0)
+                        {
+                            throw new InvalidDataException(
+                                $"Production ability '{dto.Id}' has invalid ManaCost {innerFireManaCost}.");
+                        }
+
                         builder.InnerFire = new InnerFireRule(
                             dto.Id,
                             (int)RequiredRange(level, "B", 0.0, 10000.0, dto.Id),
                             RequiredRange(level, "D", 0.0, 10000.0, dto.Id),
                             RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
                             RequiredPositive(level.Range, "Range", dto.Id),
-                            RequiredPositive(level.Duration, "Duration", dto.Id));
+                            RequiredPositive(level.Duration, "Duration", dto.Id))
+                        {
+                            BonusDamageFactor = bonusDamageFactor,
+                            ManaCost = innerFireManaCost,
+                            Targets = NormalizeTargets(level.Targets),
+                        };
                         break;
                     case "AHre":
                         builder.Resurrect = new ResurrectRule(
@@ -148,9 +205,36 @@ public static class ProductionAbilityLoader
                             break;
                         }
 
+                        if (production.OrcRules?.WardCast is { } wardCast &&
+                            string.Equals(wardCast.AbilityId, dto.Id, StringComparison.Ordinal))
+                        {
+                            var wardManaCost = level.ManaCost ?? 0.0;
+                            if (!double.IsFinite(wardManaCost) || wardManaCost < 0)
+                            {
+                                throw new InvalidDataException(
+                                    $"Production ability '{dto.Id}' has invalid ManaCost {wardManaCost}.");
+                            }
+
+                            builder.WardCast = new WardCastRule(
+                                dto.Id,
+                                RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                                wardManaCost,
+                                RequiredPositive(level.Range, "Range", dto.Id),
+                                wardCast.HexWardDurationSeconds,
+                                wardCast.HexWardDamagePerSecond,
+                                wardCast.HexWardDamageRadius,
+                                wardCast.HexWardSlowRadius,
+                                wardCast.HexWardSlowFactor,
+                                wardCast.HealWardDurationSeconds,
+                                wardCast.HealWardRadius,
+                                wardCast.HealWardPercentPerSecond);
+                            usedWardCasts.Add(dto.Id);
+                            break;
+                        }
+
                         if (production.ScriptedCasts.TryGetValue(dto.Id, out var scripted))
                         {
-                            if (scripted.TriggeredCode != "AEer")
+                            if (scripted.TriggeredCode is not ("AEer" or "Aens"))
                             {
                                 throw new InvalidDataException(
                                     $"Production scripted cast '{dto.Id}' has unsupported triggered code '{scripted.TriggeredCode}'.");
@@ -170,10 +254,24 @@ public static class ProductionAbilityLoader
                             RequiredPositive(production.MagicBurstDamage, "magic_burst_damage", dto.Id));
                         break;
                     case "AEar":
+                        var dataB = GameDataLoader.OptionalNumericData(level, "B");
+                        var dataC = GameDataLoader.OptionalNumericData(level, "C");
+                        var affectsMelee = dataB is > 0;
+                        var affectsRanged = dataC.HasValue ? dataC.Value > 0 : dataB is null or <= 0;
+                        if (!affectsMelee && !affectsRanged)
+                        {
+                            throw new InvalidDataException(
+                                $"Production ability '{dto.Id}' has neither melee nor ranged aura flag.");
+                        }
+
                         builder.RangedDamageAura = new RangedDamageAuraRule(
                             dto.Id,
                             RequiredPositive(level.Area, "Area", dto.Id),
-                            RequiredRange(level, "A", 0.0, 10.0, dto.Id));
+                            RequiredRange(level, "A", 0.0, 10.0, dto.Id))
+                        {
+                            AffectsMelee = affectsMelee,
+                            AffectsRanged = affectsRanged,
+                        };
                         break;
                     case "AHab":
                         if (level.Targets?.Contains("self", StringComparer.OrdinalIgnoreCase) != true)
@@ -202,6 +300,13 @@ public static class ProductionAbilityLoader
         {
             throw new InvalidDataException(
                 $"Production mechanical grenade '{grenadeRule.AbilityId}' does not match any ANpa ability on this slice's units.");
+        }
+
+        if (production.OrcRules?.WardCast is { } wardRule &&
+            !usedWardCasts.Contains(wardRule.AbilityId))
+        {
+            throw new InvalidDataException(
+                $"Production orc ward cast '{wardRule.AbilityId}' does not match any ANpa ability on this slice's units.");
         }
 
         return new ReadOnlyDictionary<string, ProductionUnitAbilities>(
@@ -248,12 +353,14 @@ public static class ProductionAbilityLoader
         public ManaRegenAuraRule? ManaRegenAura { get; set; }
         public ScriptedCastRule? ScriptedCast { get; set; }
         public GrenadeRule? Grenade { get; set; }
+        public WardCastRule? WardCast { get; set; }
 
         public ProductionUnitAbilities Build() =>
             new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
             {
                 ScriptedCast = ScriptedCast,
                 Grenade = Grenade,
+                WardCast = WardCast,
             };
     }
 }

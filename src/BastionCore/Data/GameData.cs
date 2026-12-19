@@ -452,6 +452,11 @@ public static class GameDataLoader
             presetFiles.Add("mech_production.json");
         }
 
+        if (File.Exists(Path.Combine(dataDirectory, "orc_production.json")))
+        {
+            presetFiles.Add("orc_production.json");
+        }
+
         var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
         var slices = presetFiles
             .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
@@ -1594,6 +1599,7 @@ public static class GameDataLoader
         }
 
         var mechanicalRules = ReadMechanicalRules(dto.MechanicalRules, path);
+        var orcRules = ReadOrcRules(dto.OrcRules, path);
         var exclusiveShopItems = ReadExclusiveShopItems(dto.ExclusiveShopItems, path);
         var gateWave = ReadGateWave(dto.GateWave, path);
         var combatTuning = ReadCombatTuning(dto.CombatTuning, path);
@@ -1627,6 +1633,7 @@ public static class GameDataLoader
             MaxAliveUnits = maxAliveUnits,
             SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(spawnIntervalByBuilding),
             MechanicalRules = mechanicalRules,
+            OrcRules = orcRules,
             ExclusiveShopItems = exclusiveShopItems,
             GateWave = gateWave,
             CombatTuning = combatTuning,
@@ -1735,6 +1742,56 @@ public static class GameDataLoader
             ReadPowerAuraRule(dto.NuclearPlant, "mechanical_rules.nuclear_plant", path),
             ReadShieldGeneratorRule(dto.BlueShield, "mechanical_rules.blue_shield", path),
             ReadShieldGeneratorRule(dto.RedShield, "mechanical_rules.red_shield", path));
+    }
+
+    private static OrcRules? ReadOrcRules(OrcRulesDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        var ward = dto.WardCast;
+        if (ward is null || string.IsNullOrWhiteSpace(ward.AbilityId) ||
+            ward.HexWardDurationSeconds is null || ward.HexWardDamagePerSecond is null ||
+            ward.HexWardDamageRadius is null || ward.HexWardSlowRadius is null ||
+            ward.HexWardSlowFactor is null || ward.HealWardDurationSeconds is null ||
+            ward.HealWardRadius is null || ward.HealWardPercentPerSecond is null)
+        {
+            throw new InvalidDataException($"Production orc_rules.ward_cast is incomplete in {path}.");
+        }
+
+        var slowFactor = ward.HexWardSlowFactor.Value;
+        if (!double.IsFinite(slowFactor) || slowFactor <= 0 || slowFactor >= 1)
+        {
+            throw new InvalidDataException(
+                $"Production orc_rules.ward_cast.hex_ward_slow_factor is invalid in {path}.");
+        }
+
+        var healPercent = RequiredNumber(
+            ward.HealWardPercentPerSecond, "orc_rules.ward_cast.heal_ward_percent_per_second", path, 0, exclusiveMin: true);
+        if (healPercent > 100)
+        {
+            throw new InvalidDataException(
+                $"Production orc_rules.ward_cast.heal_ward_percent_per_second is invalid in {path}.");
+        }
+
+        return new OrcRules(new OrcWardCastRule(
+            ward.AbilityId,
+            RequiredNumber(
+                ward.HexWardDurationSeconds, "orc_rules.ward_cast.hex_ward_duration_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(
+                ward.HexWardDamagePerSecond, "orc_rules.ward_cast.hex_ward_damage_per_second", path, 0, exclusiveMin: true),
+            RequiredNumber(
+                ward.HexWardDamageRadius, "orc_rules.ward_cast.hex_ward_damage_radius", path, 0, exclusiveMin: true),
+            RequiredNumber(
+                ward.HexWardSlowRadius, "orc_rules.ward_cast.hex_ward_slow_radius", path, 0, exclusiveMin: true),
+            slowFactor,
+            RequiredNumber(
+                ward.HealWardDurationSeconds, "orc_rules.ward_cast.heal_ward_duration_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(
+                ward.HealWardRadius, "orc_rules.ward_cast.heal_ward_radius", path, 0, exclusiveMin: true),
+            healPercent));
     }
 
     private static PowerAuraRule ReadPowerAuraRule(PowerAuraDto? dto, string context, string path)
@@ -2514,6 +2571,7 @@ public static class GameDataLoader
         public TechnologyDto? Technology { get; set; }
         public Dictionary<string, ScriptedCastDto>? ScriptedCasts { get; set; }
         public MechanicalRulesDto? MechanicalRules { get; set; }
+        public OrcRulesDto? OrcRules { get; set; }
         public List<ExclusiveShopItemDto>? ExclusiveShopItems { get; set; }
         public GateWaveDto? GateWave { get; set; }
         public CombatTuningDto? CombatTuning { get; set; }
@@ -2530,6 +2588,24 @@ public static class GameDataLoader
         public bool? Enabled { get; set; }
         public double? Radius { get; set; }
         public double? HoldSeconds { get; set; }
+    }
+
+    private sealed class OrcRulesDto
+    {
+        public OrcWardCastDto? WardCast { get; set; }
+    }
+
+    private sealed class OrcWardCastDto
+    {
+        public string? AbilityId { get; set; }
+        public double? HexWardDurationSeconds { get; set; }
+        public double? HexWardDamagePerSecond { get; set; }
+        public double? HexWardDamageRadius { get; set; }
+        public double? HexWardSlowRadius { get; set; }
+        public double? HexWardSlowFactor { get; set; }
+        public double? HealWardDurationSeconds { get; set; }
+        public double? HealWardRadius { get; set; }
+        public double? HealWardPercentPerSecond { get; set; }
     }
 
     private sealed class MechanicalRulesDto

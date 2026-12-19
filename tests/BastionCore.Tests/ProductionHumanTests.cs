@@ -41,7 +41,7 @@ public class ProductionHumanTests
         Assert.Contains(spawned, unit => unit.Id == "h00Y" && unit.Name == "雷霆獅鷲騎士");
         Assert.Contains(spawned, unit => unit.Id == "n005" && unit.Name == "術士");
         Assert.Equal(17, data.Slice.Buildings.Count(id => data.GetBuilding(id).Race == "人類"));
-        Assert.Equal(5000, data.Slice.Castle.MaxHp);
+        Assert.Equal(10000, data.Slice.Castle.MaxHp);
         Assert.False(data.Slice.SpawnImmediatelyOnCompletion);
         Assert.Equal(500, data.Slice.StartingGold);
         Assert.Equal(125, data.Slice.StartingLumber);
@@ -165,8 +165,8 @@ public class ProductionHumanTests
         SimHarness.StepTicks(sim, 5);
         Assert.False(upgrading.IsUnderConstruction);
         Assert.True(upgrading.IsAutoSpawnEnabled);
-        Assert.Equal(450, upgrading.SpawnRemainingTicks);
-        SimHarness.StepTicks(sim, 449);
+        Assert.Equal(275, upgrading.SpawnRemainingTicks);
+        SimHarness.StepTicks(sim, 274);
         Assert.DoesNotContain(sim.Units, unit => unit.Definition.Id == "h03A");
         Assert.Equal(1, upgrading.SpawnRemainingTicks);
         sim.Step();
@@ -480,7 +480,7 @@ public class ProductionHumanTests
         Assert.Equal(new[] { "h0AW", "h0AT", "h0AX", "h0AY" },
             sim.Data.Slice.ProductionRules!.Technology.Chain.Select(step => step.BuildingId));
 
-        var expectedCosts = new[] { (400, 0), (125, 200), (300, 400), (400, 550) };
+        var expectedCosts = new[] { (120, 0), (80, 60), (130, 120), (180, 180) };
         for (var index = 0; index < 4; index++)
         {
             var goldBefore = sim.Player.Gold;

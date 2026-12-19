@@ -20,10 +20,10 @@ public class ProductionAbilityCombatTests
             Assert.True(sim.TryPlayerUpgrade("h038", index, out _));
         }
 
-        // Round 35 paladins use a 22s cycle (complete at 50, first at 600).
-        // Place the three barracks at tick 325 so their 10s-cycle first spawn
+        // Tech-3 church (h038) uses a 14s cycle (complete at 50, first at 400).
+        // Place the three barracks at tick 125 so their 10s-cycle first spawn
         // lands on that same tick, then wait out the 1.5s spawn protection.
-        SimHarness.StepTicks(sim, 300);
+        SimHarness.StepTicks(sim, 100);
         for (var index = 0; index < 3; index++)
         {
             Assert.True(sim.TryPlayerAction("h000", out _));

@@ -29,7 +29,7 @@ public sealed partial class BattleSimulation
         !targets.Contains("organic", StringComparer.OrdinalIgnoreCase) || !candidate.Definition.IsMechanical;
 
     internal static bool AutoHealTargetAllowed(AutoHealRule rule, UnitState ally) =>
-        RuleTargetsType(rule.Targets, ally.Definition.TargetType) && OrganicAllowed(rule.Targets, ally);
+        RuleTargetsType(rule.Targets, ally.EffectiveTargetType) && OrganicAllowed(rule.Targets, ally);
 
     /// <summary>Abfk feedback: burns up to DataA mana and deals DataB x burned as spell damage.</summary>
     private void ApplyManaBurnOnHit(UnitState attacker, UnitState target)
@@ -39,7 +39,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        if (!RuleTargetsType(rule.Targets, target.Definition.TargetType) ||
+        if (!RuleTargetsType(rule.Targets, target.EffectiveTargetType) ||
             target.MaxMana <= 0 || target.Mana <= 0)
         {
             return;
@@ -64,7 +64,7 @@ public sealed partial class BattleSimulation
     {
         foreach (var proc in attacker.Definition.Abilities.AreaProcs)
         {
-            if (!RuleTargetsType(proc.Targets, primaryTarget.Definition.TargetType))
+            if (!RuleTargetsType(proc.Targets, primaryTarget.EffectiveTargetType))
             {
                 continue;
             }
@@ -83,8 +83,8 @@ public sealed partial class BattleSimulation
                     other.Owner == attacker.Owner ||
                     other.Lane != primaryTarget.Lane ||
                     ReferenceEquals(other, primaryTarget) ||
-                    !string.Equals(other.Definition.TargetType, "ground", StringComparison.Ordinal) ||
-                    !RuleTargetsType(proc.Targets, other.Definition.TargetType))
+                    !string.Equals(other.EffectiveTargetType, "ground", StringComparison.Ordinal) ||
+                    !RuleTargetsType(proc.Targets, other.EffectiveTargetType))
                 {
                     continue;
                 }
@@ -140,7 +140,7 @@ public sealed partial class BattleSimulation
                 other.Owner == attacker.Owner ||
                 other.Lane != attacker.Lane ||
                 ReferenceEquals(other, primaryTarget) ||
-                !RuleTargetsType(rule.Targets, other.Definition.TargetType))
+                !RuleTargetsType(rule.Targets, other.EffectiveTargetType))
             {
                 continue;
             }
@@ -174,7 +174,7 @@ public sealed partial class BattleSimulation
             var evaded = false;
             foreach (var evasion in victim.Definition.Abilities.Evasions)
             {
-                if (evasion.AppliesTo(victim.Definition.TargetType) &&
+                if (evasion.AppliesTo(victim.EffectiveTargetType) &&
                     AbilityRules.Evades(evasion.EvasionChance * 100.0, ref _rng))
                 {
                     evaded = true;
@@ -233,7 +233,7 @@ public sealed partial class BattleSimulation
                     other.Owner == attacker.Owner ||
                     other.Lane != primaryTarget.Lane ||
                     used.Contains(other.InstanceId) ||
-                    !attack.Targets.Contains(other.Definition.TargetType, StringComparer.OrdinalIgnoreCase))
+                    !attack.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -280,7 +280,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        if (!RuleTargetsType(rule.Targets, target.Definition.TargetType) ||
+        if (!RuleTargetsType(rule.Targets, target.EffectiveTargetType) ||
             !OrganicAllowed(rule.Targets, target))
         {
             return;
@@ -361,8 +361,8 @@ public sealed partial class BattleSimulation
             if (!other.IsAlive ||
                 other.Owner == caster.Owner ||
                 other.Lane != caster.Lane ||
-                other.IsStealthed ||
-                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType) ||
+                IsHiddenFrom(caster, other) ||
+                !RuleTargetsType(rule.TargetTypes, other.EffectiveTargetType) ||
                 (rule.ExcludeHeroes && other.Definition.IsHero))
             {
                 continue;
@@ -406,14 +406,7 @@ public sealed partial class BattleSimulation
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
         if (rule.MaxTargets <= 1 || rule.Radius <= 0)
         {
-            ApplyEntanglingRoot(
-                caster,
-                primary,
-                rule.TriggeredAbilityId,
-                rule.BuffId,
-                rule.DamagePerSecond,
-                rule.DurationSeconds,
-                rule.HeroDurationSeconds);
+            ApplyScriptedCastEffect(caster, primary, rule);
             return;
         }
 
@@ -424,8 +417,8 @@ public sealed partial class BattleSimulation
             if (!other.IsAlive ||
                 other.Owner == caster.Owner ||
                 other.Lane != caster.Lane ||
-                other.IsStealthed ||
-                !RuleTargetsType(rule.TargetTypes, other.Definition.TargetType) ||
+                IsHiddenFrom(caster, other) ||
+                !RuleTargetsType(rule.TargetTypes, other.EffectiveTargetType) ||
                 (rule.ExcludeHeroes && other.Definition.IsHero))
             {
                 continue;
@@ -449,15 +442,36 @@ public sealed partial class BattleSimulation
         });
         foreach (var (victim, _) in victims.Take(rule.MaxTargets))
         {
-            ApplyEntanglingRoot(
+            ApplyScriptedCastEffect(caster, victim, rule);
+        }
+    }
+
+    /// <summary>
+    /// AEer entangling roots vs Aens ensnare (orc troll hunter A06I): the
+    /// ensnare script roots the air target on the ground without damage.
+    /// </summary>
+    private void ApplyScriptedCastEffect(UnitState caster, UnitState target, ScriptedCastRule rule)
+    {
+        if (string.Equals(rule.TriggeredCode, "Aens", StringComparison.Ordinal))
+        {
+            ApplyGrounded(
                 caster,
-                victim,
+                target,
                 rule.TriggeredAbilityId,
                 rule.BuffId,
-                rule.DamagePerSecond,
                 rule.DurationSeconds,
                 rule.HeroDurationSeconds);
+            return;
         }
+
+        ApplyEntanglingRoot(
+            caster,
+            target,
+            rule.TriggeredAbilityId,
+            rule.BuffId,
+            rule.DamagePerSecond,
+            rule.DurationSeconds,
+            rule.HeroDurationSeconds);
     }
 
     private void TryWindWalk(UnitState unit, WindWalkRule rule)
@@ -523,8 +537,8 @@ public sealed partial class BattleSimulation
             if (!other.IsAlive ||
                 other.Owner == deadUnit.Owner ||
                 other.Lane != deadUnit.Lane ||
-                !string.Equals(other.Definition.TargetType, "ground", StringComparison.Ordinal) ||
-                !RuleTargetsType(targets, other.Definition.TargetType))
+                !string.Equals(other.EffectiveTargetType, "ground", StringComparison.Ordinal) ||
+                !RuleTargetsType(targets, other.EffectiveTargetType))
             {
                 continue;
             }

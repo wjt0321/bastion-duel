@@ -64,6 +64,19 @@ public static class ProductionHudCatalog
         "h069" => "核",
         "h06J" => "蓝",
         "h05R" => "红",
+        "h029" => "战",
+        "h02U" => "进",
+        "h031" => "狂",
+        "h02K" => "科",
+        "h092" => "破",
+        "h035" => "攻",
+        "h02B" => "萨",
+        "h02J" => "降",
+        "h02H" => "巨",
+        "h05E" => "领",
+        "h02P" => "鹰",
+        "h02I" => "工",
+        "o000" => "魂",
         _ => "建",
     };
 
@@ -116,6 +129,19 @@ public static class ProductionHudCatalog
         "h069" => "核电厂 · 强化",
         "h06J" => "蓝盾发电机",
         "h05R" => "红盾发电机",
+        "h029" => "战士 · 暴击",
+        "h02U" => "进阶战士 · 暴击25%",
+        "h031" => "斧王 · 暴击粉碎",
+        "h02K" => "科多 · 近战前排",
+        "h092" => "破法科多 · 魔抗",
+        "h035" => "攻防科多 · 近战光环",
+        "h02B" => "萨满 · 心灵之火",
+        "h02J" => "传说 · 古尔丹",
+        "h02H" => "巨魔猎人 · 狂暴",
+        "h05E" => "巨魔领主 · 天罗",
+        "h02P" => "猎鹰 · 飞行毒矛",
+        "h02I" => "攻城车 · 燃烧炮",
+        "o000" => "灵魂行者 · 收割",
         _ => "建筑",
     };
 
@@ -275,7 +301,7 @@ public static class ProductionHudCatalog
             ? $"{directCount} 项：15 项道具直购 + 财宝箱入口" +
               (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : string.Empty) + " + 至尊爆破法杖信息格"
             : $"{directCount} 项：15 项道具直购" +
-              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : "（夜精靈不含财宝箱）") + " + 至尊爆破法杖信息格";
+              (exclusive.Count > 0 ? $" + {exclusive.Count} 项专属商品" : "（本族不含财宝箱）") + " + 至尊爆破法杖信息格";
         var rows = new List<HudRow>
         {
             new("状态", locked ? LockedStatus(paused) : "可打开（打开期间对局冻结，不补时）"),
@@ -352,7 +378,7 @@ public static class ProductionHudCatalog
     {
         var rows = new List<HudRow>
         {
-            new("科技模式", sim.IsTechModeEnabled ? "开 · 初始封锁，需逐级研究" : "关 · 普通模式（科技1–3级全解锁）"),
+            new("科技限制", sim.IsTechModeEnabled ? "开 · 高级兵需逐级研究" : "关 · 全兵种免研究直接建"),
             new("当前科技", $"{sim.Player.TechLevel}/3"),
         };
         if (sim.IsTechModeEnabled)
@@ -373,7 +399,7 @@ public static class ProductionHudCatalog
         }
         else
         {
-            rows.Add(new HudRow("下一步", "主菜单开启科技模式后可用"));
+            rows.Add(new HudRow("下一步", "当前无需研究；主菜单开启“科技限制”后才可研究"));
         }
 
         rows.Add(new HudRow(
@@ -393,12 +419,12 @@ public static class ProductionHudCatalog
         var sections = new List<HudSection>
         {
             new("科技链", "科技帐篷(400金) → 科技小屋(125金+200木，科技1级) → 科技馆(300金+400木，科技2级) → 科技馆(400金+550木，科技3级)。每级研究时间1秒，不占17项建筑格。"),
-            new("说明", "关闭科技模式时开局即拥有科技1–3级；开启后双方从0级开始，需要先研究科技才能建造/升级有科技要求的建筑。"),
+            new("说明", "科技限制关闭（默认）时开局即拥有科技1–3级，全兵种免研究可直接建造；开启后双方从0级开始，高级兵需研究科技达到对应等级后才能建造/升级。"),
         };
         return new HoverHudContent(
-            "科技研究", sim.IsTechModeEnabled ? $"科技 {sim.Player.TechLevel}/3 · 按 T 推进" : "关闭 · 主菜单可开启科技模式", "科", UiPalette.Blue,
+            "科技研究", sim.IsTechModeEnabled ? $"科技 {sim.Player.TechLevel}/3 · 按 T 推进" : "关闭 · 全兵种免研究", "科", UiPalette.Blue,
             rows, sections,
-            "科技模式开关位于主菜单，开局时确定。",
+            "科技限制开关位于主菜单，开局时确定。",
             ToolHudWidth);
     }
 
@@ -541,6 +567,13 @@ public static class ProductionHudCatalog
         "h05L" => "电磁坦克工厂",
         "h09T" => "发电站",
         "h069" => "核电厂",
+        "h029" or "h02U" or "h031" => "战士大厅线",
+        "h02K" or "h092" or "h035" => "科多农场线",
+        "h02B" or "h02J" => "萨满帐篷线",
+        "h02H" or "h05E" => "巨魔小屋线",
+        "h02P" => "猎鹰族营地",
+        "h02I" => "兽人攻城工厂",
+        "o000" => "兽之魂殿",
         _ => "功能建筑",
     };
 
@@ -639,6 +672,19 @@ public static class ProductionHudCatalog
         "h069" => "功能建筑（不产兵，需科技3级）：180 范围内友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；每 2 秒 50% 概率 252 范围清负面；300 范围友方建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员，400 范围友军建筑与单位每秒回复 2 生命。",
         "h06J" => "功能建筑（不产兵）：每 7 秒为一名随机存活友军附加蓝盾（+2 护甲，抵挡 1 次敌方建筑特殊伤害）。可升级为红盾发电机。",
         "h05R" => "由蓝盾发电机升级。每 7 秒为随机存活友军附加红盾（+4 护甲，抵挡 2 次敌方建筑特殊伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
+        "h029" => "建成后每 10 秒产出 1 名战士（10% 几率 2 倍暴击）；可升级为进阶战士大厅、再升为超级战士大厅。",
+        "h02U" => "由战士大厅升级；每 14 秒产出 1 名进阶战士（25% 几率 2 倍暴击）。可继续升级为超级战士大厅。",
+        "h031" => "进阶战士大厅升级；每 18 秒产出斧王：30% 几率 3 倍暴击、35% 几率粉碎 130 伤害（全额 200／半额 200）、15% 几率闪避。",
+        "h02K" => "建成后每 10 秒产出 1 名科多：高生命近战前排；可升级为破法者科多农场或攻防科多农场（二选一）。",
+        "h092" => "由科多农场升级；每 16 秒产出 1 名抗魔科多骑士：所受法术伤害 ×0.2。",
+        "h035" => "由科多农场升级；每 18 秒产出 1 名攻防科多骑士：900 范围近战友军伤害 +20%，900 范围友军护甲 +3。",
+        "h02B" => "建成后每 10 秒产出 1 名萨满：自动心灵之火（耗 35 蓝、冷却 6 秒、600 范围），为未受增益的友军增加护甲 4、每秒回复 3 生命、伤害 +33%，持续 60 秒。可升级为降神殿。",
+        "h02J" => "由萨满帐篷升级，占 1 食物；每 28 秒产出传说单位古尔丹：妖术攻击、治疗/妖风双结界、700 范围反隐、所受法术伤害 ×0.3 与受击减伤 12。",
+        "h02H" => "建成后每 10 秒产出 1 名巨魔猎人：击杀狂暴 6 秒（攻速 +200%、移速 +25%、受伤 +10%），自动天罗地网网住敌方空中单位。可升级为巨魔领地。",
+        "h05E" => "由巨魔小屋升级；每 28 秒产出森林巨魔领主：800 射程天罗地网、20% 几率 2 倍暴击、15% 几率重击（眩晕 1 秒）、所受法术伤害 ×0.3、每秒回复 8 生命、击杀狂暴 6 秒。",
+        "h02P" => "需科技 1 级；每 10 秒产出 1 名猎鹰狙击手骑士：飞行，毒素攻击每秒 4 点伤害并降低移速/攻速 20%（3 秒，英雄 0.75 秒）。",
+        "h02I" => "需科技 2 级；每 10 秒产出 1 名兽人攻城车：机械单位，超远射程攻城（最小射程 250），不可攻击飞行；命中对 225 范围地面敌人施加燃烧（每秒 48 法术伤害，持续 2.51 秒）。",
+        "o000" => "需科技 1 级；每 10 秒产出 1 名灵魂行者：8% 几率灵魂收割直接击杀目标；攻击烧毁最多 50 法力并造成等量法术伤害。",
         _ => string.Empty,
     };
 
@@ -691,6 +737,19 @@ public static class ProductionHudCatalog
             "h06S" => "防空火箭：每 1 秒向 850 内随机敌方空中单位发射 1 枚（50 法伤）；每击削减目标 24 护甲（最低 5）。",
             "h002" => "传奇；普攻溅射 100/200/250（半额/四分之一）；防空火箭三连装（各 1 秒冷却，每枚 50 法伤）；每击削减目标 28 护甲（最低 5）；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
             "h01H" => "法术伤害 ×0.6；25% 概率净化攻击：清除目标正面增益并减速 30%（4 秒）；600 范围敌方移速/攻速 -12%。",
+            "o002" => "10% 几率暴击 ×2。",
+            "o004" => "25% 几率暴击 ×2。",
+            "o005" => "30% 几率暴击 ×3；35% 几率粉碎：130 伤害（全额 200／半额 200）；15% 几率闪避。",
+            "o003" => "自动心灵之火：耗 35 蓝、冷却 6 秒、600 范围；为未受增益的友军（优先生命比例最低）施加 60 秒增益：护甲 +4、每秒回复 3 生命、伤害 +33%。",
+            "o007" => "无主动技能；高生命近战前排。",
+            "o008" => "900 范围近战友军伤害 +20%；900 范围友军护甲 +3。",
+            "o009" => "飞行；毒素：每秒 4 点伤害，移速/攻速 -20%，持续 3 秒（英雄 0.75 秒）。",
+            "o00B" => "所受法术伤害 ×0.2。",
+            "n00V" => "击杀后狂暴 6 秒（攻速 +200%、移速 +25%、受伤 +10%）；自动天罗地网：600 射程网住最近敌方空中单位 12 秒（英雄 3 秒），落地不可移动并可按地面单位攻击。",
+            "n01O" => "自动天罗地网：800 射程网住最近敌方空中单位 12 秒（英雄 12 秒）；20% 几率暴击 ×2；15% 几率重击（眩晕 1 秒）；所受法术伤害 ×0.3；每秒回复 8 生命；击杀后狂暴 6 秒（攻速 +200%、移速 +25%、受伤 +10%）。",
+            "h06U" => "攻击时对主目标 400 范围有机敌人施放妖术（独立 15 秒冷却）：移速/攻速 -15%、护甲 -2 并每秒受 40 法术伤害，持续 5 秒（英雄 2 秒）；每 15 秒耗 50 蓝、480 内有敌人时召唤治疗结界（10 秒，700 范围非机械友军每秒恢复 2% 最大生命）与妖风结界（8 秒，650 范围每秒 25 法术伤害、700 范围移速/攻速 -25%）；700 范围反隐；所受法术伤害 ×0.3；每次受击减伤 12（最低保留 5）。",
+            "o001" => "机械；超远射程攻城（最小射程 250），不可攻击飞行；分档溅射；命中对 225 范围地面敌人施加燃烧（每秒 48 法术伤害，持续 2.51 秒，英雄 1.01 秒）。",
+            "o00E" => "灵魂收割：8% 几率使目标直接死亡；灵魂吸收：命中烧毁最多 50 法力并造成等量法术伤害。",
             _ => DeriveSkillsLine(unit),
         };
         return $"技能：{skills}";
@@ -828,11 +887,63 @@ public static class ProductionHudCatalog
             parts.Add($"隐身：蓝量≥50自动施放（耗{windWalk.ManaCost:0.#}蓝），破隐首击背刺+{windWalk.BackstabDamage:0}伤害");
         }
 
+        if (abilities.Berserk is { } berserk)
+        {
+            parts.Add($"击杀后狂暴{berserk.DurationSeconds:0.#}秒：攻速+{berserk.AttackSpeedBonus * 100:0.#}%、移速+{berserk.MoveSpeedBonus * 100:0.#}%、受伤+{berserk.DamageTakenBonus * 100:0.#}%");
+        }
+
+        if (abilities.Grounding is { } grounding)
+        {
+            parts.Add($"自动天罗地网：{grounding.Range:0}射程网住最近敌方空中单位{grounding.DurationSeconds:0.#}秒（英雄{grounding.HeroDurationSeconds:0.#}秒），落地不可移动并可按地面单位攻击");
+        }
+
+        if (abilities.Detection is { } detection)
+        {
+            parts.Add($"{detection.Radius:0}范围反隐");
+        }
+
+        if (abilities.HealingAura is { } healingAura && healingAura.HpPerSecond > 0)
+        {
+            parts.Add($"每秒回复{healingAura.HpPerSecond:0.#}生命");
+        }
+
+        if (unit.ProductionAbilities.RangedDamageAura is { } rangedAura)
+        {
+            var scope = rangedAura.AffectsMelee && !rangedAura.AffectsRanged
+                ? "近战友军"
+                : rangedAura.AffectsRanged && !rangedAura.AffectsMelee
+                    ? "远程友军"
+                    : "友军";
+            parts.Add($"{rangedAura.Radius:0}范围{scope}伤害+{rangedAura.BonusFraction * 100:0.#}%");
+        }
+
+        if (abilities.ArmorAura is { } armorAura)
+        {
+            parts.Add($"{armorAura.Radius:0}范围友军护甲+{armorAura.ArmorBonus:0.#}");
+        }
+
+        if (unit.ProductionAbilities.InnerFire is { } innerFire)
+        {
+            var damageText = innerFire.BonusDamageFactor > 0
+                ? $"+伤害{innerFire.BonusDamageFactor * 100:0.#}%"
+                : string.Empty;
+            parts.Add($"自动心灵之火：耗{innerFire.ManaCost:0.#}蓝、冷却{innerFire.CooldownSeconds:0.#}秒，施加{innerFire.DurationSeconds:0.#}秒增益（护甲+{innerFire.ArmorBonus}、每秒回复{innerFire.HpRegenPerSecond:0.#}生命{damageText}）");
+        }
+
+        if (unit.ProductionAbilities.WardCast is { } wardCast)
+        {
+            parts.Add($"结界：每{wardCast.CooldownSeconds:0.#}秒耗{wardCast.ManaCost:0.#}蓝，在{wardCast.Range:0}内有敌人时召唤治疗结界（{wardCast.HealWardDurationSeconds:0.#}秒，{wardCast.HealWardRadius:0}范围非机械友军每秒恢复{wardCast.HealWardPercentPerSecond:0.#}%最大生命）与妖风结界（{wardCast.HexWardDurationSeconds:0.#}秒，{wardCast.HexWardDamageRadius:0}范围每秒{wardCast.HexWardDamagePerSecond:0.#}法术伤害、{wardCast.HexWardSlowRadius:0}范围移速/攻速-{wardCast.HexWardSlowFactor * 100:0.#}%）");
+        }
+
         foreach (var cast in abilities.OnAttackSpells)
         {
             if (cast.TriggeredCode == "AEer")
             {
                 parts.Add($"{cast.ChancePercent:0.#}%几率根须缠绕：{cast.Damage:0.#}伤害/秒，持续{cast.DurationSeconds:0.##}秒");
+            }
+            else if (cast.TriggeredCode == "ANab")
+            {
+                parts.Add($"{cast.ChancePercent:0.#}%几率妖术：目标{cast.Area ?? 0:0}范围有机敌人移速/攻速-{cast.MoveSpeedSlow * 100:0.#}%、护甲-{cast.ArmorReduction:0.#}并每秒{cast.DamagePerSecond:0.#}法术伤害，持续{cast.DurationSeconds ?? 0:0.##}秒（独立{cast.CooldownSeconds:0.#}秒冷却）");
             }
             else if (cast.TriggeredCode == "AOcl")
             {
@@ -852,7 +963,14 @@ public static class ProductionHudCatalog
         if (unit.ProductionAbilities.ScriptedCast is { } scripted)
         {
             var targetText = scripted.MaxTargets > 1 ? $"最多{scripted.MaxTargets}目标" : "单体";
-            parts.Add($"根须缠绕（{targetText}）：耗{scripted.ManaCost:0.#}蓝，{scripted.DamagePerSecond:0.#}伤害/秒，持续{scripted.DurationSeconds:0.##}秒");
+            if (string.Equals(scripted.TriggeredCode, "Aens", StringComparison.Ordinal))
+            {
+                parts.Add($"天罗地网（{targetText}）：耗{scripted.ManaCost:0.#}蓝，{scripted.DurationSeconds:0.##}秒内使空中目标落地定身（英雄{scripted.HeroDurationSeconds:0.##}秒）并按地面单位受击");
+            }
+            else
+            {
+                parts.Add($"根须缠绕（{targetText}）：耗{scripted.ManaCost:0.#}蓝，{scripted.DamagePerSecond:0.#}伤害/秒，持续{scripted.DurationSeconds:0.##}秒");
+            }
         }
 
         if (unit.ProductionAbilities.MagicBurst is { } burst)

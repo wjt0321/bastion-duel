@@ -88,7 +88,7 @@
   "castle": {
     "id": "hcas",
     "name": "主堡",
-    "max_hp": 5000,
+    "max_hp": 10000,
     "armor": 5,
     "armor_type": "fort",
     "hp_regen_per_second": 0.5,
@@ -434,7 +434,7 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 400,
+          "gold_cost": 120,
           "lumber_cost": 0,
           "build_time_seconds": 1,
           "max_hp": 1000,
@@ -444,8 +444,8 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 125,
-          "lumber_cost": 200,
+          "gold_cost": 80,
+          "lumber_cost": 60,
           "build_time_seconds": 1,
           "max_hp": 1250,
           "grants_tech_level": 1
@@ -454,8 +454,8 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 300,
-          "lumber_cost": 400,
+          "gold_cost": 130,
+          "lumber_cost": 120,
           "build_time_seconds": 1,
           "max_hp": 1500,
           "grants_tech_level": 2
@@ -464,8 +464,8 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 400,
-          "lumber_cost": 550,
+          "gold_cost": 180,
+          "lumber_cost": 180,
           "build_time_seconds": 1,
           "max_hp": 1750,
           "grants_tech_level": 3
@@ -479,7 +479,8 @@
     "收入/返木倍率：产兵建筑收入 0.4、返木 1.0；功能建筑收入 0.24、返木 0.0。",
     "机械专属机制全部由 mechanical_rules / exclusive_shop_items 显式给出：手榴弹 A09D（z003）、光环与反应炉/维修技术员（h09T/h069）、蓝盾（h06J）与红盾（h05R）；两张专属商店物品 I0M1 / I0M2 为原创设计。",
     "出兵节奏：7 座基础产兵建筑 10 秒、6 座升级产兵建筑 16–28 秒；单位互伤武器倍率 0.6；新兵出生保护 1.5 秒（静止 materializing）；同时在场上限 16。",
-    "2026-12-19 三族平衡：机械 8 座产兵/升级建筑造价经 building_overrides 下调（h05T 143、h05M 130、h05X 117、h05J 124、h05U 280、h05V 180、h05L 230、h097 320）；单位基础生命与对单位武器伤害 ×0.70；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。"
+    "2026-12-19 三族平衡：机械 8 座产兵/升级建筑造价经 building_overrides 下调（h05T 143、h05M 130、h05X 117、h05J 124、h05U 280、h05V 180、h05L 230、h097 320）；单位基础生命与对单位武器伤害 ×0.70；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。",
+    "2026-12-19 方案 A 科技节奏：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 120/0 → 科技小屋 80/60 → 科技馆(2) 130/120 → 科技馆(3) 180/180。"
   ],
   "building_overrides": {
     "h05T": {
