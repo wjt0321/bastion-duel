@@ -64,7 +64,7 @@ public partial class ItemShopPanel : Control
         content.AddChild(_staffStatus);
         content.AddChild(UiKit.CreateLabel(
             "Boundary",
-            "卷轴选中友军后扣费。法杖和修理之歌在己方半场选点，合成品在最后确认的位置生效。闪电球与法珠首次购买后可免费再用。",
+            "治疗卷轴在战场内选点：半径1000内有存活友军且金币足够才扣150金；\n法杖和修理之歌在己方半场选点，合成品落在最后确认的位置；闪电球与法珠首次购买后可免费再用。",
             17,
             UiPalette.DimText,
             wrap: true,
