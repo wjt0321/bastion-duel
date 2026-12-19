@@ -300,7 +300,7 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 120,
+          "gold_cost": 45,
           "lumber_cost": 0,
           "build_time_seconds": 1.0,
           "max_hp": 1000,
@@ -310,8 +310,8 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 80,
-          "lumber_cost": 60,
+          "gold_cost": 30,
+          "lumber_cost": 20,
           "build_time_seconds": 1.0,
           "max_hp": 1250,
           "grants_tech_level": 1
@@ -320,8 +320,8 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 130,
-          "lumber_cost": 120,
+          "gold_cost": 75,
+          "lumber_cost": 50,
           "build_time_seconds": 1.0,
           "max_hp": 1500,
           "grants_tech_level": 2
@@ -330,8 +330,8 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 180,
-          "lumber_cost": 180,
+          "gold_cost": 85,
+          "lumber_cost": 65,
           "build_time_seconds": 1.0,
           "max_hp": 1750,
           "grants_tech_level": 3
@@ -346,6 +346,38 @@
     "单路中央战线调整：战场逻辑宽 2880（视口 1920×1080 按 X 方向映射显示）、兵线中心 y=548、出兵点 x=270/2610、主堡前沿 x=210/2670；保留上下两张己方建造区（各 716 宽）用于自由布防，所有单位只走中央战线；路权只判定单路（claim_center_x=1440、claim_half_width=700），主导方下一次收入 ×1.05。",
     "2026-12-18 节奏与滚雪球优化：7 座基础产兵建筑出兵间隔 10 秒、单位互伤武器倍率 0.6、新兵出生保护 1.5 秒（保护期内不可选中、不可行动且停在出生位置，配蓝色出生保护光环）、同时在场上限 16（达上限冻结出兵计时）；6 座升级产兵建筑纳入周期覆盖：h039=18、h036=26、h05D=17、h0A1=18、h038=22、h09J=26 秒；units.json 的 20–56 秒规范值不变。",
     "2026-12-19 三族平衡：人族单位基础生命与对单位武器伤害 ×1.02；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。",
-    "2026-12-19 方案 A 科技节奏：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 120/0 → 科技小屋 80/60 → 科技馆(2) 130/120 → 科技馆(3) 180/180；人族升级产兵建筑出兵周期调整为 h039/h05D/h0A1 11 秒、h036/h038/h09J 14 秒。"
-  ]
+    "2026-12-19 方案 A 科技节奏（第二轮）：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 45/0 → 科技小屋 30/20 → 科技馆(2) 75/50 → 科技馆(3) 85/65；科技限制开启时叠加 tech_mode_overrides（人族 T2/T3 产兵建筑造价与人族 T3 出兵周期 13 秒），科技关闭时保持基础数值与出兵周期。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {
+      "h037": {
+        "gold_cost": 160
+      },
+      "h039": {
+        "gold_cost": 115
+      },
+      "h05D": {
+        "gold_cost": 115
+      },
+      "h0A1": {
+        "gold_cost": 105
+      },
+      "h038": {
+        "gold_cost": 140
+      },
+      "h036": {
+        "gold_cost": 360,
+        "lumber_cost": 220
+      },
+      "h09J": {
+        "gold_cost": 360,
+        "lumber_cost": 220
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h036": 13,
+      "h038": 13,
+      "h09J": 13
+    }
+  }
 }

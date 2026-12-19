@@ -470,6 +470,8 @@ public partial class Main : Control
         GetViewport().SetInputAsHandled();
     }
 
+    private GameData HudData => _sim is null ? _gameData : _sim.Data;
+
     private void BuildInterface()
     {
         _battleLayer = new Control
@@ -562,8 +564,8 @@ public partial class Main : Control
                     button,
                     ProductionHudCatalog.EmblemFor(buildingId),
                     UiKit.ActionFamilyAccent(family),
-                    ProductionHudCatalog.CellTitle(_gameData, buildingId, hotkeyLabel),
-                    ProductionHudCatalog.CellSubtitle(_gameData, buildingId),
+                    ProductionHudCatalog.CellTitle(HudData, buildingId, hotkeyLabel),
+                    ProductionHudCatalog.CellSubtitle(HudData, buildingId),
                     14,
                     12,
                     32,
@@ -740,8 +742,8 @@ public partial class Main : Control
                     button,
                     ProductionHudCatalog.EmblemFor(buildingId),
                     UiKit.ActionFamilyAccent(family),
-                    ProductionHudCatalog.CellTitle(_gameData, buildingId, hotkeyLabel),
-                    ProductionHudCatalog.CellSubtitle(_gameData, buildingId),
+                    ProductionHudCatalog.CellTitle(HudData, buildingId, hotkeyLabel),
+                    ProductionHudCatalog.CellSubtitle(HudData, buildingId),
                     14,
                     12,
                     32,
@@ -814,6 +816,9 @@ public partial class Main : Control
         _enableNuclearMode = _menuPanel.NuclearModeEnabled;
         ApplySelectedRaces(_menuPanel.PlayerRace, _menuPanel.EnemyRace);
         ResetBattle();
+        // Rebuild once the fresh simulation exists so tech-mode-only cost
+        // overrides are reflected in the action bar subtitles.
+        BuildActionBar();
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
         _menuPanel.Visible = false;
@@ -2046,7 +2051,7 @@ public partial class Main : Control
                 var recommended = _advice?.BuildingId == action.BuildingId;
                 var pending = _mapInputMode != MapInputMode.None && _pendingBuildingId == action.BuildingId;
                 content = ProductionHudCatalog.BuildBuilding(
-                    _gameData,
+                    _sim.Data,
                     _sim,
                     action.BuildingId,
                     HotkeyLabelForAction(actionIndex),
@@ -2061,7 +2066,7 @@ public partial class Main : Control
         {
             var locked = _paused || _sim.Outcome != BattleOutcome.Ongoing;
             content = ProductionHudCatalog.BuildTool(
-                _gameData,
+                _sim.Data,
                 _sim,
                 toolId,
                 _selectedSlot,

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using BastionDuel.Core.Data;
+using BastionDuel.Core.Simulation;
 using Xunit;
 
 namespace BastionDuel.Core.Tests;
@@ -182,5 +183,43 @@ public class BalanceOverrideTests
         AssertRejected("human_production.json", n => n["building_overrides"] = JsonNode.Parse("""{ "h000": { "build_time_seconds": -0.5 } }"""));
         AssertRejected("human_production.json", n => n["building_overrides"] = JsonNode.Parse("""{ "h000": { "armor_type": "plastic" } }"""));
         AssertRejected("human_production.json", n => n["unit_overrides"] = JsonNode.Parse("""{ "hfoo": null }"""));
+    }
+
+    [Fact]
+    public void TechModeOverrides_ApplyOnTopOnlyWhenTechModeEnabled()
+    {
+        var data = LoadEdited("human_production.json", node =>
+        {
+            node["tech_mode_overrides"] = JsonNode.Parse("""
+            {
+              "building_overrides": { "h000": { "gold_cost": 77 } },
+              "spawn_interval_seconds_by_building_id": { "h000": 3.5 }
+            }
+            """);
+        });
+        var off = new BattleSimulation(data, seed: 1, enableAi: false);
+        var on = new BattleSimulation(data, seed: 1, enableAi: false, enableTechMode: true);
+        Assert.Equal(Baseline.GetBuilding("h000").GoldCost, off.Data.GetBuilding("h000").GoldCost);
+        Assert.Equal(77, on.Data.GetBuilding("h000").GoldCost);
+        Assert.Equal(10.0, off.Data.GetRaceSlice("人類").ProductionRules!.SpawnIntervalSecondsByBuildingId["h000"]);
+        Assert.Equal(3.5, on.Data.GetRaceSlice("人類").ProductionRules!.SpawnIntervalSecondsByBuildingId["h000"]);
+        Assert.Equal(Baseline.GetBuilding("h000").GoldCost, data.GetBuilding("h000").GoldCost);
+    }
+
+    [Fact]
+    public void ProductionLoader_RejectsTechModeOverridesOutsideSliceAndBadIntervals()
+    {
+        static void AssertRejected(Action<JsonObject> edit)
+        {
+            using var workspace = new TempDataCopy();
+            workspace.EditProduction("human_production.json", edit);
+            Assert.Throws<InvalidDataException>(() =>
+                GameDataLoader.LoadProductionFromDirectory(workspace.Path));
+        }
+
+        AssertRejected(n => n["tech_mode_overrides"] = JsonNode.Parse("""{ "building_overrides": { "h00S": { "gold_cost": 1 } } }"""));
+        AssertRejected(n => n["tech_mode_overrides"] = JsonNode.Parse("""{ "building_overrides": { "h000": { "gold_cost": -1 } } }"""));
+        AssertRejected(n => n["tech_mode_overrides"] = JsonNode.Parse("""{ "spawn_interval_seconds_by_building_id": { "h000": 0 } }"""));
+        AssertRejected(n => n["tech_mode_overrides"] = JsonNode.Parse("""{ "spawn_interval_seconds_by_building_id": { "h00S": 5 } }"""));
     }
 }

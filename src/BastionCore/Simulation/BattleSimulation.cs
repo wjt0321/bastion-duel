@@ -412,9 +412,9 @@ public sealed partial class BattleSimulation
         string? enemyRace = null)
     {
         ArgumentNullException.ThrowIfNull(data);
-        _data = data;
-        _playerSlice = ResolveRaceSlice(data, playerRace, nameof(playerRace));
-        _enemySlice = ResolveRaceSlice(data, enemyRace, nameof(enemyRace));
+        _data = enableTechMode ? data.WithTechMode() : data;
+        _playerSlice = ResolveRaceSlice(_data, playerRace, nameof(playerRace));
+        _enemySlice = ResolveRaceSlice(_data, enemyRace, nameof(enemyRace));
         if (_playerSlice.IsProduction != _enemySlice.IsProduction)
         {
             throw new ArgumentException("A match cannot mix a production slice with a legacy slice.");

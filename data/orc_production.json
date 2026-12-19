@@ -309,7 +309,7 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 120,
+          "gold_cost": 45,
           "lumber_cost": 0,
           "build_time_seconds": 1,
           "max_hp": 1000,
@@ -319,8 +319,8 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 80,
-          "lumber_cost": 60,
+          "gold_cost": 30,
+          "lumber_cost": 20,
           "build_time_seconds": 1,
           "max_hp": 1250,
           "grants_tech_level": 1
@@ -329,8 +329,8 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 130,
-          "lumber_cost": 120,
+          "gold_cost": 75,
+          "lumber_cost": 50,
           "build_time_seconds": 1,
           "max_hp": 1500,
           "grants_tech_level": 2
@@ -339,8 +339,8 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 180,
-          "lumber_cost": 180,
+          "gold_cost": 85,
+          "lumber_cost": 65,
           "build_time_seconds": 1,
           "max_hp": 1750,
           "grants_tech_level": 3
@@ -353,6 +353,35 @@
     "与其它三族共享开局经济与布局：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0、15 个建筑位、主堡、科技链、核战与通用商店；收入倍率 0.4、攻城工厂 0.36，返木 1.0 / 0.75。",
     "出兵节奏：7 座基础产兵建筑 10 秒、6 座升级产兵建筑 14–28 秒（h02U 14、h031 18、h092 16、h035 18、h02J 28、h05E 28）；单位互伤武器倍率 0.6；出生保护 1.5 秒；同时在场上限 16。",
     "獸人专属机制由数据显式给出：战士与巨魔狂暴、萨满心灵之火、古尔丹妖术与护甲削减、巫医治疗与妖风结界、天罗地网等。",
-    "2026-12-19 四族平衡：獸人单位基础生命与对单位武器伤害 ×1.20；2026-12-19 方案 A 科技节奏：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 120/0 → 科技小屋 80/60 → 科技馆(2) 130/120 → 科技馆(3) 180/180。"
-  ]
+    "2026-12-19 四族平衡：獸人单位基础生命与对单位武器伤害 ×1.20；2026-12-19 方案 A 科技节奏（第二轮）：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 45/0 → 科技小屋 30/20 → 科技馆(2) 75/50 → 科技馆(3) 85/65；科技限制开启时叠加 tech_mode_overrides（獸人产兵建筑造价与 h035 16 秒、h02J/h05E 18 秒出兵周期），科技关闭时保持基础数值。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {
+      "h02K": {
+        "gold_cost": 120
+      },
+      "h02U": {
+        "gold_cost": 90
+      },
+      "h035": {
+        "gold_cost": 130
+      },
+      "h031": {
+        "gold_cost": 160
+      },
+      "h02J": {
+        "gold_cost": 440,
+        "lumber_cost": 250
+      },
+      "h05E": {
+        "gold_cost": 360,
+        "lumber_cost": 220
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h035": 16,
+      "h02J": 18,
+      "h05E": 18
+    }
+  }
 }

@@ -270,26 +270,43 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>
-    /// While the next research step is age 2 and already unlocked (opening
-    /// complete and roster ready), the AI banks toward it instead of buying
-    /// cheap older upgrades one at a time (Orc h02U repeatedly siphoned the
-    /// 130 gold and pushed age 2 back by ~50 seconds).
+    /// Technology mode spends nothing on roots or upgrades while the next
+    /// research step is unlocked and not yet affordable, and idles during the
+    /// one-second research window instead of slipping an extra root in between
+    /// two research steps. Without this rule age 2 gold was siphoned by Orc
+    /// h02U (~50 seconds late), age 3 gold was spent on mid-game roots right
+    /// after the age-2 producer finished, and cheap first-step research let the
+    /// AI build an optional tier-0 root during the research gap.
     /// </summary>
-    private bool SavingForTech2()
+    private bool SavingForTechnology()
     {
-        if (!IsTechModeEnabled || !TechOpeningComplete || !TechResearchRosterReady ||
-            Enemy.TechStructure is { IsBusy: true })
+        if (!IsTechModeEnabled)
+        {
+            return false;
+        }
+
+        if (Enemy.TechStructure is { IsBusy: true })
+        {
+            return true;
+        }
+
+        if (!TechOpeningComplete || !TechResearchRosterReady)
         {
             return false;
         }
 
         var next = GetNextTechUpgrade(Enemy);
-        return next is { GrantsTechLevel: 2 } &&
+        return next is not null &&
                (Enemy.Gold < next.GoldCost || Enemy.Lumber < next.LumberCost);
     }
 
     private ProductionAiDecision? ChooseProductionAiAction(bool onlyAffordable = false)
     {
+        if (SavingForTechnology())
+        {
+            return null;
+        }
+
         if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer())
         {
             var tierUpgrade = ChooseTechTierUpgrade(onlyAffordable);
@@ -376,11 +393,6 @@ public sealed partial class BattleSimulation
                     }
                 }
             }
-        }
-
-        if (onlyAffordable && SavingForTech2())
-        {
-            return null;
         }
 
         foreach (var upgradeId in ProductionAiUpgradeOrder())

@@ -235,6 +235,22 @@ public sealed record SliceConfig(
         new Dictionary<string, UnitOverride>(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, BuildingOverride> BuildingOverrides { get; init; } =
         new Dictionary<string, BuildingOverride>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Optional tech-mode-only building stat overrides, applied on top of
+    /// BuildingOverrides only when a match enables the technology restriction.
+    /// Keeps tech-limited pacing changes out of the default (tech-off) mode.
+    /// </summary>
+    public IReadOnlyDictionary<string, BuildingOverride> TechModeBuildingOverrides { get; init; } =
+        new Dictionary<string, BuildingOverride>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Optional tech-mode-only production cadence overrides, merged on top of
+    /// ProductionRules.SpawnIntervalSecondsByBuildingId while tech mode is on.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> TechModeSpawnIntervalSecondsByBuildingId { get; init; } =
+        new Dictionary<string, double>(StringComparer.Ordinal);
+
     public bool IsProduction => ProductionRules is not null;
 }
 
@@ -383,6 +399,104 @@ public sealed class GameData
             new Dictionary<string, UnitDefinition>(_units),
             Damage,
             slice,
+            raceSlices);
+    }
+
+    /// <summary>
+    /// Returns a view with each race's tech_mode_overrides applied to its
+    /// building definitions and spawn-interval map. Used only by matches with
+    /// the technology restriction enabled; tech-off matches keep this data.
+    /// </summary>
+    public GameData WithTechMode()
+    {
+        var hasOverrides = _raceSlices.Values.Any(slice =>
+            slice.TechModeBuildingOverrides.Count > 0 ||
+            slice.TechModeSpawnIntervalSecondsByBuildingId.Count > 0);
+        if (!hasOverrides)
+        {
+            return this;
+        }
+
+        var buildings = new Dictionary<string, BuildingDefinition>(_buildings, StringComparer.Ordinal);
+        var raceSlices = new Dictionary<string, SliceConfig>(StringComparer.Ordinal);
+        foreach (var pair in _raceSlices)
+        {
+            var slice = pair.Value;
+            var allowed = new HashSet<string>(slice.Buildings, StringComparer.Ordinal);
+            foreach (var (buildingId, over) in slice.TechModeBuildingOverrides)
+            {
+                if (!allowed.Contains(buildingId))
+                {
+                    throw new InvalidDataException(
+                        $"Tech mode building override '{buildingId}' is outside the '{slice.PlayerRace}' slice.");
+                }
+
+                var definition = buildings[buildingId];
+                if (over.GoldCost is { } gold) definition = definition with { GoldCost = gold };
+                if (over.LumberCost is { } lumber) definition = definition with { LumberCost = lumber };
+                if (over.BuildTimeSeconds is { } buildTime) definition = definition with { BuildTimeSeconds = buildTime };
+                if (over.MaxHp is { } maxHp) definition = definition with { MaxHp = maxHp };
+                if (over.Armor is { } armor) definition = definition with { Armor = armor };
+                if (over.ArmorType is not null)
+                {
+                    if (!Enum.TryParse<ArmorType>(over.ArmorType, ignoreCase: true, out var armorType) ||
+                        !Enum.IsDefined(armorType))
+                    {
+                        throw new InvalidDataException(
+                            $"Unknown armor type '{over.ArmorType}' in tech mode override for '{buildingId}'.");
+                    }
+
+                    definition = definition with { ArmorType = armorType };
+                }
+
+                if (definition.MaxHp <= 0 || definition.GoldCost < 0 || definition.LumberCost < 0 ||
+                    definition.BuildTimeSeconds < 0 || definition.Armor < 0)
+                {
+                    throw new InvalidDataException(
+                        $"Tech mode building override '{buildingId}' leaves invalid building stats.");
+                }
+
+                buildings[buildingId] = definition;
+            }
+
+            var next = slice;
+            if (slice.TechModeSpawnIntervalSecondsByBuildingId.Count > 0 && slice.ProductionRules is { } rules)
+            {
+                var intervals = new Dictionary<string, double>(
+                    rules.SpawnIntervalSecondsByBuildingId,
+                    StringComparer.Ordinal);
+                foreach (var (buildingId, seconds) in slice.TechModeSpawnIntervalSecondsByBuildingId)
+                {
+                    if (!allowed.Contains(buildingId))
+                    {
+                        throw new InvalidDataException(
+                            $"Tech mode spawn interval '{buildingId}' is outside the '{slice.PlayerRace}' slice.");
+                    }
+
+                    intervals[buildingId] = seconds;
+                }
+
+                next = slice with
+                {
+                    ProductionRules = rules with
+                    {
+                        SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(intervals),
+                    },
+                };
+            }
+
+            raceSlices[pair.Key] = next;
+        }
+
+        var defaultSlice = !string.IsNullOrWhiteSpace(Slice.PlayerRace) &&
+                           raceSlices.TryGetValue(Slice.PlayerRace, out var updatedDefault)
+            ? updatedDefault
+            : Slice;
+        return new GameData(
+            buildings,
+            new Dictionary<string, UnitDefinition>(_units),
+            Damage,
+            defaultSlice,
             raceSlices);
     }
 
@@ -1172,11 +1286,28 @@ public static class GameDataLoader
         var aiPlan = ReadAiPlan(document.AiPlan, path);
         var unitOverrides = ReadUnitOverrides(document.UnitOverrides, path);
         var buildingOverrides = ReadBuildingOverrides(document.BuildingOverrides, path);
+        var techModeBuildingOverrides = ReadBuildingOverrides(
+            document.TechModeOverrides?.BuildingOverrides,
+            path,
+            "tech_mode_overrides.building_overrides");
+        var techModeSpawnIntervals = ReadTechModeSpawnIntervals(
+            document.TechModeOverrides?.SpawnIntervalSecondsByBuildingId,
+            path);
+        var listedBuildings = new HashSet<string>(document.Buildings, StringComparer.Ordinal);
+        foreach (var id in techModeBuildingOverrides.Keys.Concat(techModeSpawnIntervals.Keys))
+        {
+            if (!listedBuildings.Contains(id))
+            {
+                throw new InvalidDataException(
+                    $"Tech mode override '{id}' is outside the preset building list in {path}.");
+            }
+        }
+
         var slice = new SliceConfig(
             Schema: document.Schema!,
             Title: document.Title ?? "BastionDuel",
             PlayerRace: document.PlayerRace ?? string.Empty,
-            Buildings: document.Buildings.AsReadOnly(),
+            Buildings: document.Buildings!.AsReadOnly(),
             AiEconomy: aiEconomy,
             LaneEconomy: laneEconomy,
             BuildingPlacement: buildingPlacement,
@@ -1202,6 +1333,8 @@ public static class GameDataLoader
             AiPlan = aiPlan,
             UnitOverrides = unitOverrides,
             BuildingOverrides = buildingOverrides,
+            TechModeBuildingOverrides = techModeBuildingOverrides,
+            TechModeSpawnIntervalSecondsByBuildingId = techModeSpawnIntervals,
         };
         return slice;
     }
@@ -1339,7 +1472,8 @@ public static class GameDataLoader
 
     private static IReadOnlyDictionary<string, BuildingOverride> ReadBuildingOverrides(
         Dictionary<string, BuildingOverrideDto?>? dto,
-        string path)
+        string path,
+        string label = "building_overrides")
     {
         var result = new Dictionary<string, BuildingOverride>(StringComparer.Ordinal);
         if (dto is null)
@@ -1351,7 +1485,7 @@ public static class GameDataLoader
         {
             if (string.IsNullOrWhiteSpace(buildingId) || overrideDto is null)
             {
-                throw new InvalidDataException($"Slice preset building_overrides has an empty entry in {path}.");
+                throw new InvalidDataException($"Slice preset {label} has an empty entry in {path}.");
             }
 
             if (overrideDto.GoldCost is < 0 ||
@@ -1361,7 +1495,7 @@ public static class GameDataLoader
                 overrideDto.Armor is < 0 or > 1000)
             {
                 throw new InvalidDataException(
-                    $"Slice preset building_overrides['{buildingId}'] has invalid numeric values in {path}.");
+                    $"Slice preset {label}['{buildingId}'] has invalid numeric values in {path}.");
             }
 
             result[buildingId] = new BuildingOverride
@@ -1376,6 +1510,30 @@ public static class GameDataLoader
         }
 
         return new ReadOnlyDictionary<string, BuildingOverride>(result);
+    }
+
+    private static IReadOnlyDictionary<string, double> ReadTechModeSpawnIntervals(
+        Dictionary<string, double>? dto,
+        string path)
+    {
+        var result = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (dto is null)
+        {
+            return new ReadOnlyDictionary<string, double>(result);
+        }
+
+        foreach (var (buildingId, seconds) in dto)
+        {
+            if (string.IsNullOrWhiteSpace(buildingId) || !double.IsFinite(seconds) || seconds <= 0)
+            {
+                throw new InvalidDataException(
+                    $"Preset tech_mode_overrides.spawn_interval_seconds_by_building_id has an invalid entry in {path}.");
+            }
+
+            result[buildingId] = seconds;
+        }
+
+        return new ReadOnlyDictionary<string, double>(result);
     }
 
     private static bool IsOptionalNonNegativeFinite(double? value) =>
@@ -2050,6 +2208,27 @@ public static class GameDataLoader
         }
 
         var allowed = new HashSet<string>(slice.Buildings, StringComparer.Ordinal);
+        foreach (var (id, seconds) in slice.TechModeSpawnIntervalSecondsByBuildingId)
+        {
+            if (!allowed.Contains(id))
+            {
+                throw new InvalidDataException($"Tech mode spawn interval '{id}' is outside the slice.");
+            }
+
+            if (!double.IsFinite(seconds) || seconds <= 0)
+            {
+                throw new InvalidDataException($"Tech mode spawn interval '{id}' must be positive.");
+            }
+        }
+
+        foreach (var id in slice.TechModeBuildingOverrides.Keys)
+        {
+            if (!allowed.Contains(id))
+            {
+                throw new InvalidDataException($"Tech mode building override '{id}' is outside the slice.");
+            }
+        }
+
         foreach (var id in slice.Buildings)
         {
             if (!buildings.TryGetValue(id, out var building))
@@ -2490,6 +2669,13 @@ public static class GameDataLoader
         public AiPlanDto? AiPlan { get; set; }
         public Dictionary<string, UnitOverrideDto?>? UnitOverrides { get; set; }
         public Dictionary<string, BuildingOverrideDto?>? BuildingOverrides { get; set; }
+        public TechModeOverridesDto? TechModeOverrides { get; set; }
+    }
+
+    private sealed class TechModeOverridesDto
+    {
+        public Dictionary<string, BuildingOverrideDto?>? BuildingOverrides { get; set; }
+        public Dictionary<string, double>? SpawnIntervalSecondsByBuildingId { get; set; }
     }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

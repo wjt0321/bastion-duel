@@ -480,7 +480,7 @@ public class ProductionHumanTests
         Assert.Equal(new[] { "h0AW", "h0AT", "h0AX", "h0AY" },
             sim.Data.Slice.ProductionRules!.Technology.Chain.Select(step => step.BuildingId));
 
-        var expectedCosts = new[] { (120, 0), (80, 60), (130, 120), (180, 180) };
+        var expectedCosts = new[] { (45, 0), (30, 20), (75, 50), (85, 65) };
         for (var index = 0; index < 4; index++)
         {
             var goldBefore = sim.Player.Gold;

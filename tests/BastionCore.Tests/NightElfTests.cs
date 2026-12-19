@@ -171,7 +171,7 @@ public class NightElfTests
         Assert.True(human.ProductionRules.BuildingCombat.ContainsKey("h012"));
 
         Assert.Equal(
-            new[] { "h00S", "h088", "h07M", "h07O", "h00B", "h073", "h011" },
+            new[] { "h00S", "h088", "h07O", "h07M", "h00B", "h073", "h011" },
             nightElf.AiEconomy.OpeningBuildPool.ToArray());
         Assert.Equal(new[] { "h03D", "h07D", "h07L", "h07N" }, nightElf.AiEconomy.GrowthUpgradeIds.ToArray());
         Assert.Equal(new[] { "h03E", "h028" }, nightElf.AiEconomy.LateUpgradeIds.ToArray());

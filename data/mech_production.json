@@ -33,10 +33,10 @@
     ],
     "growth_upgrade_ids": [
       "h09P",
-      "h09L",
-      "h097",
+      "h09B",
       "h09I",
-      "h09B"
+      "h09L",
+      "h097"
     ],
     "late_upgrade_ids": [
       "h09H"
@@ -434,7 +434,7 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 120,
+          "gold_cost": 45,
           "lumber_cost": 0,
           "build_time_seconds": 1,
           "max_hp": 1000,
@@ -444,8 +444,8 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 80,
-          "lumber_cost": 60,
+          "gold_cost": 30,
+          "lumber_cost": 20,
           "build_time_seconds": 1,
           "max_hp": 1250,
           "grants_tech_level": 1
@@ -454,8 +454,8 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 130,
-          "lumber_cost": 120,
+          "gold_cost": 75,
+          "lumber_cost": 50,
           "build_time_seconds": 1,
           "max_hp": 1500,
           "grants_tech_level": 2
@@ -464,8 +464,8 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 180,
-          "lumber_cost": 180,
+          "gold_cost": 85,
+          "lumber_cost": 65,
           "build_time_seconds": 1,
           "max_hp": 1750,
           "grants_tech_level": 3
@@ -480,7 +480,7 @@
     "机械专属机制全部由 mechanical_rules / exclusive_shop_items 显式给出：手榴弹 A09D（z003）、光环与反应炉/维修技术员（h09T/h069）、蓝盾（h06J）与红盾（h05R）；两张专属商店物品 I0M1 / I0M2 为原创设计。",
     "出兵节奏：7 座基础产兵建筑 10 秒、6 座升级产兵建筑 16–28 秒；单位互伤武器倍率 0.6；新兵出生保护 1.5 秒（静止 materializing）；同时在场上限 16。",
     "2026-12-19 三族平衡：机械 8 座产兵/升级建筑造价经 building_overrides 下调（h05T 143、h05M 130、h05X 117、h05J 124、h05U 280、h05V 180、h05L 230、h097 320）；单位基础生命与对单位武器伤害 ×0.70；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。",
-    "2026-12-19 方案 A 科技节奏：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 120/0 → 科技小屋 80/60 → 科技馆(2) 130/120 → 科技馆(3) 180/180。"
+    "2026-12-19 方案 A 科技节奏（第二轮）：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 45/0 → 科技小屋 30/20 → 科技馆(2) 75/50 → 科技馆(3) 85/65；科技限制开启时叠加 tech_mode_overrides（機械产兵建筑造价、h097/h09H 木材 0 与升级产兵建筑 11 秒周期），基础 building_overrides 保留，科技关闭时保持基础数值。"
   ],
   "building_overrides": {
     "h05T": {
@@ -506,6 +506,53 @@
     },
     "h097": {
       "gold_cost": 320
+    }
+  },
+  "tech_mode_overrides": {
+    "building_overrides": {
+      "h05T": {
+        "gold_cost": 100
+      },
+      "h05M": {
+        "gold_cost": 100
+      },
+      "h05X": {
+        "gold_cost": 100
+      },
+      "h05J": {
+        "gold_cost": 110
+      },
+      "h05V": {
+        "gold_cost": 130
+      },
+      "h09P": {
+        "gold_cost": 90
+      },
+      "h09L": {
+        "gold_cost": 90
+      },
+      "h09I": {
+        "gold_cost": 110
+      },
+      "h09B": {
+        "gold_cost": 90
+      },
+      "h097": {
+        "gold_cost": 170,
+        "lumber_cost": 0
+      },
+      "h09H": {
+        "gold_cost": 130,
+        "lumber_cost": 0
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h09P": 11,
+      "h09L": 11,
+      "h097": 11,
+      "h09I": 11,
+      "h09B": 11,
+      "h09H": 11
     }
   }
 }
