@@ -55,7 +55,8 @@ public sealed partial class BattleSimulation
             : 0.0;
         // Item AHad armor aura for friendly units; the matching structure
         // coverage is applied where building weapon damage is evaluated.
-        return innerFire + scrollArmor + GetExplosiveStaffArmorBonus(target.Owner, target.X, target.Y);
+        return innerFire + scrollArmor + NorthFrostArmorArmorBonus(target) +
+               GetExplosiveStaffArmorBonus(target.Owner, target.X, target.Y);
     }
 
     /// <summary>
@@ -132,7 +133,7 @@ public sealed partial class BattleSimulation
                         Tick < fire.ExpiresAtTick
             ? fire.BonusDamageFactor
             : 0.0;
-        return (1.0 + aura) * (1.0 + itemBonus) * (1.0 + fireBonus);
+        return (1.0 + aura) * (1.0 + itemBonus) * (1.0 + fireBonus) * NorthOutgoingDamageFactor(attacker);
     }
 
     // audited from raw Aasl: Area1=600, DataA1=-.6, BuffID Basl. Both h036
@@ -304,10 +305,43 @@ public sealed partial class BattleSimulation
     private static bool IsRangedUnit(UnitDefinition definition) =>
         definition.PrimaryAttack.Range > 128.0;
 
-    private double ProductionManaRegenBonus(UnitState unit) =>
-        Tick >= unit.ManaBonusRestoredAt
-            ? unit.Definition.ProductionAbilities.ManaRegenAura?.ManaPerSecond ?? 0.0
-            : 0.0;
+    private double ProductionManaRegenBonus(UnitState unit)
+    {
+        if (Tick < unit.ManaBonusRestoredAt)
+        {
+            return 0.0;
+        }
+
+        // Self-only AHab rows add a flat amount; friendly-area rows (A042)
+        // apply the strongest fraction of the recipient's own regen inside
+        // the source's radius (same owner and lane, source included).
+        var flat = unit.Definition.ProductionAbilities.ManaRegenAura?.ManaPerSecond ?? 0.0;
+        var fraction = 0.0;
+        foreach (var source in _units)
+        {
+            if (!source.IsAlive || source.Owner != unit.Owner || source.Lane != unit.Lane)
+            {
+                continue;
+            }
+
+            if (source.Definition.ProductionAbilities.ManaRegenAura is not
+                { Radius: > 0, RegenBonusFraction: > 0 } areaAura)
+            {
+                continue;
+            }
+
+            var dx = unit.X - source.X;
+            var dy = unit.Y - source.Y;
+            if (dx * dx + dy * dy > areaAura.Radius * areaAura.Radius + 1e-9)
+            {
+                continue;
+            }
+
+            fraction = Math.Max(fraction, areaAura.RegenBonusFraction);
+        }
+
+        return flat + fraction * unit.Definition.ManaRegenPerSecond;
+    }
 
     private double ProductionManaRegenPerSecond(UnitState unit) =>
         unit.Definition.ManaRegenPerSecond + ProductionManaRegenBonus(unit);
@@ -337,6 +371,7 @@ public sealed partial class BattleSimulation
             _scrollArmorBuffs.Remove(key);
         }
 
+        PruneFrostArmorBuffs();
         _fallenUnits.RemoveAll(fallen => Tick - fallen.FallenAtTick > 3600);
         // Resurrections append to the live list. Process the existing casters once.
         var casterCount = _units.Count;
@@ -382,6 +417,11 @@ public sealed partial class BattleSimulation
             if (abilities.Grenade is { } grenade)
             {
                 TryGrenadeCast(unit, grenade);
+            }
+
+            if (abilities.FrostArmor is { } frostArmor)
+            {
+                TryFrostArmorCast(unit, frostArmor);
             }
 
             if (abilities.AutoHeal is { } heal)
@@ -761,6 +801,16 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
+                if (building.NorthFrozenTicksRemaining > 0)
+                {
+                    if (building.NorthFrozenAppliedAtTick != Tick)
+                    {
+                        building.NorthFrozenTicksRemaining--;
+                    }
+
+                    continue;
+                }
+
                 if (building.AttackCooldownTicksRemaining > 0)
                 {
                     building.AttackCooldownTicksRemaining--;
@@ -773,6 +823,11 @@ public sealed partial class BattleSimulation
                 }
 
                 if (UpdateMechanicalFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateNorthFunctionalBuilding(building))
                 {
                     continue;
                 }
@@ -817,6 +872,8 @@ public sealed partial class BattleSimulation
             _cannonShots.RemoveAt(index);
             ResolveCannonImpact(shot);
         }
+
+        UpdateNorthFieldEffects();
     }
 
     // Building damage stays as the shared destruction/bounty path for

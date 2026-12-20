@@ -69,7 +69,16 @@ try {
         @{ Label = 'Orc vs NightElf'; Player = 'orc'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
         @{ Label = 'NightElf vs Orc'; Player = 'nightelf'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
         @{ Label = 'Orc vs Mech'; Player = 'orc'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Mech vs Orc'; Player = 'mech'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' }
+        @{ Label = 'Mech vs Orc'; Player = 'mech'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'North vs North'; Player = 'north'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Label = 'North vs Human'; Player = 'north'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Label = 'Human vs North'; Player = 'human'; Enemy = 'north'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
+        @{ Label = 'North vs NightElf'; Player = 'north'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Label = 'NightElf vs North'; Player = 'nightelf'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'North vs Mech'; Player = 'north'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Label = 'Mech vs North'; Player = 'mech'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'North vs Orc'; Player = 'north'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Label = 'Orc vs North'; Player = 'orc'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' }
     )
     foreach ($case in $raceCases) {
         $raceLog = & $env:GODOT_EXE --headless --path $projectRoot --quit-after 10 -- --smoke "--player-race=$($case.Player)" "--enemy-race=$($case.Enemy)" 2>&1 | Out-String

@@ -32,7 +32,7 @@ public partial class MenuPanel : Control
     public bool TechModeEnabled { get; private set; }
     public Button NuclearModeButton { get; private set; } = null!;
     public bool NuclearModeEnabled { get; private set; }
-    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人" };
+    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方" };
     public string PlayerRace { get; private set; } = "人類";
     public string EnemyRace { get; private set; } = "人類";
     public Button PlayerRaceButton { get; private set; } = null!;
@@ -122,7 +122,7 @@ public partial class MenuPanel : Control
         content.AddChild(UiKit.CreateLabel(
             "Title", "BASTION DUEL", 64, UiPalette.BrightText, center: true));
         content.AddChild(UiKit.CreateLabel(
-            "Subtitle", "堡垒对决 · 人族 / 夜精靈 / 機械 / 獸人 四族对战", 25, UiPalette.SoftText, center: true));
+            "Subtitle", "堡垒对决 · 人族 / 夜精靈 / 機械 / 獸人 / 北方 五族对战", 25, UiPalette.SoftText, center: true));
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -213,7 +213,7 @@ public partial class MenuPanel : Control
         content.AddChild(_controlsHint);
         content.AddChild(UiKit.CreateLabel(
             "ScopeHint",
-            $"四族：人族 17 项 / 夜精靈 13 项 / 機械 17 项 / 獸人 13 项建筑升级（各 13 产兵线）· 各 13 兵种 · 菜单可选我方/敌方种族 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
+            $"五族：人族 17 项 / 夜精靈 13 项 / 機械 17 项 / 獸人 13 项 / 北方 19 项建筑升级（13/13/13/13/15 条产兵线）· 各 13 或 15 兵种 · 菜单可选我方/敌方种族 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
             14,
             UiPalette.DimText,
             wrap: true,
@@ -514,12 +514,14 @@ public partial class MenuPanel : Control
         "夜精靈" => "13 项 / 13 兵种",
         "機械" => "17 项 / 13 兵种（含 4 功能建筑 · 2 专属商店项）",
         "獸人" => "13 项 / 13 兵种",
+        "北方" => "19 项 / 15 兵种",
         _ => "17 项 / 13 兵种",
     };
 
     private static string RaceOptionSummary(string race) => race switch
     {
         "機械" => "17 项 / 13 兵种 · 4 功能建筑",
+        "北方" => "19 项 / 15 兵种 · 7 条产兵线",
         _ => RaceSummary(race),
     };
 
@@ -541,12 +543,13 @@ public partial class MenuPanel : Control
             $"正式生产 · {RaceName(PlayerRace)} vs {RaceName(EnemyRace)} · 1 人 vs AI");
         var playerOpen = _openRaceDropdown is { IsPlayerSide: true };
         var enemyOpen = _openRaceDropdown is { IsPlayerSide: false };
+        var raceCount = PlayableRaceIds.Length;
         _cells[PlayerRaceButton].SetText(
             $"我方 · {RaceName(PlayerRace)}",
-            playerOpen ? "点击收起 · 4 个种族" : "点击展开 · 4 个种族");
+            playerOpen ? $"点击收起 · {raceCount} 个种族" : $"点击展开 · {raceCount} 个种族");
         _cells[EnemyRaceButton].SetText(
             $"敌方 · {RaceName(EnemyRace)}",
-            enemyOpen ? "点击收起 · 4 个种族" : "点击展开 · 4 个种族");
+            enemyOpen ? $"点击收起 · {raceCount} 个种族" : $"点击展开 · {raceCount} 个种族");
         _cells[StartButton].SetText(
             "开始对局",
             ZhHans.Simplify($"{RaceName(PlayerRace)} vs {RaceName(EnemyRace)} · {OpeningGold} 金 / {OpeningLumber} 木开局"));
@@ -590,7 +593,7 @@ public partial class MenuPanel : Control
                 {
                     new HudSection("目标", "摧毁敌方主堡即获胜；我方主堡被摧毁则战败。"),
                     new HudSection("操作", $"点击或按 {PlayerHotkeyHint()} 选择建筑，再在己方发光建造区左键落点；悬停底部格子可查看造价、收入、兵种属性、技能与不可下单原因。"),
-                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品）；獸人 13 项建筑/升级（13 产兵线），四族各 13 种产兵，均开放科技/核战/通用商店。"),
+                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品）；獸人 13 项建筑/升级（13 产兵线）；北方 19 项建筑/升级（15 产兵线 · 7 条产兵根 + 4 座功能建筑：冷冻蘑菇、冰霜发射器线、零度冻结发射器），五族各 13 或 15 种产兵，均开放科技/核战/通用商店。"),
                 },
                 "点击开始；对局内悬停底部格子可随时查看详细数据。",
                 470f,
@@ -667,7 +670,7 @@ public partial class MenuPanel : Control
                 },
                 new[]
                 {
-                    new HudSection("之后会放什么", "四族建筑/升级、13 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
+                    new HudSection("之后会放什么", "五族建筑/升级、13/15 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
                     new HudSection("现在怎么看", "底部建筑格鼠标悬停会显示造价、升级线、单位属性与技能；玩法说明已精简为速查卡片。"),
                 },
                 "点击进入占位页查看分类，Esc 或返回按钮回到主菜单。",
@@ -761,7 +764,8 @@ public partial class MenuPanel : Control
                 new HudSection("夜精靈", "13 项建筑/升级、13 种产兵；隐身背刺、根须缠绕、毒素减速、多重射击、弹跳攻击与死亡爆破。"),
                 new HudSection("機械", "17 项建筑/升级、13 种产兵与 4 座功能建筑（发电站、核电厂、蓝/红盾发电机）；手雷、防空火箭、燃烧弹、护盾与维修光环。"),
                 new HudSection("獸人", "13 项建筑/升级、13 种产兵；狂暴、天罗地网、心灵之火、妖术、治疗/妖风结界与灵魂收割。"),
-                new HudSection("通用系统", "四族均开放科技限制、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。"),
+                new HudSection("北方", "19 项建筑/升级、15 种产兵（7 条产兵线）与 4 座功能建筑（冷冻蘑菇、冰霜发射器、强效冰霜发射器、零度冻结发射器）；冰霜装甲、冻结反制、怒吼破甲减伤、动地跺、寒冰爆裂、威压减伤、耀目法光回蓝与寒冰吐息。"),
+                new HudSection("通用系统", "五族均开放科技限制、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。"),
             },
             "点击展开下拉菜单后点选种族；开局前可反复切换，默认 人族 vs 人族。",
             470f,

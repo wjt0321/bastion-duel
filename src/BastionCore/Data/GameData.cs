@@ -571,6 +571,11 @@ public static class GameDataLoader
             presetFiles.Add("orc_production.json");
         }
 
+        if (File.Exists(Path.Combine(dataDirectory, "north_production.json")))
+        {
+            presetFiles.Add("north_production.json");
+        }
+
         var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
         var slices = presetFiles
             .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
@@ -1711,6 +1716,18 @@ public static class GameDataLoader
                         $"Production scripted cast '{abilityId}' has invalid numeric values in {path}.");
                 }
 
+                var instantDamage = cast.InstantDamage ?? 0.0;
+                var armorReduction = cast.ArmorReduction ?? 0.0;
+                var damageReductionFactor = cast.DamageReductionFactor ?? 0.0;
+                if (!double.IsFinite(instantDamage) || instantDamage < 0 ||
+                    !double.IsFinite(armorReduction) || armorReduction < 0 ||
+                    !double.IsFinite(damageReductionFactor) || damageReductionFactor < 0 ||
+                    damageReductionFactor >= 1)
+                {
+                    throw new InvalidDataException(
+                        $"Production scripted cast '{abilityId}' has invalid instant_damage, armor_reduction or damage_reduction_factor in {path}.");
+                }
+
                 scriptedCasts[abilityId] = new ScriptedCastRule(
                     abilityId,
                     cast.CooldownSeconds.Value,
@@ -1725,7 +1742,12 @@ public static class GameDataLoader
                     cast.HeroDurationSeconds.Value,
                     Blank(cast.BuffId),
                     cast.TargetTypes.AsReadOnly(),
-                    cast.ExcludeHeroes.Value);
+                    cast.ExcludeHeroes.Value)
+                {
+                    InstantDamage = instantDamage,
+                    ArmorReduction = armorReduction,
+                    DamageReductionFactor = damageReductionFactor,
+                };
             }
         }
 
@@ -1758,6 +1780,7 @@ public static class GameDataLoader
 
         var mechanicalRules = ReadMechanicalRules(dto.MechanicalRules, path);
         var orcRules = ReadOrcRules(dto.OrcRules, path);
+        var northRules = ReadNorthRules(dto.NorthRules, path);
         var exclusiveShopItems = ReadExclusiveShopItems(dto.ExclusiveShopItems, path);
         var gateWave = ReadGateWave(dto.GateWave, path);
         var combatTuning = ReadCombatTuning(dto.CombatTuning, path);
@@ -1792,6 +1815,7 @@ public static class GameDataLoader
             SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(spawnIntervalByBuilding),
             MechanicalRules = mechanicalRules,
             OrcRules = orcRules,
+            NorthRules = northRules,
             ExclusiveShopItems = exclusiveShopItems,
             GateWave = gateWave,
             CombatTuning = combatTuning,
@@ -1950,6 +1974,152 @@ public static class GameDataLoader
             RequiredNumber(
                 ward.HealWardRadius, "orc_rules.ward_cast.heal_ward_radius", path, 0, exclusiveMin: true),
             healPercent));
+    }
+
+    private static NorthRules? ReadNorthRules(NorthRulesDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (dto.FrozenMushroom is null || dto.FrostLauncher is null ||
+            dto.GreaterFrostLauncher is null || dto.WinterOrb is null)
+        {
+            throw new InvalidDataException($"Production north_rules is incomplete in {path}.");
+        }
+
+        return new NorthRules(
+            ReadNorthFrozenMushroom(dto.FrozenMushroom, path),
+            ReadNorthFrostArrow(dto.FrostLauncher, "north_rules.frost_launcher", path),
+            ReadNorthFrostArrow(dto.GreaterFrostLauncher, "north_rules.greater_frost_launcher", path),
+            ReadNorthWinterOrb(dto.WinterOrb, path));
+    }
+
+    private static NorthFrozenMushroomRule ReadNorthFrozenMushroom(NorthFrozenMushroomDto dto, string path)
+    {
+        if (string.IsNullOrWhiteSpace(dto.BuildingId) || string.IsNullOrWhiteSpace(dto.AbilityId) ||
+            dto.CooldownSeconds is null || dto.Damage is null || dto.StunSeconds is null ||
+            dto.HeroStunSeconds is null)
+        {
+            throw new InvalidDataException($"Production north_rules.frozen_mushroom is incomplete in {path}.");
+        }
+
+        var stun = RequiredNumber(dto.StunSeconds, "north_rules.frozen_mushroom.stun_seconds", path, 0, exclusiveMin: true);
+        var heroStun = RequiredNumber(dto.HeroStunSeconds, "north_rules.frozen_mushroom.hero_stun_seconds", path, 0, exclusiveMin: true);
+        if (heroStun > stun)
+        {
+            throw new InvalidDataException(
+                $"Production north_rules.frozen_mushroom has hero_stun_seconds above stun_seconds in {path}.");
+        }
+
+        return new NorthFrozenMushroomRule(
+            dto.BuildingId,
+            dto.AbilityId,
+            RequiredNumber(dto.CooldownSeconds, "north_rules.frozen_mushroom.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.Damage, "north_rules.frozen_mushroom.damage", path, 0),
+            stun,
+            heroStun);
+    }
+
+    private static NorthFrostArrowRule ReadNorthFrostArrow(NorthFrostArrowDto dto, string ruleName, string path)
+    {
+        if (string.IsNullOrWhiteSpace(dto.BuildingId) || string.IsNullOrWhiteSpace(dto.AbilityId) ||
+            dto.CooldownSeconds is null || dto.Damage is null || dto.FreezeSeconds is null ||
+            dto.SplashRadius is null || dto.SplashDamage is null ||
+            dto.SplashFreezeSeconds is null || dto.SplashFreezeHeroSeconds is null)
+        {
+            throw new InvalidDataException($"Production {ruleName} is incomplete in {path}.");
+        }
+
+        var splashFreeze = RequiredNumber(dto.SplashFreezeSeconds, ruleName + ".splash_freeze_seconds", path, 0);
+        var splashHero = RequiredNumber(dto.SplashFreezeHeroSeconds, ruleName + ".splash_freeze_hero_seconds", path, 0);
+        if (splashHero > splashFreeze)
+        {
+            throw new InvalidDataException(
+                $"Production {ruleName} has splash_freeze_hero_seconds above splash_freeze_seconds in {path}.");
+        }
+
+        return new NorthFrostArrowRule(
+            dto.BuildingId,
+            dto.AbilityId,
+            RequiredNumber(dto.CooldownSeconds, ruleName + ".cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.Damage, ruleName + ".damage", path, 0),
+            RequiredNumber(dto.FreezeSeconds, ruleName + ".freeze_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.SplashRadius, ruleName + ".splash_radius", path, 0),
+            RequiredNumber(dto.SplashDamage, ruleName + ".splash_damage", path, 0),
+            splashFreeze,
+            splashHero);
+    }
+
+    private static NorthWinterOrbRule ReadNorthWinterOrb(NorthWinterOrbDto dto, string path)
+    {
+        if (string.IsNullOrWhiteSpace(dto.BuildingId) || string.IsNullOrWhiteSpace(dto.AbilityId) ||
+            dto.CooldownSeconds is null || dto.OrbCount is null || dto.OrbSpeed is null ||
+            dto.OrbSpreadDegrees is null || dto.OrbDamagePerPulse is null ||
+            dto.OrbDamageIntervalSeconds is null || dto.OrbDamageRadius is null ||
+            dto.OrbSlowRadius is null || dto.OrbSlowFactor is null ||
+            dto.OrbPulseIntervalSeconds is null || dto.OrbAirDamage is null ||
+            dto.OrbAirStunSeconds is null || dto.OrbAirHeroStunSeconds is null ||
+            dto.OrbGroundStunSeconds is null || dto.OrbGroundRootSeconds is null ||
+            dto.OrbGroundRootHeroSeconds is null || dto.OrbGroundDamagePerSecond is null)
+        {
+            throw new InvalidDataException($"Production north_rules.winter_orb is incomplete in {path}.");
+        }
+
+        if (dto.OrbCount.Value < 1 || dto.OrbCount.Value > 10)
+        {
+            throw new InvalidDataException($"Production north_rules.winter_orb.has invalid orb_count in {path}.");
+        }
+
+        var slowFactor = RequiredNumber(dto.OrbSlowFactor, "north_rules.winter_orb.orb_slow_factor", path, 0, exclusiveMin: true);
+        if (slowFactor >= 1)
+        {
+            throw new InvalidDataException($"Production north_rules.winter_orb.orb_slow_factor is invalid in {path}.");
+        }
+
+        var spread = RequiredNumber(dto.OrbSpreadDegrees, "north_rules.winter_orb.orb_spread_degrees", path, 0);
+        if (spread > 180)
+        {
+            throw new InvalidDataException($"Production north_rules.winter_orb.orb_spread_degrees is invalid in {path}.");
+        }
+
+        var airStun = RequiredNumber(dto.OrbAirStunSeconds, "north_rules.winter_orb.orb_air_stun_seconds", path, 0, exclusiveMin: true);
+        var airHeroStun = RequiredNumber(dto.OrbAirHeroStunSeconds, "north_rules.winter_orb.orb_air_hero_stun_seconds", path, 0, exclusiveMin: true);
+        if (airHeroStun > airStun)
+        {
+            throw new InvalidDataException(
+                $"Production north_rules.winter_orb has orb_air_hero_stun_seconds above orb_air_stun_seconds in {path}.");
+        }
+
+        var groundRoot = RequiredNumber(dto.OrbGroundRootSeconds, "north_rules.winter_orb.orb_ground_root_seconds", path, 0, exclusiveMin: true);
+        var groundHeroRoot = RequiredNumber(dto.OrbGroundRootHeroSeconds, "north_rules.winter_orb.orb_ground_root_hero_seconds", path, 0, exclusiveMin: true);
+        if (groundHeroRoot > groundRoot)
+        {
+            throw new InvalidDataException(
+                $"Production north_rules.winter_orb has orb_ground_root_hero_seconds above orb_ground_root_seconds in {path}.");
+        }
+
+        return new NorthWinterOrbRule(
+            dto.BuildingId,
+            dto.AbilityId,
+            RequiredNumber(dto.CooldownSeconds, "north_rules.winter_orb.cooldown_seconds", path, 0, exclusiveMin: true),
+            dto.OrbCount.Value,
+            RequiredNumber(dto.OrbSpeed, "north_rules.winter_orb.orb_speed", path, 0, exclusiveMin: true),
+            spread,
+            RequiredNumber(dto.OrbDamagePerPulse, "north_rules.winter_orb.orb_damage_per_pulse", path, 0),
+            RequiredNumber(dto.OrbDamageIntervalSeconds, "north_rules.winter_orb.orb_damage_interval_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.OrbDamageRadius, "north_rules.winter_orb.orb_damage_radius", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.OrbSlowRadius, "north_rules.winter_orb.orb_slow_radius", path, 0, exclusiveMin: true),
+            slowFactor,
+            RequiredNumber(dto.OrbPulseIntervalSeconds, "north_rules.winter_orb.orb_pulse_interval_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(dto.OrbAirDamage, "north_rules.winter_orb.orb_air_damage", path, 0),
+            airStun,
+            airHeroStun,
+            RequiredNumber(dto.OrbGroundStunSeconds, "north_rules.winter_orb.orb_ground_stun_seconds", path, 0),
+            groundRoot,
+            groundHeroRoot,
+            RequiredNumber(dto.OrbGroundDamagePerSecond, "north_rules.winter_orb.orb_ground_damage_per_second", path, 0));
     }
 
     private static PowerAuraRule ReadPowerAuraRule(PowerAuraDto? dto, string context, string path)
@@ -2412,6 +2582,24 @@ public static class GameDataLoader
             }
         }
 
+if (slice.ProductionRules is { NorthRules: { } northRules })
+        {
+            foreach (var buildingId in new[]
+                     {
+                         northRules.FrozenMushroom.BuildingId,
+                         northRules.FrostLauncher.BuildingId,
+                         northRules.GreaterFrostLauncher.BuildingId,
+                         northRules.WinterOrb.BuildingId,
+                     })
+            {
+                if (!allowed.Contains(buildingId))
+                {
+                    throw new InvalidDataException(
+                        $"North rules reference building '{buildingId}' outside the slice.");
+                }
+            }
+        }
+
         // Building upgrades must form acyclic chains inside the selected set.
         foreach (var start in slice.Buildings)
         {
@@ -2758,6 +2946,7 @@ public static class GameDataLoader
         public Dictionary<string, ScriptedCastDto>? ScriptedCasts { get; set; }
         public MechanicalRulesDto? MechanicalRules { get; set; }
         public OrcRulesDto? OrcRules { get; set; }
+        public NorthRulesDto? NorthRules { get; set; }
         public List<ExclusiveShopItemDto>? ExclusiveShopItems { get; set; }
         public GateWaveDto? GateWave { get; set; }
         public CombatTuningDto? CombatTuning { get; set; }
@@ -2792,6 +2981,60 @@ public static class GameDataLoader
         public double? HealWardDurationSeconds { get; set; }
         public double? HealWardRadius { get; set; }
         public double? HealWardPercentPerSecond { get; set; }
+    }
+
+    private sealed class NorthRulesDto
+    {
+        public NorthFrozenMushroomDto? FrozenMushroom { get; set; }
+        public NorthFrostArrowDto? FrostLauncher { get; set; }
+        public NorthFrostArrowDto? GreaterFrostLauncher { get; set; }
+        public NorthWinterOrbDto? WinterOrb { get; set; }
+    }
+
+    private sealed class NorthFrozenMushroomDto
+    {
+        public string? BuildingId { get; set; }
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Damage { get; set; }
+        public double? StunSeconds { get; set; }
+        public double? HeroStunSeconds { get; set; }
+    }
+
+    private sealed class NorthFrostArrowDto
+    {
+        public string? BuildingId { get; set; }
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Damage { get; set; }
+        public double? FreezeSeconds { get; set; }
+        public double? SplashRadius { get; set; }
+        public double? SplashDamage { get; set; }
+        public double? SplashFreezeSeconds { get; set; }
+        public double? SplashFreezeHeroSeconds { get; set; }
+    }
+
+    private sealed class NorthWinterOrbDto
+    {
+        public string? BuildingId { get; set; }
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public int? OrbCount { get; set; }
+        public double? OrbSpeed { get; set; }
+        public double? OrbSpreadDegrees { get; set; }
+        public double? OrbDamagePerPulse { get; set; }
+        public double? OrbDamageIntervalSeconds { get; set; }
+        public double? OrbDamageRadius { get; set; }
+        public double? OrbSlowRadius { get; set; }
+        public double? OrbSlowFactor { get; set; }
+        public double? OrbPulseIntervalSeconds { get; set; }
+        public double? OrbAirDamage { get; set; }
+        public double? OrbAirStunSeconds { get; set; }
+        public double? OrbAirHeroStunSeconds { get; set; }
+        public double? OrbGroundStunSeconds { get; set; }
+        public double? OrbGroundRootSeconds { get; set; }
+        public double? OrbGroundRootHeroSeconds { get; set; }
+        public double? OrbGroundDamagePerSecond { get; set; }
     }
 
     private sealed class MechanicalRulesDto
@@ -2882,6 +3125,9 @@ public static class GameDataLoader
         public string? BuffId { get; set; }
         public List<string>? TargetTypes { get; set; }
         public bool? ExcludeHeroes { get; set; }
+        public double? InstantDamage { get; set; }
+        public double? ArmorReduction { get; set; }
+        public double? DamageReductionFactor { get; set; }
     }
 
     private sealed class BuildingCombatDto

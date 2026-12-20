@@ -452,6 +452,12 @@ public sealed partial class BattleSimulation
     /// </summary>
     private void ApplyScriptedCastEffect(UnitState caster, UnitState target, ScriptedCastRule rule)
     {
+        if (rule.TriggeredCode is "AUfn" or "ANht" or "AOws")
+        {
+            ApplyNorthScriptedCastEffect(caster, target, rule);
+            return;
+        }
+
         if (string.Equals(rule.TriggeredCode, "Aens", StringComparison.Ordinal))
         {
             ApplyGrounded(

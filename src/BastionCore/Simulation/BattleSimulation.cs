@@ -207,6 +207,11 @@ public sealed class BuildingState
     public bool IsAutoSpawnEnabled { get; internal set; } = true;
     internal int CleanseRemainingTicks { get; set; }
     internal long TechnicianActiveUntilTick { get; set; }
+    /// <summary>Afrz building freeze (north h048/h03L): production and building abilities are paused while positive.</summary>
+    internal int NorthFrozenTicksRemaining { get; set; }
+    internal long NorthFrozenAppliedAtTick { get; set; }
+    public bool IsNorthFrozen => NorthFrozenTicksRemaining > 0;
+    public int FrozenTicksRemaining => NorthFrozenTicksRemaining;
     public BattleLane Lane => BattleGeometry.LaneForY(CenterY);
 
     public double ConstructionFraction
@@ -311,6 +316,16 @@ public sealed class UnitState
     internal double VoodooArmorShredAmount { get; set; }
     /// <summary>A0EV/A0EX voodoo cooldown; independent from the A095 ward cast cooldown.</summary>
     internal long VoodooReadyAtTick { get; set; }
+    /// <summary>ANht howl weaken: while positive the unit deals NorthWeakenDamageFactor of its weapon damage.</summary>
+    internal int NorthWeakenTicksRemaining { get; set; }
+    internal double NorthWeakenDamageFactor { get; set; } = 1.0;
+    /// <summary>Afrz frost breath cooldown; the freeze triggers once the tick is reached.</summary>
+    internal long FreezeAttackReadyAtTick { get; set; }
+    /// <summary>A04H entangling roots from a north h03O frost orb: remaining ticks and 1/s spell damage.</summary>
+    internal int NorthEntangleTicksRemaining { get; set; }
+    internal int NorthEntangleNextTickInTicks { get; set; }
+    internal double NorthEntangleDamagePerSecond { get; set; }
+    internal FactionId NorthEntangleOwner { get; set; }
     public bool IsStealthed { get; internal set; }
     internal long StealthExpiresAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
@@ -1288,6 +1303,7 @@ public sealed partial class BattleSimulation
 
     private static bool IsGateWaveProducer(BuildingState building) =>
         !building.IsUnderConstruction && !building.IsDestroyed &&
+        building.NorthFrozenTicksRemaining <= 0 &&
         building.IsAutoSpawnEnabled && building.SpawnIntervalTicks > 0 &&
         building.Definition.SpawnUnitId is not null;
 
@@ -1638,6 +1654,15 @@ public sealed partial class BattleSimulation
                 if (unit.VoodooArmorShredTicksRemaining == 0)
                 {
                     unit.VoodooArmorShredAmount = 0.0;
+                }
+            }
+
+            if (unit.NorthWeakenTicksRemaining > 0)
+            {
+                unit.NorthWeakenTicksRemaining--;
+                if (unit.NorthWeakenTicksRemaining == 0)
+                {
+                    unit.NorthWeakenDamageFactor = 1.0;
                 }
             }
 
@@ -2153,6 +2178,7 @@ public sealed partial class BattleSimulation
         ApplyPoisonOnHit(attacker, target);
         ApplyAreaProcs(attacker, target);
         ApplyMechanicalOnHit(attacker, target, attack);
+        ApplyNorthOnHit(attacker, target, attack);
 
         // 4. AIsb on-attack spells resolve after the weapon's passives and
         // primary hit (including bash bonus/stun) and before splash.
@@ -2441,7 +2467,8 @@ public sealed partial class BattleSimulation
 
     private void ApplyAttackToCastle(UnitState attacker, FactionState defender, AttackProfile attack)
     {
-        var rawDamage = RollOutgoingWeaponDamage(attacker, attack);
+        // ANde pulverize (n02B A08R): weapon damage against structures is scaled.
+        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * NorthStructureDamageFactor(attacker);
         var castle = SliceOf(defender.Id).Castle;
         var multiplier = _data.GetDamageMultiplier(attack.Type, castle.ArmorType);
         var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(castle.Armor);

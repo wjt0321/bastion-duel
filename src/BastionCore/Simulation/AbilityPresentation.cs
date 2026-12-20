@@ -14,6 +14,11 @@ public enum AbilityFxKind
     VoodooHex,
     Berserk,
     Grounding,
+    FrostArmor,
+    FrostNova,
+    Howl,
+    Stomp,
+    FrostFreeze,
 }
 
 public static class AbilityFxCatalog

@@ -453,6 +453,8 @@ public partial class Main : Control
             Key.F5 => 14,
             Key.F6 => 15,
             Key.F7 => 16,
+            Key.F8 => 17,
+            Key.F9 => 18,
             _ => -1,
         };
         if (hotkeyOrder < 0 || hotkeyOrder >= _actionHotkeyOrder.Length)
@@ -819,6 +821,8 @@ public partial class Main : Control
         // Rebuild once the fresh simulation exists so tech-mode-only cost
         // overrides are reflected in the action bar subtitles.
         BuildActionBar();
+        // Fresh buttons start enabled; sync affordability/lock state from the new simulation.
+        UpdateButtons();
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
         _menuPanel.Visible = false;
@@ -2476,6 +2480,7 @@ public partial class Main : Control
                 "nightelf" or "night_elf" or "ne" or "n" or "夜精靈" or "夜精灵" => "夜精靈",
                 "mech" or "mechanical" or "m" or "機械" or "机械" => "機械",
                 "orc" or "o" or "獸人" or "兽人" => "獸人",
+                "north" or "northland" or "北方" => "北方",
                 _ => value,
             };
         }
@@ -2567,6 +2572,14 @@ public partial class Main : Control
             if (_playerRace == "獸人")
             {
                 await RunOrcCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "北方")
+            {
+                await RunNorthCaptureAsync(directory);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -2864,7 +2877,7 @@ public partial class Main : Control
         Require(_menuPanel.HasOpenRaceDropdown, "clicking the player race trigger must open its dropdown.");
         Require(
             _menuPanel.OpenRaceOptionButtons.Count == MenuPanel.PlayableRaceIds.Length,
-            "player race dropdown must list all four playable races.");
+            "player race dropdown must list every playable race.");
         await HoverControlAsync(_menuPanel.OpenRaceOptionButtons[1]);
         Require(
             _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("我方种族"),
@@ -2900,7 +2913,7 @@ public partial class Main : Control
         Require(_menuPanel.HasOpenRaceDropdown, "clicking the enemy race trigger must open its dropdown.");
         Require(
             _menuPanel.OpenRaceOptionButtons.Count == MenuPanel.PlayableRaceIds.Length,
-            "enemy race dropdown must list all four playable races.");
+            "enemy race dropdown must list every playable race.");
         await HoverControlAsync(_menuPanel.OpenRaceOptionButtons[0]);
         Require(
             _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("敌方种族"),
@@ -3402,7 +3415,370 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Capture-only mechanical showcase: verifies four-race menu cycling,
+    /// Capture-only North showcase: verifies five-race menu cycling, the
+    /// 19-cell layout (9+6+4 rows, 10 families), hidden vault card, cell hover
+    /// HUD and a mixed North vs AI battle painted through the real UI state.
+    /// </summary>
+    private async Task RunNorthCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync("north", directory);
+        await CaptureFrameAsync(directory, "north-00c-menu-races");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
+            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "north-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        await CaptureFrameAsync(directory, "north-00e-menu-tech-on");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        await MovePointerAsync(new Vector2(24, 24));
+        // A changed pairing picked only through the dropdowns must reach the
+        // started match; then restore the launch pairing the same way.
+        await SelectRaceViaDropdownAsync(playerSide: true, "人類");
+        await SelectRaceViaDropdownAsync(playerSide: false, "獸人");
+        Require(
+            _menuPanel.PlayerRace == "人類" && _menuPanel.EnemyRace == "獸人",
+            "dropdown selections must form the human vs orc pairing.");
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "人類" && _sim.EnemySlice.PlayerRace == "獸人",
+            "starting a match must use the races picked from the dropdowns.");
+        Require(_actionButtons.Length == 17, "human action bar must rebuild to 17 buttons.");
+
+        ShowMenu();
+        await WaitCaptureFramesAsync(2);
+        await SelectRaceViaDropdownAsync(playerSide: true, initialPlayerRace);
+        await SelectRaceViaDropdownAsync(playerSide: false, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "dropdowns must restore the launch races before the north showcase.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "北方" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "north capture must start with the selected races.");
+        Require(_actionButtons.Length == _slice.Buildings.Count, "north action bar must rebuild to 19 buttons.");
+        await CaptureFrameAsync(directory, "north-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h049"] = 0, ["h04F"] = 0, ["h03W"] = 0,
+                ["h03K"] = 0, ["h03J"] = 0, ["h021"] = 0,
+                ["h02E"] = 0, ["h03U"] = 0, ["h02F"] = 0,
+                ["h03T"] = 1, ["h043"] = 1, ["h03I"] = 1, ["h02G"] = 1,
+                ["h048"] = 1, ["h03L"] = 1,
+                ["h03S"] = 2, ["h03Q"] = 2, ["h047"] = 2, ["h03O"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h049"] = "Ⅰ", ["h04F"] = "Ⅱ", ["h03W"] = "Ⅲ",
+                ["h03K"] = "Ⅰ", ["h03J"] = "Ⅱ", ["h021"] = "Ⅲ",
+                ["h02E"] = "Ⅰ", ["h02F"] = "ⅡA", ["h03U"] = "ⅡB",
+                ["h03T"] = "Ⅰ", ["h043"] = "Ⅱ", ["h03I"] = "Ⅰ", ["h02G"] = "Ⅱ",
+                ["h048"] = "Ⅰ", ["h03L"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 6,
+            expectedConnectors: 9,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] north layout probe chain_layout_ok=True rows=9+6+4 families=10 connectors=9");
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "north shop must hide the human-only vault card h012.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "north shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, "north-02-item-shop");
+        CloseItemShop();
+
+        var wolfIndex = ActionIndexForBuildingId("h049");
+        Require(wolfIndex >= 0, "north slice must contain snow wolf rock h049.");
+        await HoverControlAsync(_actionButtons[wolfIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("雪狼"),
+            $"hovering the snow wolf rock cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "north-03-cell-hover");
+        foreach (var (buildingId, frame, title) in new[]
+        {
+            ("h043", "north-03b-hover-frost-claw", "冰霜之爪"),
+            ("h021", "north-03c-hover-ice-queen", "冰雪之旅店"),
+            ("h03Q", "north-03d-hover-mammoth", "猛玛山穴"),
+            ("h047", "north-03e-hover-frozen-mushroom", "冷冻蘑菇"),
+            ("h03L", "north-03f-hover-greater-frost", "强效冰霜发射器"),
+            ("h03O", "north-03g-hover-absolute-zero", "零度冻结发射器"),
+        })
+        {
+            var hoverIndex = ActionIndexForBuildingId(buildingId);
+            Require(hoverIndex >= 0, $"north slice must contain {buildingId}.");
+            await HoverControlAsync(_actionButtons[hoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(title),
+                $"hovering {buildingId} must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+            await CaptureFrameAsync(directory, frame);
+            await MovePointerAsync(new Vector2(960, 300));
+        }
+
+        var richSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topWolf = ShowcasePoint(PlacementPlot.Upper, 0.30);
+        Require(
+            _sim.TryPlayerPlace("h049", topWolf.X, topWolf.Y, out var placeMessage),
+            "north capture could not place h049: " + placeMessage);
+        var bottomSanctum = ShowcasePoint(PlacementPlot.Lower, 0.62);
+        Require(
+            _sim.TryPlayerPlace("h03K", bottomSanctum.X, bottomSanctum.Y, out placeMessage),
+            "north capture could not place h03K: " + placeMessage);
+        var topNest = ShowcasePoint(PlacementPlot.Upper, 0.72);
+        Require(
+            _sim.TryPlayerPlace("h03I", topNest.X, topNest.Y, out placeMessage),
+            "north capture could not place h03I: " + placeMessage);
+        var bottomCave = ShowcasePoint(PlacementPlot.Lower, 0.26);
+        Require(
+            _sim.TryPlayerPlace("h03Q", bottomCave.X, bottomCave.Y, out placeMessage),
+            "north capture could not place h03Q: " + placeMessage);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "north capture fixture must spawn at least one North unit.");
+        await CaptureFrameAsync(directory, "north-04-battle");
+        // The rich fixture destroys the AI castle around 66s; stop well before
+        // that so the combat frame stays a live battle instead of the result.
+        for (var tick = 0; tick < 250 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "north-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "north-");
+        await CaptureNorthSkillShowcaseAsync(directory);
+        GD.Print(
+            "[BastionDuel] north capture complete | frames=north-00b-menu-race-hover,north-00c-menu-races," +
+            "north-00d-menu-tech-off,north-00e-menu-tech-on," +
+            "north-01-start,north-02-item-shop,north-03-cell-hover," +
+            "north-03b-hover-frost-claw,north-03c-hover-ice-queen,north-03d-hover-mammoth," +
+            "north-03e-hover-frozen-mushroom,north-03f-hover-greater-frost,north-03g-hover-absolute-zero," +
+            "north-04-battle,north-05-combat,north-06-shop-unaffordable,north-07-shop-affordable," +
+            "north-08-mana-bars,north-09-skill-frost-armor,north-10-skill-frost-nova," +
+            "north-11-skill-howl,north-12-skill-stomp,north-13-skill-frost-freeze");
+    }
+
+    /// <summary>
+    /// Capture-only North ability showcase: places frost armor casters, an
+    /// ancient wendigo howler and a worgen knight stomper against human
+    /// footmen and gryphon riders, then steps the real simulation until all
+    /// five North ability effect kinds have fired.
+    /// </summary>
+    private async Task CaptureNorthSkillShowcaseAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var skillSlice = _slice with { StartingGold = 9000, StartingLumber = 2400 };
+        var skillFixture = _gameData.WithSlice(skillSlice);
+        _sim = new BattleSimulation(
+            skillFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topWolf = ShowcasePoint(PlacementPlot.Upper, 0.16);
+        RequireMessage(
+            _sim.TryPlayerPlace("h049", topWolf.X, topWolf.Y, out var placeMessage),
+            placeMessage,
+            "north skill capture could not place h049: ");
+        var bottomClaw = ShowcasePoint(PlacementPlot.Lower, 0.16);
+        RequireMessage(
+            _sim.TryPlayerPlace("h03T", bottomClaw.X, bottomClaw.Y, out placeMessage),
+            placeMessage,
+            "north skill capture could not place h03T: ");
+        var topSanctum = ShowcasePoint(PlacementPlot.Upper, 0.50);
+        RequireMessage(
+            _sim.TryPlayerPlace("h03K", topSanctum.X, topSanctum.Y, out placeMessage),
+            placeMessage,
+            "north skill capture could not place h03K: ");
+        var bottomWinter = ShowcasePoint(PlacementPlot.Lower, 0.50);
+        RequireMessage(
+            _sim.TryPlayerPlace("h03S", bottomWinter.X, bottomWinter.Y, out placeMessage),
+            placeMessage,
+            "north skill capture could not place h03S: ");
+        // Keep one apprentice sanctum un-upgraded so the frost armor caster
+        // (and its melee-retaliation freeze) is present in the showcase.
+        var topSanctumWing = ShowcasePoint(PlacementPlot.Upper, 0.84);
+        RequireMessage(
+            _sim.TryPlayerPlace("h03K", topSanctumWing.X, topSanctumWing.Y, out placeMessage),
+            placeMessage,
+            "north skill capture could not place h03K wing: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h000", out placeMessage),
+            placeMessage,
+            "north skill capture could not place enemy h000: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h015", out placeMessage),
+            placeMessage,
+            "north skill capture could not place enemy h015: ");
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h04F", 0, out placeMessage),
+            placeMessage,
+            "north skill capture could not upgrade slot 0 to h04F: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h043", 1, out placeMessage),
+            placeMessage,
+            "north skill capture could not upgrade slot 1 to h043: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h03J", 2, out placeMessage),
+            placeMessage,
+            "north skill capture could not upgrade slot 2 to h03J: ");
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h03W", 0, out placeMessage),
+            placeMessage,
+            "north skill capture could not upgrade slot 0 to h03W: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h021", 2, out placeMessage),
+            placeMessage,
+            "north skill capture could not upgrade slot 2 to h021: ");
+
+        var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
+        var sawManaBars = false;
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        const int skillCaptureTicks = 25 * 240;
+        for (var tick = 0;
+             tick < skillCaptureTicks &&
+             _sim.Outcome == BattleOutcome.Ongoing &&
+             (capturedFrames.Count < 5 || !sawManaBars);
+             tick++)
+        {
+            _sim.Step();
+            if (!sawManaBars &&
+                _sim.Units.Count(unit => unit.IsAlive && unit.Owner == FactionId.Player &&
+                    unit.MaxMana > 0 && unit.Mana < unit.MaxMana - 1e-6) >= 2)
+            {
+                sawManaBars = true;
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "north-08-mana-bars");
+            }
+
+            var newFrames = new List<string>();
+            foreach (var fx in _sim.RecentAbilityFx)
+            {
+                if (fx.EventId <= seenFxId)
+                {
+                    continue;
+                }
+
+                seenFxId = fx.EventId;
+                if (fx.Owner != FactionId.Player)
+                {
+                    continue;
+                }
+
+                var frame = fx.Kind switch
+                {
+                    AbilityFxKind.FrostArmor => "north-09-skill-frost-armor",
+                    AbilityFxKind.FrostNova => "north-10-skill-frost-nova",
+                    AbilityFxKind.Howl => "north-11-skill-howl",
+                    AbilityFxKind.Stomp => "north-12-skill-stomp",
+                    AbilityFxKind.FrostFreeze => "north-13-skill-frost-freeze",
+                    _ => null,
+                };
+                if (frame is not null && capturedFrames.Add(frame))
+                {
+                    newFrames.Add(frame);
+                }
+            }
+
+            foreach (var frame in newFrames)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, frame);
+            }
+        }
+
+        Require(sawManaBars, "north skill capture never had two mana-using units with spent mana for the mana bar frame.");
+        foreach (var frame in new[]
+                 {
+                     "north-09-skill-frost-armor",
+                     "north-10-skill-frost-nova",
+                     "north-11-skill-howl",
+                     "north-12-skill-stomp",
+                     "north-13-skill-frost-freeze",
+                 })
+        {
+            Require(capturedFrames.Contains(frame), $"north skill capture never observed {frame}.");
+        }
+
+        GD.Print(
+            "[BastionDuel] north skill probe skills_ok=True mana_ok=True " +
+            "kinds=frost_armor,frost_nova,howl,stomp,frost_freeze tick=" + _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only mechanical showcase: verifies five-race menu cycling,
     /// the 17-cell layout (4+8+5 rows, legend beside row 0), exclusive shop
     /// cards, cell hover HUD and a mixed 機械 vs AI battle painted through
     /// the real UI state.
@@ -4180,6 +4556,8 @@ public partial class Main : Control
             _paused = false;
             _accumulator = 0;
             _resultShown = false;
+            _pausePanel.Visible = false;
+            _resultPanel.Visible = false;
             _itemShopOpen = false;
             _itemShopPanel.Visible = false;
             _adviceCacheValid = false;
@@ -4236,12 +4614,14 @@ public partial class Main : Control
         {
             "ne-" => "ne-06-shop-unaffordable",
             "mech-" => "mech-06-shop-unaffordable",
+            "north-" => "north-06-shop-unaffordable",
             _ => "12-shop-unaffordable",
         };
         string AffordableFrame() => prefix switch
         {
             "ne-" => "ne-07-shop-affordable",
             "mech-" => "mech-07-shop-affordable",
+            "north-" => "north-07-shop-affordable",
             _ => "13-shop-affordable",
         };
 

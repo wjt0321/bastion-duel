@@ -82,7 +82,44 @@ public sealed record WardCastRule(
     double HealWardRadius,
     double HealWardPercentPerSecond);
 
-public sealed record ManaRegenAuraRule(string AbilityId, double ManaPerSecond);
+public sealed record ManaRegenAuraRule(string AbilityId, double ManaPerSecond)
+{
+    /// <summary>AHab friendly-area aura radius (A042: 800); zero for a self-only flat bonus.</summary>
+    public double Radius { get; init; }
+    /// <summary>AHab fractional bonus applied to each recipient's own regen (A042: 0.3 = +30%).</summary>
+    public double RegenBonusFraction { get; init; }
+}
+
+/// <summary>
+/// AUfu active frost armor (n015 A03Z, o00A A040): auto-cast on a friendly unit
+/// in Range, granting ArmorBonus for ArmorDurationSeconds; melee attackers that
+/// hit the armored unit are frozen for FreezeDurationSeconds (heroes shorter).
+/// </summary>
+public sealed record FrostArmorRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double ArmorBonus,
+    double ArmorDurationSeconds,
+    double FreezeDurationSeconds,
+    double FreezeHeroDurationSeconds)
+{
+    public IReadOnlyList<string> Targets { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>
+/// Afrz frost breath (n02M A0EP): every CooldownSeconds the unit's attack also
+/// freezes the primary target and enemies within Radius of it for DurationSeconds.
+/// </summary>
+public sealed record FreezeAttackRule(
+    string AbilityId,
+    string Code,
+    double CooldownSeconds,
+    double Radius,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    IReadOnlyList<string> Targets);
 
 /// <summary>
 /// Additional full-human mechanics that are not part of the historical
@@ -102,6 +139,8 @@ public sealed record ProductionUnitAbilities(
     public ScriptedCastRule? ScriptedCast { get; init; }
     public GrenadeRule? Grenade { get; init; }
     public WardCastRule? WardCast { get; init; }
+    public FrostArmorRule? FrostArmor { get; init; }
+    public FreezeAttackRule? FreezeAttack { get; init; }
 
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
@@ -120,7 +159,7 @@ public static class ProductionAbilityLoader
         var usedWardCasts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
-            if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab") ||
+            if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab" or "AUfu" or "Afrz") ||
                 dto.ReferencedByUnits is null || dto.ReferencedByUnits.Count == 0)
             {
                 continue;
@@ -234,7 +273,7 @@ public static class ProductionAbilityLoader
 
                         if (production.ScriptedCasts.TryGetValue(dto.Id, out var scripted))
                         {
-                            if (scripted.TriggeredCode is not ("AEer" or "Aens"))
+                            if (scripted.TriggeredCode is not ("AEer" or "Aens" or "AUfn" or "ANht" or "AOws"))
                             {
                                 throw new InvalidDataException(
                                     $"Production scripted cast '{dto.Id}' has unsupported triggered code '{scripted.TriggeredCode}'.");
@@ -274,13 +313,63 @@ public static class ProductionAbilityLoader
                         };
                         break;
                     case "AHab":
-                        if (level.Targets?.Contains("self", StringComparer.OrdinalIgnoreCase) != true)
+                    {
+                        var dataA = RequiredRange(level, "A", 0.0, double.MaxValue, dto.Id);
+                        var area = level.Area ?? 0.0;
+                        var auraTargets = NormalizeTargets(level.Targets);
+                        if (auraTargets.Count == 1 && auraTargets[0] == "self")
                         {
-                            throw new InvalidDataException($"Expected a self-only mana bonus for '{dto.Id}'.");
+                            builder.ManaRegenAura = new ManaRegenAuraRule(dto.Id, dataA);
+                            break;
                         }
-                        builder.ManaRegenAura = new ManaRegenAuraRule(
+
+                        if (!(area > 0) || !auraTargets.Contains("friend", StringComparer.Ordinal))
+                        {
+                            throw new InvalidDataException(
+                                $"Expected a self-only or friendly-area mana bonus for '{dto.Id}'.");
+                        }
+
+                        builder.ManaRegenAura = new ManaRegenAuraRule(dto.Id, 0.0)
+                        {
+                            Radius = area,
+                            RegenBonusFraction = dataA,
+                        };
+                        break;
+                    }
+                    case "AUfu":
+                    {
+                        var armorBonus = RequiredRange(level, "B", 0.0, 1000.0, dto.Id);
+                        if (armorBonus <= 0)
+                        {
+                            throw new InvalidDataException($"Production ability '{dto.Id}' needs positive DataB armor bonus.");
+                        }
+
+                        builder.FrostArmor = new FrostArmorRule(
                             dto.Id,
-                            RequiredRange(level, "A", 0.0, double.MaxValue, dto.Id));
+                            RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                            RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
+                            RequiredPositive(level.Range, "Range", dto.Id),
+                            armorBonus,
+                            RequiredPositive(
+                                GameDataLoader.RequiredNumericData(level, "A", dto.Id),
+                                "DataA armor duration",
+                                dto.Id),
+                            RequiredPositive(level.Duration, "Duration", dto.Id),
+                            RequiredPositive(level.HeroDuration ?? level.Duration, "HeroDuration", dto.Id))
+                        {
+                            Targets = NormalizeTargets(level.Targets),
+                        };
+                        break;
+                    }
+                    case "Afrz":
+                        builder.FreezeAttack = new FreezeAttackRule(
+                            dto.Id,
+                            dto.Code,
+                            RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                            RequiredPositive(level.Area, "Area", dto.Id),
+                            RequiredPositive(level.Duration, "Duration", dto.Id),
+                            RequiredPositive(level.HeroDuration ?? level.Duration, "HeroDuration", dto.Id),
+                            NormalizeTargets(level.Targets));
                         break;
                 }
             }
@@ -354,6 +443,8 @@ public static class ProductionAbilityLoader
         public ScriptedCastRule? ScriptedCast { get; set; }
         public GrenadeRule? Grenade { get; set; }
         public WardCastRule? WardCast { get; set; }
+        public FrostArmorRule? FrostArmor { get; set; }
+        public FreezeAttackRule? FreezeAttack { get; set; }
 
         public ProductionUnitAbilities Build() =>
             new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
@@ -361,6 +452,8 @@ public static class ProductionAbilityLoader
                 ScriptedCast = ScriptedCast,
                 Grenade = Grenade,
                 WardCast = WardCast,
+                FrostArmor = FrostArmor,
+                FreezeAttack = FreezeAttack,
             };
     }
 }

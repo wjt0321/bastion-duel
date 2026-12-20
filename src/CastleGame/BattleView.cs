@@ -128,7 +128,7 @@ public static class UiLayout
     }
 
     /// <summary>
-    /// Production colour families for the 17-building bar. Every upgrade
+    /// Production colour families for the production bar. Every upgrade
     /// chain shares one colour; standalone troop buildings and the four
     /// functional buildings keep their own distinct family colour.
     /// </summary>
@@ -174,6 +174,17 @@ public static class UiLayout
             "h02P" => UiKit.ActionFamily.FireMage,
             "h02I" => UiKit.ActionFamily.WeaponLab,
             "o000" => UiKit.ActionFamily.ArcaneSanctum,
+            // North chains: snow wolf line, frost claw line, winter hall,
+            // frost sanctum mage line, igloo fork, blue dragon line and
+            // mammoth cave keep the same colour-per-upgrade-line language.
+            "h049" or "h04F" or "h03W" => UiKit.ActionFamily.Army,
+            "h03T" or "h043" => UiKit.ActionFamily.Rifle,
+            "h03S" => UiKit.ActionFamily.Griffin,
+            "h03K" or "h03J" or "h021" => UiKit.ActionFamily.ArcaneSanctum,
+            "h02E" or "h03U" or "h02F" => UiKit.ActionFamily.FireMage,
+            "h03I" or "h02G" => UiKit.ActionFamily.Church,
+            "h03Q" => UiKit.ActionFamily.WeaponLab,
+            "h047" or "h048" or "h03L" or "h03O" => UiKit.ActionFamily.Support,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -288,6 +299,11 @@ public partial class BattleView : Control
     private static readonly Color VoodooRing = Color.FromHtml("#c58bff");
     private static readonly Color BerserkRing = Color.FromHtml("#ff7b54");
     private static readonly Color GroundingRing = Color.FromHtml("#63d7c0");
+    private static readonly Color FrostArmorRing = Color.FromHtml("#8fd7ff");
+    private static readonly Color FrostNovaRing = Color.FromHtml("#7cc8ff");
+    private static readonly Color HowlRing = Color.FromHtml("#ff9d6a");
+    private static readonly Color StompRing = Color.FromHtml("#e0b070");
+    private static readonly Color FrostFreezeRing = Color.FromHtml("#a6e8ff");
     private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
     private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
     private static readonly Color SpawnShieldRing = new(0.55f, 0.9f, 1f, 0.9f);
@@ -1213,6 +1229,10 @@ public partial class BattleView : Control
                 "h069" => "核电厂 · 强化",
                 "h06J" => "蓝盾 · +2甲",
                 "h05R" => "红盾 · +4甲",
+                "h047" => "冷冻蘑菇 · 冻结对空",
+                "h048" => "冰霜发射器 · 冻结建筑",
+                "h03L" => "强效冰霜 · 范围冻结",
+                "h03O" => "零度冻结 · 冰球",
                 _ => "功能建筑 · 不产兵",
             };
             DrawString(
@@ -1616,6 +1636,11 @@ public partial class BattleView : Control
                 AbilityFxKind.VoodooHex => (VoodooRing, "妖术"),
                 AbilityFxKind.Berserk => (BerserkRing, "狂暴"),
                 AbilityFxKind.Grounding => (GroundingRing, "天罗地网"),
+                AbilityFxKind.FrostArmor => (FrostArmorRing, "冰霜装甲"),
+                AbilityFxKind.FrostNova => (FrostNovaRing, "寒冰爆裂"),
+                AbilityFxKind.Howl => (HowlRing, "怒吼"),
+                AbilityFxKind.Stomp => (StompRing, "动地跺"),
+                AbilityFxKind.FrostFreeze => (FrostFreezeRing, "冻结"),
                 _ => (BrightText, string.Empty),
             };
 
@@ -1635,6 +1660,8 @@ public partial class BattleView : Control
                 case AbilityFxKind.InnerFire:
                 case AbilityFxKind.AutoHeal:
                 case AbilityFxKind.Grounding:
+                case AbilityFxKind.FrostArmor:
+                case AbilityFxKind.FrostFreeze:
                 {
                     if ((to - from).Length() > 2f)
                     {
@@ -1657,6 +1684,9 @@ public partial class BattleView : Control
                     break;
                 }
                 case AbilityFxKind.VoodooHex:
+                case AbilityFxKind.FrostNova:
+                case AbilityFxKind.Howl:
+                case AbilityFxKind.Stomp:
                 {
                     var radiusX = MathF.Max(28f, (float)fx.Radius * UiLayout.WorldScaleX) * (0.55f + 0.45f * progress);
                     var radiusY = MathF.Max(28f, (float)fx.Radius) * (0.55f + 0.45f * progress);
@@ -2317,6 +2347,22 @@ public partial class BattleView : Control
             "o009" => ("鹰", 20f),
             "o001" => ("车", 21f),
             "o00E" => ("魂", 21f),
+            // North roster badges.
+            "n017" => ("狼", 18f),
+            "n018" => ("熊", 20f),
+            "n016" => ("骑", 22f),
+            "n012" => ("雪", 21f),
+            "n013" => ("古", 24f),
+            "n014" => ("寒", 21f),
+            "n015" => ("学", 18f),
+            "o00A" => ("法", 20f),
+            "o00D" => ("女", 27f),
+            "n02J" => ("巨", 18f),
+            "o00C" => ("弑", 19f),
+            "n02L" => ("怒", 22f),
+            "n010" => ("蓝", 21f),
+            "n02M" => ("咒", 27f),
+            "n02B" => ("象", 24f),
             _ => ("?", 18f),
         };
 

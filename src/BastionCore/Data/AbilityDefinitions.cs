@@ -153,6 +153,21 @@ public sealed record SlowAttackRule(
     string? BuffId,
     IReadOnlyList<string> Targets);
 
+/// <summary>ANde pulverize (n02B A08R): basic attacks deal DataB times damage to structures.</summary>
+public sealed record StructureDamageRule(
+    string AbilityId,
+    string Code,
+    double StructureFactor,
+    IReadOnlyList<string> Targets);
+
+/// <summary>AOac command aura (n02B A0CM): enemies inside Area deal reduced damage (1 + DataA).</summary>
+public sealed record EnemyDamageAuraRule(
+    string AbilityId,
+    string Code,
+    double Radius,
+    double DamageFactor,
+    IReadOnlyList<string> Targets);
+
 /// <summary>Apxf instant anti-air rocket (DataB empty, Duration 0.01).</summary>
 public sealed record AntiAirRocketRule(
     string AbilityId,
@@ -325,6 +340,8 @@ public sealed record UnitAbilityRules(
     public GroundingRule? Grounding { get; init; }
     public DetectionRule? Detection { get; init; }
     public HealingAuraRule? HealingAura { get; init; }
+    public StructureDamageRule? StructureDamage { get; init; }
+    public EnemyDamageAuraRule? EnemyDamageAura { get; init; }
 
     public static UnitAbilityRules Empty { get; } = new(
         Array.Empty<string>(),
@@ -459,7 +476,7 @@ public static class AbilityRulesLoader
             {
                 var pierceFactor = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
                 var magicFactor = GameDataLoader.RequiredNumericData(level, "E", dto.Id);
-                var reflectChance = GameDataLoader.RequiredNumericData(level, "F", dto.Id);
+                var reflectChance = GameDataLoader.OptionalNumericData(level, "F") ?? 0.0;
                 RequireRange(pierceFactor, 0.0, 1.0, dto.Id, "DataA pierce damage factor", exclusiveMin: true);
                 RequireRange(magicFactor, 0.0, 1.0, dto.Id, "DataE magic/spell damage factor", exclusiveMin: true);
                 RequireRange(reflectChance, 0.0, 100.0, dto.Id, "DataF reflect chance");
@@ -468,6 +485,27 @@ public static class AbilityRulesLoader
                 RequireOnlyPreset(preset, dto.Id, "move_speed_factor");
                 return ResolvedAbility.ForDefense(new DefenseRule(
                     dto.Id, code, pierceFactor, magicFactor, reflectChance, moveSpeed, targets));
+            }
+            case "ANde":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var percent = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                var structureFactor = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                RequireRange(percent, 0.0, 100.0, dto.Id, "DataA structure damage percent");
+                RequireRange(structureFactor, 1.0, 10.0, dto.Id, "DataB structure damage factor");
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForStructureDamage(new StructureDamageRule(
+                    dto.Id, code, structureFactor, targets));
+            }
+            case "AOac":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var radius = RequirePositive(level.Area, "Area", dto.Id);
+                var damageDelta = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                RequireRange(damageDelta, -1.0, 0.0, dto.Id, "DataA enemy damage delta", exclusiveMin: true, exclusiveMax: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForEnemyDamageAura(new EnemyDamageAuraRule(
+                    dto.Id, code, radius, 1.0 + damageDelta, targets));
             }
             case "AIsr":
             {
@@ -596,7 +634,7 @@ public static class AbilityRulesLoader
                 return ResolvedAbility.ForSelfDestruct(new SelfDestructRule(
                     dto.Id, code, innerRadius, innerDamage, outerRadius, outerDamage, structureFactor, targets));
             }
-            case "Afrb":
+            case "Afrb" or "Afra":
             {
                 var slowFactor = RequirePresetRange(
                     preset.SlowFactor, "slow_factor", dto.Id, 0.0, 1.0, exclusiveMin: true);
@@ -795,7 +833,18 @@ public static class AbilityRulesLoader
                 }
                 else
                 {
-                    damage = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
+                    if (triggeredCode == "AEer")
+                    {
+                        // AEer rows may leave DataA blank (A0BM: freeze only, no
+                        // damage over time); frost rows carry the per-second burn
+                        // (A03W 15, A047 20) and root-row burn rows carry a pulse.
+                        damage = GameDataLoader.OptionalNumericData(triggeredLevel, "A") ?? 0.0;
+                    }
+                    else
+                    {
+                        damage = GameDataLoader.RequiredNumericData(triggeredLevel, "A", triggeredId);
+                    }
+
                     RequireRange(damage, 0.0, double.MaxValue, triggeredId, "DataA spell damage");
                 }
 
@@ -1135,6 +1184,8 @@ public static class AbilityRulesLoader
         private GroundingRule? _grounding;
         private DetectionRule? _detection;
         private HealingAuraRule? _healingAura;
+        private StructureDamageRule? _structureDamage;
+        private EnemyDamageAuraRule? _enemyDamageAura;
 
         public void Add(ResolvedAbility rule)
         {
@@ -1238,7 +1289,7 @@ public static class AbilityRulesLoader
                 case ResolvedKind.SlowAttack:
                     if (_slowAttack is not null)
                     {
-                        throw new InvalidDataException("A unit cannot have more than one Afrb rule.");
+                        throw new InvalidDataException("A unit cannot have more than one Afrb/Afra rule.");
                     }
 
                     _slowAttack = rule.SlowAttack;
@@ -1311,6 +1362,22 @@ public static class AbilityRulesLoader
 
                     _healingAura = rule.HealingAura;
                     break;
+                case ResolvedKind.StructureDamage:
+                    if (_structureDamage is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one ANde rule.");
+                    }
+
+                    _structureDamage = rule.StructureDamage;
+                    break;
+                case ResolvedKind.EnemyDamageAura:
+                    if (_enemyDamageAura is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one AOac rule.");
+                    }
+
+                    _enemyDamageAura = rule.EnemyDamageAura;
+                    break;
                 case ResolvedKind.VisualOnly:
                     _visualOnly.Add(rule.AbilityId);
                     break;
@@ -1349,6 +1416,8 @@ public static class AbilityRulesLoader
             Grounding = _grounding,
             Detection = _detection,
             HealingAura = _healingAura,
+            StructureDamage = _structureDamage,
+            EnemyDamageAura = _enemyDamageAura,
         };
     }
 
@@ -1380,6 +1449,8 @@ public static class AbilityRulesLoader
         Grounding,
         Detection,
         HealingAura,
+        StructureDamage,
+        EnemyDamageAura,
     }
 
     private sealed record ResolvedAbility(
@@ -1408,7 +1479,9 @@ public static class AbilityRulesLoader
         BerserkRule? Berserk = null,
         GroundingRule? Grounding = null,
         DetectionRule? Detection = null,
-        HealingAuraRule? HealingAura = null)
+        HealingAuraRule? HealingAura = null,
+        StructureDamageRule? StructureDamage = null,
+        EnemyDamageAuraRule? EnemyDamageAura = null)
     {
         public static ResolvedAbility ForEvasion(EvasionRule rule) =>
             new(rule.AbilityId, ResolvedKind.Evasion, Evasion: rule);
@@ -1487,5 +1560,11 @@ public static class AbilityRulesLoader
 
         public static ResolvedAbility ForHealingAura(HealingAuraRule rule) =>
             new(rule.AbilityId, ResolvedKind.HealingAura, HealingAura: rule);
+
+        public static ResolvedAbility ForStructureDamage(StructureDamageRule rule) =>
+            new(rule.AbilityId, ResolvedKind.StructureDamage, StructureDamage: rule);
+
+        public static ResolvedAbility ForEnemyDamageAura(EnemyDamageAuraRule rule) =>
+            new(rule.AbilityId, ResolvedKind.EnemyDamageAura, EnemyDamageAura: rule);
     }
 }

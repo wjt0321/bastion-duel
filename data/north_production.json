@@ -1,0 +1,509 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 北方 · 正式生产",
+  "player_race": "北方",
+  "buildings": [
+    "h049",
+    "h04F",
+    "h03W",
+    "h03T",
+    "h043",
+    "h03S",
+    "h03K",
+    "h03J",
+    "h021",
+    "h02E",
+    "h03U",
+    "h02F",
+    "h03I",
+    "h02G",
+    "h03Q",
+    "h047",
+    "h048",
+    "h03L",
+    "h03O"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h049",
+      "h03T",
+      "h03S",
+      "h03K",
+      "h02E",
+      "h03I",
+      "h03Q"
+    ],
+    "growth_upgrade_ids": [
+      "h04F",
+      "h043",
+      "h03J",
+      "h03U",
+      "h02F",
+      "h02G"
+    ],
+    "late_upgrade_ids": [
+      "h03W",
+      "h021"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h049",
+    "root_plan": [
+      "h049",
+      "h03T",
+      "h03S",
+      "h03K",
+      "h02E",
+      "h03I",
+      "h03Q",
+      "h03K",
+      "h03T",
+      "h02E",
+      "h03I",
+      "h03S",
+      "h049",
+      "h03Q",
+      "h03T"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1,
+    "EC": 1,
+    "oC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 10000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10
+  },
+  "lane_economy": {
+    "claim_center_x": 1440,
+    "claim_half_width": 700,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208,
+    "height": 84,
+    "player_top": {
+      "x": 264,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "player_bottom": {
+      "x": 264,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    },
+    "enemy_top": {
+      "x": 1900,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "enemy_bottom": {
+      "x": 1900,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    }
+  },
+  "ability_rules": {
+    "A07H": {},
+    "A06V": {},
+    "A070": {},
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A07B": {
+      "duration_factor": 0.5
+    },
+    "A093": {
+      "spell_damage_factor": 0.7
+    },
+    "A059": {},
+    "A05A": {},
+    "A0AV": {},
+    "S002": {},
+    "S009": {},
+    "A049": {},
+    "A048": {},
+    "A0BL": {},
+    "A03X": {},
+    "A0B5": {},
+    "A0EQ": {},
+    "A0ER": {},
+    "A0ET": {
+      "target_mode": "attack_target"
+    },
+    "A0EU": {
+      "move_speed_factor": 1.0
+    },
+    "A0CM": {},
+    "A0CL": {},
+    "A08R": {},
+    "A03C": {
+      "slow_factor": 0.3
+    },
+    "A03Y": {
+      "slow_factor": 0.3
+    }
+  },
+  "first_ai_action_delay_seconds": 10,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "hero_temple_duplicate_chance_percent": 15,
+    "horn_move_speed_bonus": 0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12,
+    "remote_cannon_radius": 320,
+    "guard_tower_range": 600,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370,
+    "magic_burst_damage": 270,
+    "spawn_protection_seconds": 1.5,
+    "unit_weapon_damage_multiplier": 0.6,
+    "max_alive_units": 16,
+    "combat_tuning": {
+      "max_hp_percent": 100,
+      "weapon_damage_percent": 100
+    },
+    "gate_wave": {
+      "enabled": true,
+      "radius": 550.0,
+      "hold_seconds": 10.0
+    },
+    "income_factor_by_building_id": {
+      "h049": 0.4,
+      "h04F": 0.4,
+      "h03W": 0.4,
+      "h03T": 0.4,
+      "h043": 0.4,
+      "h03S": 0.4,
+      "h03K": 0.4,
+      "h03J": 0.4,
+      "h021": 0.4,
+      "h02E": 0.4,
+      "h03U": 0.4,
+      "h02F": 0.4,
+      "h03I": 0.4,
+      "h02G": 0.4,
+      "h03Q": 0.36,
+      "h047": 0.24,
+      "h048": 0.24,
+      "h03L": 0.24,
+      "h03O": 0.24
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h049": 1,
+      "h04F": 1,
+      "h03W": 1,
+      "h03T": 1,
+      "h043": 1,
+      "h03S": 1,
+      "h03K": 1,
+      "h03J": 1,
+      "h021": 1,
+      "h02E": 1,
+      "h03U": 1,
+      "h02F": 1,
+      "h03I": 1,
+      "h02G": 1,
+      "h03Q": 0.75,
+      "h047": 0.0,
+      "h048": 0.0,
+      "h03L": 0.0,
+      "h03O": 0.0
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h049": 10,
+      "h04F": 14,
+      "h03W": 18,
+      "h03T": 10,
+      "h043": 16,
+      "h03S": 10,
+      "h03K": 10,
+      "h03J": 14,
+      "h021": 28,
+      "h02E": 10,
+      "h03U": 14,
+      "h02F": 14,
+      "h03I": 10,
+      "h02G": 28,
+      "h03Q": 10
+    },
+    "building_combat": {
+      "h049": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 22
+      },
+      "h04F": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 47
+      },
+      "h03W": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 103
+      },
+      "h03T": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 54
+      },
+      "h043": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 99
+      },
+      "h03S": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 79
+      },
+      "h03K": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 34
+      },
+      "h03J": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 64
+      },
+      "h021": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h02E": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 31
+      },
+      "h03U": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 63
+      },
+      "h02F": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 67
+      },
+      "h03I": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 55
+      },
+      "h02G": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h03Q": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 63
+      },
+      "h047": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 37
+      },
+      "h048": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 41
+      },
+      "h03L": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 99
+      },
+      "h03O": {
+        "hp_regen_per_second": 4.0,
+        "bounty_gold": 119
+      }
+    },
+    "scripted_casts": {
+      "A044": {
+        "cooldown_seconds": 10,
+        "mana_cost": 125,
+        "range": 750,
+        "radius": 350,
+        "max_targets": 1,
+        "triggered_ability_id": "A043",
+        "triggered_code": "AUfn",
+        "damage_per_second": 0,
+        "duration_seconds": 6,
+        "hero_duration_seconds": 2,
+        "buff_id": "",
+        "target_types": [
+          "air",
+          "ground"
+        ],
+        "exclude_heroes": false,
+        "instant_damage": 320,
+        "armor_reduction": 0,
+        "damage_reduction_factor": 0
+      },
+      "A05C": {
+        "cooldown_seconds": 15,
+        "mana_cost": 20,
+        "range": 150,
+        "radius": 850,
+        "max_targets": 1,
+        "triggered_ability_id": "A05B",
+        "triggered_code": "ANht",
+        "damage_per_second": 0,
+        "duration_seconds": 10,
+        "hero_duration_seconds": 2.5,
+        "buff_id": "",
+        "target_types": [
+          "air",
+          "ground"
+        ],
+        "exclude_heroes": false,
+        "instant_damage": 0,
+        "armor_reduction": 4,
+        "damage_reduction_factor": 0.3
+      },
+      "A05E": {
+        "cooldown_seconds": 12,
+        "mana_cost": 25,
+        "range": 100,
+        "radius": 350,
+        "max_targets": 1,
+        "triggered_ability_id": "A05D",
+        "triggered_code": "AOws",
+        "damage_per_second": 0,
+        "duration_seconds": 3.5,
+        "hero_duration_seconds": 1.75,
+        "buff_id": "",
+        "target_types": [
+          "ground"
+        ],
+        "exclude_heroes": false,
+        "instant_damage": 75,
+        "armor_reduction": 0,
+        "damage_reduction_factor": 0
+      }
+    },
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 45,
+          "lumber_cost": 0,
+          "build_time_seconds": 1,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 30,
+          "lumber_cost": 20,
+          "build_time_seconds": 1,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 75,
+          "lumber_cost": 50,
+          "build_time_seconds": 1,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 85,
+          "lumber_cost": 65,
+          "build_time_seconds": 1,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    },
+    "north_rules": {
+      "frozen_mushroom": {
+        "building_id": "h047",
+        "ability_id": "A06P",
+        "cooldown_seconds": 8,
+        "damage": 300,
+        "stun_seconds": 5,
+        "hero_stun_seconds": 2.5
+      },
+      "frost_launcher": {
+        "building_id": "h048",
+        "ability_id": "A04J",
+        "cooldown_seconds": 12,
+        "damage": 50,
+        "freeze_seconds": 10,
+        "splash_radius": 0,
+        "splash_damage": 0,
+        "splash_freeze_seconds": 0,
+        "splash_freeze_hero_seconds": 0
+      },
+      "greater_frost_launcher": {
+        "building_id": "h03L",
+        "ability_id": "A04L",
+        "cooldown_seconds": 22,
+        "damage": 100,
+        "freeze_seconds": 12,
+        "splash_radius": 250,
+        "splash_damage": 100,
+        "splash_freeze_seconds": 12,
+        "splash_freeze_hero_seconds": 3
+      },
+      "winter_orb": {
+        "building_id": "h03O",
+        "ability_id": "A04I",
+        "cooldown_seconds": 40,
+        "orb_count": 3,
+        "orb_speed": 250,
+        "orb_spread_degrees": 55,
+        "orb_damage_per_pulse": 20,
+        "orb_damage_interval_seconds": 0.33,
+        "orb_damage_radius": 700,
+        "orb_slow_radius": 750,
+        "orb_slow_factor": 0.4,
+        "orb_pulse_interval_seconds": 2.0,
+        "orb_air_damage": 125,
+        "orb_air_stun_seconds": 8,
+        "orb_air_hero_stun_seconds": 4,
+        "orb_ground_stun_seconds": 0.5,
+        "orb_ground_root_seconds": 15,
+        "orb_ground_root_hero_seconds": 3.75,
+        "orb_ground_damage_per_second": 15
+      }
+    }
+  },
+  "notes": [
+    "北方正式生产配置：15 条产兵建筑/兵种（雪狼巖线 h049→h04F→h03W、霜爪之岩线 h03T→h043、冬宮 h03S、冰之聖殿线 h03K→h03J→h021、圓頂冰屋线 h02E→h03U/h02F、藍龍巢穴线 h03I→h02G、猛瑪山穴 h03Q）加 4 座功能建筑（冷凍蘑菇 h047、冰霜發射器 h048→強效冰霜發射器 h03L、零度凍結發射器 h03O），共 19 项。",
+    "与四族共享开局经济与布局：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0、15 个建筑位、主堡 10000 HP、科技链、核战与通用商店；产兵建筑收入倍率 0.4（猛玛山穴 0.36）、返木 1.0（猛玛山穴 0.75），4 座功能建筑收入倍率 0.24、返木 0；建筑回血与赏金逐项写入 building_combat。",
+    "采用口径：范围友军法力恢复 +30%（按自身基础回蓝计，含自身）；攻击减速幅度 0.3；主动冰霜护甲（8 秒冷却 / 35 蓝 / 800 范围，+3.5 护甲 30 秒或 +6 护甲 45 秒，被近战命中时冻结攻击者 4 秒或 6 秒）；命中冻结主目标及 200 范围内敌人 1.5 秒（英雄 0.5 秒）；定身与每秒法术伤害按配置值；对建筑伤害 ×1.5；300 范围敌方伤害 ×0.8；法术减伤与负面状态时长因子按预设。",
+    "隐藏触发技能：寒冰新星（350 范围 320 法术伤害，6 秒 / 英雄 2 秒）；怒吼（850 范围敌方护甲 -4、伤害 -30%，10 秒 / 英雄 2.5 秒）；动地跺（350 范围地面敌人眩晕 3.5 秒并受 75 法术伤害，英雄 1.75 秒）。",
+    "出兵节奏：基础产兵建筑 10 秒、升级产兵建筑 14–28 秒；单位互伤武器倍率 0.6；出生保护 1.5 秒；同时在场上限 16；4 座功能建筑不产兵。",
+    "功能建筑口径：冷凍蘑菇（8 秒冷却）锁定随机敌方空中单位造成 300 法术伤害并眩晕 5 秒（英雄 2.5 秒）；冰霜發射器（12 秒冷却）对随机敌方建筑造成 50 法术伤害并冻结 10 秒；強效冰霜發射器（22 秒冷却）造成 100 伤害并冻结 12 秒，250 范围内其他敌方建筑同受 100 伤害与 12 秒冻结、敌方单位受 100 法术伤害、地面单位定身 12 秒（英雄 3 秒）；零度凍結發射器（传说占 1 食物，40 秒冷却）发射 3 枚冰球，每 0.33 秒对 700 范围敌方造成 20 法术伤害、750 范围移速与攻速 -40%，每 2 秒随机锁定 700 范围一名敌人：空中 125 法术伤害并眩晕 8 秒（英雄 4 秒），地面眩晕 0.5 秒、定身 15 秒（英雄 3.75 秒）且每秒 15 法术伤害。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {},
+    "spawn_interval_seconds_by_building_id": {}
+  }
+}

@@ -918,7 +918,8 @@ public sealed partial class BattleSimulation
         var timed = unit.SlowTicksRemaining > 0 ? unit.SlowMoveSpeedFactor : 1.0;
         var (auraMove, _) = EnemySlowAuraFactors(unit);
         var (wardMove, _) = OrcWardSlowFactors(unit);
-        return timed * auraMove * wardMove;
+        var (orbMove, _) = NorthOrbSlowFactors(unit);
+        return timed * auraMove * wardMove * orbMove;
     }
 
     private double MechanicalAttackSlowFactor(UnitState unit)
@@ -926,7 +927,8 @@ public sealed partial class BattleSimulation
         var timed = unit.SlowTicksRemaining > 0 ? unit.SlowAttackSpeedFactor : 1.0;
         var (_, auraAttack) = EnemySlowAuraFactors(unit);
         var (_, wardAttack) = OrcWardSlowFactors(unit);
-        return timed * auraAttack * wardAttack;
+        var (_, orbAttack) = NorthOrbSlowFactors(unit);
+        return timed * auraAttack * wardAttack * orbAttack;
     }
 
     private double MechanicalHasteBonus(UnitState unit)
