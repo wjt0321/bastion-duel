@@ -13,18 +13,18 @@ public partial class CardHudFace : Control
 {
     private static readonly Color CardBg = Color.FromHtml("#172C42");
     private static readonly Color CardBgHover = Color.FromHtml("#203D5A");
-    private static readonly Color CardBgDimmed = Color.FromHtml("#171B20");
-    private static readonly Color CardBorderDimmed = Color.FromHtml("#2F363F");
+    private static readonly Color CardBgDimmed = Color.FromHtml("#101318");
+    private static readonly Color CardBorderDimmed = Color.FromHtml("#252B33");
     private static readonly Color TextBright = Color.FromHtml("#f2f8fd");
     private static readonly Color TextSoft = Color.FromHtml("#c2d8ea");
-    private static readonly Color TextDimmed = Color.FromHtml("#767f8a");
-    private static readonly Color BodyDimmed = Color.FromHtml("#5e6772");
+    private static readonly Color TextDimmed = Color.FromHtml("#68727e");
+    private static readonly Color BodyDimmed = Color.FromHtml("#4c545e");
     private static readonly Color CostGold = Color.FromHtml("#ffd66e");
-    private static readonly Color CostLacksResource = Color.FromHtml("#c96155");
-    private static readonly Color CostDimmedLocked = Color.FromHtml("#6b747f");
+    private static readonly Color CostLacksResource = Color.FromHtml("#a34f47");
+    private static readonly Color CostDimmedLocked = Color.FromHtml("#59626c");
     private static readonly Color HotkeyBg = Color.FromHtml("#ffe3a1");
-    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#262d35");
-    private static readonly Color HotkeyTextDimmed = Color.FromHtml("#87919d");
+    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#1d2229");
+    private static readonly Color HotkeyTextDimmed = Color.FromHtml("#6e7882");
     private static readonly Color HotkeyInk = Color.FromHtml("#17222d");
     private static readonly Color StoneLight = Color.FromHtml("#8ea3b6");
     private static readonly Color StoneDark = Color.FromHtml("#5f768c");
@@ -321,7 +321,7 @@ public partial class CardHudFace : Control
             : PixelArtLibrary.GetCardUnitFrame(_buildingId, _unit?.Id, UnitAnimFrame);
         if (unitTex is not null)
         {
-            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.86f, 0.88f, 0.90f, 0.80f) : Colors.White);
+            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.82f, 0.84f, 0.86f, 0.68f) : Colors.White);
         }
         else
         {
@@ -336,7 +336,7 @@ public partial class CardHudFace : Control
             PixelArtLibrary.GetBuildingTexture(_buildingId);
         if (buildingTex is not null)
         {
-            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.86f, 0.88f, 0.90f, 0.80f) : Colors.White);
+            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.82f, 0.84f, 0.86f, 0.68f) : Colors.White);
         }
         else
         {
@@ -372,7 +372,7 @@ public partial class CardHudFace : Control
                     goldIcon,
                     new Rect2(CostLineLocalRect.Position.X - 20f, CostLineLocalRect.Position.Y + (CostLineLocalRect.Size.Y - 16f) * 0.5f - 0.5f, 16f, 16f),
                     false,
-                    _dimmed ? new Color(1f, 1f, 1f, 0.42f) : Colors.White);
+                    _dimmed ? new Color(1f, 1f, 1f, 0.28f) : Colors.White);
             }
 
             DrawString(

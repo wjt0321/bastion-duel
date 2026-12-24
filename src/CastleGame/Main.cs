@@ -44,6 +44,7 @@ public partial class Main : Control
     private BattleSimulation _sim = null!;
     private BattleView _view = null!;
     private Control _battleLayer = null!;
+    private PlacementOverlayView _placementOverlay = null!;
     private Button[] _actionButtons = Array.Empty<Button>();
     private ButtonCell[] _actionCells = Array.Empty<ButtonCell>();
     private CardHudFace[] _cardFaces = Array.Empty<CardHudFace>();
@@ -399,6 +400,13 @@ public partial class Main : Control
             var greyCount = initialActions.Count(a => !a.Enabled);
             GD.Print($"[BastionDuel] hud-interact contrast gold={_sim.Player.Gold} lit={litCount} grey={greyCount}");
             Require(litCount > 0 && greyCount > 0, $"Expected both lit and grey cards, got lit={litCount} grey={greyCount}");
+            if (PixelArtLibrary.IsLoaded)
+            {
+                var toolWithoutIcon = _toolCells.Values.Count(c => !c.HasPixelIcon);
+                Require(toolWithoutIcon == 0, $"All {_toolCells.Count} right-bottom tool buttons must render pixel icons, missing={toolWithoutIcon}");
+                GD.Print($"[BastionDuel] hud-interact tool pixel icons PASS ({_toolCells.Count}/{_toolCells.Count})");
+            }
+
             await CaptureFrameAsync(directory, "hud-lit-vs-grey");
 
             // A. Drag a lit new-building card onto a legal field spot -> buys & places in one gesture.
@@ -503,7 +511,8 @@ public partial class Main : Control
             Require(_mapInputMode == MapInputMode.None, "Grey card must not leave placement mode active.");
             GD.Print("[BastionDuel] hud-interact C grey-card lock PASS");
 
-            // D. Plain click (press+release without drag) still opens normal placement.
+            // D. Plain click (press+release without drag) opens placement with a
+            // cursor-following ghost (also over the HUD) and right-click cancels anywhere.
             for (var t = 0; t < 2000; t += 10)
             {
                 if (_sim.GetPlayerActions().Any(a => a.Enabled && !a.IsUpgrade))
@@ -517,13 +526,110 @@ public partial class Main : Control
             UpdateButtons();
             var dIndex = Enumerable.Range(0, _sim.GetPlayerActions().Count)
                 .First(i => _sim.GetPlayerActions()[i].Enabled && !_sim.GetPlayerActions()[i].IsUpgrade);
+            var dBuildingId = _sim.GetPlayerActions()[dIndex].BuildingId;
             var centerD = CardCenter(dIndex);
             await SendMotion(centerD);
             await SendLeft(centerD, true);
             await SendLeft(centerD, false);
             Require(_mapInputMode == MapInputMode.PlaceNew, "Plain click on lit new-building card must open placement mode.");
-            CancelMapInteraction(clearSelection: false, status: null);
-            GD.Print("[BastionDuel] hud-interact D plain-click compatibility PASS");
+
+            // Move cursor over the bottom HUD card area: a large translucent ghost
+            // must still follow the mouse (no invisible "is it selected?" state).
+            var overHud = new Vector2(centerD.X + 120f, CardHudLayout.TallPanelTop + 90f);
+            await SendMotion(overHud);
+            SyncPlacementOverlay();
+            _placementOverlay.QueueRedraw();
+            await WaitCaptureFramesAsync(2);
+            Require(_placementOverlay.CarryBuildingId == dBuildingId, "Cursor carry ghost must stay active over bottom HUD.");
+
+            // Put the carry hint pill below the cursor (above card buttons) via
+            // an unoccupied HUD strip point near the top HUD edge for screenshot clarity.
+            var hudStripPoint = new Vector2(980f, UiLayout.TopHudHeight - 18f);
+            await SendMotion(hudStripPoint);
+            SyncPlacementOverlay();
+            await CaptureFrameAsync(directory, "hud-carry-ghost-outside-field");
+            Require(_placementOverlay.CarryBuildingId == dBuildingId, "Cursor carry ghost must render outside field.");
+
+            // Right-click directly on bottom HUD (outside field) cancels placement, no charge.
+            var goldBeforeDCancel = _sim.Player.Gold;
+            PushSyntheticInput(new InputEventMouseButton
+            {
+                Position = overHud,
+                GlobalPosition = overHud,
+                ButtonIndex = MouseButton.Right,
+                ButtonMask = MouseButtonMask.Right,
+                Pressed = true,
+            });
+            await WaitCaptureFramesAsync(2);
+            Require(_mapInputMode == MapInputMode.None, "Right-click on HUD must cancel placement mode.");
+            Require(_placementOverlay.CarryBuildingId is null, "Cancel must clear cursor carry ghost.");
+            Require(_sim.Player.Gold == goldBeforeDCancel, "Cancelling placement must never spend gold.");
+            GD.Print("[BastionDuel] hud-interact D plain-click ghost & right-click-cancel PASS");
+
+            // F. Drag release slightly outside the zone edge auto-snaps to the nearest
+            // legal free spot, buys once, and spawns a visible purchase burst.
+            for (var t = 0; t < 2500; t += 10)
+            {
+                if (_sim.GetPlayerActions().Any(a => a.Enabled && !a.IsUpgrade))
+                {
+                    break;
+                }
+
+                StepSim(10);
+            }
+
+            UpdateButtons();
+            var fIndex = Enumerable.Range(0, _sim.GetPlayerActions().Count)
+                .FirstOrDefault(i => _sim.GetPlayerActions()[i].Enabled && !_sim.GetPlayerActions()[i].IsUpgrade, -1);
+            Require(fIndex >= 0, "Snap-drop test needs an affordable new-building card.");
+            var fBuildingId = _sim.GetPlayerActions()[fIndex].BuildingId;
+            var costF = _sim.GetPlayerActions()[fIndex].GoldCost;
+            Vector2 edgeDropScreen = default;
+            var foundEdge = false;
+            foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
+            {
+                var z = _sim.GetPlacementZone(FactionId.Player, plot);
+                for (var wy = z.Y + 50.0; wy <= z.Y + z.Height - 50.0 && !foundEdge; wy += 60.0)
+                {
+                    foreach (var wx in new[] { z.X + z.Width + 24.0, z.X - 24.0 })
+                    {
+                        var raw = _sim.CheckPlacement(FactionId.Player, wx, wy);
+                        if (!raw.Valid &&
+                            TrySnapPlacementPosition(wx, wy, null, PlacementSnapRadiusWorld, out var sx, out var sy) &&
+                            IsInDragFieldBand(UiLayout.WorldToScreen(new Vector2((float)wx, (float)wy))))
+                        {
+                            edgeDropScreen = UiLayout.WorldToScreen(new Vector2((float)wx, (float)wy));
+                            foundEdge = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (foundEdge)
+                {
+                    break;
+                }
+            }
+
+            Require(foundEdge, "Should find an out-of-zone-edge drop point that snaps to a valid spot.");
+            var fStart = CardCenter(fIndex);
+            var slotsBeforeF = _sim.Player.Slots.Count(s => s is not null);
+            var goldBeforeF = _sim.Player.Gold;
+            await SendMotion(fStart);
+            await SendLeft(fStart, true);
+            await SendMotion(fStart.Lerp(edgeDropScreen, 0.5f));
+            Require(_cardDragActive, "Snap-drop test must activate card drag.");
+            await SendMotion(edgeDropScreen);
+            Require(_view.Preview is { Valid: true, IsSnapped: true }, "Near-miss drop preview must snap to a valid free spot.");
+            await CaptureFrameAsync(directory, "hud-snap-preview");
+            await SendLeft(edgeDropScreen, false);
+            Require(_sim.Player.Slots.Count(s => s is not null) == slotsBeforeF + 1, "Snapped drag drop must place exactly one building.");
+            Require(goldBeforeF - _sim.Player.Gold == costF, "Snapped drag drop must deduct exact building gold cost.");
+            Require(_mapInputMode == MapInputMode.None && !_cardDragActive, "Drag release purchase must end placement & drag modes.");
+            Require(_placementOverlay.ActiveBurstCount > 0, "Successful purchase must spawn a visible confirmation burst.");
+            _placementOverlay.QueueRedraw();
+            await CaptureFrameAsync(directory, "hud-purchase-confirm-burst");
+            GD.Print($"[BastionDuel] hud-interact F snap-drop & purchase burst PASS ({fBuildingId} -{costF}g)");
 
             // E. Drag an upgrade card onto an eligible gold-framed building -> upgrades immediately.
             var upgradeIndex = -1;
@@ -725,6 +831,7 @@ public partial class Main : Control
         _view.Paused = _paused || _itemShopOpen;
         _view.Simulation = _sim;
         UpdateButtons();
+        SyncPlacementOverlay();
         _view.QueueRedraw();
         if (_perfMode)
         {
@@ -837,9 +944,10 @@ public partial class Main : Control
             }
 
             if (pressedButton.ButtonIndex == MouseButton.Right &&
-                IsPointerInField(worldPointer))
+                (IsPointerInField(worldPointer) || _mapInputMode != MapInputMode.None))
             {
-                CancelMapInteraction(clearSelection: true, "已取消当前选择。");
+                var wasPlacing = _mapInputMode != MapInputMode.None;
+                CancelMapInteraction(clearSelection: true, wasPlacing ? "已取消放置/选择，未扣费。" : "已取消当前选择。");
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -1072,27 +1180,27 @@ public partial class Main : Control
         {
             _restartButton = CreateToolCellButton(
                 "RestartButton", "重", UiPalette.Red, "重新开始", "R · 再开一局",
-                5, accentStyle: true, "restart");
+                5, accentStyle: true, "restart", iconKey: "icon_restart");
             _restartButton.Pressed += Restart;
             _itemShopButton = CreateToolCellButton(
                 "ItemShopButton", "店", UiPalette.Accent, "道具商店", "16项 · 卷轴/核弹/爆破",
-                0, accentStyle: true, "shop");
+                0, accentStyle: true, "shop", iconKey: "icon_gem");
             _itemShopButton.Pressed += OpenItemShop;
             _autoSpawnButton = CreateToolCellButton(
                 "AutoSpawnButton", "兵", UiPalette.Blue, "自动出兵", "先选产兵建筑",
-                1, accentStyle: false, "autospawn");
+                1, accentStyle: false, "autospawn", iconKey: "icon_swords");
             _autoSpawnButton.Pressed += OnAutoSpawnPressed;
             _techButton = CreateToolCellButton(
                 "TechButton", "科", UiPalette.BlueRim, "科技研究", "关 · 全兵种免研究",
-                2, accentStyle: false, "tech");
+                2, accentStyle: false, "tech", iconKey: "menu_tech");
             _techButton.Pressed += OnTechPressed;
             _buyWoodButton = CreateToolCellButton(
                 "BuyWoodButton", "木", UiPalette.Green, "金币购木", "金>1000 木<550",
-                3, accentStyle: false, "wood");
+                3, accentStyle: false, "wood", iconKey: "icon_lumber");
             _buyWoodButton.Pressed += OnBuyWoodPressed;
             _buyFoodButton = CreateToolCellButton(
                 "BuyFoodButton", "食", UiPalette.Accent, "食物补给", "1000金 → +1上限",
-                4, accentStyle: false, "food");
+                4, accentStyle: false, "food", iconKey: "icon_population");
             _buyFoodButton.Pressed += OnBuyFoodPressed;
         }
         else
@@ -1151,6 +1259,18 @@ public partial class Main : Control
         _pausePanel.MenuRequested += ShowMenu;
         _resultPanel.RestartRequested += Restart;
         _resultPanel.MenuRequested += ShowMenu;
+
+        // Top-most overlay inside _battleLayer so cursor-carry ghosts and
+        // purchase confirmation rings render above the card buttons, while
+        // modal panels (added to Main itself) still cover it when open.
+        _placementOverlay = new PlacementOverlayView
+        {
+            Name = "PlacementOverlay",
+            MouseFilter = MouseFilterEnum.Ignore,
+            UiFont = _uiFont,
+        };
+        _battleLayer.AddChild(_placementOverlay);
+        _placementOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
     /// <summary>
@@ -1428,7 +1548,8 @@ public partial class Main : Control
         string subtitle,
         int slot,
         bool accentStyle,
-        string toolId)
+        string toolId,
+        string? iconKey = null)
     {
         var button = CreateButton(
             name,
@@ -1445,13 +1566,14 @@ public partial class Main : Control
             subtitle,
             14,
             12,
-            32,
+            36,
             16,
             marginLeft: 7,
             marginRight: 7,
             marginTop: 3,
             marginBottom: 3,
-            gap: 6);
+            gap: 7,
+            iconKey: iconKey);
         _toolIds[button] = toolId;
         return button;
     }
@@ -2018,7 +2140,7 @@ public partial class Main : Control
             BeginPlacement(action.BuildingId);
             var buildName = ZhHans.Simplify(_gameData.GetBuilding(action.BuildingId).Name);
             SetStatus(
-                $"拖拽购买“{buildName}”：拖到己方建造区松手直接建造；拖回底部取消，Esc 或右键取消。",
+                $"拖拽购买“{buildName}”：拖到己方建造区附近松手直接购买建造（自动吸附最近空位）；拖回底部取消，Esc 或右键取消。",
                 isError: false);
         }
 
@@ -2034,12 +2156,13 @@ public partial class Main : Control
         var pendingId = _pendingBuildingId;
         if (mode == MapInputMode.PlaceNew && pendingId is not null)
         {
-            if (IsPointerInField(world))
+            var screenDrop = UiLayout.WorldToScreen(world);
+            if (IsInDragFieldBand(screenDrop))
             {
-                // ConfirmPlacement checks legality + TryPlayerPlace. On success it
-                // clears placement mode; on invalid spot it keeps placement mode
-                // so the player can click a valid spot next (gold not spent yet).
-                ConfirmPlacement(world);
+                // Release on or slightly beside the build field buys immediately,
+                // snapping to the nearest legal free spot. ConfirmPlacement always
+                // exits placement on a drag release (success or clean cancel).
+                ConfirmPlacement(world, allowSnap: true, isDragRelease: true);
             }
             else
             {
@@ -2084,10 +2207,18 @@ public partial class Main : Control
         }
 
         _view.ScrollPreview = null;
+        if (!_captureMode)
+        {
+            _hoverPointer = GetLocalMousePosition();
+            _hoverPointerValid = true;
+        }
+
+        _hoverHud.Dismiss();
         RefreshPlacementPreview();
         var definition = _gameData.GetBuilding(buildingId);
+        var goldCost = _sim.GetPlayerActions().FirstOrDefault(a => a.BuildingId == buildingId)?.GoldCost ?? 0;
         SetStatus(
-            $"布置“{definition.Name}”：点己方上部或下部发光的蓝色建造区，左键落点；Esc 或右键取消。",
+            $"已拿起“{ZhHans.Simplify(definition.Name)}”（{goldCost} 金，尚未扣费）：半透明虚影跟随鼠标，左键点己方蓝区购买落点（自动找空位），右键或 Esc 取消。",
             isError: false);
     }
 
@@ -2262,7 +2393,15 @@ public partial class Main : Control
 
     private void CompleteUpgrade(string upgradeId, int sourceSlot)
     {
-        var ok = _sim.TryPlayerUpgrade(upgradeId, sourceSlot, out var message);
+        var cost = _sim is not null ? _sim.GetPlayerActions().FirstOrDefault(a => a.BuildingId == upgradeId)?.GoldCost ?? 0 : 0;
+        var ok = _sim!.TryPlayerUpgrade(upgradeId, sourceSlot, out var message);
+        if (ok && sourceSlot >= 0 && sourceSlot < _sim.Player.Slots.Count && _sim.Player.Slots[sourceSlot] is { } upgraded)
+        {
+            var upName = ZhHans.Simplify(upgraded.Definition.Name);
+            _placementOverlay?.SpawnConfirm(upgraded.CenterX, upgraded.CenterY, $"已升级 {upName} · -{cost}金");
+            message = $"购买升级成功：“{upName}”（-{cost} 金）。{message}";
+        }
+
         SetStatus(message, isError: !ok);
         _mapInputMode = MapInputMode.None;
         _pendingBuildingId = null;
@@ -2415,7 +2554,7 @@ public partial class Main : Control
 
     private void RefreshPlacementPreview()
     {
-        if (_mapInputMode != MapInputMode.PlaceNew || _pendingBuildingId is null)
+        if (_mapInputMode != MapInputMode.PlaceNew || _pendingBuildingId is null || _sim is null)
         {
             return;
         }
@@ -2424,35 +2563,191 @@ public partial class Main : Control
             FactionId.Player,
             _pointerPosition.X,
             _pointerPosition.Y);
+        var isSnapped = false;
+        var centerX = (double)_pointerPosition.X;
+        var centerY = (double)_pointerPosition.Y;
+        if (!placement.Valid &&
+            TrySnapPlacementPosition(centerX, centerY, null, PlacementSnapRadiusWorld, out var snapX, out var snapY))
+        {
+            centerX = snapX;
+            centerY = snapY;
+            placement = _sim.CheckPlacement(FactionId.Player, centerX, centerY);
+            isSnapped = placement.Valid;
+        }
+
         var plot = UiLayout.PlotForPoint(
             _sim,
             FactionId.Player,
-            _pointerPosition.X,
-            _pointerPosition.Y);
-        var inField = IsPointerInField(_pointerPosition);
+            centerX,
+            centerY);
+        var screenPos = UiLayout.WorldToScreen(new Vector2((float)centerX, (float)centerY));
+        var inField = IsPointerInField(UiLayout.ScreenToWorld(screenPos));
         _view.Preview = inField
             ? new PlacementPreview(
                 _pendingBuildingId,
-                _pointerPosition.X,
-                _pointerPosition.Y,
+                centerX,
+                centerY,
                 placement.Valid,
                 plot,
                 placement.Reason,
-                IsRelocation: false)
+                IsRelocation: false,
+                IsSnapped: isSnapped)
             : null;
-        if (inField)
+        if (inField || _view.Preview is not null)
         {
             SetStatus(
                 placement.Valid
-                    ? $"落点 {UiLayout.PlotName(plot)}建造区 · 左键放置；Esc 或右键取消。"
+                    ? $"落点 {UiLayout.PlotName(plot)}建造区{(isSnapped ? "（已自动吸附最近空位）" : "")} · 左键购买并建造；右键/Esc 取消（未落点前不扣费）。"
                     : placement.Reason,
                 isError: !placement.Valid);
         }
 
+        SyncPlacementOverlay();
         _view.QueueRedraw();
     }
 
-    private void ConfirmPlacement(Vector2 position)
+    private const double PlacementSnapRadiusWorld = 250.0;
+
+    private float EffectiveBottomPanelTopPx() =>
+        _view is not null && _view.CardHudStyle == CardHudLayout.TallStyle
+            ? CardHudLayout.TallPanelTop
+            : UiLayout.BottomPanelTop;
+
+    private bool IsInDragFieldBand(Vector2 screenPoint) =>
+        screenPoint.Y >= UiLayout.TopHudHeight - 8f &&
+        screenPoint.Y <= EffectiveBottomPanelTopPx() + 12f;
+
+    /// <summary>
+    /// Finds the nearest legal placement centre for the player within
+    /// <paramref name="maxRadiusWorld"/> of (rawX, rawY). When the raw point is
+    /// already legal it is returned unchanged. Candidate positions include the
+    /// cursor clamped to each zone, zone bounds, grid lines and offsets just
+    /// clear of existing building footprints so tight gaps are found reliably.
+    /// </summary>
+    private bool TrySnapPlacementPosition(
+        double rawX,
+        double rawY,
+        int? movingSlot,
+        double maxRadiusWorld,
+        out double snappedX,
+        out double snappedY)
+    {
+        snappedX = rawX;
+        snappedY = rawY;
+        if (_sim is null)
+        {
+            return false;
+        }
+
+        if (_sim.CheckPlacement(FactionId.Player, rawX, rawY, movingSlot).Valid)
+        {
+            return true;
+        }
+
+        var placement = _sim.Data.Slice.BuildingPlacement;
+        var halfW = placement.Width * 0.5;
+        var halfH = placement.Height * 0.5;
+        var bestDistSq = maxRadiusWorld * maxRadiusWorld;
+        var found = false;
+
+        foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
+        {
+            var zone = _sim.GetPlacementZone(FactionId.Player, plot);
+            var minX = Math.Max(0.0, zone.X + halfW);
+            var maxX = Math.Min(BattleGeometry.ArenaWidth, zone.X + zone.Width - halfW);
+            var minY = Math.Max(zone.Y + halfH, UiLayout.TopHudHeight + halfH);
+            var maxY = Math.Min(zone.Y + zone.Height - halfH, EffectiveBottomPanelTopPx() - halfH - 2f);
+            if (minX > maxX || minY > maxY)
+            {
+                continue;
+            }
+
+            var xs = new List<double> { Math.Clamp(rawX, minX, maxX), minX, maxX };
+            var ys = new List<double> { Math.Clamp(rawY, minY, maxY), minY, maxY };
+            foreach (var existing in _sim.Player.Slots)
+            {
+                if (existing is null)
+                {
+                    continue;
+                }
+
+                xs.Add(Math.Clamp(existing.CenterX - placement.Width - 0.5, minX, maxX));
+                xs.Add(Math.Clamp(existing.CenterX + placement.Width + 0.5, minX, maxX));
+                ys.Add(Math.Clamp(existing.CenterY - placement.Height - 0.5, minY, maxY));
+                ys.Add(Math.Clamp(existing.CenterY + placement.Height + 0.5, minY, maxY));
+            }
+
+            for (var gx = minX; gx <= maxX + 0.01; gx += 56.0)
+            {
+                xs.Add(gx);
+            }
+
+            for (var gy = minY; gy <= maxY + 0.01; gy += 42.0)
+            {
+                ys.Add(gy);
+            }
+
+            foreach (var cx in xs)
+            {
+                var dx = cx - rawX;
+                if (dx * dx > bestDistSq)
+                {
+                    continue;
+                }
+
+                foreach (var cy in ys)
+                {
+                    var dy = cy - rawY;
+                    var distSq = dx * dx + dy * dy;
+                    if (distSq >= bestDistSq)
+                    {
+                        continue;
+                    }
+
+                    if (!_sim.CheckPlacement(FactionId.Player, cx, cy, movingSlot).Valid)
+                    {
+                        continue;
+                    }
+
+                    bestDistSq = distSq;
+                    snappedX = cx;
+                    snappedY = cy;
+                    found = true;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private void SyncPlacementOverlay()
+    {
+        if (_placementOverlay is null || _sim is null)
+        {
+            return;
+        }
+
+        if (_screen != AppScreen.Battle ||
+            _paused ||
+            _itemShopOpen ||
+            _mapInputMode != MapInputMode.PlaceNew ||
+            _pendingBuildingId is not { } carryId)
+        {
+            _placementOverlay.SetCarry(null, Vector2.Zero, Vector2.Zero, false, string.Empty);
+            return;
+        }
+
+        var screenPos = _hoverPointerValid ? _hoverPointer : UiLayout.WorldToScreen(_pointerPosition);
+        var inField = IsPointerInField(_pointerPosition);
+        var placementCfg = _sim.Data.Slice.BuildingPlacement;
+        var footSize = new Vector2((float)(placementCfg.Width * UiLayout.WorldScaleX), (float)placementCfg.Height);
+        var hint = _cardDragActive
+            ? "拖到建造区附近松手直接购买（自动找空位） · 拖回底部取消"
+            : "移到己方蓝区左键购买放置（自动找空位） · 右键取消";
+        _placementOverlay.SetCarry(carryId, screenPos, footSize, !inField, hint);
+    }
+
+    private void ConfirmPlacement(Vector2 position, bool allowSnap = true, bool isDragRelease = false)
     {
         if (_pendingBuildingId is null || _sim is null)
         {
@@ -2460,29 +2755,55 @@ public partial class Main : Control
         }
 
         var buildingId = _pendingBuildingId;
-        var placement = _sim.CheckPlacement(FactionId.Player, position.X, position.Y);
+        var cost = _sim.GetPlayerActions().FirstOrDefault(a => a.BuildingId == buildingId)?.GoldCost ?? 0;
+        var targetX = (double)position.X;
+        var targetY = (double)position.Y;
+        var placement = _sim.CheckPlacement(FactionId.Player, targetX, targetY);
+        if (!placement.Valid && allowSnap)
+        {
+            if (TrySnapPlacementPosition(targetX, targetY, null, PlacementSnapRadiusWorld, out var snapX, out var snapY))
+            {
+                targetX = snapX;
+                targetY = snapY;
+                placement = _sim.CheckPlacement(FactionId.Player, targetX, targetY);
+            }
+        }
+
         if (!placement.Valid)
         {
+            if (isDragRelease)
+            {
+                CancelMapInteraction(clearSelection: false, status: null);
+                SetStatus($"落点太偏或已满员（{placement.Reason}），已取消本次拖拽购买（未扣费）。", isError: true);
+                return;
+            }
+
             _pointerPosition = position;
             RefreshPlacementPreview();
             SetStatus(placement.Reason, isError: true);
             return;
         }
 
-        var ok = _sim.TryPlayerPlace(buildingId, position.X, position.Y, out var message);
-        SetStatus(message, isError: !ok);
+        var ok = _sim.TryPlayerPlace(buildingId, targetX, targetY, out var message);
         if (!ok)
         {
+            SetStatus(message, isError: true);
             return;
         }
 
+        var plot = UiLayout.PlotForPoint(_sim, FactionId.Player, targetX, targetY);
+        var placedName = ZhHans.Simplify(_gameData.GetBuilding(buildingId).Name);
+        _placementOverlay?.SpawnConfirm(targetX, targetY, $"已购买建造 {placedName} · -{cost}金");
+        SetStatus($"已购买并建造成功：“{placedName}”（-{cost} 金币），位置：{UiLayout.PlotName(plot)}建造区。", isError: false);
         _mapInputMode = MapInputMode.None;
         _pendingBuildingId = null;
+        _cardDragActive = false;
         _view.Preview = null;
         _view.ScrollPreview = null;
         _view.UpgradeSourceBuildingId = null;
-        _selectedSlot = FindPlayerBuildingAt(position);
+        _selectedSlot = FindPlayerBuildingAt(new Vector2((float)targetX, (float)targetY));
         _view.SelectedSlot = _selectedSlot;
+        SyncPlacementOverlay();
         UpdateButtons();
         _view.QueueRedraw();
     }
@@ -2581,6 +2902,7 @@ public partial class Main : Control
             SetStatus(status, isError: false);
         }
 
+        SyncPlacementOverlay();
         UpdateButtons();
         _view.QueueRedraw();
     }

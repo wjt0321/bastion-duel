@@ -486,7 +486,7 @@ public static class PixelArtLibrary
             canvas.BlitRect(region, new Rect2I(0, 0, w, h), new Vector2I(x, y));
             if (grayscale)
             {
-                ApplyGrayscale(canvas, brightness: 0.72f, lift: 8);
+                ApplyGrayscale(canvas, brightness: 0.56f, lift: 0);
             }
 
             result = ImageTexture.CreateFromImage(canvas);

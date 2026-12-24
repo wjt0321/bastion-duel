@@ -242,7 +242,8 @@ public sealed record PlacementPreview(
     bool Valid,
     PlacementPlot Plot,
     string Reason,
-    bool IsRelocation);
+    bool IsRelocation,
+    bool IsSnapped = false);
 
 /// <summary>Transient I005 point-target preview painted read-only by the view.</summary>
 public sealed record ScrollTargetPreview(
@@ -449,7 +450,6 @@ public partial class BattleView : Control
 
         DrawCastle(sim, FactionId.Player, font);
         DrawCastle(sim, FactionId.Enemy, font);
-        DrawLaneLabel(sim, font);
 
         // Wards sit behind building cards and the top/bottom HUD so their
         // large 650–700 range ellipses never paint over UI chrome.
@@ -464,6 +464,8 @@ public partial class BattleView : Control
 
             DrawBuilding(sim, FactionId.Enemy, index, font);
         }
+
+        DrawBuildZoneCaptions(sim, font);
 
         foreach (var item in sim.Player.PlacedItems)
         {
@@ -961,35 +963,8 @@ public partial class BattleView : Control
         }
     }
 
-    private void DrawLaneLabel(BattleSimulation sim, Font font)
-    {
-        var owner = sim.GetLaneOwner();
-        var accent = owner switch
-        {
-            FactionId.Player => PlayerBlue,
-            FactionId.Enemy => EnemyRed,
-            _ => DimText,
-        };
-        var text = owner switch
-        {
-            FactionId.Player => "中央战线 · 你方主导",
-            FactionId.Enemy => "中央战线 · AI 主导",
-            _ => "中央战线 · 无主",
-        };
-        const float pillWidth = 196f;
-        var pillX = UiLayout.Width * 0.5f - pillWidth * 0.5f;
-        const float pillY = LaneTop + 8f;
-        DrawRect(new Rect2(pillX, pillY, pillWidth, 24f), new Color(0.03f, 0.07f, 0.10f, 0.88f));
-        DrawRect(new Rect2(pillX, pillY, pillWidth, 24f), accent, false, 1.4f);
-        DrawString(
-            font,
-            new Vector2(pillX, pillY + 17f),
-            text,
-            HorizontalAlignment.Center,
-            pillWidth,
-            13,
-            accent);
-    }
+    // The old "中央战线 · ..." pill on top of the lane was removed: it sat over
+    // the busiest part of the battlefield while TopHud already shows lane dominance.
 
     private static string AiSectionLabel(BattleSimulation sim, PlacementPlot plot, out Color color)
     {
@@ -1052,7 +1027,10 @@ public partial class BattleView : Control
                 : BattleGeometry.EnemyCastleFrontX);
             const float drawSize = 256f;
             const float cBottom = 676f;
-            var left = MathF.Round(owner == FactionId.Player ? cFront - drawSize * 0.82f : cFront - drawSize * 0.18f);
+            // Keep the whole castle sprite on screen and centre its body on the
+            // logical castle engagement X (screen 140 / 1780) so melee units hit
+            // the castle gate instead of empty air beside an off-screen castle.
+            var left = MathF.Round(Math.Clamp(cFront - drawSize * 0.5f, 8f, UiLayout.Width - drawSize - 8f));
             // Sprite alpha foot sits at y=236/256 inside the 256px canvas (20px bottom
             // margin), so the visible base is at topY + 236 = cBottom - 20 = 656.
             // Anchor the soft shadow exactly under that contact line (not at 673).
@@ -1061,10 +1039,13 @@ public partial class BattleView : Control
             var centerX = left + drawSize * 0.5f;
             DrawSoftEllipseShadow(new Vector2(centerX, footY - 1f), 116f, 20f, maxAlpha: 0.46f);
             DrawTextureRect(castleTex, new Rect2(left, spriteTop, drawSize, drawSize), false, Colors.White);
-            var pillW = 84f;
-            var pillX = Math.Clamp(left + (drawSize - pillW) * 0.5f, 8f, UiLayout.Width - pillW - 8f);
-            DrawRect(new Rect2(pillX, cBottom - drawSize - 4f, pillW, 24f), new Color(0.07f, 0.12f, 0.16f, 0.82f));
-            DrawString(font, new Vector2(pillX, cBottom - drawSize + 13f), "主堡", HorizontalAlignment.Center, pillW, 16, BrightText);
+            var pillW = 108f;
+            var pillX = Math.Clamp(centerX - pillW * 0.5f, 8f, UiLayout.Width - pillW - 8f);
+            var pillY = spriteTop - 30f;
+            var castleAccent = owner == FactionId.Player ? PlayerBlue : EnemyRed;
+            DrawRect(new Rect2(pillX, pillY, pillW, 25f), new Color(0.05f, 0.10f, 0.15f, 0.92f));
+            DrawRect(new Rect2(pillX, pillY, pillW, 25f), castleAccent, false, 1.5f);
+            DrawString(font, new Vector2(pillX, pillY + 18f), owner == FactionId.Player ? "我方主堡" : "敌方主堡", HorizontalAlignment.Center, pillW, 15, BrightText);
             return;
         }
 
@@ -1075,7 +1056,7 @@ public partial class BattleView : Control
             ? BattleGeometry.PlayerCastleFrontX
             : BattleGeometry.EnemyCastleFrontX);
         const float width = 136f;
-        var x = isPlayer ? front - width : front;
+        var x = Math.Clamp(isPlayer ? front - width : front, 8f, UiLayout.Width - width - 8f);
         const float top = 382f;
         const float bottom = 676f;
         var cx = x + width / 2f;
@@ -1152,34 +1133,6 @@ public partial class BattleView : Control
                     : border;
                 DrawRect(rect, zoneBorderColor, false, activePlot ? 2.5f : placingPlayerBuilding ? 2.4f : grassMode ? 1.3f : 1.2f);
 
-                string title;
-                Color titleColor;
-                if (isPlayer)
-                {
-                    title = $"你方 · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
-                    titleColor = placingPlayerBuilding ? InvulnerableText : SoftText;
-                }
-                else if (plot == PlacementPlot.Upper)
-                {
-                    title = AiSectionLabel(sim, plot, out titleColor);
-                }
-                else
-                {
-                    title = $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
-                    titleColor = SoftText;
-                }
-
-                var titlePos = new Vector2(rect.Position.X + 2f, rect.Position.Y - 5f);
-                if (grassMode)
-                {
-                    DrawStringOutline(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, 5, new Color(0.07f, 0.12f, 0.09f, 0.88f));
-                    DrawString(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, new Color(0.92f, 0.97f, 0.93f));
-                }
-                else
-                {
-                    DrawString(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, titleColor);
-                }
-
                 if (isPlayer &&
                     !activePlot &&
                     !slots.Any(slot => slot is not null && PlotContains(zone, slot.CenterX, slot.CenterY)))
@@ -1196,6 +1149,56 @@ public partial class BattleView : Control
                         DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 18, DimText);
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// High-contrast dark title plates for every build zone, painted AFTER the
+    /// buildings so sprites/name tags never cover them, and placed just inside
+    /// the zone's top-left corner so they never crowd or touch the top HUD.
+    /// </summary>
+    private void DrawBuildZoneCaptions(BattleSimulation sim, Font font)
+    {
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            var slots = sim.GetFaction(owner).Slots;
+            var built = slots.Count(slot => slot is not null);
+            foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
+            {
+                var zone = sim.GetPlacementZone(owner, plot);
+                var rect = UiLayout.WorldRect(zone.X, zone.Y, zone.Width, zone.Height);
+                var isPlayer = owner == FactionId.Player;
+                var placingPlayerBuilding = isPlayer && PendingPlacementName is not null;
+                string title;
+                Color textColor;
+                if (isPlayer)
+                {
+                    title = $"你方 · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
+                    textColor = placingPlayerBuilding ? GuidanceBadge : new Color(0.95f, 0.99f, 1f);
+                }
+                else if (plot == PlacementPlot.Upper)
+                {
+                    title = AiSectionLabel(sim, plot, out var aiColor);
+                    textColor = aiColor == SoftText ? new Color(0.98f, 0.96f, 0.94f) : aiColor;
+                }
+                else
+                {
+                    title = $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
+                    textColor = new Color(0.98f, 0.96f, 0.94f);
+                }
+
+                var accent = isPlayer
+                    ? (placingPlayerBuilding ? GuidanceBadge : new Color(0.46f, 0.80f, 1f, 0.92f))
+                    : new Color(0.95f, 0.55f, 0.48f, 0.88f);
+                const float pillHeight = 27f;
+                var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, 15).X;
+                var pillW = Math.Min(rect.Size.X - 12f, Math.Max(180f, textW + 22f));
+                var pillRect = new Rect2(rect.Position.X + 6f, rect.Position.Y + 6f, pillW, pillHeight);
+                DrawRect(pillRect, new Color(0.04f, 0.09f, 0.13f, 0.93f));
+                DrawRect(pillRect, accent, false, 1.5f);
+                DrawRect(new Rect2(pillRect.Position.X, pillRect.Position.Y, 4f, pillHeight), accent);
+                DrawString(font, new Vector2(pillRect.Position.X + 12f, pillRect.Position.Y + 19.5f), title, HorizontalAlignment.Left, pillW - 16f, 15, textColor);
             }
         }
     }
@@ -1465,9 +1468,11 @@ public partial class BattleView : Control
         {
             label = preview.IsRelocation
                 ? "移动到此处 · 松手确认"
-                : PlacementDragActive
-                    ? "松手直接建造"
-                    : $"放到{UiLayout.PlotName(preview.Plot)} · 左键确认";
+                : preview.IsSnapped
+                    ? (PlacementDragActive ? "松手直接建造 · 自动吸附最近空位" : $"已自动吸附空位 · 左键购买建造（{UiLayout.PlotName(preview.Plot)}）")
+                    : PlacementDragActive
+                        ? "松手直接购买建造"
+                        : $"放到{UiLayout.PlotName(preview.Plot)} · 左键购买并建造";
         }
         else
         {

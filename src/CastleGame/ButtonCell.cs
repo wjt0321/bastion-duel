@@ -26,6 +26,9 @@ public sealed class ButtonCell
 
     public Button Button { get; }
 
+    /// <summary>True when the cell is displaying a real pixel texture instead of a text glyph.</summary>
+    public bool HasPixelIcon => _iconTextureRect is { Visible: true, Texture: not null };
+
     private ButtonCell(
         Button button,
         Color accent,
@@ -225,6 +228,11 @@ public sealed class ButtonCell
 
     private void ApplyColors()
     {
+        if (_iconTextureRect is not null)
+        {
+            _iconTextureRect.Modulate = _dimmed ? new Color(0.58f, 0.62f, 0.66f, 0.85f) : Colors.White;
+        }
+
         _titleLabel.AddThemeColorOverride("font_color", _dimmed ? DimmedTitle : UiPalette.BrightText);
         _subtitleLabel.AddThemeColorOverride("font_color", _dimmed ? DimmedSubtitle : UiPalette.SoftText);
         // Dimmed cells keep their family hue on the icon glyph and badge
