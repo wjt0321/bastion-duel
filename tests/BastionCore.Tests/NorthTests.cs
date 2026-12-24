@@ -134,7 +134,7 @@ public class NorthTests
         Assert.Equal(NorthBuildings, slice.Buildings);
         Assert.Equal(19, slice.Buildings.Count);
         Assert.Contains("北方", Production.RaceSlices.Keys);
-        Assert.Equal(5, Production.RaceSlices.Count);
+        Assert.Equal(6, Production.RaceSlices.Count);
         Assert.Equal(15, slice.BuildingSlots);
         Assert.Equal(500, slice.StartingGold);
         Assert.Equal(125, slice.StartingLumber);

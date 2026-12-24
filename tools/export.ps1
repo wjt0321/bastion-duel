@@ -150,6 +150,7 @@ try {
         'mech_production.json',
         'orc_production.json',
         'north_production.json',
+        'elf_production.json',
         'm1\human_mirror.json'
     )
     foreach ($relative in $runtimeDataFiles) {

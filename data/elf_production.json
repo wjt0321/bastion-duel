@@ -1,0 +1,418 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 精靈 · 正式生产",
+  "player_race": "精靈",
+  "buildings": [
+    "h09X",
+    "h02S",
+    "h00X",
+    "h08X",
+    "h08Y",
+    "h02D",
+    "h00T",
+    "h03F",
+    "h014",
+    "h02Q",
+    "h00V",
+    "h070",
+    "h06Y",
+    "h059",
+    "h00Z",
+    "h005"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h09X",
+      "h08X",
+      "h00T",
+      "h014",
+      "h00V",
+      "h070",
+      "h06Y"
+    ],
+    "growth_upgrade_ids": [
+      "h00X",
+      "h02S",
+      "h08Y",
+      "h03F",
+      "h02Q"
+    ],
+    "late_upgrade_ids": [
+      "h02D"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h08X",
+    "root_plan": [
+      "h08X",
+      "h00T",
+      "h09X",
+      "h014",
+      "h00V",
+      "h06Y",
+      "h070",
+      "h08X",
+      "h00T",
+      "h014",
+      "h09X",
+      "h00V",
+      "h08X",
+      "h00T",
+      "h06Y"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1,
+    "EC": 1,
+    "oC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 10000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10
+  },
+  "lane_economy": {
+    "claim_center_x": 1440,
+    "claim_half_width": 700,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208,
+    "height": 84,
+    "player_top": {
+      "x": 264,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "player_bottom": {
+      "x": 264,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    },
+    "enemy_top": {
+      "x": 1900,
+      "y": 128,
+      "width": 716,
+      "height": 286
+    },
+    "enemy_bottom": {
+      "x": 1900,
+      "y": 676,
+      "width": 716,
+      "height": 176
+    }
+  },
+  "ability_rules": {
+    "A07H": {},
+    "A06V": {},
+    "A070": {},
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A00U": {},
+    "A03P": {},
+    "A074": {},
+    "A0A1": {
+      "spell_damage_factor": 0.6
+    },
+    "A09H": {
+      "spell_damage_factor": 0.8
+    },
+    "A013": {
+      "visual_only": true
+    },
+    "A010": {
+      "missile_speed": 700.0
+    },
+    "A0A9": {},
+    "A0EY": {},
+    "A00Z": {},
+    "A0EE": {},
+    "S003": {},
+    "A00W": {},
+    "A014": {},
+    "A0EA": {},
+    "A0EC": {
+      "visual_only": true
+    },
+    "A0CJ": {},
+    "Apsh": {},
+    "A0FR": {}
+  },
+  "first_ai_action_delay_seconds": 10,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "hero_temple_duplicate_chance_percent": 15,
+    "horn_move_speed_bonus": 0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12,
+    "remote_cannon_radius": 320,
+    "guard_tower_range": 600,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370,
+    "magic_burst_damage": 270,
+    "spawn_protection_seconds": 1.5,
+    "unit_weapon_damage_multiplier": 0.6,
+    "max_alive_units": 16,
+    "combat_tuning": {
+      "max_hp_percent": 100,
+      "weapon_damage_percent": 100
+    },
+    "gate_wave": {
+      "enabled": true,
+      "radius": 550.0,
+      "hold_seconds": 10.0
+    },
+    "income_factor_by_building_id": {
+      "h09X": 0.4,
+      "h02S": 0.4,
+      "h00X": 0.4,
+      "h08X": 0.4,
+      "h08Y": 0.4,
+      "h02D": 0.4,
+      "h00T": 0.4,
+      "h03F": 0.4,
+      "h014": 0.4,
+      "h02Q": 0.4,
+      "h00V": 0.4,
+      "h06Y": 0.4,
+      "h070": 0.36,
+      "h059": 0.24,
+      "h00Z": 0.24,
+      "h005": 0.24
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h09X": 1.0,
+      "h02S": 1.0,
+      "h00X": 1.0,
+      "h08X": 1.0,
+      "h08Y": 1.0,
+      "h02D": 1.0,
+      "h00T": 1.0,
+      "h03F": 1.0,
+      "h014": 1.0,
+      "h02Q": 1.0,
+      "h00V": 1.0,
+      "h06Y": 1.0,
+      "h070": 0.75,
+      "h059": 0.0,
+      "h00Z": 0.0,
+      "h005": 0.0
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h09X": 10,
+      "h08X": 10,
+      "h00T": 10,
+      "h014": 10,
+      "h00V": 10,
+      "h070": 10,
+      "h06Y": 10,
+      "h02S": 18,
+      "h00X": 28,
+      "h08Y": 16,
+      "h02D": 28,
+      "h03F": 18,
+      "h02Q": 18
+    },
+    "building_combat": {
+      "h09X": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 71
+      },
+      "h02S": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 95
+      },
+      "h00X": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 159
+      },
+      "h08X": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 35
+      },
+      "h08Y": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 75
+      },
+      "h02D": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h00T": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 43
+      },
+      "h03F": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 89
+      },
+      "h014": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 57
+      },
+      "h02Q": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 95
+      },
+      "h00V": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 54
+      },
+      "h070": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 69
+      },
+      "h06Y": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 61
+      },
+      "h059": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 129
+      },
+      "h00Z": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 47
+      },
+      "h005": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 46
+      }
+    },
+    "scripted_casts": {},
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 45,
+          "lumber_cost": 0,
+          "build_time_seconds": 1,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 30,
+          "lumber_cost": 20,
+          "build_time_seconds": 1,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 75,
+          "lumber_cost": 50,
+          "build_time_seconds": 1,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 85,
+          "lumber_cost": 65,
+          "build_time_seconds": 1,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    },
+    "elf_rules": {
+      "healing_waves": [
+        {
+          "ability_id": "A0A7",
+          "heal_amount": 200,
+          "max_targets": 2,
+          "reduction_per_bounce": 0.4,
+          "bounce_radius": 500
+        },
+        {
+          "ability_id": "A00X",
+          "heal_amount": 900,
+          "max_targets": 6,
+          "reduction_per_bounce": 0.2,
+          "bounce_radius": 500
+        }
+      ],
+      "sun_strike": {
+        "ability_id": "A08V",
+        "radius": 400,
+        "max_targets": 4,
+        "damage": 350,
+        "stun_seconds": 3,
+        "hero_stun_seconds": 3
+      },
+      "grace_aura": {
+        "building_id": "h059",
+        "chance_percent": 15,
+        "delay_seconds": 2,
+        "max_rolls": 2,
+        "excluded_ability_ids": [
+          "A07G"
+        ]
+      },
+      "sheep": {
+        "building_id": "h00Z",
+        "ability_id": "A017",
+        "cooldown_seconds": 12,
+        "duration_seconds": 45,
+        "resist_chance_percent": 60,
+        "resist_unit_ids": [
+          "n01T"
+        ],
+        "immune_ability_ids": [
+          "A070"
+        ]
+      },
+      "beam": {
+        "building_id": "h005",
+        "ability_id": "A000",
+        "cooldown_seconds": 3.5,
+        "damage": 160
+      }
+    }
+  },
+  "notes": [
+    "精靈正式生产配置：13 条产兵建筑/兵种（魔法學校线 h09X→h02S/h00X、射箭場线 h08X→h08Y→h02D、榮譽殿堂线 h00T→h03F、幻影虛光线 h014→h02Q、血精靈戰爭學院 h00V、高等精靈攻城工廠 h070、龍鷹傳送門 h06Y）加 3 座功能建筑（正義的金色神殿 h059、魔法之城 h00Z、光之塔 h005），共 16 项。",
+    "与五族共享开局经济与布局：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0、15 个建筑位、主堡 10000 HP、科技链、核战与通用商店；产兵建筑收入倍率 0.4（高等精靈攻城工廠 0.36）、返木 1.0（高等精靈攻城工廠 0.75），3 座功能建筑收入倍率 0.24、返木 0；建筑回血与赏金逐项写入 building_combat。",
+    "采用口径（兵种技能）：吸血按 10% 回复（卡面写 20% 不采）；精靈之火为自动施放，护甲 -6 持续 30 秒（英雄 7.5 秒）；相移在受到伤害时自动触发，2 秒内不再受伤；鳳凰之印攻击命中时自动施放，+30 伤害并标记 30 秒，标记目标被击杀时在原位召唤 n028（鳳凰，850 生命、护甲 6、飞行、混沌 1d1+64 带溅射；不在规范 units.json 中，由加载器按登记数值载入）；夢境每次攻击 100% 触发，睡眠 10 秒（英雄 5 秒）、受伤即醒；女巫連鎖閃電取 2 个目标（卡面写 7 个不采）。",
+    "隐藏触发技能：治疗波（200 生命、2 个目标、每跳 -40%、弹跳搜索 500，冷却 12、法力 50）与巫師治疗波（900 生命、6 个目标、每跳 -20%，冷却 8、法力 70）；日光突擊以施法目标为圆心取 400 内最多 4 个敌方飞行非机械单位，各受 350 法术伤害并眩晕 3 秒（英雄 3 秒；卡面 130 是 1 级数值，不采）。",
+    "出兵节奏：基础产兵建筑 10 秒、升级产兵建筑 16–28 秒；单位互伤武器倍率 0.6；出生保护 1.5 秒；同时在场上限 16；3 座功能建筑不产兵；AI 只建 13 条产兵线，不建功能建筑。",
+    "功能建筑口径：正義的金色神殿（恩典光環）——友方单位死亡 2 秒后按 min(神殿数,2) 次掷骰、每次 15%，成功即在原位满血复活，带 A07G 的单位不参与；魔法之城（綿羊）——每 12 秒随机一个敌方单位变羊 45 秒（期间不能移动/攻击/施法，仍可被攻击），带 A070 的单位免疫、n01T 60% 抵抗；光之塔（光束）——每 3.5 秒对全场随机一个敌方单位造成 160 法术伤害。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {},
+    "spawn_interval_seconds_by_building_id": {}
+  }
+}

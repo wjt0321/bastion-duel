@@ -213,6 +213,80 @@ public sealed record NorthRules(
     NorthWinterOrbRule WinterOrb);
 
 /// <summary>
+/// Elf healing wave (女巫/夢境女巫 A0A7, 巫師 A00X). The canonical Ahea rows only
+/// carry a DataA=1 placeholder: The triggered handler re-casts the engine wave A0A8/A00Y (AOhw)
+/// with the real heal amount, target count, per-bounce reduction and bounce
+/// search radius, so every number is explicit in the preset. Cooldown, mana and
+/// range still come from the canonical Ahea row.
+/// </summary>
+public sealed record ElfHealingWaveRule(
+    string AbilityId,
+    double HealAmount,
+    int MaxTargets,
+    double ReductionPerBounce,
+    double BounceRadius);
+
+/// <summary>
+/// Dragonhawk sun strike (龍鷹騎士 A08V). The triggered SPELL_Dragonhawk handler enumerates enemy
+/// flying non-mechanical units within Radius of the spell target (at most
+/// MaxTargets) and casts the A08U storm bolt at level 3 on each. The canonical
+/// ANpa row only points at the dummy unit nfbr, so radius, target count, damage
+/// and stun are explicit here; cooldown, mana and range come from the row.
+/// </summary>
+public sealed record ElfSunStrikeRule(
+    string AbilityId,
+    double Radius,
+    int MaxTargets,
+    double Damage,
+    double StunSeconds,
+    double HeroStunSeconds);
+
+/// <summary>
+/// Golden temple grace aura (正義的金色神殿 h059). The triggered zD handler waits DelaySeconds
+/// after a friendly unit dies, then rolls ChancePercent once per completed
+/// temple up to MaxRolls and revives the unit in place on the first success.
+/// Units carrying an excluded ability are never revived.
+/// </summary>
+public sealed record ElfGraceAuraRule(
+    string BuildingId,
+    double ChancePercent,
+    double DelaySeconds,
+    int MaxRolls,
+    IReadOnlyList<string> ExcludedAbilityIds);
+
+/// <summary>
+/// City of magic sheep (魔法之城 h00Z, canonical ANpa A017). The triggered
+/// SPELL_CityOfMagic hexes the picked enemy unit for 1 + 44.5 seconds. Units
+/// carrying an immune ability can never be picked; the listed unit ids resist
+/// with ResistChancePercent.
+/// </summary>
+public sealed record ElfSheepRule(
+    string BuildingId,
+    string AbilityId,
+    double CooldownSeconds,
+    double DurationSeconds,
+    double ResistChancePercent,
+    IReadOnlyList<string> ResistUnitIds,
+    IReadOnlyList<string> ImmuneAbilityIds);
+
+/// <summary>
+/// Light tower beam (光之塔 h005, canonical Apxf A000): every CooldownSeconds a
+/// random enemy unit anywhere on the field takes Damage spell damage.
+/// </summary>
+public sealed record ElfBeamRule(
+    string BuildingId,
+    string AbilityId,
+    double CooldownSeconds,
+    double Damage);
+
+public sealed record ElfRules(
+    IReadOnlyList<ElfHealingWaveRule> HealingWaves,
+    ElfSunStrikeRule SunStrike,
+    ElfGraceAuraRule GraceAura,
+    ElfSheepRule Sheep,
+    ElfBeamRule Beam);
+
+/// <summary>
 /// Race-exclusive shop card defined by a production preset. These two
 /// mechanical cards are new adopted designs stored as data rather than
 /// hardcoded simulation constants.
@@ -337,6 +411,12 @@ public sealed record ProductionRules(
     /// zero launcher). Null for races that do not have them.
     /// </summary>
     public NorthRules? NorthRules { get; init; }
+
+    /// <summary>
+    /// Elf mechanics (healing waves, dragonhawk sun strike, grace aura, sheep,
+    /// light beam). Null for races that do not have them.
+    /// </summary>
+    public ElfRules? ElfRules { get; init; }
 
     /// <summary>
     /// Race-exclusive shop cards. Empty when the soldier shop keeps only the

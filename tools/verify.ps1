@@ -78,7 +78,18 @@ try {
         @{ Label = 'North vs Mech'; Player = 'north'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
         @{ Label = 'Mech vs North'; Player = 'mech'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
         @{ Label = 'North vs Orc'; Player = 'north'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'Orc vs North'; Player = 'orc'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' }
+        @{ Label = 'Orc vs North'; Player = 'orc'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'Elf vs Elf'; Player = 'elf'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'Elf vs Human'; Player = 'elf'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'Human vs Elf'; Player = 'human'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
+        @{ Label = 'Elf vs NightElf'; Player = 'elf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'NightElf vs Elf'; Player = 'nightelf'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'Elf vs Mech'; Player = 'elf'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'Mech vs Elf'; Player = 'mech'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Label = 'Elf vs Orc'; Player = 'elf'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'Orc vs Elf'; Player = 'orc'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Label = 'Elf vs North'; Player = 'elf'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Label = 'North vs Elf'; Player = 'north'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' }
     )
     foreach ($case in $raceCases) {
         $raceLog = & $env:GODOT_EXE --headless --path $projectRoot --quit-after 10 -- --smoke "--player-race=$($case.Player)" "--enemy-race=$($case.Enemy)" 2>&1 | Out-String

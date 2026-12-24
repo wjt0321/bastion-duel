@@ -2481,6 +2481,7 @@ public partial class Main : Control
                 "mech" or "mechanical" or "m" or "機械" or "机械" => "機械",
                 "orc" or "o" or "獸人" or "兽人" => "獸人",
                 "north" or "northland" or "北方" => "北方",
+                "elf" or "e" or "精靈" or "精灵" => "精靈",
                 _ => value,
             };
         }
@@ -2580,6 +2581,14 @@ public partial class Main : Control
             if (_playerRace == "北方")
             {
                 await RunNorthCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "精靈")
+            {
+                await RunElfCaptureAsync(directory);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -3415,7 +3424,7 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Capture-only North showcase: verifies five-race menu cycling, the
+    /// Capture-only North showcase: verifies six-race menu cycling, the
     /// 19-cell layout (9+6+4 rows, 10 families), hidden vault card, cell hover
     /// HUD and a mixed North vs AI battle painted through the real UI state.
     /// </summary>
@@ -3778,7 +3787,527 @@ public partial class Main : Control
     }
 
     /// <summary>
-    /// Capture-only mechanical showcase: verifies five-race menu cycling,
+    /// Capture-only Elf showcase: verifies six-race menu cycling, the 16-cell
+    /// layout (6+4+6 rows, 10 families), hidden vault card, cell hover HUD
+    /// and a mixed Elf vs AI battle painted through the real UI state.
+    /// </summary>
+    private async Task RunElfCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync("elf", directory);
+        await CaptureFrameAsync(directory, "elf-00c-menu-races");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
+            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "elf-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        await CaptureFrameAsync(directory, "elf-00e-menu-tech-on");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        await MovePointerAsync(new Vector2(24, 24));
+        // A changed pairing picked only through the dropdowns must reach the
+        // started match; then restore the launch pairing the same way.
+        await SelectRaceViaDropdownAsync(playerSide: true, "人類");
+        await SelectRaceViaDropdownAsync(playerSide: false, "獸人");
+        Require(
+            _menuPanel.PlayerRace == "人類" && _menuPanel.EnemyRace == "獸人",
+            "dropdown selections must form the human vs orc pairing.");
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "人類" && _sim.EnemySlice.PlayerRace == "獸人",
+            "starting a match must use the races picked from the dropdowns.");
+        Require(_actionButtons.Length == 17, "human action bar must rebuild to 17 buttons.");
+
+        ShowMenu();
+        await WaitCaptureFramesAsync(2);
+        await SelectRaceViaDropdownAsync(playerSide: true, initialPlayerRace);
+        await SelectRaceViaDropdownAsync(playerSide: false, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "dropdowns must restore the launch races before the elf showcase.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "精靈" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "elf capture must start with the selected races.");
+        Require(_actionButtons.Length == _slice.Buildings.Count, "elf action bar must rebuild to 16 buttons.");
+        await CaptureFrameAsync(directory, "elf-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h09X"] = 0, ["h02S"] = 0, ["h00X"] = 0,
+                ["h08X"] = 0, ["h08Y"] = 0, ["h02D"] = 0,
+                ["h00T"] = 1, ["h03F"] = 1,
+                ["h014"] = 1, ["h02Q"] = 1,
+                ["h00V"] = 2, ["h070"] = 2, ["h06Y"] = 2, ["h059"] = 2, ["h00Z"] = 2, ["h005"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h09X"] = "Ⅰ", ["h02S"] = "ⅡB", ["h00X"] = "ⅡA",
+                ["h08X"] = "Ⅰ", ["h08Y"] = "Ⅱ", ["h02D"] = "Ⅲ",
+                ["h00T"] = "Ⅰ", ["h03F"] = "Ⅱ",
+                ["h014"] = "Ⅰ", ["h02Q"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] elf layout probe chain_layout_ok=True rows=6+4+6 families=10 connectors=6");
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "elf shop must hide the human-only vault card h012.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "elf shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, "elf-02-item-shop");
+        CloseItemShop();
+
+        var schoolIndex = ActionIndexForBuildingId("h09X");
+        Require(schoolIndex >= 0, "elf slice must contain magic school h09X.");
+        await HoverControlAsync(_actionButtons[schoolIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("魔法学校"),
+            $"hovering the magic school cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "elf-03-cell-hover");
+        foreach (var (buildingId, frame, title) in new[]
+        {
+            ("h00X", "elf-03b-hover-wizard", "至尊魔法塔"),
+            ("h02D", "elf-03c-hover-phoenix", "凤凰居所"),
+            ("h02Q", "elf-03d-hover-phantom", "幻影极光"),
+            ("h059", "elf-03e-hover-temple", "正义的金色神殿"),
+            ("h00Z", "elf-03f-hover-magic-city", "魔法之城"),
+            ("h005", "elf-03g-hover-light-tower", "光之塔"),
+        })
+        {
+            var hoverIndex = ActionIndexForBuildingId(buildingId);
+            Require(hoverIndex >= 0, $"elf slice must contain {buildingId}.");
+            await HoverControlAsync(_actionButtons[hoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(title),
+                $"hovering {buildingId} must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+            await CaptureFrameAsync(directory, frame);
+            await MovePointerAsync(new Vector2(960, 300));
+        }
+
+        var richSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var topSchool = ShowcasePoint(PlacementPlot.Upper, 0.16);
+        Require(
+            _sim.TryPlayerPlace("h09X", topSchool.X, topSchool.Y, out var placeMessage),
+            "elf capture could not place h09X: " + placeMessage);
+        var bottomRange = ShowcasePoint(PlacementPlot.Lower, 0.16);
+        Require(
+            _sim.TryPlayerPlace("h08X", bottomRange.X, bottomRange.Y, out placeMessage),
+            "elf capture could not place h08X: " + placeMessage);
+        var topHall = ShowcasePoint(PlacementPlot.Upper, 0.50);
+        Require(
+            _sim.TryPlayerPlace("h00T", topHall.X, topHall.Y, out placeMessage),
+            "elf capture could not place h00T: " + placeMessage);
+        var bottomPhantom = ShowcasePoint(PlacementPlot.Lower, 0.50);
+        Require(
+            _sim.TryPlayerPlace("h014", bottomPhantom.X, bottomPhantom.Y, out placeMessage),
+            "elf capture could not place h014: " + placeMessage);
+        var topAcademy = ShowcasePoint(PlacementPlot.Upper, 0.84);
+        Require(
+            _sim.TryPlayerPlace("h00V", topAcademy.X, topAcademy.Y, out placeMessage),
+            "elf capture could not place h00V: " + placeMessage);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "elf capture fixture must spawn at least one Elf unit.");
+        await CaptureFrameAsync(directory, "elf-04-battle");
+        for (var tick = 0; tick < 250 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "elf-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "elf-");
+        await CaptureElfPhoenixMarkAsync(directory);
+        await CaptureElfSkillShowcaseAsync(directory);
+        GD.Print(
+            "[BastionDuel] elf capture complete | frames=elf-00b-menu-race-hover,elf-00b2-menu-race-dropdown," +
+            "elf-00c-menu-races,elf-00d-menu-tech-off,elf-00e-menu-tech-on," +
+            "elf-01-start,elf-02-item-shop,elf-03-cell-hover," +
+            "elf-03b-hover-wizard,elf-03c-hover-phoenix,elf-03d-hover-phantom," +
+            "elf-03e-hover-temple,elf-03f-hover-magic-city,elf-03g-hover-light-tower," +
+            "elf-04-battle,elf-05-combat,elf-06-shop-unaffordable,elf-07-shop-affordable," +
+            "elf-08-mana-bars,elf-09-skill-healing-wave,elf-10-skill-sun-strike," +
+            "elf-11-skill-faerie-fire,elf-12-skill-sleep,elf-13-skill-phoenix-mark," +
+            "elf-13b-skill-phoenix-summon," +
+            "elf-14-skill-phase-shift,elf-15-skill-sheep,elf-16-skill-beam,elf-17-skill-grace-revive");
+    }
+
+    /// <summary>
+    /// Capture-only phoenix mark fixture: one phoenix line (h08X → h08Y →
+    /// h02D) against two human barracks. The adept trains for 28s and the mark
+    /// only lands on a ground, organic, non-legendary unit that is neither
+    /// spawn-protected nor phased, so it gets a fixture of its own: in the
+    /// full skill showcase the rest of the army kills the footmen at the
+    /// enemy barracks before the adept ever acquires one. One frame is taken
+    /// on the first mark and one when the marked footman's death summons the
+    /// phoenix (n028).
+    /// </summary>
+    private async Task CaptureElfPhoenixMarkAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var markSlice = _slice with { StartingGold = 3000, StartingLumber = 1200 };
+        var markFixture = _gameData.WithSlice(markSlice);
+        _sim = new BattleSimulation(
+            markFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var range = ShowcasePoint(PlacementPlot.Upper, 0.16);
+        RequireMessage(
+            _sim.TryPlayerPlace("h08X", range.X, range.Y, out var placeMessage),
+            placeMessage,
+            "elf phoenix mark capture could not place h08X: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h000", out placeMessage),
+            placeMessage,
+            "elf phoenix mark capture could not place enemy h000: ");
+        // A second barracks (affordable from the remaining starting gold)
+        // keeps two footmen coming every 10s.
+        _sim.TryIssueAction(FactionId.Enemy, "h000", out _);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        var slot = _sim.Player.Slots.First(slot => slot is not null && slot.Definition.Id == "h08X")!.SlotIndex;
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h08Y", slot, out placeMessage),
+            placeMessage,
+            "elf phoenix mark capture could not upgrade to h08Y: ");
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02D", slot, out placeMessage),
+            placeMessage,
+            "elf phoenix mark capture could not upgrade to h02D: ");
+
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        var sawMark = false;
+        var sawSummon = false;
+        const int markCaptureTicks = 25 * 150;
+        for (var tick = 0;
+             tick < markCaptureTicks && _sim.Outcome == BattleOutcome.Ongoing && !sawSummon;
+             tick++)
+        {
+            _sim.Step();
+            if (!sawMark)
+            {
+                foreach (var fx in _sim.RecentAbilityFx)
+                {
+                    if (fx.EventId <= seenFxId)
+                    {
+                        continue;
+                    }
+
+                    seenFxId = fx.EventId;
+                    if (fx.Kind == AbilityFxKind.PhoenixMark && fx.Owner == FactionId.Player)
+                    {
+                        sawMark = true;
+                    }
+                }
+
+                if (sawMark)
+                {
+                    UpdateButtons();
+                    _view.QueueRedraw();
+                    await CaptureFrameAsync(directory, "elf-13-skill-phoenix-mark");
+                }
+            }
+            else if (_sim.Units.Any(unit =>
+                         unit.IsAlive && unit.Owner == FactionId.Player && unit.Definition.Id == "n028"))
+            {
+                sawSummon = true;
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "elf-13b-skill-phoenix-summon");
+            }
+        }
+
+        Require(
+            sawMark,
+            $"elf phoenix mark capture never observed a mark (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        Require(
+            sawSummon,
+            $"elf phoenix mark capture never observed the summoned n028 (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        GD.Print(
+            "[BastionDuel] elf phoenix mark probe mark_ok=True summon_ok=True tick=" + _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only Elf ability showcase: places healing-wave witches, a
+    /// dream witch, a blood mage, a dragonhawk knight, a phoenix adept and a
+    /// phantom elder against human footmen and gryphon riders, then steps the
+    /// real simulation until the seven deterministic Elf ability effect kinds
+    /// have fired. The phoenix mark is staged in its own fixture because this
+    /// army kills the footmen before the adept acquires one. The grace-aura
+    /// revive is a 15% roll per death, so its frame is captured when it
+    /// happens but is not required.
+    /// </summary>
+    private async Task CaptureElfSkillShowcaseAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var skillSlice = _slice with { StartingGold = 9000, StartingLumber = 3600 };
+        var skillFixture = _gameData.WithSlice(skillSlice);
+        _sim = new BattleSimulation(
+            skillFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        // Nine player buildings on the 3x3 upper and 3x2 lower plots; the
+        // placement order below is the slot order used by the upgrades.
+        var placement = _slice.BuildingPlacement;
+        Vector2 PlotPoint(PlacementPlot plot, int row, int column)
+        {
+            var zone = _sim.GetPlacementZone(FactionId.Player, plot);
+            var usable = zone.Width - placement.Width;
+            return new Vector2(
+                (float)(zone.X + placement.Width * 0.5 + usable * column / 2.0),
+                (float)(zone.Y + placement.Height * (row + 0.5)));
+        }
+
+        void PlacePlayer(string buildingId, PlacementPlot plot, int row, int column)
+        {
+            var point = PlotPoint(plot, row, column);
+            RequireMessage(
+                _sim.TryPlayerPlace(buildingId, point.X, point.Y, out var placeError),
+                placeError,
+                $"elf skill capture could not place {buildingId}: ");
+        }
+
+        PlacePlayer("h09X", PlacementPlot.Upper, 0, 0); // slot 0: witch, healing wave
+        PlacePlayer("h00V", PlacementPlot.Lower, 0, 0); // slot 1: blood mage, faerie fire
+        PlacePlayer("h06Y", PlacementPlot.Upper, 0, 1); // slot 2: dragonhawk knight, sun strike
+        PlacePlayer("h09X", PlacementPlot.Lower, 0, 1); // slot 3: dream witch, sleep
+        PlacePlayer("h08X", PlacementPlot.Upper, 0, 2); // slot 4: phoenix adept (mark staged separately)
+        PlacePlayer("h014", PlacementPlot.Lower, 0, 2); // slot 5: phantom elder, phase shift
+        PlacePlayer("h00Z", PlacementPlot.Upper, 1, 0); // slot 6: sheep
+        PlacePlayer("h005", PlacementPlot.Upper, 1, 1); // slot 7: beam
+        PlacePlayer("h059", PlacementPlot.Upper, 1, 2); // slot 8: grace aura
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h000", out var placeMessage),
+            placeMessage,
+            "elf skill capture could not place enemy h000: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h015", out placeMessage),
+            placeMessage,
+            "elf skill capture could not place enemy h015: ");
+        // A second barracks (affordable from the remaining starting gold)
+        // keeps two footmen coming every 10s.
+        _sim.TryIssueAction(FactionId.Enemy, "h000", out _);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02S", 3, out placeMessage),
+            placeMessage,
+            "elf skill capture could not upgrade slot 3 to h02S: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h08Y", 4, out placeMessage),
+            placeMessage,
+            "elf skill capture could not upgrade slot 4 to h08Y: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02Q", 5, out placeMessage),
+            placeMessage,
+            "elf skill capture could not upgrade slot 5 to h02Q: ");
+        for (var tick = 0; tick < 25; tick++)
+        {
+            _sim.Step();
+        }
+
+        // h059 already holds the single starting food slot, so buy one more
+        // before raising the legendary phoenix adept in the same showcase.
+        RequireMessage(
+            _sim.TryPlayerBuyFoodIncrease(out placeMessage),
+            placeMessage,
+            "elf skill capture could not buy food for h02D: ");
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02D", 4, out placeMessage),
+            placeMessage,
+            "elf skill capture could not upgrade slot 4 to h02D: ");
+
+        var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
+        var sawManaBars = false;
+        var sawGraceRevive = false;
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        var requiredFrames = new[]
+        {
+            "elf-09-skill-healing-wave",
+            "elf-10-skill-sun-strike",
+            "elf-11-skill-faerie-fire",
+            "elf-12-skill-sleep",
+            "elf-14-skill-phase-shift",
+            "elf-15-skill-sheep",
+            "elf-16-skill-beam",
+        };
+        const int skillCaptureTicks = 25 * 300;
+        for (var tick = 0;
+             tick < skillCaptureTicks &&
+             _sim.Outcome == BattleOutcome.Ongoing &&
+             (requiredFrames.Any(frame => !capturedFrames.Contains(frame)) || !sawManaBars);
+             tick++)
+        {
+            _sim.Step();
+            if (!sawManaBars &&
+                _sim.Units.Count(unit => unit.IsAlive && unit.Owner == FactionId.Player &&
+                    unit.MaxMana > 0 && unit.Mana < unit.MaxMana - 1e-6) >= 2)
+            {
+                sawManaBars = true;
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "elf-08-mana-bars");
+            }
+
+            var newFrames = new List<string>();
+            foreach (var fx in _sim.RecentAbilityFx)
+            {
+                if (fx.EventId <= seenFxId)
+                {
+                    continue;
+                }
+
+                seenFxId = fx.EventId;
+                if (fx.Owner != FactionId.Player)
+                {
+                    continue;
+                }
+
+                if (fx.Kind == AbilityFxKind.GraceRevive)
+                {
+                    sawGraceRevive = true;
+                }
+
+                var frame = fx.Kind switch
+                {
+                    AbilityFxKind.HealingWave => "elf-09-skill-healing-wave",
+                    AbilityFxKind.SunStrike => "elf-10-skill-sun-strike",
+                    AbilityFxKind.FaerieFire => "elf-11-skill-faerie-fire",
+                    AbilityFxKind.Sleep => "elf-12-skill-sleep",
+                    AbilityFxKind.PhaseShift => "elf-14-skill-phase-shift",
+                    AbilityFxKind.Sheep => "elf-15-skill-sheep",
+                    AbilityFxKind.Beam => "elf-16-skill-beam",
+                    AbilityFxKind.GraceRevive => "elf-17-skill-grace-revive",
+                    _ => null,
+                };
+                if (frame is not null && capturedFrames.Add(frame))
+                {
+                    newFrames.Add(frame);
+                }
+            }
+
+            foreach (var frame in newFrames)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, frame);
+            }
+        }
+
+        Require(sawManaBars, "elf skill capture never had two mana-using units with spent mana for the mana bar frame.");
+        foreach (var frame in requiredFrames)
+        {
+            Require(
+                capturedFrames.Contains(frame),
+                $"elf skill capture never observed {frame} (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        }
+
+        GD.Print(
+            "[BastionDuel] elf skill probe skills_ok=True mana_ok=True grace_ok=" +
+            (sawGraceRevive ? "True" : "False") +
+            " kinds=healing_wave,sun_strike,faerie_fire,sleep,phase_shift,sheep,beam tick=" +
+            _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only mechanical showcase: verifies six-race menu cycling,
     /// the 17-cell layout (4+8+5 rows, legend beside row 0), exclusive shop
     /// cards, cell hover HUD and a mixed 機械 vs AI battle painted through
     /// the real UI state.
@@ -4615,6 +5144,7 @@ public partial class Main : Control
             "ne-" => "ne-06-shop-unaffordable",
             "mech-" => "mech-06-shop-unaffordable",
             "north-" => "north-06-shop-unaffordable",
+            "elf-" => "elf-06-shop-unaffordable",
             _ => "12-shop-unaffordable",
         };
         string AffordableFrame() => prefix switch
@@ -4622,6 +5152,7 @@ public partial class Main : Control
             "ne-" => "ne-07-shop-affordable",
             "mech-" => "mech-07-shop-affordable",
             "north-" => "north-07-shop-affordable",
+            "elf-" => "elf-07-shop-affordable",
             _ => "13-shop-affordable",
         };
 

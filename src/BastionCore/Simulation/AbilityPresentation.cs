@@ -19,6 +19,15 @@ public enum AbilityFxKind
     Howl,
     Stomp,
     FrostFreeze,
+    HealingWave,
+    SunStrike,
+    FaerieFire,
+    Sleep,
+    PhoenixMark,
+    PhaseShift,
+    Sheep,
+    Beam,
+    GraceRevive,
 }
 
 public static class AbilityFxCatalog

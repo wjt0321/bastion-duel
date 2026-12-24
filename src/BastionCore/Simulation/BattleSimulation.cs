@@ -328,6 +328,27 @@ public sealed class UnitState
     internal FactionId NorthEntangleOwner { get; set; }
     public bool IsStealthed { get; internal set; }
     internal long StealthExpiresAtTick { get; set; }
+    /// <summary>Afae faerie fire (A00W): remaining ticks and armor reduction while positive.</summary>
+    internal int FaerieFireTicksRemaining { get; set; }
+    internal double FaerieFireArmorReduction { get; set; }
+    internal long FaerieFireReadyAtTick { get; set; }
+    /// <summary>AUsl sleep (A0EY / ACsl): cannot move, attack or cast; wakes on damage.</summary>
+    internal int SleepTicksRemaining { get; set; }
+    internal long SleepReadyAtTick { get; set; }
+    /// <summary>Apsh phase shift: out of existence while Tick is below the expiry tick.</summary>
+    internal long PhaseShiftExpiresAtTick { get; set; }
+    internal long PhaseShiftReadyAtTick { get; set; }
+    /// <summary>ANba phoenix mark (A0EA): remaining ticks, marker owner and summon while positive.</summary>
+    internal int PhoenixMarkTicksRemaining { get; set; }
+    internal FactionId PhoenixMarkOwner { get; set; }
+    internal string? PhoenixMarkSummonUnitId { get; set; }
+    internal int PhoenixMarkSummonCount { get; set; }
+    internal long PhoenixMarkReadyAtTick { get; set; }
+    /// <summary>h00Z sheep: cannot move, attack or cast; can still be damaged.</summary>
+    internal int SheepTicksRemaining { get; set; }
+    /// <summary>Elf production casts with their own cooldowns.</summary>
+    internal long HealingWaveReadyAtTick { get; set; }
+    internal long SunStrikeReadyAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
     public int AttackCooldownTicksRemaining { get; internal set; }
     public int SpawnProtectionTicksRemaining { get; internal set; }
@@ -638,6 +659,7 @@ public sealed partial class BattleSimulation
                 StunTicksRemaining: <= 0,
                 AbilityCooldownTicksRemaining: <= 0,
             } &&
+            !IsElfIncapacitated(unit) &&
             unit.Definition.Abilities.Periodics.Count > 0;
     }
 
@@ -1566,10 +1588,13 @@ public sealed partial class BattleSimulation
         var voodooShred = target.VoodooArmorShredTicksRemaining > 0
             ? target.VoodooArmorShredAmount
             : 0.0;
+        var faerieFire = target.FaerieFireTicksRemaining > 0
+            ? target.FaerieFireArmorReduction
+            : 0.0;
         return ArmorFormula.DamageFactor(
             target.Definition.Armor + _armorAuras.GetBonusArmor(target.InstanceId) +
             ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus -
-            voodooShred - bloodMoon);
+            voodooShred - faerieFire - bloodMoon);
     }
 
     /// <summary>
@@ -1676,6 +1701,30 @@ public sealed partial class BattleSimulation
                 }
             }
 
+            if (unit.FaerieFireTicksRemaining > 0)
+            {
+                unit.FaerieFireTicksRemaining--;
+                if (unit.FaerieFireTicksRemaining == 0)
+                {
+                    unit.FaerieFireArmorReduction = 0.0;
+                }
+            }
+
+            if (unit.SleepTicksRemaining > 0)
+            {
+                unit.SleepTicksRemaining--;
+            }
+
+            if (unit.SheepTicksRemaining > 0)
+            {
+                unit.SheepTicksRemaining--;
+            }
+
+            if (unit.PhoenixMarkTicksRemaining > 0)
+            {
+                unit.PhoenixMarkTicksRemaining--;
+            }
+
             if (unit.IsStealthed && Tick >= unit.StealthExpiresAtTick)
             {
                 unit.IsStealthed = false;
@@ -1684,6 +1733,12 @@ public sealed partial class BattleSimulation
             if (unit.StunTicksRemaining > 0)
             {
                 unit.StunTicksRemaining--;
+                continue;
+            }
+
+            if (IsElfIncapacitated(unit))
+            {
+                // Asleep, sheeped or phased: no movement, attack or cast.
                 continue;
             }
 
@@ -1836,7 +1891,8 @@ public sealed partial class BattleSimulation
             // Stun only suppresses target selection and launch. HP regen is in
             // UpdateUnits and the cooldown above keeps ticking down while
             // stunned, reaching zero and waiting there instead of being reset.
-            if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0)
+            if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0 ||
+                IsElfIncapacitated(unit))
             {
                 continue;
             }
@@ -1884,6 +1940,7 @@ public sealed partial class BattleSimulation
                 other.Lane != caster.Lane ||
                 !other.IsAlive ||
                 IsHiddenFrom(caster, other) ||
+                IsPhaseShifted(other) ||
                 other.SpawnProtectionTicksRemaining > 0 ||
                 !periodic.Targets.Contains(other.EffectiveTargetType, StringComparer.OrdinalIgnoreCase))
             {
@@ -1955,6 +2012,7 @@ public sealed partial class BattleSimulation
                 other.Lane != attacker.Lane ||
                 !other.IsAlive ||
                 IsHiddenFrom(attacker, other) ||
+                IsPhaseShifted(other) ||
                 other.SpawnProtectionTicksRemaining > 0)
             {
                 continue;
@@ -2148,7 +2206,9 @@ public sealed partial class BattleSimulation
         // same target Adef factor, armor multiplier and armor factor (then A0DY).
         var defenseFactor = AbilityRules.DefenseWeaponFactor(defense, attack.Type);
         var armorFactor = ArmorFactorFor(target);
+        var hpBeforeHit = target.Hp;
         DamageUnit(target, ApplyWeaponFlatDamageRule(target, rawDamage * defenseFactor * multiplier * armorFactor), attacker);
+        ApplyElfLifesteal(attacker, target, hpBeforeHit - target.Hp);
         ApplyProductionCleave(attacker, target, attack, rawDamage);
 
         if (bashBonus > 0 && target.IsAlive)
@@ -2179,6 +2239,7 @@ public sealed partial class BattleSimulation
         ApplyAreaProcs(attacker, target);
         ApplyMechanicalOnHit(attacker, target, attack);
         ApplyNorthOnHit(attacker, target, attack);
+        ApplyElfPhoenixMark(attacker, target, defenseFactor, multiplier, armorFactor);
 
         // 4. AIsb on-attack spells resolve after the weapon's passives and
         // primary hit (including bash bonus/stun) and before splash.
@@ -2287,6 +2348,12 @@ public sealed partial class BattleSimulation
                     ApplySpellDamage(attacker, primaryTarget, spell.Damage);
                 }
 
+                continue;
+            }
+
+            if (spell.TriggeredCode == "AUsl")
+            {
+                TryElfSleep(attacker, primaryTarget, spell);
                 continue;
             }
 
@@ -2426,6 +2493,20 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        if (IsPhaseShifted(target))
+        {
+            return;
+        }
+
+        if (TryElfPhaseShift(target))
+        {
+            // Apsh: the triggering instance is negated and the unit phases out.
+            return;
+        }
+
+        // AUsl sleep ends on the first damage instance that lands.
+        target.SleepTicksRemaining = 0;
+
         // Absk berserk raises every damage instance taken while active.
         if (Tick < target.BerserkExpiresAtTick && target.Definition.Abilities.Berserk is { } berserkRule)
         {
@@ -2455,6 +2536,7 @@ public sealed partial class BattleSimulation
         target.Hp = 0;
         target.IsAlive = false;
         RecordFallenHuman(target);
+        OnElfUnitDeath(target);
         var attackerFaction = GetFaction(attackerOwner);
         var victimFaction = GetFaction(target.Owner);
         attackerFaction.Kills++;

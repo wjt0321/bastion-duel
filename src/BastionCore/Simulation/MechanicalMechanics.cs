@@ -783,6 +783,12 @@ public sealed partial class BattleSimulation
         }
     }
 
+    /// <summary>
+    /// Apxf instant strikes (no DataB, 0.01s duration): every cooldown, one
+    /// random enemy of the rule's own target types within Radius takes DataA
+    /// spell damage. The mechanical rockets (A09F / A0C4..A0C6) list only
+    /// air, so they stay anti-air; the elf A0EE lists ground.
+    /// </summary>
     private void UpdateAntiAirRockets(UnitState unit)
     {
         var rockets = unit.Definition.Abilities.AntiAirRockets;
@@ -806,7 +812,8 @@ public sealed partial class BattleSimulation
             }
         }
 
-        if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0)
+        if (unit.StunTicksRemaining > 0 || unit.SpawnProtectionTicksRemaining > 0 ||
+            IsElfIncapacitated(unit))
         {
             return;
         }
@@ -826,7 +833,6 @@ public sealed partial class BattleSimulation
                 if (!other.IsAlive ||
                     other.Owner == unit.Owner ||
                     other.Lane != unit.Lane ||
-                    other.EffectiveTargetType != "air" ||
                     IsHiddenFrom(unit, other) ||
                     other.SpawnProtectionTicksRemaining > 0 ||
                     !RuleTargetsType(rocket.Targets, other.EffectiveTargetType))

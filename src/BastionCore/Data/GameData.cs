@@ -67,6 +67,12 @@ public sealed record UnitDefinition(
     public bool IsSapper { get; init; }
     public bool IsMechanical { get; init; }
     public bool IsHero { get; init; }
+    /// <summary>
+    /// True when the unit is produced by a legendary (p-flagged) building. The
+    /// legendary table P is keyed by building and unit ids; the
+    /// production loader derives the unit side from the building flag.
+    /// </summary>
+    public bool IsLegendary { get; init; }
     public int ManaMax { get; init; }
     public int ManaStart { get; init; }
     public double ManaRegenPerSecond { get; init; }
@@ -576,6 +582,11 @@ public static class GameDataLoader
             presetFiles.Add("north_production.json");
         }
 
+        if (File.Exists(Path.Combine(dataDirectory, "elf_production.json")))
+        {
+            presetFiles.Add("elf_production.json");
+        }
+
         var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
         var slices = presetFiles
             .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
@@ -597,6 +608,8 @@ public static class GameDataLoader
             Path.Combine(dataDirectory, "abilities.json"),
             mergedAbilityRules);
         var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities, production: true);
+        EnsureProductionUnitDefinitions(units);
+        MarkLegendaryUnits(buildings, units);
 
         var assignedUnits = new HashSet<string>(StringComparer.Ordinal);
         foreach (var slice in slices)
@@ -692,6 +705,85 @@ public static class GameDataLoader
                 RequiredTechLevel = 0,
                 Description = "核弹发射器：物品价1200金、库存上限10、每120秒恢复1（仅核战模式）。20秒建成；1000生命、护甲5/fort、每秒回血4、赏金250（249+1d1）、无普攻；完工后每5秒发射一枚核弹。",
             });
+        }
+    }
+
+    private static void EnsureProductionUnitDefinitions(Dictionary<string, UnitDefinition> units)
+    {
+        if (units.ContainsKey("n028"))
+        {
+            return;
+        }
+
+        // n028 (鳳凰) is only summoned by the elf phoenix mark (ANba A0EA) and has
+        // no producing building, so the canonical units projection (which requires
+        // a spawner) does not contain it. Register the hand-authored
+        // production-only definition here with audited raw values, the same way
+        // h012/h06K are registered for structures.
+        // Raw data: HP 850, def 6 / defType none, spd 320, regenHP 5,
+        // bounty 3 + 1d1, type sapper,ward. Movement: fly, target type air.
+        // Weapon: chaos 1d1+64, cool 1.25, range 400, msplash with full 25 /
+        // half 66 (x0.5) / quarter 125 (x0.25) areas. UnitUI name is the default
+        // "sludgeminion"; the elf card calls the summon 鳳凰.
+        // UnitAbilities lists A0AI, ACrk, Apxf; none is modelled here.
+        units.Add("n028", new UnitDefinition(
+            Id: "n028",
+            Name: "鳳凰",
+            Race: "精靈",
+            MaxHp: 850,
+            Armor: 6,
+            ArmorType: ArmorType.None,
+            Attacks: new[]
+            {
+                new AttackProfile(
+                    Type: AttackType.Chaos,
+                    Dice: 1,
+                    Sides: 1,
+                    Plus: 64,
+                    CooldownSeconds: 1.25,
+                    Range: 400,
+                    Targets: new[] { "ground", "structure", "debris", "air", "item", "ward" },
+                    WeaponKind: "msplash",
+                    MinRange: 0,
+                    SplashTargets: new[] { "ground", "structure", "debris", "air", "enemy" },
+                    FullDamageArea: 25,
+                    HalfDamageArea: 66,
+                    QuarterDamageArea: 125,
+                    HalfDamageFactor: 0.5,
+                    QuarterDamageFactor: 0.25,
+                    TargetCount: 1,
+                    DamageLoss: 0,
+                    SpillDistance: 0,
+                    SpillRadius: 0),
+            },
+            MoveSpeed: 320,
+            SpawnIntervalSeconds: 1.0,
+            BountyGold: 4,
+            HpRegen: 5,
+            IsFlying: true,
+            TargetType: "air",
+            MoveType: "fly",
+            AbilityIds: new[] { "A0AI", "ACrk", "Apxf" },
+            Passives: Array.Empty<UnitPassiveDefinition>(),
+            Abilities: UnitAbilityRules.Empty)
+        {
+            IsSapper = true,
+        });
+    }
+
+    private static void MarkLegendaryUnits(
+        IReadOnlyDictionary<string, BuildingDefinition> buildings,
+        Dictionary<string, UnitDefinition> units)
+    {
+        foreach (var building in buildings.Values)
+        {
+            if (!building.IsLegendary || building.SpawnUnitId is null ||
+                !units.TryGetValue(building.SpawnUnitId, out var unit) || unit.IsLegendary)
+            {
+                continue;
+            }
+
+            units[unit.Id] = unit with { IsLegendary = true };
         }
     }
 
@@ -1781,6 +1873,7 @@ public static class GameDataLoader
         var mechanicalRules = ReadMechanicalRules(dto.MechanicalRules, path);
         var orcRules = ReadOrcRules(dto.OrcRules, path);
         var northRules = ReadNorthRules(dto.NorthRules, path);
+        var elfRules = ReadElfRules(dto.ElfRules, path);
         var exclusiveShopItems = ReadExclusiveShopItems(dto.ExclusiveShopItems, path);
         var gateWave = ReadGateWave(dto.GateWave, path);
         var combatTuning = ReadCombatTuning(dto.CombatTuning, path);
@@ -1816,6 +1909,7 @@ public static class GameDataLoader
             MechanicalRules = mechanicalRules,
             OrcRules = orcRules,
             NorthRules = northRules,
+            ElfRules = elfRules,
             ExclusiveShopItems = exclusiveShopItems,
             GateWave = gateWave,
             CombatTuning = combatTuning,
@@ -1994,6 +2088,148 @@ public static class GameDataLoader
             ReadNorthFrostArrow(dto.FrostLauncher, "north_rules.frost_launcher", path),
             ReadNorthFrostArrow(dto.GreaterFrostLauncher, "north_rules.greater_frost_launcher", path),
             ReadNorthWinterOrb(dto.WinterOrb, path));
+    }
+
+    private static ElfRules? ReadElfRules(ElfRulesDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (dto.HealingWaves is null || dto.HealingWaves.Count == 0 || dto.SunStrike is null ||
+            dto.GraceAura is null || dto.Sheep is null || dto.Beam is null)
+        {
+            throw new InvalidDataException($"Production elf_rules is incomplete in {path}.");
+        }
+
+        var waves = new List<ElfHealingWaveRule>();
+        var seenWaves = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var wave in dto.HealingWaves)
+        {
+            if (string.IsNullOrWhiteSpace(wave.AbilityId) || !seenWaves.Add(wave.AbilityId) ||
+                wave.HealAmount is null || wave.MaxTargets is null ||
+                wave.ReductionPerBounce is null || wave.BounceRadius is null)
+            {
+                throw new InvalidDataException(
+                    $"Production elf_rules.healing_waves has an incomplete or duplicate entry in {path}.");
+            }
+
+            if (wave.MaxTargets.Value < 1 || wave.MaxTargets.Value > 50)
+            {
+                throw new InvalidDataException(
+                    $"Production elf_rules.healing_waves has invalid max_targets in {path}.");
+            }
+
+            var reduction = RequiredNumber(
+                wave.ReductionPerBounce, "elf_rules.healing_waves.reduction_per_bounce", path, 0);
+            if (reduction >= 1)
+            {
+                throw new InvalidDataException(
+                    $"Production elf_rules.healing_waves has invalid reduction_per_bounce in {path}.");
+            }
+
+            waves.Add(new ElfHealingWaveRule(
+                wave.AbilityId,
+                RequiredNumber(wave.HealAmount, "elf_rules.healing_waves.heal_amount", path, 0, exclusiveMin: true),
+                wave.MaxTargets.Value,
+                reduction,
+                RequiredNumber(wave.BounceRadius, "elf_rules.healing_waves.bounce_radius", path, 0, exclusiveMin: true)));
+        }
+
+        var strike = dto.SunStrike;
+        if (string.IsNullOrWhiteSpace(strike.AbilityId) || strike.Radius is null || strike.MaxTargets is null ||
+            strike.Damage is null || strike.StunSeconds is null || strike.HeroStunSeconds is null)
+        {
+            throw new InvalidDataException($"Production elf_rules.sun_strike is incomplete in {path}.");
+        }
+
+        if (strike.MaxTargets.Value < 1 || strike.MaxTargets.Value > 50)
+        {
+            throw new InvalidDataException($"Production elf_rules.sun_strike has invalid max_targets in {path}.");
+        }
+
+        var strikeStun = RequiredNumber(strike.StunSeconds, "elf_rules.sun_strike.stun_seconds", path, 0, exclusiveMin: true);
+        var strikeHeroStun = RequiredNumber(
+            strike.HeroStunSeconds, "elf_rules.sun_strike.hero_stun_seconds", path, 0, exclusiveMin: true);
+        if (strikeHeroStun > strikeStun)
+        {
+            throw new InvalidDataException(
+                $"Production elf_rules.sun_strike has hero_stun_seconds above stun_seconds in {path}.");
+        }
+
+        var sunStrike = new ElfSunStrikeRule(
+            strike.AbilityId,
+            RequiredNumber(strike.Radius, "elf_rules.sun_strike.radius", path, 0, exclusiveMin: true),
+            strike.MaxTargets.Value,
+            RequiredNumber(strike.Damage, "elf_rules.sun_strike.damage", path, 0),
+            strikeStun,
+            strikeHeroStun);
+
+        var grace = dto.GraceAura;
+        if (string.IsNullOrWhiteSpace(grace.BuildingId) || grace.ChancePercent is null ||
+            grace.DelaySeconds is null || grace.MaxRolls is null || grace.ExcludedAbilityIds is null)
+        {
+            throw new InvalidDataException($"Production elf_rules.grace_aura is incomplete in {path}.");
+        }
+
+        if (grace.MaxRolls.Value < 1 || grace.MaxRolls.Value > 10)
+        {
+            throw new InvalidDataException($"Production elf_rules.grace_aura has invalid max_rolls in {path}.");
+        }
+
+        var graceChance = RequiredNumber(
+            grace.ChancePercent, "elf_rules.grace_aura.chance_percent", path, 0, exclusiveMin: true);
+        if (graceChance > 100)
+        {
+            throw new InvalidDataException($"Production elf_rules.grace_aura has invalid chance_percent in {path}.");
+        }
+
+        var graceAura = new ElfGraceAuraRule(
+            grace.BuildingId,
+            graceChance,
+            RequiredNumber(grace.DelaySeconds, "elf_rules.grace_aura.delay_seconds", path, 0, exclusiveMin: true),
+            grace.MaxRolls.Value,
+            grace.ExcludedAbilityIds.AsReadOnly());
+
+        var sheep = dto.Sheep;
+        if (string.IsNullOrWhiteSpace(sheep.BuildingId) || string.IsNullOrWhiteSpace(sheep.AbilityId) ||
+            sheep.CooldownSeconds is null || sheep.DurationSeconds is null || sheep.ResistChancePercent is null ||
+            sheep.ResistUnitIds is null || sheep.ImmuneAbilityIds is null)
+        {
+            throw new InvalidDataException($"Production elf_rules.sheep is incomplete in {path}.");
+        }
+
+        var resistChance = RequiredNumber(
+            sheep.ResistChancePercent, "elf_rules.sheep.resist_chance_percent", path, 0);
+        if (resistChance > 100)
+        {
+            throw new InvalidDataException($"Production elf_rules.sheep has invalid resist_chance_percent in {path}.");
+        }
+
+        var sheepRule = new ElfSheepRule(
+            sheep.BuildingId,
+            sheep.AbilityId,
+            RequiredNumber(sheep.CooldownSeconds, "elf_rules.sheep.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(sheep.DurationSeconds, "elf_rules.sheep.duration_seconds", path, 0, exclusiveMin: true),
+            resistChance,
+            sheep.ResistUnitIds.AsReadOnly(),
+            sheep.ImmuneAbilityIds.AsReadOnly());
+
+        var beam = dto.Beam;
+        if (string.IsNullOrWhiteSpace(beam.BuildingId) || string.IsNullOrWhiteSpace(beam.AbilityId) ||
+            beam.CooldownSeconds is null || beam.Damage is null)
+        {
+            throw new InvalidDataException($"Production elf_rules.beam is incomplete in {path}.");
+        }
+
+        var beamRule = new ElfBeamRule(
+            beam.BuildingId,
+            beam.AbilityId,
+            RequiredNumber(beam.CooldownSeconds, "elf_rules.beam.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(beam.Damage, "elf_rules.beam.damage", path, 0));
+
+        return new ElfRules(waves.AsReadOnly(), sunStrike, graceAura, sheepRule, beamRule);
     }
 
     private static NorthFrozenMushroomRule ReadNorthFrozenMushroom(NorthFrozenMushroomDto dto, string path)
@@ -2947,6 +3183,7 @@ if (slice.ProductionRules is { NorthRules: { } northRules })
         public MechanicalRulesDto? MechanicalRules { get; set; }
         public OrcRulesDto? OrcRules { get; set; }
         public NorthRulesDto? NorthRules { get; set; }
+        public ElfRulesDto? ElfRules { get; set; }
         public List<ExclusiveShopItemDto>? ExclusiveShopItems { get; set; }
         public GateWaveDto? GateWave { get; set; }
         public CombatTuningDto? CombatTuning { get; set; }
@@ -3035,6 +3272,62 @@ if (slice.ProductionRules is { NorthRules: { } northRules })
         public double? OrbGroundRootSeconds { get; set; }
         public double? OrbGroundRootHeroSeconds { get; set; }
         public double? OrbGroundDamagePerSecond { get; set; }
+    }
+
+    private sealed class ElfRulesDto
+    {
+        public List<ElfHealingWaveDto>? HealingWaves { get; set; }
+        public ElfSunStrikeDto? SunStrike { get; set; }
+        public ElfGraceAuraDto? GraceAura { get; set; }
+        public ElfSheepDto? Sheep { get; set; }
+        public ElfBeamDto? Beam { get; set; }
+    }
+
+    private sealed class ElfHealingWaveDto
+    {
+        public string? AbilityId { get; set; }
+        public double? HealAmount { get; set; }
+        public int? MaxTargets { get; set; }
+        public double? ReductionPerBounce { get; set; }
+        public double? BounceRadius { get; set; }
+    }
+
+    private sealed class ElfSunStrikeDto
+    {
+        public string? AbilityId { get; set; }
+        public double? Radius { get; set; }
+        public int? MaxTargets { get; set; }
+        public double? Damage { get; set; }
+        public double? StunSeconds { get; set; }
+        public double? HeroStunSeconds { get; set; }
+    }
+
+    private sealed class ElfGraceAuraDto
+    {
+        public string? BuildingId { get; set; }
+        public double? ChancePercent { get; set; }
+        public double? DelaySeconds { get; set; }
+        public int? MaxRolls { get; set; }
+        public List<string>? ExcludedAbilityIds { get; set; }
+    }
+
+    private sealed class ElfSheepDto
+    {
+        public string? BuildingId { get; set; }
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? DurationSeconds { get; set; }
+        public double? ResistChancePercent { get; set; }
+        public List<string>? ResistUnitIds { get; set; }
+        public List<string>? ImmuneAbilityIds { get; set; }
+    }
+
+    private sealed class ElfBeamDto
+    {
+        public string? BuildingId { get; set; }
+        public string? AbilityId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Damage { get; set; }
     }
 
     private sealed class MechanicalRulesDto

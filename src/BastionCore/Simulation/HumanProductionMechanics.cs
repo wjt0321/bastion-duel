@@ -353,6 +353,8 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        UpdateElfAbilities();
+
         foreach (var key in _innerFireBuffs
                      .Where(pair => Tick >= pair.Value.ExpiresAtTick ||
                                     !_units.Any(unit => unit.InstanceId == pair.Key && unit.IsAlive))
@@ -828,6 +830,11 @@ public sealed partial class BattleSimulation
                 }
 
                 if (UpdateNorthFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateElfFunctionalBuilding(building))
                 {
                     continue;
                 }

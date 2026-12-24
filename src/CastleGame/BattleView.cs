@@ -185,6 +185,17 @@ public static class UiLayout
             "h03I" or "h02G" => UiKit.ActionFamily.Church,
             "h03Q" => UiKit.ActionFamily.WeaponLab,
             "h047" or "h048" or "h03L" or "h03O" => UiKit.ActionFamily.Support,
+            // Elf chains: magic school line, archery line, hall of honor line,
+            // phantom line, and one colour per standalone building; the three
+            // functional buildings share the neutral support family.
+            "h09X" or "h02S" or "h00X" => UiKit.ActionFamily.ArcaneSanctum,
+            "h08X" or "h08Y" or "h02D" => UiKit.ActionFamily.Rifle,
+            "h00T" or "h03F" => UiKit.ActionFamily.Army,
+            "h014" or "h02Q" => UiKit.ActionFamily.Church,
+            "h00V" => UiKit.ActionFamily.FireMage,
+            "h070" => UiKit.ActionFamily.WeaponLab,
+            "h06Y" => UiKit.ActionFamily.Griffin,
+            "h059" or "h00Z" or "h005" => UiKit.ActionFamily.Support,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -304,6 +315,15 @@ public partial class BattleView : Control
     private static readonly Color HowlRing = Color.FromHtml("#ff9d6a");
     private static readonly Color StompRing = Color.FromHtml("#e0b070");
     private static readonly Color FrostFreezeRing = Color.FromHtml("#a6e8ff");
+    private static readonly Color HealingWaveRing = Color.FromHtml("#8ff0b0");
+    private static readonly Color SunStrikeRing = Color.FromHtml("#ffe27a");
+    private static readonly Color FaerieFireRing = Color.FromHtml("#c9a6ff");
+    private static readonly Color SleepRing = Color.FromHtml("#9db4ff");
+    private static readonly Color PhoenixMarkRing = Color.FromHtml("#ff9a4a");
+    private static readonly Color PhaseShiftRing = Color.FromHtml("#bfe9ff");
+    private static readonly Color SheepRing = Color.FromHtml("#f2f2f2");
+    private static readonly Color BeamRing = Color.FromHtml("#fff3a8");
+    private static readonly Color GraceReviveRing = Color.FromHtml("#ffd36a");
     private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
     private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
     private static readonly Color SpawnShieldRing = new(0.55f, 0.9f, 1f, 0.9f);
@@ -1233,6 +1253,9 @@ public partial class BattleView : Control
                 "h048" => "冰霜发射器 · 冻结建筑",
                 "h03L" => "强效冰霜 · 范围冻结",
                 "h03O" => "零度冻结 · 冰球",
+                "h059" => "神殿 · 15%复活",
+                "h00Z" => "魔法城 · 变羊",
+                "h005" => "光塔 · 光束",
                 _ => "功能建筑 · 不产兵",
             };
             DrawString(
@@ -1484,10 +1507,12 @@ public partial class BattleView : Control
                 DrawArc(center, radius + 7f, 0f, Mathf.Tau, 40, RootRing, 2f, true);
             }
             var glyphSize = radius > 25f ? 26 : 18;
+            // A sheeped unit shows the sheep glyph instead of its roster badge.
+            var drawnGlyph = sim.IsSheeped(unit) ? "羊" : glyph;
             DrawString(
                 font,
                 new Vector2(center.X - radius, center.Y + glyphSize * 0.36f),
-                glyph,
+                drawnGlyph,
                 HorizontalAlignment.Center,
                 radius * 2f,
                 glyphSize,
@@ -1548,6 +1573,38 @@ public partial class BattleView : Control
                 var start = segment * MathF.Tau / 6f;
                 DrawArc(center, radius + 8f, start, start + MathF.Tau / 12f, 8, VoodooRing, 2.2f, true);
             }
+        }
+
+        if (sim.IsAsleep(unit))
+        {
+            // Sleeping units hold position until the dream expires or any
+            // damage wakes them; the dashed ring marks the remaining time.
+            for (var segment = 0; segment < 3; segment++)
+            {
+                var start = segment * MathF.Tau / 3f;
+                DrawArc(center, radius + 6f, start, start + MathF.Tau / 6f, 8, SleepRing, 2f, true);
+            }
+        }
+
+        if (sim.IsSheeped(unit))
+        {
+            DrawArc(center, radius + 6f, 0f, Mathf.Tau, 36, SheepRing, 2.2f, true);
+        }
+
+        if (sim.HasFaerieFire(unit))
+        {
+            DrawArc(center, radius + 10f, 0f, Mathf.Tau, 36, FaerieFireRing, 1.8f, true);
+        }
+
+        if (sim.HasPhoenixMark(unit))
+        {
+            DrawArc(center, radius + 13f, 0f, Mathf.Tau, 36, PhoenixMarkRing, 2f, true);
+        }
+
+        if (sim.IsPhaseShifted(unit))
+        {
+            DrawCircle(center, radius + 3f, Fade(PhaseShiftRing, 0.35f));
+            DrawArc(center, radius + 4f, 0f, Mathf.Tau, 36, PhaseShiftRing, 2f, true);
         }
     }
 
@@ -1641,6 +1698,15 @@ public partial class BattleView : Control
                 AbilityFxKind.Howl => (HowlRing, "怒吼"),
                 AbilityFxKind.Stomp => (StompRing, "动地跺"),
                 AbilityFxKind.FrostFreeze => (FrostFreezeRing, "冻结"),
+                AbilityFxKind.HealingWave => (HealingWaveRing, "治疗波"),
+                AbilityFxKind.SunStrike => (SunStrikeRing, "日光突击"),
+                AbilityFxKind.FaerieFire => (FaerieFireRing, "精灵之火"),
+                AbilityFxKind.Sleep => (SleepRing, "梦境"),
+                AbilityFxKind.PhoenixMark => (PhoenixMarkRing, "凤凰之印"),
+                AbilityFxKind.PhaseShift => (PhaseShiftRing, "相移"),
+                AbilityFxKind.Sheep => (SheepRing, "变羊"),
+                AbilityFxKind.Beam => (BeamRing, "光束"),
+                AbilityFxKind.GraceRevive => (GraceReviveRing, "恩典复活"),
                 _ => (BrightText, string.Empty),
             };
 
@@ -1662,6 +1728,14 @@ public partial class BattleView : Control
                 case AbilityFxKind.Grounding:
                 case AbilityFxKind.FrostArmor:
                 case AbilityFxKind.FrostFreeze:
+                case AbilityFxKind.HealingWave:
+                case AbilityFxKind.FaerieFire:
+                case AbilityFxKind.Sleep:
+                case AbilityFxKind.PhoenixMark:
+                case AbilityFxKind.PhaseShift:
+                case AbilityFxKind.Sheep:
+                case AbilityFxKind.Beam:
+                case AbilityFxKind.GraceRevive:
                 {
                     if ((to - from).Length() > 2f)
                     {
@@ -1687,6 +1761,7 @@ public partial class BattleView : Control
                 case AbilityFxKind.FrostNova:
                 case AbilityFxKind.Howl:
                 case AbilityFxKind.Stomp:
+                case AbilityFxKind.SunStrike:
                 {
                     var radiusX = MathF.Max(28f, (float)fx.Radius * UiLayout.WorldScaleX) * (0.55f + 0.45f * progress);
                     var radiusY = MathF.Max(28f, (float)fx.Radius) * (0.55f + 0.45f * progress);
@@ -2363,6 +2438,21 @@ public partial class BattleView : Control
             "n010" => ("蓝", 21f),
             "n02M" => ("咒", 27f),
             "n02B" => ("象", 24f),
+            // Elf roster badges.
+            "h07B" => ("巫", 18f),
+            "h02M" => ("梦", 19f),
+            "h00W" => ("师", 21f),
+            "n022" => ("射", 18f),
+            "n023" => ("神", 21f),
+            "n02H" => ("凤", 22f),
+            "n006" => ("战", 18f),
+            "n00Y" => ("老", 21f),
+            "n02A" => ("幻", 19f),
+            "n02U" => ("极", 22f),
+            "h00U" => ("血", 20f),
+            "e005" => ("弩", 21f),
+            "n01Y" => ("鹰", 20f),
+            "n028" => ("凰", 20f),
             _ => ("?", 18f),
         };
 

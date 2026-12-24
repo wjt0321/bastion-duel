@@ -122,6 +122,42 @@ public sealed record FreezeAttackRule(
     IReadOnlyList<string> Targets);
 
 /// <summary>
+/// Elf healing wave (Ahea A0A7 / A00X, re-cast as A0A8 / A00Y by the map
+/// script): heals the most wounded friendly unit in range, then bounces to the
+/// nearest not-yet-hit ally within BounceRadius of the previous target, up to
+/// MaxTargets, each bounce healing (1 - ReductionPerBounce) of the previous.
+/// </summary>
+public sealed record HealingWaveRule(
+    string AbilityId,
+    double HealAmount,
+    int MaxTargets,
+    double ReductionPerBounce,
+    double BounceRadius,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range)
+{
+    public IReadOnlyList<string> Targets { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>
+/// Elf sun strike (ANpa A08V): auto-cast when an enemy flying non-mechanical
+/// unit is in range; up to MaxTargets enemy flying non-mechanical units within
+/// Radius of the cast target each take Damage spell damage and are stunned for
+/// StunSeconds (HeroStunSeconds against heroes).
+/// </summary>
+public sealed record SunStrikeRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double Radius,
+    int MaxTargets,
+    double Damage,
+    double StunSeconds,
+    double HeroStunSeconds);
+
+/// <summary>
 /// Additional full-human mechanics that are not part of the historical
 /// nine-unit MVP primitives. Rules are materialized only for the production
 /// profile; every number comes from canonical ability data or the explicit
@@ -141,6 +177,8 @@ public sealed record ProductionUnitAbilities(
     public WardCastRule? WardCast { get; init; }
     public FrostArmorRule? FrostArmor { get; init; }
     public FreezeAttackRule? FreezeAttack { get; init; }
+    public HealingWaveRule? HealingWave { get; init; }
+    public SunStrikeRule? SunStrike { get; init; }
 
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
@@ -157,6 +195,8 @@ public static class ProductionAbilityLoader
         var usedScriptedCasts = new HashSet<string>(StringComparer.Ordinal);
         var usedGrenades = new HashSet<string>(StringComparer.Ordinal);
         var usedWardCasts = new HashSet<string>(StringComparer.Ordinal);
+        var usedHealingWaves = new HashSet<string>(StringComparer.Ordinal);
+        var usedSunStrikes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
             if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab" or "AUfu" or "Afrz") ||
@@ -189,6 +229,28 @@ public static class ProductionAbilityLoader
                             RequiredRange(level, "A", 0.0, 1.0, dto.Id));
                         break;
                     case "Ahea":
+                        if (production.ElfRules?.HealingWaves.FirstOrDefault(
+                                wave => string.Equals(wave.AbilityId, dto.Id, StringComparison.Ordinal))
+                            is { } healingWave)
+                        {
+                            // The elf Ahea rows carry a placeholder DataA; the map
+                            // script swaps them for a bouncing heal (A0A8 / A00Y).
+                            builder.HealingWave = new HealingWaveRule(
+                                dto.Id,
+                                healingWave.HealAmount,
+                                healingWave.MaxTargets,
+                                healingWave.ReductionPerBounce,
+                                healingWave.BounceRadius,
+                                RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                                RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
+                                RequiredPositive(level.Range, "Range", dto.Id))
+                            {
+                                Targets = NormalizeTargets(level.Targets),
+                            };
+                            usedHealingWaves.Add(dto.Id);
+                            break;
+                        }
+
                         builder.AutoHeal = new AutoHealRule(
                             dto.Id,
                             RequiredRange(level, "A", 0.0, double.MaxValue, dto.Id),
@@ -281,6 +343,23 @@ public static class ProductionAbilityLoader
 
                             builder.ScriptedCast = scripted;
                             usedScriptedCasts.Add(dto.Id);
+                            break;
+                        }
+
+                        if (production.ElfRules?.SunStrike is { } sunStrike &&
+                            string.Equals(sunStrike.AbilityId, dto.Id, StringComparison.Ordinal))
+                        {
+                            builder.SunStrike = new SunStrikeRule(
+                                dto.Id,
+                                RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                                RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
+                                RequiredPositive(level.Range, "Range", dto.Id),
+                                sunStrike.Radius,
+                                sunStrike.MaxTargets,
+                                sunStrike.Damage,
+                                sunStrike.StunSeconds,
+                                sunStrike.HeroStunSeconds);
+                            usedSunStrikes.Add(dto.Id);
                             break;
                         }
 
@@ -398,6 +477,24 @@ public static class ProductionAbilityLoader
                 $"Production orc ward cast '{wardRule.AbilityId}' does not match any ANpa ability on this slice's units.");
         }
 
+        if (production.ElfRules is { } elfRules)
+        {
+            foreach (var wave in elfRules.HealingWaves)
+            {
+                if (!usedHealingWaves.Contains(wave.AbilityId))
+                {
+                    throw new InvalidDataException(
+                        $"Production elf healing wave '{wave.AbilityId}' does not match any Ahea ability on this slice's units.");
+                }
+            }
+
+            if (!usedSunStrikes.Contains(elfRules.SunStrike.AbilityId))
+            {
+                throw new InvalidDataException(
+                    $"Production elf sun strike '{elfRules.SunStrike.AbilityId}' does not match any ANpa ability on this slice's units.");
+            }
+        }
+
         return new ReadOnlyDictionary<string, ProductionUnitAbilities>(
             builders.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), StringComparer.Ordinal));
     }
@@ -445,6 +542,8 @@ public static class ProductionAbilityLoader
         public WardCastRule? WardCast { get; set; }
         public FrostArmorRule? FrostArmor { get; set; }
         public FreezeAttackRule? FreezeAttack { get; set; }
+        public HealingWaveRule? HealingWave { get; set; }
+        public SunStrikeRule? SunStrike { get; set; }
 
         public ProductionUnitAbilities Build() =>
             new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
@@ -454,6 +553,8 @@ public static class ProductionAbilityLoader
                 WardCast = WardCast,
                 FrostArmor = FrostArmor,
                 FreezeAttack = FreezeAttack,
+                HealingWave = HealingWave,
+                SunStrike = SunStrike,
             };
     }
 }

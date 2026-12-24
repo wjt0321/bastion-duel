@@ -303,7 +303,64 @@ public sealed record OnAttackSpellRule(
     public double ArmorReduction { get; init; }
     /// <summary>ANab voodoo (A0EX): DataD damage per second burn.</summary>
     public double DamagePerSecond { get; init; }
+    /// <summary>Triggered ability ManaCost (AUsl sleep: 40); zero for every other triggered code.</summary>
+    public double ManaCost { get; init; }
 }
+
+/// <summary>
+/// AIva lifesteal (S003): weapon damage dealt to a valid target heals the
+/// attacker by Fraction of the damage dealt.
+/// </summary>
+public sealed record LifestealRule(
+    string AbilityId,
+    string Code,
+    double Fraction,
+    IReadOnlyList<string> Targets);
+
+/// <summary>
+/// Afae faerie fire (A00W): auto-cast on an enemy in range, reducing its armor
+/// for DurationSeconds (HeroDurationSeconds against heroes).
+/// </summary>
+public sealed record FaerieFireRule(
+    string AbilityId,
+    string Code,
+    double ArmorReduction,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    string? BuffId,
+    IReadOnlyList<string> Targets);
+
+/// <summary>
+/// Apsh phase shift (n02U): when the unit takes damage it becomes invulnerable
+/// for DurationSeconds and cannot attack while phased.
+/// </summary>
+public sealed record PhaseShiftRule(
+    string AbilityId,
+    string Code,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    double CooldownSeconds,
+    double ManaCost);
+
+/// <summary>
+/// ANba phoenix mark (A0EA): attacks against a valid target deal BonusDamage
+/// and mark it; a marked unit that dies summons SummonCount copies of
+/// SummonUnitId for the marker's owner.
+/// </summary>
+public sealed record PhoenixMarkRule(
+    string AbilityId,
+    string Code,
+    double BonusDamage,
+    int SummonCount,
+    double DurationSeconds,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    string SummonUnitId,
+    IReadOnlyList<string> Targets);
 
 /// <summary>
 /// Executable MVP ability rules aggregated for a single unit. Script-only
@@ -342,6 +399,10 @@ public sealed record UnitAbilityRules(
     public HealingAuraRule? HealingAura { get; init; }
     public StructureDamageRule? StructureDamage { get; init; }
     public EnemyDamageAuraRule? EnemyDamageAura { get; init; }
+    public LifestealRule? Lifesteal { get; init; }
+    public FaerieFireRule? FaerieFire { get; init; }
+    public PhaseShiftRule? PhaseShift { get; init; }
+    public PhoenixMarkRule? PhoenixMark { get; init; }
 
     public static UnitAbilityRules Empty { get; } = new(
         Array.Empty<string>(),
@@ -739,9 +800,10 @@ public static class AbilityRulesLoader
                 if (GameDataLoader.OptionalNumericData(level, "B") is null &&
                     (level.Duration ?? 0.0) <= 0.05)
                 {
-                    // Mechanical anti-air rockets (A09F / A0C4..A0C6) carry only
+                    // Instant Apxf strikes (A09F / A0C4..A0C6, A0EE) carry only
                     // DataA damage and a 0.01s duration: instant damage to one
-                    // random flying enemy in range, no projectile or burn.
+                    // random enemy of the row's own target types in range, no
+                    // projectile or burn.
                     RequireNoPresetOverrides(preset, dto.Id);
                     RequireRange(instantDamage, 0.0, double.MaxValue, dto.Id, "DataA rocket damage");
                     RequireTargetTypes(targets, dto.Id);
@@ -784,7 +846,7 @@ public static class AbilityRulesLoader
 
                 var triggeredCode = GameDataLoader.Blank(triggered.Code)
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no code.");
-                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg" or "ANab"))
+                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg" or "ANab" or "AUsl"))
                 {
                     throw new InvalidDataException(
                         $"Ability '{dto.Id}' triggers unsupported ability code '{triggeredCode}'.");
@@ -829,6 +891,12 @@ public static class AbilityRulesLoader
                     voodooAttackSlow = -attackDelta;
                     voodooArmorReduction = armorReduction;
                     voodooDamagePerSecond = voodooDps;
+                    damage = 0.0;
+                }
+                else if (triggeredCode == "AUsl")
+                {
+                    // ACsl sleep: DataA is a dummy level value; the spell only
+                    // applies the sleep status (duration / hero duration below).
                     damage = 0.0;
                 }
                 else
@@ -895,6 +963,18 @@ public static class AbilityRulesLoader
                     RequireTargetTypes(targets, dto.Id);
                 }
 
+                if (triggeredCode == "AUsl")
+                {
+                    RequireRange(
+                        triggeredLevel.Duration ?? 0.0, 0.0, double.MaxValue, triggeredId, "Duration", exclusiveMin: true);
+                    RequireRange(
+                        triggeredLevel.HeroDuration ?? triggeredLevel.Duration ?? 0.0,
+                        0.0, double.MaxValue, triggeredId, "HeroDuration", exclusiveMin: true);
+                    RequireRange(triggeredLevel.Cooldown ?? 0.0, 0.0, double.MaxValue, triggeredId, "Cooldown");
+                    RequireRange(triggeredLevel.ManaCost ?? 0.0, 0.0, double.MaxValue, triggeredId, "ManaCost");
+                    RequireTargetTypes(targets, dto.Id);
+                }
+
                 return ResolvedAbility.ForOnAttackSpell(new OnAttackSpellRule(
                     dto.Id,
                     code,
@@ -909,7 +989,7 @@ public static class AbilityRulesLoader
                     triggeredLevel.Range,
                     triggeredLevel.Duration,
                     GameDataLoader.Blank(triggeredLevel.BuffId),
-                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg" or "ANab"
+                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg" or "ANab" or "AUsl"
                         ? NormalizeTargets(triggeredLevel.Targets)
                         : targets)
                 {
@@ -922,6 +1002,7 @@ public static class AbilityRulesLoader
                     AttackSpeedSlow = voodooAttackSlow,
                     ArmorReduction = voodooArmorReduction,
                     DamagePerSecond = voodooDamagePerSecond,
+                    ManaCost = triggeredCode == "AUsl" ? triggeredLevel.ManaCost ?? 0 : 0,
                 });
             }
             case "Absk":
@@ -989,6 +1070,95 @@ public static class AbilityRulesLoader
 
                 throw new InvalidDataException(
                     $"Healing aura '{dto.Id}' requires preset visual_only=true or a self-target DataA heal value.");
+            case "AIva":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var fraction = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                RequireRange(
+                    fraction, 0.0, 1.0, dto.Id, "DataA lifesteal fraction", exclusiveMin: true, exclusiveMax: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForLifesteal(new LifestealRule(dto.Id, code, fraction, targets));
+            }
+            case "Afae":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var armorReduction = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                RequireRange(armorReduction, 0.0, 1000.0, dto.Id, "DataA armor reduction", exclusiveMin: true);
+                var cooldown = RequirePositive(level.Cooldown, "Cooldown", dto.Id);
+                var manaCost = level.ManaCost ?? 0.0;
+                RequireRange(manaCost, 0.0, double.MaxValue, dto.Id, "ManaCost");
+                var range = RequirePositive(level.Range, "Range", dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForFaerieFire(new FaerieFireRule(
+                    dto.Id,
+                    code,
+                    armorReduction,
+                    cooldown,
+                    manaCost,
+                    range,
+                    duration,
+                    heroDuration,
+                    GameDataLoader.Blank(level.BuffId),
+                    targets));
+            }
+            case "Apsh":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var heroDuration = level.HeroDuration ?? duration;
+                RequireRange(heroDuration, 0.0, double.MaxValue, dto.Id, "HeroDuration", exclusiveMin: true);
+                var cooldown = RequirePositive(level.Cooldown, "Cooldown", dto.Id);
+                var manaCost = level.ManaCost ?? 0.0;
+                RequireRange(manaCost, 0.0, double.MaxValue, dto.Id, "ManaCost");
+                return ResolvedAbility.ForPhaseShift(
+                    new PhaseShiftRule(dto.Id, code, duration, heroDuration, cooldown, manaCost));
+            }
+            case "ANba":
+            {
+                RequireNoPresetOverrides(preset, dto.Id);
+                var bonusDamage = GameDataLoader.RequiredNumericData(level, "A", dto.Id);
+                RequireRange(bonusDamage, 0.0, double.MaxValue, dto.Id, "DataA bonus damage", exclusiveMin: true);
+                var rawSummonCount = GameDataLoader.RequiredNumericData(level, "B", dto.Id);
+                if (rawSummonCount < 1 || rawSummonCount > 100 || rawSummonCount % 1 != 0)
+                {
+                    throw new InvalidDataException(
+                        $"Ability '{dto.Id}' has invalid DataB summon count '{rawSummonCount}'.");
+                }
+
+                var duration = RequirePositive(level.Duration, "Duration", dto.Id);
+                var cooldown = RequirePositive(level.Cooldown, "Cooldown", dto.Id);
+                var manaCost = level.ManaCost ?? 0.0;
+                RequireRange(manaCost, 0.0, double.MaxValue, dto.Id, "ManaCost");
+                var range = RequirePositive(level.Range, "Range", dto.Id);
+                var summonUnitId = GameDataLoader.Blank(level.UnitId)
+                    ?? throw new InvalidDataException($"Ability '{dto.Id}' has no UnitID summon target.");
+                RequireTargetTypes(targets, dto.Id);
+                return ResolvedAbility.ForPhoenixMark(new PhoenixMarkRule(
+                    dto.Id,
+                    code,
+                    bonusDamage,
+                    (int)rawSummonCount,
+                    duration,
+                    cooldown,
+                    manaCost,
+                    range,
+                    summonUnitId,
+                    targets));
+            }
+            case "AIde":
+            {
+                if (preset.VisualOnly != true)
+                {
+                    throw new InvalidDataException(
+                        $"Ability '{dto.Id}' has no numeric data in the canonical pack; preset must declare visual_only=true.");
+                }
+
+                RequireOnlyPreset(preset, dto.Id, "visual_only");
+                return ResolvedAbility.ForVisualOnly(dto.Id);
+            }
             default:
                 throw new InvalidDataException(
                     $"Ability '{dto.Id}' has unsupported MVP ability code '{code}'.");
@@ -1186,6 +1356,10 @@ public static class AbilityRulesLoader
         private HealingAuraRule? _healingAura;
         private StructureDamageRule? _structureDamage;
         private EnemyDamageAuraRule? _enemyDamageAura;
+        private LifestealRule? _lifesteal;
+        private FaerieFireRule? _faerieFire;
+        private PhaseShiftRule? _phaseShift;
+        private PhoenixMarkRule? _phoenixMark;
 
         public void Add(ResolvedAbility rule)
         {
@@ -1378,6 +1552,38 @@ public static class AbilityRulesLoader
 
                     _enemyDamageAura = rule.EnemyDamageAura;
                     break;
+                case ResolvedKind.Lifesteal:
+                    if (_lifesteal is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one AIva rule.");
+                    }
+
+                    _lifesteal = rule.Lifesteal;
+                    break;
+                case ResolvedKind.FaerieFire:
+                    if (_faerieFire is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Afae rule.");
+                    }
+
+                    _faerieFire = rule.FaerieFire;
+                    break;
+                case ResolvedKind.PhaseShift:
+                    if (_phaseShift is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one Apsh rule.");
+                    }
+
+                    _phaseShift = rule.PhaseShift;
+                    break;
+                case ResolvedKind.PhoenixMark:
+                    if (_phoenixMark is not null)
+                    {
+                        throw new InvalidDataException("A unit cannot have more than one ANba rule.");
+                    }
+
+                    _phoenixMark = rule.PhoenixMark;
+                    break;
                 case ResolvedKind.VisualOnly:
                     _visualOnly.Add(rule.AbilityId);
                     break;
@@ -1418,6 +1624,10 @@ public static class AbilityRulesLoader
             HealingAura = _healingAura,
             StructureDamage = _structureDamage,
             EnemyDamageAura = _enemyDamageAura,
+            Lifesteal = _lifesteal,
+            FaerieFire = _faerieFire,
+            PhaseShift = _phaseShift,
+            PhoenixMark = _phoenixMark,
         };
     }
 
@@ -1451,6 +1661,10 @@ public static class AbilityRulesLoader
         HealingAura,
         StructureDamage,
         EnemyDamageAura,
+        Lifesteal,
+        FaerieFire,
+        PhaseShift,
+        PhoenixMark,
     }
 
     private sealed record ResolvedAbility(
@@ -1481,7 +1695,11 @@ public static class AbilityRulesLoader
         DetectionRule? Detection = null,
         HealingAuraRule? HealingAura = null,
         StructureDamageRule? StructureDamage = null,
-        EnemyDamageAuraRule? EnemyDamageAura = null)
+        EnemyDamageAuraRule? EnemyDamageAura = null,
+        LifestealRule? Lifesteal = null,
+        FaerieFireRule? FaerieFire = null,
+        PhaseShiftRule? PhaseShift = null,
+        PhoenixMarkRule? PhoenixMark = null)
     {
         public static ResolvedAbility ForEvasion(EvasionRule rule) =>
             new(rule.AbilityId, ResolvedKind.Evasion, Evasion: rule);
@@ -1566,5 +1784,17 @@ public static class AbilityRulesLoader
 
         public static ResolvedAbility ForEnemyDamageAura(EnemyDamageAuraRule rule) =>
             new(rule.AbilityId, ResolvedKind.EnemyDamageAura, EnemyDamageAura: rule);
+
+        public static ResolvedAbility ForLifesteal(LifestealRule rule) =>
+            new(rule.AbilityId, ResolvedKind.Lifesteal, Lifesteal: rule);
+
+        public static ResolvedAbility ForFaerieFire(FaerieFireRule rule) =>
+            new(rule.AbilityId, ResolvedKind.FaerieFire, FaerieFire: rule);
+
+        public static ResolvedAbility ForPhaseShift(PhaseShiftRule rule) =>
+            new(rule.AbilityId, ResolvedKind.PhaseShift, PhaseShift: rule);
+
+        public static ResolvedAbility ForPhoenixMark(PhoenixMarkRule rule) =>
+            new(rule.AbilityId, ResolvedKind.PhoenixMark, PhoenixMark: rule);
     }
 }
