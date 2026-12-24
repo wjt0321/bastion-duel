@@ -3959,6 +3959,7 @@ public partial class Main : Control
         await ProbeShopAffordabilityAsync(directory, "elf-");
         await CaptureElfPhoenixMarkAsync(directory);
         await CaptureElfSkillShowcaseAsync(directory);
+        await CaptureElfGraceReviveAsync(directory);
         GD.Print(
             "[BastionDuel] elf capture complete | frames=elf-00b-menu-race-hover,elf-00b2-menu-race-dropdown," +
             "elf-00c-menu-races,elf-00d-menu-tech-off,elf-00e-menu-tech-on," +
@@ -4103,10 +4104,9 @@ public partial class Main : Control
     /// dream witch, a blood mage, a dragonhawk knight, a phoenix adept and a
     /// phantom elder against human footmen and gryphon riders, then steps the
     /// real simulation until the seven deterministic Elf ability effect kinds
-    /// have fired. The phoenix mark is staged in its own fixture because this
-    /// army kills the footmen before the adept acquires one. The grace-aura
-    /// revive is a 15% roll per death, so its frame is captured when it
-    /// happens but is not required.
+    /// have fired. The phoenix mark and the grace-aura revive are staged in
+    /// their own fixtures because this army kills the footmen at the enemy
+    /// barracks before the adept acquires one and before any Elf unit dies.
     /// </summary>
     private async Task CaptureElfSkillShowcaseAsync(string directory)
     {
@@ -4216,7 +4216,6 @@ public partial class Main : Control
 
         var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
         var sawManaBars = false;
-        var sawGraceRevive = false;
         var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
         var requiredFrames = new[]
         {
@@ -4260,11 +4259,6 @@ public partial class Main : Control
                     continue;
                 }
 
-                if (fx.Kind == AbilityFxKind.GraceRevive)
-                {
-                    sawGraceRevive = true;
-                }
-
                 var frame = fx.Kind switch
                 {
                     AbilityFxKind.HealingWave => "elf-09-skill-healing-wave",
@@ -4274,7 +4268,6 @@ public partial class Main : Control
                     AbilityFxKind.PhaseShift => "elf-14-skill-phase-shift",
                     AbilityFxKind.Sheep => "elf-15-skill-sheep",
                     AbilityFxKind.Beam => "elf-16-skill-beam",
-                    AbilityFxKind.GraceRevive => "elf-17-skill-grace-revive",
                     _ => null,
                 };
                 if (frame is not null && capturedFrames.Add(frame))
@@ -4300,10 +4293,102 @@ public partial class Main : Control
         }
 
         GD.Print(
-            "[BastionDuel] elf skill probe skills_ok=True mana_ok=True grace_ok=" +
-            (sawGraceRevive ? "True" : "False") +
-            " kinds=healing_wave,sun_strike,faerie_fire,sleep,phase_shift,sheep,beam tick=" +
+            "[BastionDuel] elf skill probe skills_ok=True mana_ok=True " +
+            "kinds=healing_wave,sun_strike,faerie_fire,sleep,phase_shift,sheep,beam tick=" +
             _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only grace-aura fixture: one Golden Temple (h059) and one
+    /// archer line (h08X) against two human barracks. The revive is a 15% roll
+    /// per death, so it gets a fixture of its own: the showcase army never
+    /// loses a unit there. With seed 2 the first death revives at tick 787.
+    /// </summary>
+    private async Task CaptureElfGraceReviveAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var graceSlice = _slice with { StartingGold = 9000, StartingLumber = 3600 };
+        var graceFixture = _gameData.WithSlice(graceSlice);
+        _sim = new BattleSimulation(
+            graceFixture,
+            FirstSeed + 1,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        // h059 takes the single starting food slot; the archer line is the
+        // only unit source, so every death is an archer death the temple rolls on.
+        var temple = ShowcasePoint(PlacementPlot.Upper, 0.16);
+        RequireMessage(
+            _sim.TryPlayerPlace("h059", temple.X, temple.Y, out var placeMessage),
+            placeMessage,
+            "elf grace revive capture could not place h059: ");
+        var archers = ShowcasePoint(PlacementPlot.Upper, 0.60);
+        RequireMessage(
+            _sim.TryPlayerPlace("h08X", archers.X, archers.Y, out placeMessage),
+            placeMessage,
+            "elf grace revive capture could not place h08X: ");
+        RequireMessage(
+            _sim.TryIssueAction(FactionId.Enemy, "h000", out placeMessage),
+            placeMessage,
+            "elf grace revive capture could not place enemy h000: ");
+        // A second barracks (affordable from the remaining starting gold)
+        // keeps two footmen coming every 10s.
+        _sim.TryIssueAction(FactionId.Enemy, "h000", out _);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        var sawRevive = false;
+        const int graceCaptureTicks = 25 * 150;
+        for (var tick = 0;
+             tick < graceCaptureTicks && _sim.Outcome == BattleOutcome.Ongoing && !sawRevive;
+             tick++)
+        {
+            _sim.Step();
+            foreach (var fx in _sim.RecentAbilityFx)
+            {
+                if (fx.EventId <= seenFxId)
+                {
+                    continue;
+                }
+
+                seenFxId = fx.EventId;
+                if (fx.Kind == AbilityFxKind.GraceRevive && fx.Owner == FactionId.Player)
+                {
+                    sawRevive = true;
+                }
+            }
+
+            if (sawRevive)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "elf-17-skill-grace-revive");
+            }
+        }
+
+        Require(
+            sawRevive,
+            $"elf grace revive capture never observed a revive (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        GD.Print("[BastionDuel] elf grace revive probe grace_ok=True tick=" + _sim.Tick);
     }
 
     /// <summary>
