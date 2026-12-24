@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn2d7x7lr46o"
-path="res://.godot/imported/lane_bright.png-ab7b7b8f2d03fd8bb7262b0bddd40f67.ctex"
+uid="uid://qgw11rw8eskq"
+path="res://.godot/imported/lane_meadow.png-b77cade5991dfaf0eb2cdb108598e53f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pixel/backgrounds/lane_bright.png"
-dest_files=["res://.godot/imported/lane_bright.png-ab7b7b8f2d03fd8bb7262b0bddd40f67.ctex"]
+source_file="res://assets/pixel/backgrounds/lane_meadow.png"
+dest_files=["res://.godot/imported/lane_meadow.png-b77cade5991dfaf0eb2cdb108598e53f.ctex"]
 
 [params]
 

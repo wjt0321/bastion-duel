@@ -11,16 +11,20 @@ namespace BastionDuel.Game;
 /// </summary>
 public partial class CardHudFace : Control
 {
-    private static readonly Color CardBg = Color.FromHtml("#132739");
-    private static readonly Color CardBgHover = Color.FromHtml("#1d3d58");
-    private static readonly Color CardBgDimmed = Color.FromHtml("#101d29");
-    private static readonly Color TextBright = Color.FromHtml("#ecf5fb");
-    private static readonly Color TextSoft = Color.FromHtml("#b8d4e8");
-    private static readonly Color TextDimmed = Color.FromHtml("#7e8c99");
-    private static readonly Color CostGold = Color.FromHtml("#f0cf78");
-    private static readonly Color CostGoldDimmed = Color.FromHtml("#8c805f");
+    private static readonly Color CardBg = Color.FromHtml("#172C42");
+    private static readonly Color CardBgHover = Color.FromHtml("#203D5A");
+    private static readonly Color CardBgDimmed = Color.FromHtml("#171B20");
+    private static readonly Color CardBorderDimmed = Color.FromHtml("#2F363F");
+    private static readonly Color TextBright = Color.FromHtml("#f2f8fd");
+    private static readonly Color TextSoft = Color.FromHtml("#c2d8ea");
+    private static readonly Color TextDimmed = Color.FromHtml("#767f8a");
+    private static readonly Color BodyDimmed = Color.FromHtml("#5e6772");
+    private static readonly Color CostGold = Color.FromHtml("#ffd66e");
+    private static readonly Color CostLacksResource = Color.FromHtml("#c96155");
+    private static readonly Color CostDimmedLocked = Color.FromHtml("#6b747f");
     private static readonly Color HotkeyBg = Color.FromHtml("#ffe3a1");
-    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#938762");
+    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#262d35");
+    private static readonly Color HotkeyTextDimmed = Color.FromHtml("#87919d");
     private static readonly Color HotkeyInk = Color.FromHtml("#17222d");
     private static readonly Color StoneLight = Color.FromHtml("#8ea3b6");
     private static readonly Color StoneDark = Color.FromHtml("#5f768c");
@@ -43,6 +47,7 @@ public partial class CardHudFace : Control
     private double _intervalSeconds;
     private int _chainDepth;
     private bool _dimmed;
+    private bool _lacksResource;
     private UiKit.ActionButtonTone _tone = UiKit.ActionButtonTone.Standard;
 
     private int _titleFontSize = 14;
@@ -133,16 +138,17 @@ public partial class CardHudFace : Control
         QueueRedraw();
     }
 
-    public void SetVisualState(bool dimmed, UiKit.ActionButtonTone tone, int goldCost, int lumberCost)
+    public void SetVisualState(bool dimmed, UiKit.ActionButtonTone tone, int goldCost, int lumberCost, bool lacksResource = false)
     {
         var cost = CardHudLayout.CostText(goldCost, lumberCost);
-        var changed = _dimmed != dimmed || _tone != tone || _costText != cost;
+        var changed = _dimmed != dimmed || _lacksResource != lacksResource || _tone != tone || _costText != cost;
         if (!changed)
         {
             return;
         }
 
         _dimmed = dimmed;
+        _lacksResource = lacksResource;
         _tone = tone;
         _costText = cost;
         _costGold = goldCost;
@@ -231,15 +237,15 @@ public partial class CardHudFace : Control
             var textW = BuildingThumbLocalRect.Position.X - CardHudLayout.TallTextGap - textX;
             _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 15, floor: 12, textW);
             _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
-            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, textW);
+            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, textW - 20f);
             var h1 = _font.GetHeight(_titleFontSize);
             var h2 = _font.GetHeight(_bodyFontSize);
             var h3 = _font.GetHeight(_costFontSize);
             const float lineGap = 2f;
-            var top = 9f + Math.Max(0f, (62f - (h1 + h2 + h3 + lineGap * 2f)) * 0.5f);
+            var top = 8f + Math.Max(0f, (64f - (h1 + h2 + h3 + lineGap * 2f)) * 0.5f);
             TitleLineLocalRect = new Rect2(textX, top, textW, h1);
             BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
-            CostLineLocalRect = new Rect2(textX, top + h1 + lineGap + h2 + lineGap, textW, h3);
+            CostLineLocalRect = new Rect2(textX + 20f, top + h1 + lineGap + h2 + lineGap, textW - 20f, h3);
             _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
             _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
             _costBaseline = CostLineLocalRect.Position.Y + _font.GetAscent(_costFontSize);
@@ -278,27 +284,44 @@ public partial class CardHudFace : Control
 
         var tall = CardHudLayout.IsTall(_style);
         var cardRect = new Rect2(0f, 0f, Size.X, Size.Y);
-        var accent = _dimmed ? new Color(_accent.R, _accent.G, _accent.B, 0.55f) : _accent;
+        var accent = _dimmed ? new Color(0.42f, 0.46f, 0.52f) : _accent;
         var hovered = GetParent() is Godot.Button parentButton && parentButton.IsHovered();
-        var borderColor = _tone switch
-        {
-            UiKit.ActionButtonTone.Pending => Color.FromHtml("#aee4ff"),
-            UiKit.ActionButtonTone.RecommendedReady => Gold,
-            _ => hovered && !_dimmed ? accent.Lightened(0.35f) : accent,
-        };
+        var borderColor = _dimmed
+            ? CardBorderDimmed
+            : _tone switch
+            {
+                UiKit.ActionButtonTone.Pending => Color.FromHtml("#9ee6ff"),
+                UiKit.ActionButtonTone.RecommendedReady => Color.FromHtml("#ffd977"),
+                _ => hovered ? accent.Lightened(0.45f) : accent.Lightened(0.22f),
+            };
         var bg = _dimmed ? CardBgDimmed : hovered ? CardBgHover : CardBg;
-        DrawRoundedBox(cardRect, bg, borderColor, _dimmed ? 1f : hovered ? 2.5f : 1.8f, tall ? 8 : 7);
 
-        DrawRect(new Rect2(8f, Size.Y - 3f, Size.X - 16f, 2f), new Color(accent.R, accent.G, accent.B, _dimmed ? 0.25f : 0.55f));
+        // Lit cards get a soft outer glow halo so affordable options pop out at
+        // a glance; unaffordable/locked cards stay flat matte charcoal.
+        if (!_dimmed)
+        {
+            DrawRoundedBox(
+                cardRect.Grow(2f),
+                new Color(0f, 0f, 0f, 0f),
+                new Color(borderColor.R, borderColor.G, borderColor.B, hovered ? 0.34f : 0.20f),
+                3f,
+                10);
+        }
 
-        DrawThumbFrame(UnitThumbLocalRect, accent);
+        DrawRoundedBox(cardRect, bg, borderColor, _dimmed ? 1f : hovered ? 2.5f : 2f, tall ? 8 : 7);
+        if (!_dimmed)
+        {
+            DrawRect(new Rect2(10f, Size.Y - 3f, Size.X - 20f, 2f), new Color(accent.R, accent.G, accent.B, 0.72f));
+        }
+
+        DrawSoftShadow(UnitThumbLocalRect);
         var iconSize = (int)MathF.Round(UnitThumbLocalRect.Size.X);
         var unitTex = PixelArtLibrary.IsLoaded
-            ? PixelArtLibrary.GetCardUnitTexture(_buildingId, _unit?.Id, UnitAnimFrame, iconSize)
+            ? PixelArtLibrary.GetCardUnitTexture(_buildingId, _unit?.Id, UnitAnimFrame, iconSize, _dimmed)
             : PixelArtLibrary.GetCardUnitFrame(_buildingId, _unit?.Id, UnitAnimFrame);
         if (unitTex is not null)
         {
-            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.72f, 0.74f, 0.78f, 0.9f) : Colors.White);
+            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.86f, 0.88f, 0.90f, 0.80f) : Colors.White);
         }
         else
         {
@@ -307,13 +330,13 @@ public partial class CardHudFace : Control
 
         UnitThumbDrawn = true;
 
-        DrawThumbFrame(BuildingThumbLocalRect, accent);
+        DrawSoftShadow(BuildingThumbLocalRect);
         var bIconSize = (int)MathF.Round(BuildingThumbLocalRect.Size.X);
-        var buildingTex = PixelArtLibrary.GetCardBuildingTexture(_buildingId, bIconSize) ??
+        var buildingTex = PixelArtLibrary.GetCardBuildingTexture(_buildingId, bIconSize, _dimmed) ??
             PixelArtLibrary.GetBuildingTexture(_buildingId);
         if (buildingTex is not null)
         {
-            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.72f, 0.74f, 0.78f, 0.9f) : Colors.White);
+            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.86f, 0.88f, 0.90f, 0.80f) : Colors.White);
         }
         else
         {
@@ -338,10 +361,20 @@ public partial class CardHudFace : Control
             HorizontalAlignment.Left,
             BodyLineLocalRect.Size.X,
             _bodyFontSize,
-            _dimmed ? TextDimmed : TextSoft);
+            _dimmed ? BodyDimmed : TextSoft);
 
         if (tall)
         {
+            var goldIcon = PixelArtLibrary.GetUiIconThumb("icon_gold", 16);
+            if (goldIcon is not null)
+            {
+                DrawTextureRect(
+                    goldIcon,
+                    new Rect2(CostLineLocalRect.Position.X - 20f, CostLineLocalRect.Position.Y + (CostLineLocalRect.Size.Y - 16f) * 0.5f - 0.5f, 16f, 16f),
+                    false,
+                    _dimmed ? new Color(1f, 1f, 1f, 0.42f) : Colors.White);
+            }
+
             DrawString(
                 _font,
                 new Vector2(CostLineLocalRect.Position.X, _costBaseline),
@@ -349,7 +382,7 @@ public partial class CardHudFace : Control
                 HorizontalAlignment.Left,
                 CostLineLocalRect.Size.X,
                 _costFontSize,
-                _dimmed ? CostGoldDimmed : CostGold);
+                _dimmed ? (_lacksResource ? CostLacksResource : CostDimmedLocked) : CostGold);
         }
 
         DrawRoundedBox(_hotkeyBadgeLocal, _dimmed ? HotkeyBgDimmed : HotkeyBg, new Color(0, 0, 0, 0), 0f, 3);
@@ -360,9 +393,14 @@ public partial class CardHudFace : Control
             HorizontalAlignment.Center,
             _hotkeyBadgeLocal.Size.X,
             _hotkeyFontSize,
-            HotkeyInk);
+            _dimmed ? HotkeyTextDimmed : HotkeyInk);
 
-        DrawRoundedBox(_badgeLocal, Color.FromHtml("#1d2f40"), accent, 1f, 3);
+        DrawRoundedBox(
+            _badgeLocal,
+            _dimmed ? Color.FromHtml("#20252c") : Color.FromHtml("#162b40"),
+            _dimmed ? CardBorderDimmed : accent,
+            1f,
+            3);
         DrawString(
             _font,
             new Vector2(_badgeLocal.Position.X, _badgeBaseline),
@@ -370,7 +408,7 @@ public partial class CardHudFace : Control
             HorizontalAlignment.Center,
             _badgeLocal.Size.X,
             _badgeFontSize,
-            _dimmed ? TextDimmed : accent.Lightened(0.25f));
+            _dimmed ? TextDimmed : accent.Lightened(0.32f));
 
         TextDrawn = true;
     }
@@ -396,11 +434,23 @@ public partial class CardHudFace : Control
     private void DrawRoundedBox(Rect2 rect, Color fill, Color border, float borderWidth, int radius) =>
         DrawRoundedBoxOn(this, rect, fill, border, borderWidth, radius);
 
-    private void DrawThumbFrame(Rect2 rect, Color accent)
+    private void DrawSoftShadow(Rect2 rect)
     {
-        // Transparent backing: icons sit directly on the card background, with
-        // only a faint 1px divider outline so left/right slots read clearly.
-        DrawRect(rect, new Color(accent.R, accent.G, accent.B, _dimmed ? 0.2f : 0.32f), false, 1f);
+        // Ground contact shadow instead of a square frame: transparent pixel
+        // art sits directly on the card surface without a sticker outline.
+        const int segments = 20;
+        var points = new Vector2[segments];
+        var cx = rect.Position.X + rect.Size.X * 0.5f;
+        var cy = rect.End.Y - 3f;
+        var rx = rect.Size.X * 0.40f;
+        var ry = 4.2f;
+        for (var i = 0; i < segments; i++)
+        {
+            var a = i * Mathf.Tau / segments;
+            points[i] = new Vector2(cx + MathF.Cos(a) * rx, cy + MathF.Sin(a) * ry);
+        }
+
+        DrawColoredPolygon(points, new Color(0f, 0f, 0f, _dimmed ? 0.22f : 0.38f));
     }
 
     private Color C(Color color)

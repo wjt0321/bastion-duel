@@ -6,7 +6,7 @@
   "footAnchorY": 88,
   "buildingCanvasSize": 128,
   "buildingFootAnchorY": 120,
-  "background": "backgrounds/lane_bright.png",
+  "background": "backgrounds/lane_meadow.png",
   "units": {
     "hfoo": {
       "nameZh": "步兵",

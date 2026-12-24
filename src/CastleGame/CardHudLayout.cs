@@ -62,10 +62,10 @@ public static class CardHudLayout
     public const float TallCardHeight = 80f;
     public const float TallFirstRowY = 818f;
     public const float TallRowPitch = 86f;
-    public const float TallIconSize = 44f;
-    public const float TallIconMarginX = 6f;
-    public const float TallIconMarginY = 18f;
-    public const float TallTextGap = 6f;
+    public const float TallIconSize = 48f;
+    public const float TallIconMarginX = 5f;
+    public const float TallIconMarginY = 16f;
+    public const float TallTextGap = 5f;
 
     public static bool IsTall(string style) =>
         string.Equals(style, TallStyle, StringComparison.Ordinal);

@@ -364,6 +364,8 @@ public partial class BattleView : Control
     public int AdviceHotkey { get; set; }
     public string? PendingPlacementName { get; set; }
     public string? PendingUpgradeName { get; set; }
+    public bool UpgradeDragActive { get; set; }
+    public bool PlacementDragActive { get; set; }
     public ScrollTargetPreview? ScrollPreview { get; set; }
     public string? PendingScrollName { get; set; }
 
@@ -564,6 +566,21 @@ public partial class BattleView : Control
         }
 
         DrawColoredPolygon(points, color);
+    }
+
+    /// <summary>
+    /// Soft radial contact shadow: stacks shrinking ellipses so the edge feathers
+    /// out like ambient occlusion instead of drawing a hard dark disc.
+    /// </summary>
+    private void DrawSoftEllipseShadow(Vector2 center, float radiusX, float radiusY, float maxAlpha, int layers = 7)
+    {
+        for (var i = layers - 1; i >= 0; i--)
+        {
+            var t = layers <= 1 ? 1f : i / (float)(layers - 1);
+            var scale = Mathf.Lerp(0.36f, 1f, t);
+            var layerAlpha = maxAlpha * 0.24f;
+            DrawEllipseDisc(center, radiusX * scale, radiusY * scale, new Color(0.03f, 0.05f, 0.03f, layerAlpha), 44);
+        }
     }
 
     private void DrawMeleeFx(BattleSimulation sim, AttackFxEvent attack)
@@ -1036,8 +1053,14 @@ public partial class BattleView : Control
             const float drawSize = 256f;
             const float cBottom = 676f;
             var left = MathF.Round(owner == FactionId.Player ? cFront - drawSize * 0.82f : cFront - drawSize * 0.18f);
-            DrawEllipseDisc(new Vector2(left + drawSize * 0.5f, cBottom - 3f), 98f, 14f, new Color(0f, 0f, 0f, 0.24f));
-            DrawTextureRect(castleTex, new Rect2(left, cBottom - drawSize, drawSize, drawSize), false, Colors.White);
+            // Sprite alpha foot sits at y=236/256 inside the 256px canvas (20px bottom
+            // margin), so the visible base is at topY + 236 = cBottom - 20 = 656.
+            // Anchor the soft shadow exactly under that contact line (not at 673).
+            var spriteTop = cBottom - drawSize;
+            var footY = spriteTop + drawSize * (236f / 256f);
+            var centerX = left + drawSize * 0.5f;
+            DrawSoftEllipseShadow(new Vector2(centerX, footY - 1f), 116f, 20f, maxAlpha: 0.46f);
+            DrawTextureRect(castleTex, new Rect2(left, spriteTop, drawSize, drawSize), false, Colors.White);
             var pillW = 84f;
             var pillX = Math.Clamp(left + (drawSize - pillW) * 0.5f, 8f, UiLayout.Width - pillW - 8f);
             DrawRect(new Rect2(pillX, cBottom - drawSize - 4f, pillW, 24f), new Color(0.07f, 0.12f, 0.16f, 0.82f));
@@ -1120,8 +1143,14 @@ public partial class BattleView : Control
                         ? GuidanceBadge
                         : ZoneBorder;
                 var grassMode = PixelArtLibrary.BackgroundTexture is not null;
-                DrawRect(rect, grassMode ? new Color(1f, 1f, 1f, 0.02f) : (isPlayer ? PlayerZoneFill : EnemyZoneFill));
-                DrawRect(rect, border, false, activePlot ? 2.5f : placingPlayerBuilding ? 2.4f : grassMode ? 0.8f : 1.2f);
+                var grassZoneFill = isPlayer
+                    ? new Color(0.16f, 0.36f, 0.72f, 0.14f)
+                    : new Color(0.68f, 0.22f, 0.18f, 0.09f);
+                DrawRect(rect, grassMode ? grassZoneFill : (isPlayer ? PlayerZoneFill : EnemyZoneFill));
+                var zoneBorderColor = grassMode && !activePlot && !placingPlayerBuilding
+                    ? (isPlayer ? new Color(0.62f, 0.80f, 1f, 0.55f) : new Color(1f, 0.74f, 0.66f, 0.42f))
+                    : border;
+                DrawRect(rect, zoneBorderColor, false, activePlot ? 2.5f : placingPlayerBuilding ? 2.4f : grassMode ? 1.3f : 1.2f);
 
                 string title;
                 Color titleColor;
@@ -1140,27 +1169,32 @@ public partial class BattleView : Control
                     titleColor = SoftText;
                 }
 
-                DrawString(
-                    font,
-                    new Vector2(rect.Position.X + 2f, rect.Position.Y - 5f),
-                    title,
-                    HorizontalAlignment.Left,
-                    rect.Size.X - 4f,
-                    14,
-                    grassMode ? new Color(0.14f, 0.19f, 0.14f) : titleColor);
+                var titlePos = new Vector2(rect.Position.X + 2f, rect.Position.Y - 5f);
+                if (grassMode)
+                {
+                    DrawStringOutline(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, 5, new Color(0.07f, 0.12f, 0.09f, 0.88f));
+                    DrawString(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, new Color(0.92f, 0.97f, 0.93f));
+                }
+                else
+                {
+                    DrawString(font, titlePos, title, HorizontalAlignment.Left, rect.Size.X - 4f, 14, titleColor);
+                }
 
                 if (isPlayer &&
                     !activePlot &&
                     !slots.Any(slot => slot is not null && PlotContains(zone, slot.CenterX, slot.CenterY)))
                 {
-                    DrawString(
-                        font,
-                        new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.5f + 5f),
-                        $"拖动布置到{UiLayout.PlotName(plot)}",
-                        HorizontalAlignment.Center,
-                        rect.Size.X,
-                        18,
-                        DimText);
+                    var hintPos = new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.5f + 5f);
+                    var hintText = $"拖到此处松手 · 或点选建造{UiLayout.PlotName(plot)}";
+                    if (grassMode)
+                    {
+                        DrawStringOutline(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 16, 5, new Color(0.08f, 0.13f, 0.10f, 0.8f));
+                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 16, new Color(0.94f, 0.98f, 0.92f, 0.92f));
+                    }
+                    else
+                    {
+                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 18, DimText);
+                    }
                 }
             }
         }
@@ -1173,7 +1207,7 @@ public partial class BattleView : Control
             return;
         }
 
-        var label = $"左键点这里 · 放置“{PendingPlacementName}”";
+        var label = $"拖到此处松手 / 左键点这里 · 放置“{PendingPlacementName}”";
         const float pillHeight = 38f;
         var pillWidth = Math.Max(460f, label.Length * 21f + 42f);
         var activePlot = Preview is not null
@@ -1266,7 +1300,7 @@ public partial class BattleView : Control
             DrawString(
                 font,
                 new Vector2(tagRect.Position.X, tagRect.Position.Y + 17f),
-                "点这里升级",
+                UpgradeDragActive ? "松手升级到这里" : "点这里升级",
                 HorizontalAlignment.Center,
                 tagRect.Size.X,
                 15,
@@ -1397,30 +1431,59 @@ public partial class BattleView : Control
             preview.CenterY - placement.Height * 0.5,
             placement.Width,
             placement.Height);
-        var color = preview.Valid ? PlayerBlue : ErrorText;
-        DrawRect(rect, new Color(color.R, color.G, color.B, 0.20f));
+        var color = preview.Valid ? new Color(0.45f, 0.88f, 1f) : ErrorText;
+        DrawRect(rect, new Color(color.R, color.G, color.B, preview.Valid ? 0.20f : 0.24f));
         DrawRect(rect, color, false, 2.5f);
+
+        // Draw the building's pixel sprite ghost inside the footprint so the
+        // player sees exactly what lands where while dragging or hovering.
+        var ghostTex = PixelArtLibrary.GetBuildingTexture(preview.BuildingId);
+        if (ghostTex is not null)
+        {
+            var drawSize = 120f;
+            var cx = rect.Position.X + rect.Size.X * 0.5f;
+            var footY = rect.End.Y + 4f;
+            var topY = footY - drawSize * PixelArtLibrary.BuildingFootAnchorRatio;
+            var tint = preview.Valid
+                ? new Color(1f, 1f, 1f, 0.85f)
+                : new Color(1f, 0.45f, 0.42f, 0.62f);
+            DrawEllipseDisc(new Vector2(cx, footY - 2f), drawSize * 0.34f, 8f, new Color(0f, 0f, 0f, 0.28f));
+            DrawTextureRect(ghostTex, new Rect2(cx - drawSize * 0.5f, topY, drawSize, drawSize), false, tint);
+        }
+
         var definition = sim.Data.GetBuilding(preview.BuildingId);
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 28f),
+            new Vector2(rect.Position.X, rect.Position.Y - 4f),
             ZhHans.Simplify(definition.Name),
             HorizontalAlignment.Center,
             rect.Size.X,
-            15,
+            14,
             preview.Valid ? BrightText : ErrorText);
-        var action = preview.IsRelocation ? "拖动到" : "放到";
-        var confirmation = preview.IsRelocation ? "松手确认" : "左键确认";
-        var label = preview.Valid
-            ? $"{action}{UiLayout.PlotName(preview.Plot)} · {confirmation}"
-            : $"不可放置 · {UiLayout.PlotName(preview.Plot)}";
+        string label;
+        if (preview.Valid)
+        {
+            label = preview.IsRelocation
+                ? "移动到此处 · 松手确认"
+                : PlacementDragActive
+                    ? "松手直接建造"
+                    : $"放到{UiLayout.PlotName(preview.Plot)} · 左键确认";
+        }
+        else
+        {
+            label = $"不可放置 · {preview.Reason}";
+        }
+
+        var labelW = Math.Max(rect.Size.X + 40f, font.GetStringSize(label, HorizontalAlignment.Left, -1f, 13).X + 20f);
+        var labelRect = new Rect2(rect.Position.X + (rect.Size.X - labelW) * 0.5f, rect.End.Y + 8f, labelW, 24f);
+        DrawRect(labelRect, new Color(0.07f, 0.12f, 0.16f, 0.88f));
         DrawString(
             font,
-            new Vector2(rect.Position.X, rect.Position.Y + 52f),
+            new Vector2(labelRect.Position.X, labelRect.Position.Y + 17f),
             label,
             HorizontalAlignment.Center,
-            rect.Size.X,
-            11,
+            labelW,
+            13,
             preview.Valid ? color : ErrorText);
     }
 
@@ -1512,8 +1575,19 @@ public partial class BattleView : Control
                 ? new Color(1f, 1f, 1f, 0.6f)
                 : Colors.White;
 
-        DrawEllipseDisc(new Vector2(cx, footY - 2f), drawSize * 0.36f, 9f, new Color(0.05f, 0.08f, 0.04f, 0.22f));
+        DrawSoftEllipseShadow(new Vector2(cx, footY - 2f), drawSize * 0.40f, 11f, maxAlpha: 0.38f);
         DrawTextureRect(tex, new Rect2(cx - drawSize * 0.5f, topY, drawSize, drawSize), false, modulate);
+
+        var isUpgradeSource = isPlayer &&
+            UpgradeSourceBuildingId is not null &&
+            !building.IsUnderConstruction &&
+            building.Definition.Id == sim.Data.GetBuilding(UpgradeSourceBuildingId).PreviousBuildingId;
+        if (isUpgradeSource)
+        {
+            var glowRect = new Rect2(cx - drawSize * 0.43f, topY + 2f, drawSize * 0.86f, drawSize - 4f);
+            DrawRect(glowRect.Grow(2f), new Color(1f, 0.84f, 0.32f, 0.28f), false, 5f);
+            DrawRect(glowRect, new Color(1f, 0.85f, 0.38f), false, 2.5f);
+        }
 
         if (SelectedSlot == building.SlotIndex && isPlayer || DraggingSlot == building.SlotIndex)
         {
@@ -1526,6 +1600,16 @@ public partial class BattleView : Control
         var pillRect = new Rect2(cx - pillW * 0.5f, topY - 24f, pillW, 22f);
         DrawRect(pillRect, new Color(0.07f, 0.12f, 0.16f, 0.82f));
         DrawString(font, new Vector2(pillRect.Position.X, pillRect.Position.Y + 16f), label, HorizontalAlignment.Center, pillW, 14, BrightText);
+
+        if (isUpgradeSource)
+        {
+            var tagText = UpgradeDragActive ? "松手升级到这里" : "点这里升级";
+            var tagW = font.GetStringSize(tagText, HorizontalAlignment.Left, -1f, 14).X + 20f;
+            var tagY = Math.Max(pillRect.Position.Y - 25f, footY + 14f);
+            var tagRect = new Rect2(cx - tagW * 0.5f, tagY, tagW, 22f);
+            DrawRect(tagRect, new Color(0.98f, 0.82f, 0.36f));
+            DrawString(font, new Vector2(tagRect.Position.X, tagRect.Position.Y + 16f), tagText, HorizontalAlignment.Center, tagW, 14, Color.FromHtml("#1b2430"));
+        }
 
         var barW = drawSize * 0.78f;
         var barX = cx - barW * 0.5f;

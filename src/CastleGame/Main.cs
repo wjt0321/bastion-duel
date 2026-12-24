@@ -116,6 +116,11 @@ public partial class Main : Control
     private bool _dragMoved;
     private Vector2 _pressPointer;
     private Vector2 _pointerPosition;
+    private bool _cardDragActive;
+    private bool _cardPressActive;
+    private int _cardPressIndex = -1;
+    private bool _cardPressCancelled;
+    private Vector2 _cardPressScreenPos;
     private Vector2 _hoverPointer;
     private bool _hoverPointerValid;
     private bool _pushingSyntheticInput;
@@ -181,6 +186,11 @@ public partial class Main : Control
         if (!uiIconShotRequested)
         {
             _uiIconShotDirectory = null;
+        }
+        _hudInteractProbeDirectory = ParseModeDirectory(args, "--hud-interact-probe=", out var hudProbeRequested, out _);
+        if (!hudProbeRequested)
+        {
+            _hudInteractProbeDirectory = null;
         }
         _perfDirectory = ParseModeDirectory(args, "--perf=", out var perfRequested, out var perfError);
         _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
@@ -257,6 +267,11 @@ public partial class Main : Control
             // Developer verification keeps the historic auto-start battle behavior.
             StartMatch();
         }
+        else if (_hudInteractProbeDirectory is not null)
+        {
+            _nextSeed = FirstSeed;
+            StartMatch();
+        }
         else if (_perfMode)
         {
             ConfigureDevWindow();
@@ -299,6 +314,279 @@ public partial class Main : Control
         else if (_uiIconShotDirectory is not null)
         {
             _ = RunUiIconShotAsync(_uiIconShotDirectory);
+        }
+        else if (_hudInteractProbeDirectory is not null)
+        {
+            _ = RunHudInteractProbeAsync(_hudInteractProbeDirectory);
+        }
+    }
+
+    private string? _hudInteractProbeDirectory;
+
+    private async Task RunHudInteractProbeAsync(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            if (_captureWindowSize is { } winSize)
+            {
+                await SetWindowSizeAsync(winSize.X, winSize.Y);
+            }
+
+            _captureMode = true;
+            _paused = false;
+
+            async Task SendMotion(Vector2 p)
+            {
+                PushSyntheticInput(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+                await WaitCaptureFramesAsync(1);
+            }
+
+            async Task SendLeft(Vector2 p, bool pressed)
+            {
+                PushSyntheticInput(new InputEventMouseButton
+                {
+                    Position = p,
+                    GlobalPosition = p,
+                    ButtonIndex = MouseButton.Left,
+                    ButtonMask = pressed ? MouseButtonMask.Left : (MouseButtonMask)0,
+                    Pressed = pressed,
+                });
+                await WaitCaptureFramesAsync(2);
+            }
+
+            Vector2 CardCenter(int index) => _actionButtons[index].GlobalPosition + _actionButtons[index].Size * 0.5f;
+
+            Vector2 FindValidScreenSpot(string buildingId)
+            {
+                foreach (var plot in new[] { PlacementPlot.Upper, PlacementPlot.Lower })
+                {
+                    var z = _sim.GetPlacementZone(FactionId.Player, plot);
+                    for (var sy = z.Y + 18.0; sy <= z.Y + z.Height - 18.0; sy += 22.0)
+                    {
+                        for (var sx = z.X + 18.0; sx <= z.X + z.Width - 18.0; sx += 22.0)
+                        {
+                            var screen = UiLayout.WorldToScreen(new Vector2((float)sx, (float)sy));
+                            var world = UiLayout.ScreenToWorld(screen);
+                            if (IsPointerInField(screen) &&
+                                world.X < BattleGeometry.ArenaWidth * 0.5 &&
+                                _sim.CheckPlacement(FactionId.Player, world.X, world.Y).Valid)
+                            {
+                                return screen;
+                            }
+                        }
+                    }
+                }
+
+                throw new InvalidOperationException($"No valid placement spot on screen for {buildingId}");
+            }
+
+            // Advance until both lit (affordable) and grey (unaffordable) cards exist.
+            for (var t = 0; t < 1500; t += 10)
+            {
+                StepSim(10);
+                var acts = _sim.GetPlayerActions();
+                if (_sim.Player.Gold >= 90 && acts.Any(a => a.Enabled) && acts.Any(a => !a.Enabled))
+                {
+                    break;
+                }
+            }
+
+            UpdateButtons();
+            _view.QueueRedraw();
+            var initialActions = _sim.GetPlayerActions();
+            var litCount = initialActions.Count(a => a.Enabled);
+            var greyCount = initialActions.Count(a => !a.Enabled);
+            GD.Print($"[BastionDuel] hud-interact contrast gold={_sim.Player.Gold} lit={litCount} grey={greyCount}");
+            Require(litCount > 0 && greyCount > 0, $"Expected both lit and grey cards, got lit={litCount} grey={greyCount}");
+            await CaptureFrameAsync(directory, "hud-lit-vs-grey");
+
+            // A. Drag a lit new-building card onto a legal field spot -> buys & places in one gesture.
+            var actionsA = _sim.GetPlayerActions();
+            var dragIndex = -1;
+            Vector2 spotA = default;
+            for (var i = 0; i < actionsA.Count; i++)
+            {
+                if (!actionsA[i].Enabled || actionsA[i].IsUpgrade)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    spotA = FindValidScreenSpot(actionsA[i].BuildingId);
+                    dragIndex = i;
+                    break;
+                }
+                catch (InvalidOperationException)
+                {
+                    // try next card
+                }
+            }
+
+            Require(dragIndex >= 0, "Could not find a lit draggable new-building card.");
+            var costA = actionsA[dragIndex].GoldCost;
+            var slotsBeforeA = _sim.Player.Slots.Count(s => s is not null);
+            var goldBeforeA = _sim.Player.Gold;
+            var startA = CardCenter(dragIndex);
+            await SendMotion(startA);
+            await SendLeft(startA, true);
+            Require(_mapInputMode == MapInputMode.None, "Pressing a card must not enter placement before drag threshold.");
+
+            for (var step = 1; step <= 4; step++)
+            {
+                var p = startA.Lerp(spotA, step / 5f);
+                await SendMotion(p);
+                if (step == 2)
+                {
+                    Require(_cardDragActive, "Card drag threshold should activate drag preview.");
+                    Require(_mapInputMode == MapInputMode.PlaceNew, "Dragging a new-building card should preview placement.");
+                }
+            }
+
+            await SendMotion(spotA);
+            UpdateButtons();
+            _view.QueueRedraw();
+            await CaptureFrameAsync(directory, "hud-drag-preview");
+            await SendLeft(spotA, false);
+            var slotsAfterA = _sim.Player.Slots.Count(s => s is not null);
+            var goldAfterA = _sim.Player.Gold;
+            Require(slotsAfterA == slotsBeforeA + 1, $"Drag-to-buy must add 1 building, got {slotsBeforeA} -> {slotsAfterA}");
+            Require(goldBeforeA - goldAfterA == costA, $"Drag-to-buy must charge {costA} gold, got {goldBeforeA - goldAfterA}");
+            Require(_mapInputMode == MapInputMode.None && !_cardDragActive, "Successful drag purchase must clear placement state.");
+            GD.Print($"[BastionDuel] hud-interact A drag-to-buy PASS ({actionsA[dragIndex].BuildingId}, -{costA}g)");
+
+            // B. Drag a card out to the field then back onto HUD and release -> cancels, no charge.
+            for (var t = 0; t < 2000; t += 10)
+            {
+                if (_sim.GetPlayerActions().Any(a => a.Enabled && !a.IsUpgrade))
+                {
+                    break;
+                }
+
+                StepSim(10);
+            }
+
+            UpdateButtons();
+            var actionsB = _sim.GetPlayerActions();
+            var bIndex = Enumerable.Range(0, actionsB.Count).FirstOrDefault(
+                i => actionsB[i].Enabled && !actionsB[i].IsUpgrade, -1);
+            Require(bIndex >= 0, "Expected an affordable card for cancel test.");
+            var startB = CardCenter(bIndex);
+            var slotsBeforeB = _sim.Player.Slots.Count(s => s is not null);
+            var goldBeforeB = _sim.Player.Gold;
+            await SendMotion(startB);
+            await SendLeft(startB, true);
+            await SendMotion(startB.Lerp(spotA, 0.8f));
+            Require(_cardDragActive, "Cancel test must enter drag state before returning to HUD.");
+            await SendMotion(startB);
+            await SendLeft(startB, false);
+            Require(_sim.Player.Slots.Count(s => s is not null) == slotsBeforeB, "Drag back to HUD must not build anything.");
+            Require(_sim.Player.Gold == goldBeforeB, "Drag back to HUD must not spend gold.");
+            Require(_mapInputMode == MapInputMode.None && !_cardDragActive, "Drag back to HUD must clear all modes.");
+            GD.Print("[BastionDuel] hud-interact B drag-back cancel PASS");
+
+            // C. Grey (unaffordable/locked) card cannot be dragged to buy nor clicked to buy.
+            var actionsC = _sim.GetPlayerActions();
+            var greyIndex = Enumerable.Range(0, actionsC.Count).First(i => !actionsC[i].Enabled);
+            var greyCenter = CardCenter(greyIndex);
+            var slotsBeforeC = _sim.Player.Slots.Count(s => s is not null);
+            var goldBeforeC = _sim.Player.Gold;
+            await SendMotion(greyCenter);
+            await SendLeft(greyCenter, true);
+            await SendMotion(spotA);
+            Require(!_cardDragActive, "Grey card must never start drag purchase.");
+            await SendLeft(spotA, false);
+            await ClickPointAsync(greyCenter);
+            Require(_sim.Player.Slots.Count(s => s is not null) == slotsBeforeC, "Grey card must not place buildings.");
+            Require(_sim.Player.Gold == goldBeforeC, "Grey card must not spend gold.");
+            Require(_mapInputMode == MapInputMode.None, "Grey card must not leave placement mode active.");
+            GD.Print("[BastionDuel] hud-interact C grey-card lock PASS");
+
+            // D. Plain click (press+release without drag) still opens normal placement.
+            for (var t = 0; t < 2000; t += 10)
+            {
+                if (_sim.GetPlayerActions().Any(a => a.Enabled && !a.IsUpgrade))
+                {
+                    break;
+                }
+
+                StepSim(10);
+            }
+
+            UpdateButtons();
+            var dIndex = Enumerable.Range(0, _sim.GetPlayerActions().Count)
+                .First(i => _sim.GetPlayerActions()[i].Enabled && !_sim.GetPlayerActions()[i].IsUpgrade);
+            var centerD = CardCenter(dIndex);
+            await SendMotion(centerD);
+            await SendLeft(centerD, true);
+            await SendLeft(centerD, false);
+            Require(_mapInputMode == MapInputMode.PlaceNew, "Plain click on lit new-building card must open placement mode.");
+            CancelMapInteraction(clearSelection: false, status: null);
+            GD.Print("[BastionDuel] hud-interact D plain-click compatibility PASS");
+
+            // E. Drag an upgrade card onto an eligible gold-framed building -> upgrades immediately.
+            var upgradeIndex = -1;
+            var targetSlot = -1;
+            for (var t = 0; t < 12000 && upgradeIndex < 0 && _sim.Outcome == BattleOutcome.Ongoing; t += 25)
+            {
+                UpdateButtons();
+                var acts = _sim.GetPlayerActions();
+                for (var i = 0; i < acts.Count; i++)
+                {
+                    if (!acts[i].Enabled || !acts[i].IsUpgrade)
+                    {
+                        continue;
+                    }
+
+                    var eligible = EligibleUpgradeSlots(acts[i].BuildingId);
+                    if (eligible.Count > 0)
+                    {
+                        upgradeIndex = i;
+                        targetSlot = eligible[0];
+                        break;
+                    }
+                }
+
+                if (upgradeIndex < 0)
+                {
+                    StepSim(25);
+                }
+            }
+
+            if (upgradeIndex >= 0)
+            {
+                UpdateButtons();
+                var upAction = _sim.GetPlayerActions()[upgradeIndex];
+                var upBuilding = _sim.Player.Slots[targetSlot]!;
+                var targetScreen = UiLayout.WorldToScreen(new Vector2((float)upBuilding.CenterX, (float)upBuilding.CenterY));
+                var upGoldBefore = _sim.Player.Gold;
+                var upStart = CardCenter(upgradeIndex);
+                await SendMotion(upStart);
+                await SendLeft(upStart, true);
+                await SendMotion(upStart.Lerp(targetScreen, 0.5f));
+                Require(_cardDragActive && _mapInputMode == MapInputMode.PickUpgradeSource, "Upgrade drag must enter PickUpgradeSource.");
+                await SendMotion(targetScreen);
+                await CaptureFrameAsync(directory, "hud-upgrade-drag-preview");
+                await SendLeft(targetScreen, false);
+                Require(_sim.Player.Gold == upGoldBefore - upAction.GoldCost, $"Drag upgrade must charge {upAction.GoldCost}g.");
+                Require(_mapInputMode == MapInputMode.None, "Drag upgrade must clear input mode on release.");
+                GD.Print($"[BastionDuel] hud-interact E drag-upgrade PASS ({upAction.BuildingId} -{upAction.GoldCost}g slot={targetSlot})");
+            }
+            else
+            {
+                GD.Print("[BastionDuel] hud-interact E drag-upgrade SKIP (no eligible upgrade within tick budget)");
+            }
+
+            GD.Print("[BastionDuel] hud-interact probe ALL PASS");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[BastionDuel] hud-interact probe FAILED: {ex.Message}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(1);
         }
     }
 
@@ -509,6 +797,12 @@ public partial class Main : Control
 
         if (_itemShopOpen)
         {
+            return;
+        }
+
+        if (_sim.IsProduction && HandleProductionCardPointerInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -1232,7 +1526,7 @@ public partial class Main : Control
             : "1–9／0";
         var productionHint =
             $"正式生产 · {playerRaceName} vs {enemyRaceName}：{playerBuildingCount} 项建筑/升级、{playerUnitCount} 种产兵。" +
-            $"按 {hotkeyText} 或点下方格子，再选己方发光建造区；鼠标悬停格子看悬浮 HUD 详情。";
+            $"按 {hotkeyText} 或直接点卡片，也可以把卡片拖到己方建造区松手直接建造；升级卡可拖到金边建筑上松手升级。";
         if (_sim.IsProduction && _sim.IsNuclearModeEnabled)
         {
             productionHint += " 核战模式：开 —— 道具商店已上架核弹发射器（1200金/库存10/每120秒恢复1；施工20秒；完工每5秒发射，落地三环400/800/1200各600英雄伤害）。";
@@ -1568,6 +1862,210 @@ public partial class Main : Control
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
+    }
+
+    /// <summary>
+    /// Production card pointer handling. Pressing an action card is intercepted
+    /// before Godot Button capture so drag-to-place works smoothly:
+    /// - release near the press point -> same as a normal click (OnActionPressed);
+    /// - drag past threshold -> live placement/upgrade preview, release on the
+    ///   field builds/upgrades immediately (no extra click needed), release back
+    ///   on the HUD cancels without spending gold.
+    /// Disabled (grey) cards never start a drag purchase.
+    /// </summary>
+    private bool HandleProductionCardPointerInput(InputEvent @event)
+    {
+        if (_screen != AppScreen.Battle || _sim is null)
+        {
+            return false;
+        }
+
+        if (@event is InputEventMouseButton button)
+        {
+            if (button.ButtonIndex == MouseButton.Left)
+            {
+                if (button.Pressed)
+                {
+                    if (_paused || _sim.Outcome != BattleOutcome.Ongoing)
+                    {
+                        return false;
+                    }
+
+                    var index = ActionButtonIndexAt(button.Position);
+                    if (index < 0)
+                    {
+                        return false;
+                    }
+
+                    _cardPressActive = true;
+                    _cardPressIndex = index;
+                    _cardPressScreenPos = button.Position;
+                    _cardPressCancelled = false;
+                    _cardDragActive = false;
+                    return true;
+                }
+
+                if (!_cardPressActive)
+                {
+                    return false;
+                }
+
+                var pressIndex = _cardPressIndex;
+                var pressPos = _cardPressScreenPos;
+                var wasDragging = _cardDragActive;
+                var wasCancelled = _cardPressCancelled;
+                _cardPressActive = false;
+                _cardPressIndex = -1;
+                _cardDragActive = false;
+                _cardPressCancelled = false;
+
+                if (wasDragging)
+                {
+                    CompleteCardDragRelease(UiLayout.ScreenToWorld(button.Position));
+                    return true;
+                }
+
+                var movedSq = (button.Position - pressPos).LengthSquared();
+                if (!wasCancelled && movedSq < 14f * 14f && pressIndex >= 0 && !_paused && _sim.Outcome == BattleOutcome.Ongoing)
+                {
+                    OnActionPressed(pressIndex);
+                }
+
+                return true;
+            }
+
+            if (button.ButtonIndex == MouseButton.Right && button.Pressed && (_cardPressActive || _cardDragActive))
+            {
+                CancelMapInteraction(clearSelection: false, status: "已取消当前操作。");
+                return true;
+            }
+
+            return false;
+        }
+
+        if (@event is InputEventMouseMotion motion && _cardPressActive)
+        {
+            if (_paused || _sim.Outcome != BattleOutcome.Ongoing)
+            {
+                CancelMapInteraction(clearSelection: false, status: null);
+                return false;
+            }
+
+            var movedSq = (motion.Position - _cardPressScreenPos).LengthSquared();
+            if (!_cardDragActive && movedSq >= 14f * 14f)
+            {
+                var index = _cardPressIndex;
+                if (index >= 0 &&
+                    index < _actionButtons.Length &&
+                    !_actionButtons[index].Disabled &&
+                    index < _sim.GetPlayerActions().Count)
+                {
+                    BeginCardDrag(index);
+                }
+                else
+                {
+                    // Greyed-out cards never drag a purchase; suppress click on release.
+                    _cardPressCancelled = true;
+                }
+            }
+
+            if (_cardDragActive)
+            {
+                UpdatePointer(UiLayout.ScreenToWorld(motion.Position));
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int ActionButtonIndexAt(Vector2 viewportPoint)
+    {
+        for (var i = 0; i < _actionButtons.Length; i++)
+        {
+            var btn = _actionButtons[i];
+            if (btn is not null && btn.IsVisibleInTree() && btn.GetGlobalRect().HasPoint(viewportPoint))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void BeginCardDrag(int index)
+    {
+        var action = _sim.GetPlayerActions()[index];
+        CancelMapInteraction(clearSelection: false, status: null);
+        _hoverHud.Dismiss();
+
+        if (action.IsUpgrade)
+        {
+            _mapInputMode = MapInputMode.PickUpgradeSource;
+            _pendingBuildingId = action.BuildingId;
+            _view.Preview = null;
+            _view.UpgradeSourceBuildingId = action.BuildingId;
+            var upgradeName = ZhHans.Simplify(_gameData.GetBuilding(action.BuildingId).Name);
+            var sourceName = _gameData.GetBuilding(action.BuildingId).PreviousBuildingId is { } prevId
+                ? ZhHans.Simplify(_gameData.GetBuilding(prevId).Name)
+                : "前置建筑";
+            SetStatus(
+                $"拖拽升级“{upgradeName}”：拖到金边高亮的{sourceName}上松手直接升级（未松手不扣费）；Esc 或右键取消。",
+                isError: false);
+        }
+        else
+        {
+            BeginPlacement(action.BuildingId);
+            var buildName = ZhHans.Simplify(_gameData.GetBuilding(action.BuildingId).Name);
+            SetStatus(
+                $"拖拽购买“{buildName}”：拖到己方建造区松手直接建造；拖回底部取消，Esc 或右键取消。",
+                isError: false);
+        }
+
+        _cardDragActive = true;
+        _cardPressActive = true;
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void CompleteCardDragRelease(Vector2 world)
+    {
+        var mode = _mapInputMode;
+        var pendingId = _pendingBuildingId;
+        if (mode == MapInputMode.PlaceNew && pendingId is not null)
+        {
+            if (IsPointerInField(world))
+            {
+                // ConfirmPlacement checks legality + TryPlayerPlace. On success it
+                // clears placement mode; on invalid spot it keeps placement mode
+                // so the player can click a valid spot next (gold not spent yet).
+                ConfirmPlacement(world);
+            }
+            else
+            {
+                CancelMapInteraction(clearSelection: false, status: "已取消拖拽购买，未扣费。");
+            }
+
+            return;
+        }
+
+        if (mode == MapInputMode.PickUpgradeSource && pendingId is not null)
+        {
+            var slot = IsPointerInField(world) ? FindPlayerBuildingAt(world) : null;
+            if (slot is int sourceSlot && EligibleUpgradeSlots(pendingId).Contains(sourceSlot))
+            {
+                CompleteUpgrade(pendingId, sourceSlot);
+            }
+            else
+            {
+                CancelMapInteraction(clearSelection: false, status: null);
+                SetStatus("未落在金边高亮的可升级建筑上，已取消本次升级（未扣费）。", isError: true);
+            }
+
+            return;
+        }
+
+        CancelMapInteraction(clearSelection: false, status: "已取消拖拽。");
     }
 
     private void BeginPlacement(string buildingId)
@@ -2065,6 +2563,9 @@ public partial class Main : Control
         _dragSlot = null;
         _leftHeldOnMap = false;
         _dragMoved = false;
+        _cardDragActive = false;
+        _cardPressActive = false;
+        _cardPressIndex = -1;
         _view.Preview = null;
         _view.ScrollPreview = null;
         _view.DraggingSlot = null;
@@ -2093,6 +2594,9 @@ public partial class Main : Control
         _dragSlot = null;
         _leftHeldOnMap = false;
         _dragMoved = false;
+        _cardDragActive = false;
+        _cardPressActive = false;
+        _cardPressIndex = -1;
         _dragOffsetX = 0;
         _dragOffsetY = 0;
         _view.Preview = null;
@@ -2102,11 +2606,13 @@ public partial class Main : Control
         _view.SelectedSlot = null;
     }
 
-    private static bool IsPointerInField(Vector2 pointer) =>
+    private bool IsPointerInField(Vector2 pointer) =>
         pointer.X >= 0f &&
         pointer.X <= BattleGeometry.ArenaWidth &&
         pointer.Y >= UiLayout.TopHudHeight &&
-        pointer.Y < UiLayout.BottomPanelTop;
+        pointer.Y < (_view is not null && _view.CardHudStyle == CardHudLayout.TallStyle
+            ? CardHudLayout.TallPanelTop
+            : UiLayout.BottomPanelTop);
 
     private void TogglePause()
     {
@@ -2163,7 +2669,7 @@ public partial class Main : Control
 
     private void UpdateHoverHud()
     {
-        if (_hoverHud is null || _sim is null || !_hoverPointerValid)
+        if (_hoverHud is null || _sim is null || !_hoverPointerValid || _cardDragActive)
         {
             _hoverHud?.Dismiss();
             return;
@@ -2333,6 +2839,8 @@ public partial class Main : Control
                                    _pendingBuildingId is not null
             ? _gameData.GetBuilding(_pendingBuildingId).Name
             : null;
+        _view.UpgradeDragActive = _cardDragActive && _mapInputMode == MapInputMode.PickUpgradeSource;
+        _view.PlacementDragActive = _cardDragActive && _mapInputMode == MapInputMode.PlaceNew;
         _view.PendingScrollName = _mapInputMode == MapInputMode.PickScrollTarget
             ? TargetItemName
             : null;
@@ -2368,7 +2876,12 @@ public partial class Main : Control
 
             if (_sim.IsProduction && _cardFaces.Length == _actionButtons.Length && _cardFaces[index] is { } cardFace)
             {
-                cardFace.SetVisualState(disabled, tone, action.GoldCost, action.LumberCost);
+                cardFace.SetVisualState(
+                    disabled,
+                    tone,
+                    action.GoldCost,
+                    action.LumberCost,
+                    lacksResource: action.GoldCost > _sim.Player.Gold || action.LumberCost > _sim.Player.Lumber);
                 cardFace.SetUnitAnimFrame((int)(_sim.Tick / 3 % 4));
                 button.TooltipText = string.Empty;
             }

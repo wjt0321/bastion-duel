@@ -32,7 +32,7 @@ public static class PixelArtLibrary
     private static readonly Dictionary<string, string?> BuildingUnitMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> CastleMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> UiIconMap = new(StringComparer.Ordinal);
-    private static readonly Dictionary<(Texture2D Source, int Size, bool TrimBottom), Texture2D> CardThumbCache = new();
+    private static readonly Dictionary<(Texture2D Source, int Size, bool TrimBottom, bool Grayscale), Texture2D> CardThumbCache = new();
 
     public static bool IsLoaded { get; private set; }
     public static int FrameWidth { get; private set; } = 96;
@@ -226,8 +226,8 @@ public static class PixelArtLibrary
             {
                 foreach (var candidate in new[]
                 {
+                    "backgrounds/lane_meadow.png",
                     "terrain/battlefield_preview_1920x1080.png",
-                    "backgrounds/lane_bright.png",
                     "terrain/bright_lane_bg.png",
                 })
                 {
@@ -417,24 +417,24 @@ public static class PixelArtLibrary
     /// When sizePx &gt; 0, returns an ImageTexture of exactly sizePx x sizePx so the
     /// card draws it 1:1 with no runtime scaling. No opaque background is baked in.
     /// </summary>
-    public static Texture2D? GetCardUnitTexture(string buildingId, string? unitId, int frameIndex, int sizePx)
+    public static Texture2D? GetCardUnitTexture(string buildingId, string? unitId, int frameIndex, int sizePx, bool grayscale = false)
     {
         if (BuildingIconMap.TryGetValue(buildingId, out var iconTex))
         {
-            return sizePx > 0 ? GetOrCreateThumb(iconTex, sizePx, trimBottom: false) : iconTex;
+            return sizePx > 0 ? GetOrCreateThumb(iconTex, sizePx, trimBottom: false, grayscale) : iconTex;
         }
 
         var direct = GetUnitFrame(unitId, frameIndex);
         if (direct is not null)
         {
-            return sizePx > 0 ? GetOrCreateThumb(direct, sizePx, trimBottom: true) : direct;
+            return sizePx > 0 ? GetOrCreateThumb(direct, sizePx, trimBottom: true, grayscale) : direct;
         }
 
         if (BuildingUnitMap.TryGetValue(buildingId, out var mapped) && mapped is not null)
         {
             var fallback = GetUnitFrame(mapped, frameIndex);
             return fallback is not null && sizePx > 0
-                ? GetOrCreateThumb(fallback, sizePx, trimBottom: true)
+                ? GetOrCreateThumb(fallback, sizePx, trimBottom: true, grayscale)
                 : fallback;
         }
 
@@ -444,7 +444,7 @@ public static class PixelArtLibrary
     public static Texture2D? GetBuildingTexture(string? buildingId) =>
         buildingId is not null && BuildingMap.TryGetValue(buildingId, out var tex) ? tex : null;
 
-    public static Texture2D? GetCardBuildingTexture(string buildingId, int sizePx)
+    public static Texture2D? GetCardBuildingTexture(string buildingId, int sizePx, bool grayscale = false)
     {
         var source = GetBuildingTexture(buildingId);
         if (source is null || sizePx <= 0)
@@ -452,12 +452,12 @@ public static class PixelArtLibrary
             return source;
         }
 
-        return GetOrCreateThumb(source, sizePx, trimBottom: false);
+        return GetOrCreateThumb(source, sizePx, trimBottom: false, grayscale);
     }
 
-    private static Texture2D GetOrCreateThumb(Texture2D source, int sizePx, bool trimBottom)
+    private static Texture2D GetOrCreateThumb(Texture2D source, int sizePx, bool trimBottom, bool grayscale = false)
     {
-        var key = (source, sizePx, trimBottom);
+        var key = (source, sizePx, trimBottom, grayscale);
         if (CardThumbCache.TryGetValue(key, out var cached))
         {
             return cached;
@@ -473,7 +473,7 @@ public static class PixelArtLibrary
         Texture2D result;
         using (var region = src.GetRegion(used))
         {
-            var maxDim = trimBottom ? Math.Max(8, sizePx - 3) : Math.Max(8, sizePx - 2);
+            var maxDim = Math.Max(8, sizePx - 1);
             var scale = Math.Min(maxDim / (double)region.GetWidth(), maxDim / (double)region.GetHeight());
             var w = Math.Max(1, (int)Math.Round(region.GetWidth() * scale));
             var h = Math.Max(1, (int)Math.Round(region.GetHeight() * scale));
@@ -484,12 +484,43 @@ public static class PixelArtLibrary
             var x = (sizePx - w) / 2;
             var y = trimBottom ? sizePx - h - 2 : (sizePx - h) / 2;
             canvas.BlitRect(region, new Rect2I(0, 0, w, h), new Vector2I(x, y));
+            if (grayscale)
+            {
+                ApplyGrayscale(canvas, brightness: 0.72f, lift: 8);
+            }
+
             result = ImageTexture.CreateFromImage(canvas);
         }
 
         src.Dispose();
         CardThumbCache[key] = result;
         return result;
+    }
+
+    /// <summary>
+    /// Convert an RGBA8 image in place to a soft neutral grayscale (alpha kept
+    /// intact so transparent pixels never turn into an opaque grey square).
+    /// </summary>
+    private static void ApplyGrayscale(Image image, float brightness, int lift)
+    {
+        var w = image.GetWidth();
+        var h = image.GetHeight();
+        var bytes = image.GetData();
+        for (var i = 0; i + 3 < bytes.Length; i += 4)
+        {
+            if (bytes[i + 3] == 0)
+            {
+                continue;
+            }
+
+            var lum = (bytes[i] * 299 + bytes[i + 1] * 587 + bytes[i + 2] * 114) / 1000;
+            var gray = (int)Math.Clamp(lum * brightness + lift, 0, 255);
+            bytes[i] = (byte)gray;
+            bytes[i + 1] = (byte)gray;
+            bytes[i + 2] = (byte)gray;
+        }
+
+        image.SetData(w, h, false, Image.Format.Rgba8, bytes);
     }
 
     private static Rect2I FindContentRect(Image image)
