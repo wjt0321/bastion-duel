@@ -229,10 +229,10 @@ public class ElfTests
         Assert.All(ElfProductionBuildings, id => Assert.True(rules.SpawnIntervalSecondsByBuildingId.ContainsKey(id), id));
         Assert.All(ElfFunctionalBuildings, id => Assert.False(rules.SpawnIntervalSecondsByBuildingId.ContainsKey(id), id));
         Assert.Equal(10, rules.SpawnIntervalSecondsByBuildingId["h08X"]);
-        Assert.Equal(18, rules.SpawnIntervalSecondsByBuildingId["h02S"]);
-        Assert.Equal(28, rules.SpawnIntervalSecondsByBuildingId["h00X"]);
-        Assert.Equal(16, rules.SpawnIntervalSecondsByBuildingId["h08Y"]);
-        Assert.Equal(28, rules.SpawnIntervalSecondsByBuildingId["h02D"]);
+        Assert.Equal(14, rules.SpawnIntervalSecondsByBuildingId["h02S"]);
+        Assert.Equal(23, rules.SpawnIntervalSecondsByBuildingId["h00X"]);
+        Assert.Equal(13, rules.SpawnIntervalSecondsByBuildingId["h08Y"]);
+        Assert.Equal(23, rules.SpawnIntervalSecondsByBuildingId["h02D"]);
         Assert.Equal(0.4, rules.IncomeFactorByBuildingId["h08X"]);
         Assert.Equal(0.36, rules.IncomeFactorByBuildingId["h070"]);
         Assert.Equal(1.0, rules.LumberRefundFactorByBuildingId["h08X"]);

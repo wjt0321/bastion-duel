@@ -156,8 +156,8 @@ public class NorthTests
         Assert.All(NorthProductionBuildings, id => Assert.True(rules.SpawnIntervalSecondsByBuildingId.ContainsKey(id), id));
         Assert.All(NorthFunctionalBuildings, id => Assert.False(rules.SpawnIntervalSecondsByBuildingId.ContainsKey(id), id));
         Assert.Equal(10, rules.SpawnIntervalSecondsByBuildingId["h049"]);
-        Assert.Equal(14, rules.SpawnIntervalSecondsByBuildingId["h04F"]);
-        Assert.Equal(28, rules.SpawnIntervalSecondsByBuildingId["h021"]);
+        Assert.Equal(11, rules.SpawnIntervalSecondsByBuildingId["h04F"]);
+        Assert.Equal(22, rules.SpawnIntervalSecondsByBuildingId["h021"]);
         Assert.Equal(0.4, rules.IncomeFactorByBuildingId["h049"]);
         Assert.Equal(0.36, rules.IncomeFactorByBuildingId["h03Q"]);
         Assert.Equal(1.0, rules.LumberRefundFactorByBuildingId["h049"]);
