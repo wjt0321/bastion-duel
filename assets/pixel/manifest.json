@@ -1,0 +1,681 @@
+{
+  "version": 2,
+  "style": "hd_pixel",
+  "frameWidth": 96,
+  "frameHeight": 96,
+  "footAnchorY": 88,
+  "buildingCanvasSize": 128,
+  "buildingFootAnchorY": 120,
+  "background": "backgrounds/lane_bright.png",
+  "units": {
+    "hfoo": {
+      "nameZh": "步兵",
+      "side": "human",
+      "frames": [
+        "units/hfoo/walk_0.png",
+        "units/hfoo/walk_1.png",
+        "units/hfoo/walk_2.png",
+        "units/hfoo/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/hfoo/attack_0.png",
+        "units/hfoo/attack_1.png",
+        "units/hfoo/attack_2.png",
+        "units/hfoo/attack_3.png"
+      ]
+    },
+    "h03A": {
+      "nameZh": "守護者",
+      "side": "human",
+      "frames": [
+        "units/h03A/walk_0.png",
+        "units/h03A/walk_1.png",
+        "units/h03A/walk_2.png",
+        "units/h03A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h03A/attack_0.png",
+        "units/h03A/attack_1.png",
+        "units/h03A/attack_2.png",
+        "units/h03A/attack_3.png"
+      ]
+    },
+    "h027": {
+      "nameZh": "永恆守護者",
+      "side": "human",
+      "frames": [
+        "units/h027/walk_0.png",
+        "units/h027/walk_1.png",
+        "units/h027/walk_2.png",
+        "units/h027/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h027/attack_0.png",
+        "units/h027/attack_1.png",
+        "units/h027/attack_2.png",
+        "units/h027/attack_3.png"
+      ]
+    },
+    "hrif": {
+      "nameZh": "執槍手",
+      "side": "human",
+      "frames": [
+        "units/hrif/walk_0.png",
+        "units/hrif/walk_1.png",
+        "units/hrif/walk_2.png",
+        "units/hrif/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/hrif/attack_0.png",
+        "units/hrif/attack_1.png",
+        "units/hrif/attack_2.png",
+        "units/hrif/attack_3.png"
+      ]
+    },
+    "h0A2": {
+      "nameZh": "重砲手",
+      "side": "human",
+      "frames": [
+        "units/h0A2/walk_0.png",
+        "units/h0A2/walk_1.png",
+        "units/h0A2/walk_2.png",
+        "units/h0A2/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h0A2/attack_0.png",
+        "units/h0A2/attack_1.png",
+        "units/h0A2/attack_2.png",
+        "units/h0A2/attack_3.png"
+      ]
+    },
+    "h05C": {
+      "nameZh": "神槍手",
+      "side": "human",
+      "frames": [
+        "units/h05C/walk_0.png",
+        "units/h05C/walk_1.png",
+        "units/h05C/walk_2.png",
+        "units/h05C/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h05C/attack_0.png",
+        "units/h05C/attack_1.png",
+        "units/h05C/attack_2.png",
+        "units/h05C/attack_3.png"
+      ]
+    },
+    "h03B": {
+      "nameZh": "十字軍",
+      "side": "human",
+      "frames": [
+        "units/h03B/walk_0.png",
+        "units/h03B/walk_1.png",
+        "units/h03B/walk_2.png",
+        "units/h03B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h03B/attack_0.png",
+        "units/h03B/attack_1.png",
+        "units/h03B/attack_2.png",
+        "units/h03B/attack_3.png"
+      ]
+    },
+    "h03C": {
+      "nameZh": "聖騎士",
+      "side": "human",
+      "frames": [
+        "units/h03C/walk_0.png",
+        "units/h03C/walk_1.png",
+        "units/h03C/walk_2.png",
+        "units/h03C/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h03C/attack_0.png",
+        "units/h03C/attack_1.png",
+        "units/h03C/attack_2.png",
+        "units/h03C/attack_3.png"
+      ]
+    },
+    "h016": {
+      "nameZh": "狮鹫骑士",
+      "side": "human",
+      "frames": [
+        "units/h016/walk_0.png",
+        "units/h016/walk_1.png",
+        "units/h016/walk_2.png",
+        "units/h016/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h016/attack_0.png",
+        "units/h016/attack_1.png",
+        "units/h016/attack_2.png",
+        "units/h016/attack_3.png"
+      ]
+    },
+    "h00Y": {
+      "nameZh": "雷霆獅鷲騎士",
+      "side": "human",
+      "frames": [
+        "units/h00Y/walk_0.png",
+        "units/h00Y/walk_1.png",
+        "units/h00Y/walk_2.png",
+        "units/h00Y/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h00Y/attack_0.png",
+        "units/h00Y/attack_1.png",
+        "units/h00Y/attack_2.png",
+        "units/h00Y/attack_3.png"
+      ]
+    },
+    "h013": {
+      "nameZh": "火法師",
+      "side": "human",
+      "frames": [
+        "units/h013/walk_0.png",
+        "units/h013/walk_1.png",
+        "units/h013/walk_2.png",
+        "units/h013/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h013/attack_0.png",
+        "units/h013/attack_1.png",
+        "units/h013/attack_2.png",
+        "units/h013/attack_3.png"
+      ]
+    },
+    "hmtm": {
+      "nameZh": "迫擊砲",
+      "side": "human",
+      "frames": [
+        "units/hmtm/walk_0.png",
+        "units/hmtm/walk_1.png",
+        "units/hmtm/walk_2.png",
+        "units/hmtm/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/hmtm/attack_0.png",
+        "units/hmtm/attack_1.png",
+        "units/hmtm/attack_2.png",
+        "units/hmtm/attack_3.png"
+      ]
+    },
+    "n005": {
+      "nameZh": "術士",
+      "side": "human",
+      "frames": [
+        "units/n005/walk_0.png",
+        "units/n005/walk_1.png",
+        "units/n005/walk_2.png",
+        "units/n005/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n005/attack_0.png",
+        "units/n005/attack_1.png",
+        "units/n005/attack_2.png",
+        "units/n005/attack_3.png"
+      ]
+    },
+    "h07B": {
+      "nameZh": "女巫",
+      "side": "elf",
+      "frames": [
+        "units/h07B/walk_0.png",
+        "units/h07B/walk_1.png",
+        "units/h07B/walk_2.png",
+        "units/h07B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h07B/attack_0.png",
+        "units/h07B/attack_1.png",
+        "units/h07B/attack_2.png",
+        "units/h07B/attack_3.png"
+      ]
+    },
+    "h02M": {
+      "nameZh": "夢境女巫",
+      "side": "elf",
+      "frames": [
+        "units/h02M/walk_0.png",
+        "units/h02M/walk_1.png",
+        "units/h02M/walk_2.png",
+        "units/h02M/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h02M/attack_0.png",
+        "units/h02M/attack_1.png",
+        "units/h02M/attack_2.png",
+        "units/h02M/attack_3.png"
+      ]
+    },
+    "h00W": {
+      "nameZh": "巫師",
+      "side": "elf",
+      "frames": [
+        "units/h00W/walk_0.png",
+        "units/h00W/walk_1.png",
+        "units/h00W/walk_2.png",
+        "units/h00W/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h00W/attack_0.png",
+        "units/h00W/attack_1.png",
+        "units/h00W/attack_2.png",
+        "units/h00W/attack_3.png"
+      ]
+    },
+    "n022": {
+      "nameZh": "射手",
+      "side": "elf",
+      "frames": [
+        "units/n022/walk_0.png",
+        "units/n022/walk_1.png",
+        "units/n022/walk_2.png",
+        "units/n022/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n022/attack_0.png",
+        "units/n022/attack_1.png",
+        "units/n022/attack_2.png",
+        "units/n022/attack_3.png"
+      ]
+    },
+    "n023": {
+      "nameZh": "精靈神射手",
+      "side": "elf",
+      "frames": [
+        "units/n023/walk_0.png",
+        "units/n023/walk_1.png",
+        "units/n023/walk_2.png",
+        "units/n023/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n023/attack_0.png",
+        "units/n023/attack_1.png",
+        "units/n023/attack_2.png",
+        "units/n023/attack_3.png"
+      ]
+    },
+    "n02H": {
+      "nameZh": "鳳凰精靈使",
+      "side": "elf",
+      "frames": [
+        "units/n02H/walk_0.png",
+        "units/n02H/walk_1.png",
+        "units/n02H/walk_2.png",
+        "units/n02H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02H/attack_0.png",
+        "units/n02H/attack_1.png",
+        "units/n02H/attack_2.png",
+        "units/n02H/attack_3.png"
+      ]
+    },
+    "n006": {
+      "nameZh": "精靈戰士",
+      "side": "elf",
+      "frames": [
+        "units/n006/walk_0.png",
+        "units/n006/walk_1.png",
+        "units/n006/walk_2.png",
+        "units/n006/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n006/attack_0.png",
+        "units/n006/attack_1.png",
+        "units/n006/attack_2.png",
+        "units/n006/attack_3.png"
+      ]
+    },
+    "n00Y": {
+      "nameZh": "精靈長老戰士",
+      "side": "elf",
+      "frames": [
+        "units/n00Y/walk_0.png",
+        "units/n00Y/walk_1.png",
+        "units/n00Y/walk_2.png",
+        "units/n00Y/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00Y/attack_0.png",
+        "units/n00Y/attack_1.png",
+        "units/n00Y/attack_2.png",
+        "units/n00Y/attack_3.png"
+      ]
+    },
+    "n02A": {
+      "nameZh": "幻影戰士",
+      "side": "elf",
+      "frames": [
+        "units/n02A/walk_0.png",
+        "units/n02A/walk_1.png",
+        "units/n02A/walk_2.png",
+        "units/n02A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02A/attack_0.png",
+        "units/n02A/attack_1.png",
+        "units/n02A/attack_2.png",
+        "units/n02A/attack_3.png"
+      ]
+    },
+    "n02U": {
+      "nameZh": "幻影長老戰士",
+      "side": "elf",
+      "frames": [
+        "units/n02U/walk_0.png",
+        "units/n02U/walk_1.png",
+        "units/n02U/walk_2.png",
+        "units/n02U/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02U/attack_0.png",
+        "units/n02U/attack_1.png",
+        "units/n02U/attack_2.png",
+        "units/n02U/attack_3.png"
+      ]
+    },
+    "h00U": {
+      "nameZh": "嗜血者",
+      "side": "elf",
+      "frames": [
+        "units/h00U/walk_0.png",
+        "units/h00U/walk_1.png",
+        "units/h00U/walk_2.png",
+        "units/h00U/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h00U/attack_0.png",
+        "units/h00U/attack_1.png",
+        "units/h00U/attack_2.png",
+        "units/h00U/attack_3.png"
+      ]
+    },
+    "e005": {
+      "nameZh": "弩砲",
+      "side": "elf",
+      "frames": [
+        "units/e005/walk_0.png",
+        "units/e005/walk_1.png",
+        "units/e005/walk_2.png",
+        "units/e005/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e005/attack_0.png",
+        "units/e005/attack_1.png",
+        "units/e005/attack_2.png",
+        "units/e005/attack_3.png"
+      ]
+    },
+    "n01Y": {
+      "nameZh": "龍鷹騎士",
+      "side": "elf",
+      "frames": [
+        "units/n01Y/walk_0.png",
+        "units/n01Y/walk_1.png",
+        "units/n01Y/walk_2.png",
+        "units/n01Y/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01Y/attack_0.png",
+        "units/n01Y/attack_1.png",
+        "units/n01Y/attack_2.png",
+        "units/n01Y/attack_3.png"
+      ]
+    }
+  },
+  "buildings": {
+    "h000": {
+      "nameZh": "軍營",
+      "side": "human",
+      "unitId": "hfoo",
+      "image": "buildings/h000.png"
+    },
+    "h039": {
+      "nameZh": "據點",
+      "side": "human",
+      "unitId": "h03A",
+      "image": "buildings/h039.png"
+    },
+    "h036": {
+      "nameZh": "永恆守護",
+      "side": "human",
+      "unitId": "h027",
+      "image": "buildings/h036.png"
+    },
+    "h003": {
+      "nameZh": "執槍手訓練營",
+      "side": "human",
+      "unitId": "hrif",
+      "image": "buildings/h003.png"
+    },
+    "h05D": {
+      "nameZh": "女砲手大廳",
+      "side": "human",
+      "unitId": "h0A2",
+      "image": "buildings/h05D.png"
+    },
+    "h0A1": {
+      "nameZh": "神槍手大廳",
+      "side": "human",
+      "unitId": "h05C",
+      "image": "buildings/h0A1.png"
+    },
+    "h037": {
+      "nameZh": "教堂",
+      "side": "human",
+      "unitId": "h03B",
+      "image": "buildings/h037.png"
+    },
+    "h038": {
+      "nameZh": "教會",
+      "side": "human",
+      "unitId": "h03C",
+      "image": "buildings/h038.png"
+    },
+    "h015": {
+      "nameZh": "獅鷲岩",
+      "side": "human",
+      "unitId": "h016",
+      "image": "buildings/h015.png"
+    },
+    "h09J": {
+      "nameZh": "獅鷲雷電岩",
+      "side": "human",
+      "unitId": "h00Y",
+      "image": "buildings/h09J.png"
+    },
+    "h006": {
+      "nameZh": "火法師塔",
+      "side": "human",
+      "unitId": "h013",
+      "image": "buildings/h006.png"
+    },
+    "h004": {
+      "nameZh": "武器實驗室",
+      "side": "human",
+      "unitId": "hmtm",
+      "image": "buildings/h004.png"
+    },
+    "h00K": {
+      "nameZh": "魔法密室",
+      "side": "human",
+      "unitId": "n005",
+      "image": "buildings/h00K.png"
+    },
+    "h008": {
+      "nameZh": "城堡守護塔",
+      "side": "human",
+      "unitId": "hfoo",
+      "image": "buildings/h008.png",
+      "isFunctional": true,
+      "iconImage": "icons/h008.png"
+    },
+    "h010": {
+      "nameZh": "加速號角",
+      "side": "human",
+      "unitId": "h03B",
+      "image": "buildings/h010.png",
+      "isFunctional": true,
+      "iconImage": "icons/h010.png"
+    },
+    "h001": {
+      "nameZh": "遠程火砲",
+      "side": "human",
+      "unitId": "h0A2",
+      "image": "buildings/h001.png",
+      "isFunctional": true,
+      "iconImage": "icons/h001.png"
+    },
+    "h05G": {
+      "nameZh": "英雄神殿",
+      "side": "human",
+      "unitId": "h027",
+      "image": "buildings/h05G.png",
+      "isFunctional": true,
+      "iconImage": "icons/h05G.png"
+    },
+    "h09X": {
+      "nameZh": "魔法學校",
+      "side": "elf",
+      "unitId": "h07B",
+      "image": "buildings/h09X.png"
+    },
+    "h02S": {
+      "nameZh": "幽玄夢境",
+      "side": "elf",
+      "unitId": "h02M",
+      "image": "buildings/h02S.png"
+    },
+    "h00X": {
+      "nameZh": "至尊魔法塔",
+      "side": "elf",
+      "unitId": "h00W",
+      "image": "buildings/h00X.png"
+    },
+    "h08X": {
+      "nameZh": "射箭場",
+      "side": "elf",
+      "unitId": "n022",
+      "image": "buildings/h08X.png"
+    },
+    "h08Y": {
+      "nameZh": "精靈神射手",
+      "side": "elf",
+      "unitId": "n023",
+      "image": "buildings/h08Y.png"
+    },
+    "h02D": {
+      "nameZh": "鳳凰居所",
+      "side": "elf",
+      "unitId": "n02H",
+      "image": "buildings/h02D.png"
+    },
+    "h00T": {
+      "nameZh": "榮譽殿堂",
+      "side": "elf",
+      "unitId": "n006",
+      "image": "buildings/h00T.png"
+    },
+    "h03F": {
+      "nameZh": "長者殿",
+      "side": "elf",
+      "unitId": "n00Y",
+      "image": "buildings/h03F.png"
+    },
+    "h014": {
+      "nameZh": "幻影虛光",
+      "side": "elf",
+      "unitId": "n02A",
+      "image": "buildings/h014.png"
+    },
+    "h02Q": {
+      "nameZh": "幻影極光",
+      "side": "elf",
+      "unitId": "n02U",
+      "image": "buildings/h02Q.png"
+    },
+    "h00V": {
+      "nameZh": "血精靈戰爭學院",
+      "side": "elf",
+      "unitId": "h00U",
+      "image": "buildings/h00V.png"
+    },
+    "h070": {
+      "nameZh": "高等精靈攻城工廠",
+      "side": "elf",
+      "unitId": "e005",
+      "image": "buildings/h070.png"
+    },
+    "h06Y": {
+      "nameZh": "龍鷹傳送門",
+      "side": "elf",
+      "unitId": "n01Y",
+      "image": "buildings/h06Y.png"
+    },
+    "h059": {
+      "nameZh": "正義的金色神殿",
+      "side": "elf",
+      "unitId": "n02H",
+      "image": "buildings/h059.png",
+      "isFunctional": true,
+      "iconImage": "icons/h059.png"
+    },
+    "h00Z": {
+      "nameZh": "魔法之城",
+      "side": "elf",
+      "unitId": "h07B",
+      "image": "buildings/h00Z.png",
+      "isFunctional": true,
+      "iconImage": "icons/h00Z.png"
+    },
+    "h005": {
+      "nameZh": "光之塔",
+      "side": "elf",
+      "unitId": "h00W",
+      "image": "buildings/h005.png",
+      "isFunctional": true,
+      "iconImage": "icons/h005.png"
+    }
+  },
+  "castles": {
+    "human": {
+      "nameZh": "人類主堡",
+      "image": "castles/human.png"
+    },
+    "elf": {
+      "nameZh": "精靈主堡",
+      "image": "castles/elf.png"
+    }
+  },
+  "uiIcons": {
+    "menu_start": "ui_icons/menu_start.png",
+    "menu_tech": "ui_icons/menu_tech.png",
+    "menu_nuclear": "ui_icons/menu_nuclear.png",
+    "menu_encyclopedia": "ui_icons/menu_encyclopedia.png",
+    "menu_help": "ui_icons/menu_help.png",
+    "menu_settings": "ui_icons/menu_settings.png",
+    "menu_quit": "ui_icons/menu_quit.png",
+    "icon_resume": "ui_icons/icon_resume.png",
+    "icon_restart": "ui_icons/icon_restart.png",
+    "race_human": "ui_icons/race_human.png",
+    "race_nightelf": "ui_icons/race_nightelf.png",
+    "race_mech": "ui_icons/race_mech.png",
+    "race_orc": "ui_icons/race_orc.png",
+    "race_north": "ui_icons/race_north.png",
+    "race_elf": "ui_icons/race_elf.png",
+    "opt_window": "ui_icons/opt_window.png",
+    "opt_fullscreen": "ui_icons/opt_fullscreen.png",
+    "opt_resolution": "ui_icons/opt_resolution.png",
+    "opt_apply": "ui_icons/opt_apply.png",
+    "icon_back": "ui_icons/icon_back.png",
+    "icon_menu": "ui_icons/icon_menu.png",
+    "icon_gold": "ui_icons/icon_gold.png",
+    "icon_lumber": "ui_icons/icon_lumber.png",
+    "icon_population": "ui_icons/icon_population.png",
+    "icon_swords": "ui_icons/icon_swords.png",
+    "icon_crown": "ui_icons/icon_crown.png",
+    "icon_gem": "ui_icons/icon_gem.png"
+  }
+}

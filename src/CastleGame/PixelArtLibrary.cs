@@ -1,0 +1,547 @@
+using System.Text.Json;
+using BastionDuel.Core.Simulation;
+using Godot;
+
+namespace BastionDuel.Game;
+
+/// <summary>
+/// Shared pixel-art texture bank used by BOTH the battlefield renderer and the
+/// bottom card HUD. Battlefield sprites use the full-resolution HD source frames
+/// (drawn 1:1 for crisp pixel detail). Card thumbnails are pre-filtered from the
+/// exact same source frames via LANCZOS into small transparent mips of the exact
+/// slot size, so the card draws them 1:1 on the card background without any
+/// opaque backing patches and without Nearest minification dropouts.
+/// Loaded by default from res://assets/pixel, or from an external directory via
+/// --pixel-art-dir. File bytes are read through Godot.FileAccess so loading works
+/// identically in the project directory and inside an exported .pck (where raw
+/// PNGs are included via export_presets.cfg include_filter).
+/// </summary>
+public static class PixelArtLibrary
+{
+    private sealed class UnitEntry
+    {
+        public Texture2D[] Frames = Array.Empty<Texture2D>();
+        public Texture2D[] FlippedFrames = Array.Empty<Texture2D>();
+        public Texture2D[] AttackFrames = Array.Empty<Texture2D>();
+        public Texture2D[] AttackFlippedFrames = Array.Empty<Texture2D>();
+    }
+
+    private static readonly Dictionary<string, UnitEntry> UnitMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> BuildingMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> BuildingIconMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string?> BuildingUnitMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> CastleMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> UiIconMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(Texture2D Source, int Size, bool TrimBottom), Texture2D> CardThumbCache = new();
+
+    public static bool IsLoaded { get; private set; }
+    public static int FrameWidth { get; private set; } = 96;
+    public static int FrameHeight { get; private set; } = 96;
+    public static float FootAnchorRatio { get; private set; } = 89f / 96f;
+    public static int BuildingCanvasSize { get; private set; } = 128;
+    public static float BuildingFootAnchorRatio { get; private set; } = 121f / 128f;
+    public static Texture2D? BackgroundTexture { get; private set; }
+
+    public static void Reset()
+    {
+        UnitMap.Clear();
+        BuildingMap.Clear();
+        BuildingIconMap.Clear();
+        BuildingUnitMap.Clear();
+        CastleMap.Clear();
+        UiIconMap.Clear();
+        CardThumbCache.Clear();
+        BackgroundTexture = null;
+        IsLoaded = false;
+        FrameWidth = 96;
+        FrameHeight = 96;
+        FootAnchorRatio = 89f / 96f;
+        BuildingCanvasSize = 128;
+        BuildingFootAnchorRatio = 121f / 128f;
+    }
+
+    /// <summary>Loads manifest.json from an external filesystem directory.</summary>
+    public static string? LoadFromDirectory(string directory) =>
+        LoadFromRoot(Path.GetFullPath(directory), strict: true);
+
+    /// <summary>Loads pixel art bundled inside the project/exported package (res://).</summary>
+    public static string? LoadFromResource(string resRoot) =>
+        LoadFromRoot(resRoot.TrimEnd('/'), strict: false);
+
+    private static string? LoadFromRoot(string rootDir, bool strict)
+    {
+        Reset();
+        try
+        {
+            var manifestPath = CombinePath(rootDir, "manifest.json");
+            if (!Godot.FileAccess.FileExists(manifestPath))
+            {
+                return strict ? $"manifest.json not found in {rootDir}" : null;
+            }
+
+            var manifestText = ReadTextFile(manifestPath);
+            if (manifestText is null)
+            {
+                return strict ? $"cannot read {manifestPath}" : null;
+            }
+
+            using var doc = JsonDocument.Parse(manifestText);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("frameWidth", out var fw) && fw.ValueKind == JsonValueKind.Number)
+            {
+                FrameWidth = fw.GetInt32();
+            }
+
+            if (root.TryGetProperty("frameHeight", out var fh) && fh.ValueKind == JsonValueKind.Number)
+            {
+                FrameHeight = fh.GetInt32();
+            }
+
+            if (root.TryGetProperty("footAnchorY", out var ay) && ay.ValueKind == JsonValueKind.Number)
+            {
+                FootAnchorRatio = (float)(ay.GetDouble() + 1.0) / Math.Max(1, FrameHeight);
+            }
+
+            if (root.TryGetProperty("buildingCanvasSize", out var bs) && bs.ValueKind == JsonValueKind.Number)
+            {
+                BuildingCanvasSize = bs.GetInt32();
+            }
+
+            if (root.TryGetProperty("buildingFootAnchorY", out var bay) && bay.ValueKind == JsonValueKind.Number)
+            {
+                BuildingFootAnchorRatio = (float)(bay.GetDouble() + 1.0) / Math.Max(1, BuildingCanvasSize);
+            }
+
+            var loadedUnits = 0;
+            if (root.TryGetProperty("units", out var unitsEl) && unitsEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in unitsEl.EnumerateObject())
+                {
+                    if (!prop.Value.TryGetProperty("frames", out var framesEl) ||
+                        framesEl.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    var normal = LoadTextureArray(rootDir, framesEl, out var flipped);
+                    Texture2D[] attackNormal = Array.Empty<Texture2D>();
+                    Texture2D[] attackFlipped = Array.Empty<Texture2D>();
+                    if (prop.Value.TryGetProperty("attackFrames", out var atkEl) &&
+                        atkEl.ValueKind == JsonValueKind.Array)
+                    {
+                        attackNormal = LoadTextureArray(rootDir, atkEl, out attackFlipped);
+                    }
+
+                    if (normal.Length > 0)
+                    {
+                        UnitMap[prop.Name] = new UnitEntry
+                        {
+                            Frames = normal,
+                            FlippedFrames = flipped,
+                            AttackFrames = attackNormal,
+                            AttackFlippedFrames = attackFlipped,
+                        };
+                        loadedUnits++;
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("buildings", out var bEl) && bEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in bEl.EnumerateObject())
+                {
+                    if (prop.Value.TryGetProperty("unitId", out var uEl) &&
+                        uEl.ValueKind == JsonValueKind.String)
+                    {
+                        BuildingUnitMap[prop.Name] = uEl.GetString();
+                    }
+                    else
+                    {
+                        BuildingUnitMap[prop.Name] = null;
+                    }
+
+                    var relIcon = prop.Value.TryGetProperty("iconImage", out var iconEl) && iconEl.ValueKind == JsonValueKind.String
+                        ? iconEl.GetString()
+                        : null;
+                    if (!string.IsNullOrWhiteSpace(relIcon))
+                    {
+                        var iconTex = LoadTextureFromFile(rootDir, relIcon);
+                        if (iconTex is not null)
+                        {
+                            BuildingIconMap[prop.Name] = iconTex;
+                        }
+                    }
+
+                    if (!prop.Value.TryGetProperty("image", out var imgEl) || imgEl.ValueKind != JsonValueKind.String)
+                    {
+                        continue;
+                    }
+
+                    var tex = LoadTextureFromFile(rootDir, imgEl.GetString());
+                    if (tex is not null)
+                    {
+                        BuildingMap[prop.Name] = tex;
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("castles", out var cEl) && cEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in cEl.EnumerateObject())
+                {
+                    var relCi = prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString()
+                        : prop.Value.TryGetProperty("image", out var ci) && ci.ValueKind == JsonValueKind.String
+                            ? ci.GetString()
+                            : null;
+                    var cTex = LoadTextureFromFile(rootDir, relCi);
+                    if (cTex is not null)
+                    {
+                        CastleMap[prop.Name] = cTex;
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("uiIcons", out var uiEl) && uiEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in uiEl.EnumerateObject())
+                {
+                    var relUi = prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString()
+                        : null;
+                    var uiTex = LoadTextureFromFile(rootDir, relUi);
+                    if (uiTex is not null)
+                    {
+                        UiIconMap[prop.Name] = uiTex;
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("background", out var bgProp) && bgProp.ValueKind == JsonValueKind.String)
+            {
+                BackgroundTexture = LoadTextureFromFile(rootDir, bgProp.GetString());
+            }
+
+            if (BackgroundTexture is null)
+            {
+                foreach (var candidate in new[]
+                {
+                    "terrain/battlefield_preview_1920x1080.png",
+                    "backgrounds/lane_bright.png",
+                    "terrain/bright_lane_bg.png",
+                })
+                {
+                    BackgroundTexture = LoadTextureFromFile(rootDir, candidate);
+                    if (BackgroundTexture is not null)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            IsLoaded = loadedUnits > 0 || BuildingMap.Count > 0 || BackgroundTexture is not null;
+            GD.Print($"[BastionDuel] pixel art loaded: units={UnitMap.Count} buildings={BuildingMap.Count} background={(BackgroundTexture is not null)} from {rootDir}");
+            return IsLoaded ? null : "manifest produced zero textures";
+        }
+        catch (Exception ex)
+        {
+            Reset();
+            return ex.Message;
+        }
+    }
+
+    private static string CombinePath(string root, string rel)
+    {
+        var cleanRel = rel.Replace('\\', '/').TrimStart('/');
+        if (root.StartsWith("res://", StringComparison.Ordinal) || root.StartsWith("user://", StringComparison.Ordinal))
+        {
+            return $"{root}/{cleanRel}";
+        }
+
+        return Path.Combine(root, cleanRel.Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    private static byte[]? ReadFileBytes(string path)
+    {
+        if (!Godot.FileAccess.FileExists(path))
+        {
+            return null;
+        }
+
+        using var f = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
+        if (f is null)
+        {
+            return null;
+        }
+
+        var bytes = f.GetBuffer((long)f.GetLength());
+        return bytes.Length > 0 ? bytes : null;
+    }
+
+    private static string? ReadTextFile(string path)
+    {
+        var bytes = ReadFileBytes(path);
+        return bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
+    }
+
+    private static Texture2D[] LoadTextureArray(string rootDir, JsonElement arrayEl, out Texture2D[] flipped)
+    {
+        var normal = new List<Texture2D>();
+        var flip = new List<Texture2D>();
+        foreach (var frameEl in arrayEl.EnumerateArray())
+        {
+            if (frameEl.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var rel = frameEl.GetString();
+            var img = LoadImageFromFile(rootDir, rel);
+            if (img is null)
+            {
+                continue;
+            }
+
+            normal.Add(ImageTexture.CreateFromImage(img));
+            img.FlipX();
+            flip.Add(ImageTexture.CreateFromImage(img));
+            img.Dispose();
+        }
+
+        flipped = flip.ToArray();
+        return normal.ToArray();
+    }
+
+    private static Texture2D? LoadTextureFromFile(string rootDir, string? rel)
+    {
+        var img = LoadImageFromFile(rootDir, rel);
+        if (img is null)
+        {
+            return null;
+        }
+
+        var tex = ImageTexture.CreateFromImage(img);
+        img.Dispose();
+        return tex;
+    }
+
+    private static Image? LoadImageFromFile(string rootDir, string? rel)
+    {
+        if (string.IsNullOrWhiteSpace(rel))
+        {
+            return null;
+        }
+
+        // Inside the project or an exported .pck: Godot imports PNGs to .ctex and
+        // remaps their paths, so ResourceLoader resolves them in both modes.
+        // External --pixel-art-dir paths fall through to raw PNG bytes below.
+        if (rootDir.StartsWith("res://", StringComparison.Ordinal))
+        {
+            var resPath = CombinePath(rootDir, rel);
+            if (ResourceLoader.Exists(resPath, "Texture2D"))
+            {
+                var tex = ResourceLoader.Load<Texture2D>(resPath);
+                var resImg = tex?.GetImage();
+                if (resImg is not null && !resImg.IsEmpty())
+                {
+                    if (resImg.GetFormat() != Image.Format.Rgba8)
+                    {
+                        resImg.Convert(Image.Format.Rgba8);
+                    }
+
+                    return resImg;
+                }
+
+                resImg?.Dispose();
+            }
+        }
+
+        var bytes = ReadFileBytes(CombinePath(rootDir, rel));
+        if (bytes is null)
+        {
+            return null;
+        }
+
+        var image = new Image();
+        var err = image.LoadPngFromBuffer(bytes);
+        if (err != Error.Ok || image.IsEmpty())
+        {
+            image.Dispose();
+            return null;
+        }
+
+        if (image.GetFormat() != Image.Format.Rgba8)
+        {
+            image.Convert(Image.Format.Rgba8);
+        }
+
+        return image;
+    }
+
+    public static Texture2D? GetUnitFrame(string? unitId, int frameIndex, bool flipX = false)
+    {
+        if (unitId is null || !UnitMap.TryGetValue(unitId, out var entry) || entry.Frames.Length == 0)
+        {
+            return null;
+        }
+
+        var frames = flipX ? entry.FlippedFrames : entry.Frames;
+        var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
+        return frames[idx];
+    }
+
+    public static bool HasUnitAttack(string? unitId) =>
+        unitId is not null &&
+        UnitMap.TryGetValue(unitId, out var entry) &&
+        entry.AttackFrames.Length > 0;
+
+    public static Texture2D? GetUnitAttackFrame(string? unitId, int frameIndex, bool flipX = false)
+    {
+        if (!HasUnitAttack(unitId))
+        {
+            return null;
+        }
+
+        var entry = UnitMap[unitId!];
+        var frames = flipX ? entry.AttackFlippedFrames : entry.AttackFrames;
+        var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
+        return frames[idx];
+    }
+
+    /// <summary>Full-resolution source frame (kept for callers needing the raw sprite).</summary>
+    public static Texture2D? GetCardUnitFrame(string buildingId, string? unitId, int frameIndex) =>
+        GetCardUnitTexture(buildingId, unitId, frameIndex, sizePx: 0);
+
+    /// <summary>
+    /// Transparent card thumbnail pre-filtered from the shared source texture.
+    /// When sizePx &gt; 0, returns an ImageTexture of exactly sizePx x sizePx so the
+    /// card draws it 1:1 with no runtime scaling. No opaque background is baked in.
+    /// </summary>
+    public static Texture2D? GetCardUnitTexture(string buildingId, string? unitId, int frameIndex, int sizePx)
+    {
+        if (BuildingIconMap.TryGetValue(buildingId, out var iconTex))
+        {
+            return sizePx > 0 ? GetOrCreateThumb(iconTex, sizePx, trimBottom: false) : iconTex;
+        }
+
+        var direct = GetUnitFrame(unitId, frameIndex);
+        if (direct is not null)
+        {
+            return sizePx > 0 ? GetOrCreateThumb(direct, sizePx, trimBottom: true) : direct;
+        }
+
+        if (BuildingUnitMap.TryGetValue(buildingId, out var mapped) && mapped is not null)
+        {
+            var fallback = GetUnitFrame(mapped, frameIndex);
+            return fallback is not null && sizePx > 0
+                ? GetOrCreateThumb(fallback, sizePx, trimBottom: true)
+                : fallback;
+        }
+
+        return null;
+    }
+
+    public static Texture2D? GetBuildingTexture(string? buildingId) =>
+        buildingId is not null && BuildingMap.TryGetValue(buildingId, out var tex) ? tex : null;
+
+    public static Texture2D? GetCardBuildingTexture(string buildingId, int sizePx)
+    {
+        var source = GetBuildingTexture(buildingId);
+        if (source is null || sizePx <= 0)
+        {
+            return source;
+        }
+
+        return GetOrCreateThumb(source, sizePx, trimBottom: false);
+    }
+
+    private static Texture2D GetOrCreateThumb(Texture2D source, int sizePx, bool trimBottom)
+    {
+        var key = (source, sizePx, trimBottom);
+        if (CardThumbCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var src = source.GetImage();
+        if (src.GetFormat() != Image.Format.Rgba8)
+        {
+            src.Convert(Image.Format.Rgba8);
+        }
+
+        var used = FindContentRect(src);
+        Texture2D result;
+        using (var region = src.GetRegion(used))
+        {
+            var maxDim = trimBottom ? Math.Max(8, sizePx - 3) : Math.Max(8, sizePx - 2);
+            var scale = Math.Min(maxDim / (double)region.GetWidth(), maxDim / (double)region.GetHeight());
+            var w = Math.Max(1, (int)Math.Round(region.GetWidth() * scale));
+            var h = Math.Max(1, (int)Math.Round(region.GetHeight() * scale));
+            region.Resize(w, h, Image.Interpolation.Lanczos);
+
+            using var canvas = Image.CreateEmpty(sizePx, sizePx, false, Image.Format.Rgba8);
+            canvas.Fill(new Color(0f, 0f, 0f, 0f));
+            var x = (sizePx - w) / 2;
+            var y = trimBottom ? sizePx - h - 2 : (sizePx - h) / 2;
+            canvas.BlitRect(region, new Rect2I(0, 0, w, h), new Vector2I(x, y));
+            result = ImageTexture.CreateFromImage(canvas);
+        }
+
+        src.Dispose();
+        CardThumbCache[key] = result;
+        return result;
+    }
+
+    private static Rect2I FindContentRect(Image image)
+    {
+        var w = image.GetWidth();
+        var h = image.GetHeight();
+        var data = image.GetData();
+        var minX = w;
+        var minY = h;
+        var maxX = -1;
+        var maxY = -1;
+        for (var y = 0; y < h; y++)
+        {
+            var row = y * w * 4;
+            for (var x = 0; x < w; x++)
+            {
+                if (data[row + x * 4 + 3] > 24)
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        if (maxX < minX || maxY < minY)
+        {
+            return new Rect2I(0, 0, w, h);
+        }
+
+        var x0 = Math.Max(0, minX - 1);
+        var y0 = Math.Max(0, minY - 1);
+        var x1 = Math.Min(w, maxX + 2);
+        var y1 = Math.Min(h, maxY + 2);
+        return new Rect2I(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    public static Texture2D? GetUiIconThumb(string? iconKey, int sizePx)
+    {
+        if (iconKey is null || !UiIconMap.TryGetValue(iconKey, out var tex) || sizePx <= 0)
+        {
+            return null;
+        }
+
+        return GetOrCreateThumb(tex, sizePx, trimBottom: false);
+    }
+
+    public static Texture2D? GetCastleTexture(BattleSimulation sim, FactionId owner)
+    {
+        var race = owner == FactionId.Player ? sim.PlayerSlice.PlayerRace : sim.EnemySlice.PlayerRace;
+        var key = race.Contains("精", StringComparison.Ordinal) ? "elf" : "human";
+        return CastleMap.TryGetValue(key, out var tex) ? tex : null;
+    }
+}

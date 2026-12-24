@@ -18,9 +18,11 @@ public sealed class ButtonCell
     private Color _accent;
     private readonly PanelContainer _iconPanel;
     private readonly Label _iconLabel;
+    private TextureRect? _iconTextureRect;
     private readonly Label _titleLabel;
     private readonly Label _subtitleLabel;
     private bool _dimmed;
+    private string? _iconKey;
 
     public Button Button { get; }
 
@@ -55,7 +57,8 @@ public sealed class ButtonCell
         int marginTop = 4,
         int marginBottom = 4,
         int gap = 6,
-        bool centerVertically = true)
+        bool centerVertically = true,
+        string? iconKey = null)
     {
         button.Text = string.Empty;
         button.TooltipText = string.Empty;
@@ -101,6 +104,16 @@ public sealed class ButtonCell
         iconLabel.AddThemeFontSizeOverride("font_size", iconFontSize);
         iconPanel.AddChild(iconLabel);
 
+        var iconTextureRect = new TextureRect
+        {
+            Name = "IconTexture",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        };
+        iconPanel.AddChild(iconTextureRect);
+
         var text = new VBoxContainer
         {
             Name = "CellText",
@@ -137,9 +150,42 @@ public sealed class ButtonCell
         subtitleLabel.AddThemeFontSizeOverride("font_size", subtitleFontSize);
         text.AddChild(subtitleLabel);
 
-        var cell = new ButtonCell(button, accent, iconPanel, iconLabel, titleLabel, subtitleLabel);
+        var cell = new ButtonCell(button, accent, iconPanel, iconLabel, titleLabel, subtitleLabel)
+        {
+            _iconTextureRect = iconTextureRect,
+        };
+        cell.SetIconKey(iconKey);
         cell.ApplyColors();
         return cell;
+    }
+
+    public void SetIconKey(string? iconKey)
+    {
+        _iconKey = iconKey;
+        ApplyIconTexture();
+    }
+
+    private void ApplyIconTexture()
+    {
+        if (_iconTextureRect is null)
+        {
+            return;
+        }
+
+        var sizePx = Math.Max(16, (int)Math.Round(_iconPanel.CustomMinimumSize.X));
+        var tex = _iconKey is not null ? PixelArtLibrary.GetUiIconThumb(_iconKey, sizePx) : null;
+        if (tex is not null)
+        {
+            _iconTextureRect.Texture = tex;
+            _iconTextureRect.Visible = true;
+            _iconLabel.Visible = false;
+        }
+        else
+        {
+            _iconTextureRect.Texture = null;
+            _iconTextureRect.Visible = false;
+            _iconLabel.Visible = true;
+        }
     }
 
     public void SetText(string title, string? subtitle = null)

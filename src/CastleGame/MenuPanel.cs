@@ -143,7 +143,8 @@ public partial class MenuPanel : Control
             92,
             14,
             8,
-            accentStyle: true);
+            accentStyle: true,
+            iconKey: "menu_start");
         StartButton.Pressed += () => EmitSignal(SignalName.StartRequested);
         startRow.AddChild(StartButton);
 
@@ -173,32 +174,32 @@ public partial class MenuPanel : Control
         content.AddChild(grid);
 
         TechModeButton = CreateMenuCell(
-            "TechModeButton", "科", UiPalette.Blue, "科技限制", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "TechModeButton", "科", UiPalette.Blue, "科技限制", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_tech");
         TechModeButton.Pressed += ToggleTechMode;
         grid.AddChild(TechModeButton);
 
         NuclearModeButton = CreateMenuCell(
-            "NuclearModeButton", "核", UiPalette.Red, "核战模式", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "NuclearModeButton", "核", UiPalette.Red, "核战模式", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_nuclear");
         NuclearModeButton.Pressed += ToggleNuclearMode;
         grid.AddChild(NuclearModeButton);
 
         EncyclopediaButton = CreateMenuCell(
-            "EncyclopediaButton", "鉴", UiPalette.Green, "图鉴（占位）", "建筑 / 兵种 / 道具 / 机制", 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "EncyclopediaButton", "鉴", UiPalette.Green, "图鉴（占位）", "建筑 / 兵种 / 道具 / 机制", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_encyclopedia");
         EncyclopediaButton.Pressed += () => EmitSignal(SignalName.EncyclopediaRequested);
         grid.AddChild(EncyclopediaButton);
 
         HelpButton = CreateMenuCell(
-            "HelpButton", "说", UiPalette.BlueRim, "玩法说明", "精简速查 · 规则与操作", 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "HelpButton", "说", UiPalette.BlueRim, "玩法说明", "精简速查 · 规则与操作", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_help");
         HelpButton.Pressed += () => EmitSignal(SignalName.HelpRequested);
         grid.AddChild(HelpButton);
 
         SettingsButton = CreateMenuCell(
-            "SettingsButton", "显", Color.FromHtml("#93adc0"), "显示设置", "窗口 / 全屏 / 分辨率", 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "SettingsButton", "显", Color.FromHtml("#93adc0"), "显示设置", "窗口 / 全屏 / 分辨率", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_settings");
         SettingsButton.Pressed += () => EmitSignal(SignalName.SettingsRequested);
         grid.AddChild(SettingsButton);
 
         QuitButton = CreateMenuCell(
-            "QuitButton", "退", Color.FromHtml("#ff9d91"), "退出游戏", "关闭游戏返回桌面", 22, 14, 40, 20, 74, 10, 6, accentStyle: false);
+            "QuitButton", "退", Color.FromHtml("#ff9d91"), "退出游戏", "关闭游戏返回桌面", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_quit");
         QuitButton.Pressed += () => EmitSignal(SignalName.QuitRequested);
         grid.AddChild(QuitButton);
 
@@ -378,7 +379,8 @@ public partial class MenuPanel : Control
                 marginRight: 8,
                 marginTop: 2,
                 marginBottom: 2,
-                gap: 8);
+                gap: 8,
+                iconKey: RaceIconKey(race));
             _openRaceDropdown.OptionButtons.Add(option);
             _openRaceDropdown.Races.Add(race);
             _raceDropdownList.AddChild(option);
@@ -457,7 +459,8 @@ public partial class MenuPanel : Control
         int height,
         int marginLeftRight,
         int marginTopBottom,
-        bool accentStyle)
+        bool accentStyle,
+        string? iconKey = null)
     {
         var button = UiKit.CreateButton(name, string.Empty, titleFontSize, accentStyle);
         button.CustomMinimumSize = new Vector2(0, height);
@@ -476,7 +479,8 @@ public partial class MenuPanel : Control
             marginRight: marginLeftRight,
             marginTop: marginTopBottom,
             marginBottom: marginTopBottom,
-            gap: 10);
+            gap: 10,
+            iconKey: iconKey);
         _hoverButtons.Add(button);
         return button;
     }
@@ -506,6 +510,17 @@ public partial class MenuPanel : Control
         NuclearModeEnabled = !NuclearModeEnabled;
         RefreshModeCells();
     }
+
+    private static string RaceIconKey(string race) => race switch
+    {
+        "人類" => "race_human",
+        "夜精靈" => "race_nightelf",
+        "機械" => "race_mech",
+        "獸人" => "race_orc",
+        "北方" => "race_north",
+        "精靈" => "race_elf",
+        _ => "race_human",
+    };
 
     private static string RaceName(string race) => ZhHans.Simplify(race);
 
@@ -552,6 +567,8 @@ public partial class MenuPanel : Control
         _cells[EnemyRaceButton].SetText(
             $"敌方 · {RaceName(EnemyRace)}",
             enemyOpen ? $"点击收起 · {raceCount} 个种族" : $"点击展开 · {raceCount} 个种族");
+        _cells[PlayerRaceButton].SetIconKey(RaceIconKey(PlayerRace));
+        _cells[EnemyRaceButton].SetIconKey(RaceIconKey(EnemyRace));
         _cells[StartButton].SetText(
             "开始对局",
             ZhHans.Simplify($"{RaceName(PlayerRace)} vs {RaceName(EnemyRace)} · {OpeningGold} 金 / {OpeningLumber} 木开局"));

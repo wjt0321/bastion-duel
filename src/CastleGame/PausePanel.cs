@@ -77,14 +77,17 @@ public partial class PausePanel : Control
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 8), MouseFilter = MouseFilterEnum.Ignore });
 
         ResumeButton = CreateActionButton("ResumeButton", "继续对局", 28, accent: true);
+        UiKit.ApplyButtonIcon(ResumeButton, "icon_resume", 32, leftMargin: 238);
         ResumeButton.Pressed += () => EmitSignal(SignalName.ResumeRequested);
         content.AddChild(ResumeButton);
 
         RestartButton = CreateActionButton("RestartButton", "重新开始（新 seed）", 25, accent: false);
+        UiKit.ApplyButtonIcon(RestartButton, "icon_restart", 28, leftMargin: 238);
         RestartButton.Pressed += () => EmitSignal(SignalName.RestartRequested);
         content.AddChild(RestartButton);
 
         MenuButton = CreateActionButton("MenuButton", "返回主菜单", 25, accent: false);
+        UiKit.ApplyButtonIcon(MenuButton, "icon_menu", 28, leftMargin: 238);
         MenuButton.Pressed += () => EmitSignal(SignalName.MenuRequested);
         content.AddChild(MenuButton);
 

@@ -46,6 +46,11 @@ public partial class Main : Control
     private Control _battleLayer = null!;
     private Button[] _actionButtons = Array.Empty<Button>();
     private ButtonCell[] _actionCells = Array.Empty<ButtonCell>();
+    private CardHudFace[] _cardFaces = Array.Empty<CardHudFace>();
+    private bool _cardHudProbe = true;
+    private bool _cardHudCaptureRequested;
+    private string? _pixelDemoDirectory;
+    private string _cardHudStyle = CardHudLayout.TallStyle;
     private UiKit.ActionButtonTone[] _actionButtonTones = Array.Empty<UiKit.ActionButtonTone>();
     private ProductionBarLayout? _productionLayout;
     private readonly Dictionary<Button, ButtonCell> _toolCells = new();
@@ -125,11 +130,64 @@ public partial class Main : Control
         _smokeRequested = args.Contains("--smoke");
         _captureDirectory = ParseCaptureDirectory(args);
         _captureWindowSize = ParseCaptureSizeArg(args, out var captureSizeError);
+        var cardHudError = ParseCardHudArgs(args, out _cardHudProbe, out _cardHudStyle);
+        if (cardHudError is not null)
+        {
+            GD.PrintErr($"[BastionDuel] invalid card hud arguments: {cardHudError}");
+            GetTree().Quit(1);
+            return;
+        }
+
+        var pixelDirSet = false;
+        var pixelDisabled = args.Contains("--pixel-art=off", StringComparer.Ordinal);
+        foreach (var arg in args)
+        {
+            const string pixelPrefix = "--pixel-art-dir=";
+            if (!arg.StartsWith(pixelPrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            pixelDirSet = true;
+            var pixelDir = arg[pixelPrefix.Length..];
+            var pixelError = PixelArtLibrary.LoadFromDirectory(pixelDir);
+            if (pixelError is not null)
+            {
+                GD.PrintErr($"[BastionDuel] pixel art load failed: {pixelError}");
+                GetTree().Quit(1);
+                return;
+            }
+        }
+
+        if (!pixelDirSet && !pixelDisabled)
+        {
+            var bundledError = PixelArtLibrary.LoadFromResource("res://assets/pixel");
+            if (bundledError is not null)
+            {
+                GD.Print($"[BastionDuel] bundled pixel art unavailable, keeping vector skin: {bundledError}");
+            }
+        }
+
+        // Long map stays on the full 2880-wide arena view by default (user decision:
+        // keep current map). Square sprite textures are drawn in screen pixels so
+        // they never squash horizontally. --pixel-camera opts into close-up follow.
+        UiLayout.UniformCameraEnabled = args.Contains("--pixel-camera", StringComparer.Ordinal);
+        _pixelDemoDirectory = ParseModeDirectory(args, "--pixel-demo=", out var pixelDemoRequested, out _);
+        if (!pixelDemoRequested)
+        {
+            _pixelDemoDirectory = null;
+        }
+        _uiIconShotDirectory = ParseModeDirectory(args, "--ui-icon-shot=", out var uiIconShotRequested, out _);
+        if (!uiIconShotRequested)
+        {
+            _uiIconShotDirectory = null;
+        }
         _perfDirectory = ParseModeDirectory(args, "--perf=", out var perfRequested, out var perfError);
         _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
         _perfMode = perfRequested;
         _soakMode = soakRequested;
         _captureMode = _captureDirectory is not null;
+        _cardHudCaptureRequested = args.Contains("--card-hud-capture", StringComparer.Ordinal);
         var developerModeFlags = (_captureMode ? 1 : 0) + (_perfMode ? 1 : 0) + (_soakMode ? 1 : 0);
         if (perfError is not null || soakError is not null || captureSizeError is not null || developerModeFlags > 1)
         {
@@ -233,6 +291,127 @@ public partial class Main : Control
         else if (_captureDirectory is not null)
         {
             _ = RunCaptureAsync();
+        }
+        else if (_pixelDemoDirectory is not null)
+        {
+            _ = RunPixelDemoAsync(_pixelDemoDirectory);
+        }
+        else if (_uiIconShotDirectory is not null)
+        {
+            _ = RunUiIconShotAsync(_uiIconShotDirectory);
+        }
+    }
+
+    private string? _uiIconShotDirectory;
+
+    private async Task RunUiIconShotAsync(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            if (_captureWindowSize is { } winSize)
+            {
+                await SetWindowSizeAsync(winSize.X, winSize.Y);
+            }
+
+            _captureMode = true;
+            ShowMenu();
+            await CaptureFrameAsync(directory, "ui-menu-main");
+
+            _menuPanel.PlayerRaceButton.EmitSignal(Godot.Button.SignalName.Pressed);
+            await CaptureFrameAsync(directory, "ui-menu-race-dropdown");
+            _menuPanel.PlayerRaceButton.EmitSignal(Godot.Button.SignalName.Pressed);
+
+            _menuPanel.SelectRaces("獸人", "機械");
+            await CaptureFrameAsync(directory, "ui-menu-orc-vs-mech");
+
+            ShowDisplaySettings();
+            await CaptureFrameAsync(directory, "ui-settings");
+
+            ShowMenu();
+            _nextSeed = FirstSeed;
+            StartMatch();
+            _paused = true;
+            _pausePanel.UpdateStats(_sim);
+            _pausePanel.Visible = true;
+            _view.Paused = true;
+            await CaptureFrameAsync(directory, "ui-pause");
+
+            GD.Print($"[BastionDuel] ui icon shots saved to {directory}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[BastionDuel] ui icon shot failed: {ex}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(1);
+        }
+    }
+
+    private async Task RunPixelDemoAsync(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            if (_captureWindowSize is { } demoWinSize)
+            {
+                await SetWindowSizeAsync(demoWinSize.X, demoWinSize.Y);
+            }
+
+            var pairings = new[]
+            {
+                ("人類", "精靈"),
+                ("精靈", "人類"),
+            };
+            foreach (var (playerRace, enemyRace) in pairings)
+            {
+                ShowMenu();
+                _menuPanel.SelectRaces(playerRace, enemyRace);
+                _nextSeed = FirstSeed;
+                StartMatch();
+                _paused = false;
+                _captureMode = true; // freeze auto-advance while we drive StepSim manually
+
+                var stepBatch = 50;
+                for (var tick = 0; tick < 1250; tick += stepBatch)
+                {
+                    if (_sim.IsProduction)
+                    {
+                        foreach (var bid in _slice.Buildings)
+                        {
+                            var def = _gameData.GetBuilding(bid);
+                            if (def.SpawnUnitId is null)
+                            {
+                                continue;
+                            }
+
+                            _sim.TryIssueAction(FactionId.Player, bid, out _);
+                        }
+                    }
+
+                    StepSim(stepBatch);
+                    if (_sim.Outcome != BattleOutcome.Ongoing)
+                    {
+                        break;
+                    }
+                }
+
+                UpdateButtons();
+                _view.QueueRedraw();
+                var label = $"pixel-demo-{ZhHans.Simplify(playerRace)}-vs-{ZhHans.Simplify(enemyRace)}";
+                await CaptureFrameAsync(directory, label);
+                GD.Print($"[BastionDuel] pixel demo saved {label}.png tick={_sim.Tick} units={_sim.Units.Count} cardHud={_view.CardHudStyle}");
+            }
+
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[BastionDuel] pixel demo failed: {ex}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(1);
         }
     }
 
@@ -514,6 +693,9 @@ public partial class Main : Control
             ? ProductionBarLayout.Build(_gameData, _slice)
             : null;
         _view.ProductionLayout = _productionLayout;
+        var useCardProbe = _cardHudProbe && _slice.IsProduction && _productionLayout is not null;
+        _cardFaces = useCardProbe ? new CardHudFace[_slice.Buildings.Count] : Array.Empty<CardHudFace>();
+        _view.CardHudStyle = useCardProbe ? _cardHudStyle : null;
         _actionHotkeyOrder = _slice.IsProduction
             ? UiLayout.ProductionActionHotkeyOrder
             : UiLayout.ActionHotkeyOrder;
@@ -532,12 +714,16 @@ public partial class Main : Control
                 throw new InvalidOperationException($"Hotkey {hotkeyIndex + 1} has no matching action button.");
             }
 
-            var position = _slice.IsProduction
-                ? _productionLayout!.PositionFor(actionIndex)
-                : UiLayout.ActionButtonPosition(actionIndex);
-            var size = _slice.IsProduction
-                ? _productionLayout!.SizeFor(actionIndex)
-                : UiLayout.ActionButtonSize(actionIndex);
+            var position = useCardProbe
+                ? CardHudLayout.CardRectFor(_productionLayout!, actionIndex, _cardHudStyle).Position
+                : _slice.IsProduction
+                    ? _productionLayout!.PositionFor(actionIndex)
+                    : UiLayout.ActionButtonPosition(actionIndex);
+            var size = useCardProbe
+                ? CardHudLayout.CardRectFor(_productionLayout!, actionIndex, _cardHudStyle).Size
+                : _slice.IsProduction
+                    ? _productionLayout!.SizeFor(actionIndex)
+                    : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
                 : UiLayout.ActionButtonFontSize(actionIndex);
@@ -560,7 +746,11 @@ public partial class Main : Control
                 fontSize,
                 UiKit.ActionButtonTone.Standard,
                 family);
-            if (_slice.IsProduction)
+            if (useCardProbe)
+            {
+                AttachCardProbeFace(button, actionIndex, hotkeyLabel, family, buildingId);
+            }
+            else if (_slice.IsProduction)
             {
                 _actionCells[actionIndex] = ButtonCell.Attach(
                     button,
@@ -691,6 +881,9 @@ public partial class Main : Control
             ? ProductionBarLayout.Build(_gameData, _slice)
             : null;
         _view.ProductionLayout = _productionLayout;
+        var useCardProbe = _cardHudProbe && _slice.IsProduction && _productionLayout is not null;
+        _cardFaces = useCardProbe ? new CardHudFace[_slice.Buildings.Count] : Array.Empty<CardHudFace>();
+        _view.CardHudStyle = useCardProbe ? _cardHudStyle : null;
         _actionHotkeyOrder = _slice.IsProduction
             ? UiLayout.ProductionHotkeyOrder(_slice.Buildings.Count)
             : UiLayout.ActionHotkeyOrder;
@@ -709,12 +902,16 @@ public partial class Main : Control
                 throw new InvalidOperationException($"Hotkey {hotkeyIndex + 1} has no matching action button.");
             }
 
-            var position = _slice.IsProduction
-                ? _productionLayout!.PositionFor(actionIndex)
-                : UiLayout.ActionButtonPosition(actionIndex);
-            var size = _slice.IsProduction
-                ? _productionLayout!.SizeFor(actionIndex)
-                : UiLayout.ActionButtonSize(actionIndex);
+            var position = useCardProbe
+                ? CardHudLayout.CardRectFor(_productionLayout!, actionIndex, _cardHudStyle).Position
+                : _slice.IsProduction
+                    ? _productionLayout!.PositionFor(actionIndex)
+                    : UiLayout.ActionButtonPosition(actionIndex);
+            var size = useCardProbe
+                ? CardHudLayout.CardRectFor(_productionLayout!, actionIndex, _cardHudStyle).Size
+                : _slice.IsProduction
+                    ? _productionLayout!.SizeFor(actionIndex)
+                    : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
                 : UiLayout.ActionButtonFontSize(actionIndex);
@@ -738,7 +935,11 @@ public partial class Main : Control
                 fontSize,
                 UiKit.ActionButtonTone.Standard,
                 family);
-            if (_slice.IsProduction)
+            if (useCardProbe)
+            {
+                AttachCardProbeFace(button, actionIndex, hotkeyLabel, family, buildingId);
+            }
+            else if (_slice.IsProduction)
             {
                 _actionCells[actionIndex] = ButtonCell.Attach(
                     button,
@@ -2086,7 +2287,10 @@ public partial class Main : Control
 
         // Floating HUD for bottom-bar cells sits above the whole bar so it
         // never covers another cell or the status line.
-        var barAnchor = new Rect2(rect.Position.X, UiLayout.ProductionButtonY, rect.Size.X, 0);
+        var barAnchorY = _cardHudProbe && _cardHudStyle == CardHudLayout.TallStyle
+            ? CardHudLayout.TallPanelTop
+            : UiLayout.ProductionButtonY;
+        var barAnchor = new Rect2(rect.Position.X, barAnchorY, rect.Size.X, 0);
         _hoverHud.ShowContent(content, barAnchor, UiLayout.Width, UiLayout.Height);
     }
 
@@ -2162,7 +2366,13 @@ public partial class Main : Control
                 _actionButtonTones[index] = tone;
             }
 
-            if (_sim.IsProduction && _actionCells[index] is { } cell)
+            if (_sim.IsProduction && _cardFaces.Length == _actionButtons.Length && _cardFaces[index] is { } cardFace)
+            {
+                cardFace.SetVisualState(disabled, tone, action.GoldCost, action.LumberCost);
+                cardFace.SetUnitAnimFrame((int)(_sim.Tick / 3 % 4));
+                button.TooltipText = string.Empty;
+            }
+            else if (_sim.IsProduction && _actionCells[index] is { } cell)
             {
                 cell.SetDimmed(disabled);
                 button.TooltipText = string.Empty;
@@ -2546,6 +2756,12 @@ public partial class Main : Control
             if (_captureWindowSize is { } captureSize)
             {
                 await SetWindowSizeAsync(captureSize.X, captureSize.Y);
+            }
+
+            if (_cardHudCaptureRequested)
+            {
+                await RunCardHudProbeCaptureAsync(directory);
+                return;
             }
 
             ShowMenu();
@@ -6192,6 +6408,393 @@ public partial class Main : Control
         for (var i = 0; i < count; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
+    private static readonly StyleBoxEmpty SharedCardProbeEmptyBox = new();
+
+    private static string? ParseCardHudArgs(string[] args, out bool enabled, out string style)
+    {
+        // Card-style bottom bar is the default production HUD; pass --card-hud=off
+        // (or --card-hud=compact) on the command line to switch back for comparison.
+        enabled = true;
+        style = CardHudLayout.TallStyle;
+        foreach (var arg in args)
+        {
+            if (arg == "--card-hud-probe")
+            {
+                enabled = true;
+                continue;
+            }
+
+            string? value = null;
+            if (arg.StartsWith("--card-hud-style=", StringComparison.Ordinal))
+            {
+                value = arg["--card-hud-style=".Length..].Trim().ToLowerInvariant();
+            }
+            else if (arg.StartsWith("--card-hud=", StringComparison.Ordinal))
+            {
+                var raw = arg["--card-hud=".Length..].Trim().ToLowerInvariant();
+                if (raw is "off" or "none" or "legacy")
+                {
+                    enabled = false;
+                    continue;
+                }
+
+                value = raw;
+            }
+
+            if (value is null)
+            {
+                continue;
+            }
+
+            if (value is not (CardHudLayout.CompactStyle or CardHudLayout.TallStyle))
+            {
+                enabled = false;
+                return $"unknown style '{value}' (expected compact, tall, or off)";
+            }
+
+            style = value;
+            enabled = true;
+        }
+
+        return null;
+    }
+
+    private static void ClearCardProbeButtonBoxes(Button button)
+    {
+        button.Text = string.Empty;
+        foreach (var boxName in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled", "focus" })
+        {
+            button.AddThemeStyleboxOverride(boxName, SharedCardProbeEmptyBox);
+        }
+    }
+
+    private void AttachCardProbeFace(
+        Button button,
+        int actionIndex,
+        string hotkeyLabel,
+        UiKit.ActionFamily family,
+        string buildingId)
+    {
+        ClearCardProbeButtonBoxes(button);
+        var cardBuilding = HudData.GetBuilding(buildingId);
+        var face = new CardHudFace { Name = "CardHudFace" };
+        button.AddChild(face);
+        face.Configure(
+            HudData,
+            _sim?.PlayerSlice ?? _slice,
+            buildingId,
+            hotkeyLabel,
+            _productionLayout!.BadgeForAction(actionIndex),
+            _cardHudStyle,
+            _uiFont,
+            UiKit.ActionFamilyAccent(family),
+            cardBuilding.GoldCost,
+            cardBuilding.LumberCost);
+        button.MouseEntered += face.QueueRedraw;
+        button.MouseExited += face.QueueRedraw;
+        _cardFaces[actionIndex] = face;
+    }
+
+    private async Task RunCardHudProbeCaptureAsync(string directory)
+    {
+        try
+        {
+            var scenarios = new[]
+            {
+                (Style: CardHudLayout.CompactStyle, Player: "精靈", Enemy: "人類", Full: "card_compact_elf.png", Zoom: "card_compact_bottom_zoom.png"),
+                (Style: CardHudLayout.TallStyle, Player: "精靈", Enemy: "人類", Full: "card_tall_elf.png", Zoom: "card_tall_bottom_zoom.png"),
+                (Style: CardHudLayout.TallStyle, Player: "人類", Enemy: "精靈", Full: "card_tall_human.png", Zoom: "card_tall_human_bottom_zoom.png"),
+            };
+
+            foreach (var scenario in scenarios)
+            {
+                var ok = await RunOneCardHudScenarioAsync(
+                    directory,
+                    scenario.Style,
+                    scenario.Player,
+                    scenario.Enemy,
+                    scenario.Full,
+                    scenario.Zoom);
+                if (!ok)
+                {
+                    GD.PrintErr($"[BastionDuel] card hud probe FAILED for style={scenario.Style} race={scenario.Player}; exit=1");
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    GetTree().Quit(1);
+                    return;
+                }
+            }
+
+            GD.Print("[BastionDuel] card hud probe complete | all 6 PNGs saved and layout checks PASS");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(0);
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr($"[BastionDuel] card hud probe EXCEPTION: {exception}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetTree().Quit(1);
+        }
+    }
+
+    private async Task<bool> RunOneCardHudScenarioAsync(
+        string directory,
+        string style,
+        string playerRace,
+        string enemyRace,
+        string fullName,
+        string zoomName)
+    {
+        _cardHudStyle = style;
+        _menuPanel.SelectRaces(playerRace, enemyRace);
+        _playerRace = playerRace;
+        _enemyRace = enemyRace;
+        _nextSeed = FirstSeed + 11;
+        StartMatch();
+
+        var enemyFixtureSlice = _gameData.GetRaceSlice(enemyRace) with
+        {
+            StartingGold = 9000,
+            StartingLumber = 5000,
+        };
+        var fixtureData = _gameData
+            .WithSlice(enemyFixtureSlice)
+            .WithSlice(_slice with { StartingGold = 14000, StartingLumber = 9000 });
+        _sim = new BattleSimulation(
+            fixtureData,
+            seed: 31,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: playerRace,
+            enemyRace: enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+        _screen = AppScreen.Battle;
+        _menuPanel.Visible = false;
+        _battleLayer.Visible = true;
+        _view.Visible = true;
+        _actionBarLayer.Visible = true;
+
+        var placement = _slice.BuildingPlacement;
+        Vector2 GridPoint(PlacementPlot plot, int row, int col)
+        {
+            var zone = _sim.GetPlacementZone(FactionId.Player, plot);
+            var usableX = zone.Width - placement.Width;
+            return new Vector2(
+                (float)(zone.X + placement.Width * 0.5 + usableX * col / 2.0),
+                (float)(zone.Y + (row == 0 ? 48.0 : 144.0)));
+        }
+
+        int PlaceTracked(string buildingId, PlacementPlot plot, int row, int col)
+        {
+            var point = GridPoint(plot, row, col);
+            Require(
+                _sim.TryPlayerPlace(buildingId, point.X, point.Y, out var placeError),
+                $"card hud showcase could not place building: {placeError}");
+            for (var slot = 0; slot < _sim.Player.Slots.Count; slot++)
+            {
+                if (_sim.Player.Slots[slot] is { } state &&
+                    Math.Abs(state.CenterX - point.X) < 1.0 &&
+                    Math.Abs(state.CenterY - point.Y) < 1.0)
+                {
+                    return slot;
+                }
+            }
+
+            throw new InvalidOperationException("Placed showcase building slot not found.");
+        }
+
+        var placedSlots = new List<int>();
+        if (playerRace == "精靈")
+        {
+            placedSlots.Add(PlaceTracked("h08X", PlacementPlot.Upper, 0, 0));
+            placedSlots.Add(PlaceTracked("h09X", PlacementPlot.Upper, 0, 1));
+            placedSlots.Add(PlaceTracked("h00T", PlacementPlot.Upper, 0, 2));
+            placedSlots.Add(PlaceTracked("h014", PlacementPlot.Upper, 1, 0));
+            placedSlots.Add(PlaceTracked("h06Y", PlacementPlot.Upper, 1, 1));
+            placedSlots.Add(PlaceTracked("h00V", PlacementPlot.Upper, 1, 2));
+            placedSlots.Add(PlaceTracked("h070", PlacementPlot.Lower, 0, 0));
+            placedSlots.Add(PlaceTracked("h00Z", PlacementPlot.Lower, 0, 1));
+        }
+        else
+        {
+            placedSlots.Add(PlaceTracked("h000", PlacementPlot.Upper, 0, 0));
+            placedSlots.Add(PlaceTracked("h003", PlacementPlot.Upper, 0, 1));
+            placedSlots.Add(PlaceTracked("h037", PlacementPlot.Upper, 0, 2));
+            placedSlots.Add(PlaceTracked("h015", PlacementPlot.Upper, 1, 0));
+            placedSlots.Add(PlaceTracked("h006", PlacementPlot.Upper, 1, 1));
+            placedSlots.Add(PlaceTracked("h004", PlacementPlot.Upper, 1, 2));
+            placedSlots.Add(PlaceTracked("h00K", PlacementPlot.Lower, 0, 0));
+            placedSlots.Add(PlaceTracked("h008", PlacementPlot.Lower, 0, 1));
+        }
+
+        var enemyPlan = playerRace == "精靈"
+            ? new[] { "h000", "h003", "h006", "h015", "h037" }
+            : new[] { "h08X", "h09X", "h00T", "h06Y", "h014" };
+        var enemyPlaced = 0;
+        foreach (var enemyId in enemyPlan)
+        {
+            if (_sim.TryIssueAction(FactionId.Enemy, enemyId, out _))
+            {
+                enemyPlaced++;
+            }
+        }
+
+        Require(enemyPlaced >= 2, "card hud showcase enemy placements insufficient: " + enemyPlaced);
+        Require(_sim.TryPlayerBuyFoodIncrease(out var foodError), "card hud food purchase 1 failed: " + foodError);
+        Require(_sim.TryPlayerBuyFoodIncrease(out var foodError2), "card hud food purchase 2 failed: " + foodError2);
+        var legendarySlot = playerRace == "精靈"
+            ? PlaceTracked("h059", PlacementPlot.Lower, 0, 2)
+            : PlaceTracked("h05G", PlacementPlot.Lower, 0, 2);
+        _ = legendarySlot;
+
+        // Advance enough for root construction to complete, then apply upgrades.
+        StepSim(450);
+        string[] upgrades = playerRace == "精靈"
+            ? new[] { "h08Y", "h02S", "h03F" }
+            : new[] { "h039", "h05D" };
+        for (var i = 0; i < upgrades.Length; i++)
+        {
+            Require(
+                _sim.TryPlayerUpgrade(upgrades[i], placedSlots[i], out var upgradeError),
+                $"card hud showcase upgrade failed: {upgradeError}");
+        }
+
+        SetStatus(
+            "卡牌底栏探针：左图兵种缩略图，右图建筑缩略图；点击或按热键下单，同色框与箭头为同一升级链，场中正在交战。",
+            isError: false);
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        // Step to a lively mid-lane engagement while both castles still stand.
+        // Spend spare enemy gold on extra production roots along the way so the
+        // AI army matches the player's upgraded showcase on the lane.
+        var reinforceIds = playerRace == "精靈"
+            ? new[] { "h000", "h003", "h006" }
+            : new[] { "h08X", "h09X", "h00T" };
+        var reachedCombat = false;
+        for (var tick = 0; tick < 3600 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+            if (tick >= 400 && tick % 45 == 0)
+            {
+                _ = _sim.TryIssueAction(FactionId.Enemy, reinforceIds[(tick / 45) % reinforceIds.Length], out _);
+            }
+
+            var playerCastleFrac = _sim.Player.CastleHp / Math.Max(1.0, _sim.Player.CastleMaxHp);
+            var enemyCastleFrac = _sim.Enemy.CastleHp / Math.Max(1.0, _sim.Enemy.CastleMaxHp);
+            if (tick >= 1000 && (playerCastleFrac < 0.85 || enemyCastleFrac < 0.85))
+            {
+                break;
+            }
+
+            var playerMid = _sim.Units.Count(u => u.IsAlive && u.Owner == FactionId.Player && u.X > 1000 && u.X < 1850);
+            var enemyMid = _sim.Units.Count(u => u.IsAlive && u.Owner == FactionId.Enemy && u.X > 1000 && u.X < 1850);
+            var engaged = _sim.Units.Count(u => u.IsAlive && u.Hp < u.MaxHp) + _sim.Projectiles.Count;
+            if (tick >= 850 && playerMid >= 6 && enemyMid >= 5 && engaged >= 4)
+            {
+                reachedCombat = true;
+                break;
+            }
+        }
+
+        GD.Print($"[BastionDuel] card hud fixture style={style} player={playerRace} tick={_sim.Tick} reachedCombat={reachedCombat} " +
+                 $"outcome={_sim.Outcome} castleHp={_sim.Player.CastleHp:0}/{_sim.Enemy.CastleHp:0} " +
+                 $"alivePlayer={_sim.Units.Count(u => u.IsAlive && u.Owner == FactionId.Player)} " +
+                 $"aliveEnemy={_sim.Units.Count(u => u.IsAlive && u.Owner == FactionId.Enemy)}");
+        for (var tail = 0; tail < 6 && _sim.Outcome == BattleOutcome.Ongoing; tail++)
+        {
+            _sim.Step();
+        }
+
+        _hoverPointer = new Vector2(1150f, 250f);
+        _hoverPointerValid = true;
+        _hoverHud.Dismiss();
+        UpdateButtons();
+        _view.QueueRedraw();
+        foreach (var face in _cardFaces)
+        {
+            face?.QueueRedraw();
+        }
+
+        await WaitCaptureFramesAsync(6);
+
+        var faces = _cardFaces.Where(f => f is not null).Cast<CardHudFace>().ToList();
+        var report = CardHudLayout.Verify(faces, _actionButtons, _toolCells.Keys, style, _uiFont);
+        GD.Print(report.ToProbeLogLine(style, ZhHans.Simplify(playerRace)));
+        if (!report.TextOk)
+        {
+            foreach (var f in faces)
+            {
+                var tw = CardHudLayout.StringWidth(_uiFont, f.TitleText, f.AppliedTitleFontSize);
+                var bw = CardHudLayout.StringWidth(_uiFont, f.SubtitleText, f.AppliedBodyFontSize);
+                if (tw > f.TitleLineLocalRect.Size.X + 0.01f || bw > f.BodyLineLocalRect.Size.X + 0.01f)
+                {
+                    GD.Print($"[BastionDuel] card text overflow detail title='{f.TitleText}'({tw:0.0}/{f.TitleLineLocalRect.Size.X:0.0}@{f.AppliedTitleFontSize}) " +
+                             $"body='{f.SubtitleText}'({bw:0.0}/{f.BodyLineLocalRect.Size.X:0.0}@{f.AppliedBodyFontSize})");
+                }
+            }
+        }
+
+        var rowSummaries = Enumerable.Range(0, 3).Select(row =>
+        {
+            var rects = _productionLayout!.Cells
+                .Where(cell => cell.Row == row)
+                .Select(cell => _actionButtons[cell.ActionIndex].GetGlobalRect())
+                .ToList();
+            if (rects.Count == 0)
+            {
+                return $"{row}:empty";
+            }
+
+            var widths = string.Join("/", rects.Select(r => r.Size.X.ToString("0.00")).Distinct());
+            return $"{row}:n={rects.Count},y={rects.Min(r => r.Position.Y):0.#}-{rects.Max(r => r.End.Y):0.#},w={widths}";
+        });
+        GD.Print($"[BastionDuel] card hud geometry style={style} panelTop={report.PanelTopY:0} " +
+                 $"rows=[{string.Join("; ", rowSummaries)}] bottomMargin={1080f - report.CardBottomY:0.#}px " +
+                 $"toolsRectX=1424-1896,toolsRectY=900-1070 laneBandY=420-676");
+
+        var image = GetViewport().GetTexture().GetImage();
+        if (image.IsEmpty() || image.GetWidth() != 1920 || image.GetHeight() != 1080)
+        {
+            GD.PrintErr($"[BastionDuel] card hud screenshot size mismatch: {image.GetWidth()}x{image.GetHeight()}");
+            return false;
+        }
+
+        var fullPath = Path.Combine(directory, fullName);
+        var saveError = image.SavePng(fullPath);
+        Require(saveError == Error.Ok, $"could not save {fullPath}: {saveError}");
+
+        var cropRegion = CardHudLayout.IsTall(style)
+            ? new Rect2I(16, 784, 1400, 292)
+            : new Rect2I(16, 856, 1400, 220);
+        var zoomImage = image.GetRegion(cropRegion);
+        zoomImage.Resize(zoomImage.GetWidth() * 2, zoomImage.GetHeight() * 2, Image.Interpolation.Nearest);
+        var zoomPath = Path.Combine(directory, zoomName);
+        Require(zoomImage.SavePng(zoomPath) == Error.Ok, $"could not save {zoomPath}");
+
+        GD.Print($"[BastionDuel] card hud saved {fullPath} {image.GetWidth()}x{image.GetHeight()} and " +
+                 $"{zoomPath} {zoomImage.GetWidth()}x{zoomImage.GetHeight()}");
+        return report.Passed;
+    }
+
+    private void StepSim(int ticks)
+    {
+        for (var i = 0; i < ticks && _sim.Outcome == BattleOutcome.Ongoing; i++)
+        {
+            _sim.Step();
         }
     }
 

@@ -1,0 +1,748 @@
+using BastionDuel.Core.Data;
+using BastionDuel.Core.Rules;
+using Godot;
+
+namespace BastionDuel.Game;
+
+/// <summary>
+/// Custom-painted card face for the opt-in card HUD probe. Sits on top of a real
+/// Godot Button (with MouseFilter.Ignore) so click/hotkey/tooltip handling and
+/// Disabled state stay on the Button while we paint both thumbnails and text.
+/// </summary>
+public partial class CardHudFace : Control
+{
+    private static readonly Color CardBg = Color.FromHtml("#132739");
+    private static readonly Color CardBgHover = Color.FromHtml("#1d3d58");
+    private static readonly Color CardBgDimmed = Color.FromHtml("#101d29");
+    private static readonly Color TextBright = Color.FromHtml("#ecf5fb");
+    private static readonly Color TextSoft = Color.FromHtml("#b8d4e8");
+    private static readonly Color TextDimmed = Color.FromHtml("#7e8c99");
+    private static readonly Color CostGold = Color.FromHtml("#f0cf78");
+    private static readonly Color CostGoldDimmed = Color.FromHtml("#8c805f");
+    private static readonly Color HotkeyBg = Color.FromHtml("#ffe3a1");
+    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#938762");
+    private static readonly Color HotkeyInk = Color.FromHtml("#17222d");
+    private static readonly Color StoneLight = Color.FromHtml("#8ea3b6");
+    private static readonly Color StoneDark = Color.FromHtml("#5f768c");
+    private static readonly Color StoneShadow = Color.FromHtml("#415469");
+    private static readonly Color Gold = Color.FromHtml("#f3cb67");
+    private static readonly Color Skin = Color.FromHtml("#f0c8a0");
+
+    private Font _font = null!;
+    private string _buildingId = string.Empty;
+    private string _title = string.Empty;
+    private string _bodyText = string.Empty;
+    private string _costText = string.Empty;
+    private int _costGold;
+    private string _hotkeyLabel = string.Empty;
+    private string _badge = string.Empty;
+    private string _style = CardHudLayout.CompactStyle;
+    private Color _accent = UiPalette.Blue;
+    private BuildingDefinition _definition = null!;
+    private UnitDefinition? _unit;
+    private double _intervalSeconds;
+    private int _chainDepth;
+    private bool _dimmed;
+    private UiKit.ActionButtonTone _tone = UiKit.ActionButtonTone.Standard;
+
+    private int _titleFontSize = 14;
+    private int _unitAnimFrame;
+
+    public int UnitAnimFrame => _unitAnimFrame;
+
+    public void SetUnitAnimFrame(int frame)
+    {
+        if (_unitAnimFrame == frame)
+        {
+            return;
+        }
+
+        _unitAnimFrame = frame;
+        if (PixelArtLibrary.IsLoaded)
+        {
+            QueueRedraw();
+        }
+    }
+    private int _bodyFontSize = 12;
+    private int _costFontSize = 12;
+    private readonly int _hotkeyFontSize = 11;
+    private readonly int _badgeFontSize = 10;
+    private float _titleBaseline;
+    private float _bodyBaseline;
+    private float _costBaseline;
+    private float _hotkeyBaseline;
+    private float _badgeBaseline;
+    private Rect2 _hotkeyBadgeLocal;
+    private Rect2 _badgeLocal;
+
+    public Rect2 UnitThumbLocalRect { get; private set; }
+    public Rect2 BuildingThumbLocalRect { get; private set; }
+    public Rect2 TitleLineLocalRect { get; private set; }
+    public Rect2 BodyLineLocalRect { get; private set; }
+    public Rect2 CostLineLocalRect { get; private set; }
+
+    public Rect2 UnitThumbGlobalRect => new(GlobalPosition + UnitThumbLocalRect.Position, UnitThumbLocalRect.Size);
+    public Rect2 BuildingThumbGlobalRect => new(GlobalPosition + BuildingThumbLocalRect.Position, BuildingThumbLocalRect.Size);
+    public Rect2 TitleLineGlobalRect => new(GlobalPosition + TitleLineLocalRect.Position, TitleLineLocalRect.Size);
+    public Rect2 BodyLineGlobalRect => new(GlobalPosition + BodyLineLocalRect.Position, BodyLineLocalRect.Size);
+    public Rect2 CostLineGlobalRect => new(GlobalPosition + CostLineLocalRect.Position, CostLineLocalRect.Size);
+
+    public string TitleText => _title;
+    public string SubtitleText => _bodyText;
+    public string CostText => _costText;
+    public int AppliedTitleFontSize => _titleFontSize;
+    public int AppliedBodyFontSize => _bodyFontSize;
+    public int AppliedCostFontSize => _costFontSize;
+    public int HotkeyFontSize => _hotkeyFontSize;
+    public int BadgeFontSize => _badgeFontSize;
+    public bool UnitThumbDrawn { get; private set; }
+    public bool BuildingThumbDrawn { get; private set; }
+    public bool TextDrawn { get; private set; }
+
+    public void Configure(
+        GameData data,
+        SliceConfig effectiveSlice,
+        string buildingId,
+        string hotkeyLabel,
+        string badge,
+        string style,
+        Font font,
+        Color accent,
+        int goldCost,
+        int lumberCost)
+    {
+        _font = font;
+        _buildingId = buildingId;
+        _hotkeyLabel = hotkeyLabel;
+        _badge = badge;
+        _style = style;
+        _accent = accent;
+        _definition = data.GetBuilding(buildingId);
+        _title = ZhHans.Simplify(_definition.Name);
+        _unit = _definition.SpawnUnitId is string unitId ? data.GetUnit(unitId) : null;
+        _intervalSeconds = _unit is not null
+            ? CardHudLayout.SpawnIntervalSeconds(effectiveSlice, _definition, _unit)
+            : 0;
+        _chainDepth = ComputeDepth(data, _definition);
+        _costText = CardHudLayout.CostText(goldCost, lumberCost);
+        _costGold = goldCost;
+        MouseFilter = MouseFilterEnum.Ignore;
+        CustomMinimumSize = Vector2.Zero;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        RecomputeLayout();
+        QueueRedraw();
+    }
+
+    public void SetVisualState(bool dimmed, UiKit.ActionButtonTone tone, int goldCost, int lumberCost)
+    {
+        var cost = CardHudLayout.CostText(goldCost, lumberCost);
+        var changed = _dimmed != dimmed || _tone != tone || _costText != cost;
+        if (!changed)
+        {
+            return;
+        }
+
+        _dimmed = dimmed;
+        _tone = tone;
+        _costText = cost;
+        _costGold = goldCost;
+        RecomputeLayout();
+        QueueRedraw();
+    }
+
+    private static int ComputeDepth(GameData data, BuildingDefinition definition)
+    {
+        var depth = 0;
+        var current = definition.PreviousBuildingId;
+        var guard = 0;
+        while (current is not null &&
+               data.Buildings.TryGetValue(current, out var parent) &&
+               guard++ < 16)
+        {
+            depth++;
+            current = parent.PreviousBuildingId;
+        }
+
+        return depth;
+    }
+
+    private string BuildBodyText(bool tall)
+    {
+        if (_unit is not null)
+        {
+            return ZhHans.Simplify($"{_unit.Name}·{_intervalSeconds:0.#}秒");
+        }
+
+        return tall
+            ? CardHudLayout.FunctionalBodyTag(_buildingId)
+            : ZhHans.Simplify($"{CardHudLayout.FunctionalTag(_buildingId)}·{_costGold}金");
+    }
+
+    private void RecomputeLayout()
+    {
+        if (_font is null)
+        {
+            return;
+        }
+
+        var width = Size.X > 10f ? Size.X : 217f;
+        var tall = CardHudLayout.IsTall(_style);
+        _bodyText = BuildBodyText(tall);
+
+        if (!tall)
+        {
+            UnitThumbLocalRect = new Rect2(
+                CardHudLayout.CompactIconMarginX,
+                CardHudLayout.CompactIconMarginY,
+                CardHudLayout.CompactIconSize,
+                CardHudLayout.CompactIconSize);
+            BuildingThumbLocalRect = new Rect2(
+                width - CardHudLayout.CompactIconMarginX - CardHudLayout.CompactIconSize,
+                CardHudLayout.CompactIconMarginY,
+                CardHudLayout.CompactIconSize,
+                CardHudLayout.CompactIconSize);
+            var textX = UnitThumbLocalRect.End.X + CardHudLayout.CompactTextGap;
+            var textW = BuildingThumbLocalRect.Position.X - CardHudLayout.CompactTextGap - textX;
+            _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 14, floor: 12, textW);
+            _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
+            var h1 = _font.GetHeight(_titleFontSize);
+            var h2 = _font.GetHeight(_bodyFontSize);
+            const float lineGap = 1.5f;
+            var top = 4f + Math.Max(0f, (46f - (h1 + h2 + lineGap)) * 0.5f);
+            TitleLineLocalRect = new Rect2(textX, top, textW, h1);
+            BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
+            CostLineLocalRect = new Rect2(textX, BodyLineLocalRect.End.Y, 0f, 0f);
+            _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
+            _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
+        }
+        else
+        {
+            UnitThumbLocalRect = new Rect2(
+                CardHudLayout.TallIconMarginX,
+                CardHudLayout.TallIconMarginY,
+                CardHudLayout.TallIconSize,
+                CardHudLayout.TallIconSize);
+            BuildingThumbLocalRect = new Rect2(
+                width - CardHudLayout.TallIconMarginX - CardHudLayout.TallIconSize,
+                CardHudLayout.TallIconMarginY,
+                CardHudLayout.TallIconSize,
+                CardHudLayout.TallIconSize);
+            var textX = UnitThumbLocalRect.End.X + CardHudLayout.TallTextGap;
+            var textW = BuildingThumbLocalRect.Position.X - CardHudLayout.TallTextGap - textX;
+            _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 15, floor: 12, textW);
+            _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
+            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, textW);
+            var h1 = _font.GetHeight(_titleFontSize);
+            var h2 = _font.GetHeight(_bodyFontSize);
+            var h3 = _font.GetHeight(_costFontSize);
+            const float lineGap = 2f;
+            var top = 9f + Math.Max(0f, (62f - (h1 + h2 + h3 + lineGap * 2f)) * 0.5f);
+            TitleLineLocalRect = new Rect2(textX, top, textW, h1);
+            BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
+            CostLineLocalRect = new Rect2(textX, top + h1 + lineGap + h2 + lineGap, textW, h3);
+            _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
+            _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
+            _costBaseline = CostLineLocalRect.Position.Y + _font.GetAscent(_costFontSize);
+        }
+
+        var hotkeyW = CardHudLayout.StringWidth(_font, _hotkeyLabel, _hotkeyFontSize);
+        var hotkeyBadgeW = Math.Max(16f, hotkeyW + 6f);
+        _hotkeyBadgeLocal = new Rect2(3f, 3f, hotkeyBadgeW, 15f);
+        _hotkeyBaseline = _hotkeyBadgeLocal.Position.Y + (_hotkeyBadgeLocal.Size.Y + _font.GetAscent(_hotkeyFontSize) - _font.GetDescent(_hotkeyFontSize)) * 0.5f;
+
+        var badgeW = Math.Max(15f, CardHudLayout.StringWidth(_font, _badge, _badgeFontSize) + 5f);
+        _badgeLocal = new Rect2(BuildingThumbLocalRect.End.X - badgeW - 1f, 3f, badgeW, 15f);
+        _badgeBaseline = _badgeLocal.Position.Y + (_badgeLocal.Size.Y + _font.GetAscent(_badgeFontSize) - _font.GetDescent(_badgeFontSize)) * 0.5f;
+    }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationResized && _font is not null)
+        {
+            RecomputeLayout();
+        }
+    }
+
+    public override void _Draw()
+    {
+        UnitThumbDrawn = false;
+        BuildingThumbDrawn = false;
+        TextDrawn = false;
+        if (_font is null || Size.X <= 1f || Size.Y <= 1f)
+        {
+            return;
+        }
+
+        RecomputeLayout();
+
+        var tall = CardHudLayout.IsTall(_style);
+        var cardRect = new Rect2(0f, 0f, Size.X, Size.Y);
+        var accent = _dimmed ? new Color(_accent.R, _accent.G, _accent.B, 0.55f) : _accent;
+        var hovered = GetParent() is Godot.Button parentButton && parentButton.IsHovered();
+        var borderColor = _tone switch
+        {
+            UiKit.ActionButtonTone.Pending => Color.FromHtml("#aee4ff"),
+            UiKit.ActionButtonTone.RecommendedReady => Gold,
+            _ => hovered && !_dimmed ? accent.Lightened(0.35f) : accent,
+        };
+        var bg = _dimmed ? CardBgDimmed : hovered ? CardBgHover : CardBg;
+        DrawRoundedBox(cardRect, bg, borderColor, _dimmed ? 1f : hovered ? 2.5f : 1.8f, tall ? 8 : 7);
+
+        DrawRect(new Rect2(8f, Size.Y - 3f, Size.X - 16f, 2f), new Color(accent.R, accent.G, accent.B, _dimmed ? 0.25f : 0.55f));
+
+        DrawThumbFrame(UnitThumbLocalRect, accent);
+        var iconSize = (int)MathF.Round(UnitThumbLocalRect.Size.X);
+        var unitTex = PixelArtLibrary.IsLoaded
+            ? PixelArtLibrary.GetCardUnitTexture(_buildingId, _unit?.Id, UnitAnimFrame, iconSize)
+            : PixelArtLibrary.GetCardUnitFrame(_buildingId, _unit?.Id, UnitAnimFrame);
+        if (unitTex is not null)
+        {
+            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.72f, 0.74f, 0.78f, 0.9f) : Colors.White);
+        }
+        else
+        {
+            DrawUnitPortrait(UnitThumbLocalRect.Grow(-2f));
+        }
+
+        UnitThumbDrawn = true;
+
+        DrawThumbFrame(BuildingThumbLocalRect, accent);
+        var bIconSize = (int)MathF.Round(BuildingThumbLocalRect.Size.X);
+        var buildingTex = PixelArtLibrary.GetCardBuildingTexture(_buildingId, bIconSize) ??
+            PixelArtLibrary.GetBuildingTexture(_buildingId);
+        if (buildingTex is not null)
+        {
+            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.72f, 0.74f, 0.78f, 0.9f) : Colors.White);
+        }
+        else
+        {
+            DrawBuildingPortrait(BuildingThumbLocalRect.Grow(-2f));
+        }
+
+        BuildingThumbDrawn = true;
+
+        DrawString(
+            _font,
+            new Vector2(TitleLineLocalRect.Position.X, _titleBaseline),
+            _title,
+            HorizontalAlignment.Left,
+            TitleLineLocalRect.Size.X,
+            _titleFontSize,
+            _dimmed ? TextDimmed : TextBright);
+
+        DrawString(
+            _font,
+            new Vector2(BodyLineLocalRect.Position.X, _bodyBaseline),
+            _bodyText,
+            HorizontalAlignment.Left,
+            BodyLineLocalRect.Size.X,
+            _bodyFontSize,
+            _dimmed ? TextDimmed : TextSoft);
+
+        if (tall)
+        {
+            DrawString(
+                _font,
+                new Vector2(CostLineLocalRect.Position.X, _costBaseline),
+                _costText,
+                HorizontalAlignment.Left,
+                CostLineLocalRect.Size.X,
+                _costFontSize,
+                _dimmed ? CostGoldDimmed : CostGold);
+        }
+
+        DrawRoundedBox(_hotkeyBadgeLocal, _dimmed ? HotkeyBgDimmed : HotkeyBg, new Color(0, 0, 0, 0), 0f, 3);
+        DrawString(
+            _font,
+            new Vector2(_hotkeyBadgeLocal.Position.X, _hotkeyBaseline),
+            _hotkeyLabel,
+            HorizontalAlignment.Center,
+            _hotkeyBadgeLocal.Size.X,
+            _hotkeyFontSize,
+            HotkeyInk);
+
+        DrawRoundedBox(_badgeLocal, Color.FromHtml("#1d2f40"), accent, 1f, 3);
+        DrawString(
+            _font,
+            new Vector2(_badgeLocal.Position.X, _badgeBaseline),
+            _badge,
+            HorizontalAlignment.Center,
+            _badgeLocal.Size.X,
+            _badgeFontSize,
+            _dimmed ? TextDimmed : accent.Lightened(0.25f));
+
+        TextDrawn = true;
+    }
+
+    private static void DrawRoundedBoxOn(CanvasItem item, Rect2 rect, Color fill, Color border, float borderWidth, int radius)
+    {
+        var box = new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = border,
+            BorderWidthLeft = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
+            BorderWidthRight = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
+            BorderWidthTop = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
+            BorderWidthBottom = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
+            CornerRadiusTopLeft = radius,
+            CornerRadiusTopRight = radius,
+            CornerRadiusBottomLeft = radius,
+            CornerRadiusBottomRight = radius,
+        };
+        item.DrawStyleBox(box, rect);
+    }
+
+    private void DrawRoundedBox(Rect2 rect, Color fill, Color border, float borderWidth, int radius) =>
+        DrawRoundedBoxOn(this, rect, fill, border, borderWidth, radius);
+
+    private void DrawThumbFrame(Rect2 rect, Color accent)
+    {
+        // Transparent backing: icons sit directly on the card background, with
+        // only a faint 1px divider outline so left/right slots read clearly.
+        DrawRect(rect, new Color(accent.R, accent.G, accent.B, _dimmed ? 0.2f : 0.32f), false, 1f);
+    }
+
+    private Color C(Color color)
+    {
+        if (!_dimmed)
+        {
+            return color;
+        }
+
+        var gray = (color.R + color.G + color.B) / 3f * 0.58f;
+        return new Color(gray, gray * 1.02f, gray * 1.08f, color.A);
+    }
+
+    private void DrawUnitPortrait(Rect2 inner)
+    {
+        var scale = inner.Size.X / 32f;
+        Vector2 P(float x, float y) => inner.Position + new Vector2(x * scale, y * scale);
+        Vector2[] Poly(params float[] xy)
+        {
+            var pts = new Vector2[xy.Length / 2];
+            for (var i = 0; i < pts.Length; i++)
+            {
+                pts[i] = P(xy[i * 2], xy[i * 2 + 1]);
+            }
+
+            return pts;
+        }
+
+        Rect2 R(float x, float y, float w, float h) => new(P(x, y), new Vector2(w * scale, h * scale));
+        void Seg(float x1, float y1, float x2, float y2, Color color, float width) =>
+            DrawLine(P(x1, y1), P(x2, y2), C(color), Math.Max(1f, width * scale), true);
+        void Ring(Vector2 center, float radius, Color color, float width) =>
+            DrawArc(center, radius * scale, 0f, Mathf.Tau, 28, C(color), Math.Max(1f, width * scale), true);
+
+        DrawRect(R(1, 1, 30, 18), C(new Color(_accent.R, _accent.G, _accent.B, 0.12f)));
+        DrawRect(R(1, 26, 30, 5), C(new Color("#0a121a")));
+        DrawCircle(P(16, 27), 9 * scale, C(new Color(0f, 0f, 0f, 0.35f)));
+
+        if (_unit is null)
+        {
+            DrawFunctionalEmblem(P, R);
+            return;
+        }
+
+        var unit = _unit;
+        var simpleName = ZhHans.Simplify(unit.Name);
+        var isCaster = unit.PrimaryAttack.Type is AttackType.Magic or AttackType.Chaos;
+        var isSiege = unit.IsMechanical || unit.PrimaryAttack.Type == AttackType.Siege || simpleName.Contains("炮") || simpleName.Contains("砲");
+        var isGun = simpleName.Contains("枪") || simpleName.Contains("炮") || simpleName.Contains("砲");
+
+        if (unit.IsFlying)
+        {
+            DrawColoredPolygon(Poly(4, 22, 1, 8, 8, 3, 13, 15), C(new Color("#e6c98c")));
+            DrawColoredPolygon(Poly(28, 22, 31, 8, 24, 3, 19, 15), C(new Color("#e6c98c")));
+            DrawColoredPolygon(Poly(6, 20, 4, 10, 10, 7, 12, 15), C(new Color("#c49a58")));
+            DrawCircle(P(16, 20), 5.5f * scale, C(new Color("#f0dcc0")));
+            DrawCircle(P(16, 13), 3.6f * scale, C(new Color("#f7e9d0")));
+            DrawColoredPolygon(Poly(14.5f, 14, 17.5f, 14, 16, 17.5f), C(Gold));
+            Seg(20, 18, 28, 8, new Color("#b8c9d8"), 1.8f);
+            DrawColoredPolygon(Poly(27, 9, 30, 5, 29, 10), C(Color.FromHtml("#d9f0ff")));
+            Ring(P(16, 10), 6.5f, Gold, 1.2f);
+            return;
+        }
+
+        if (isSiege)
+        {
+            DrawRect(R(6, 19, 20, 7), C(new Color("#6f8394")));
+            DrawRect(R(6, 19, 20, 2), C(new Color("#9eb3c4")));
+            foreach (var wx in new[] { 10f, 22f })
+            {
+                DrawCircle(P(wx, 26), 4.2f * scale, C(new Color("#24313d")));
+                DrawArc(P(wx, 26), 4.2f * scale, 0f, Mathf.Tau, 20, C(new Color("#8ea3b6")), 1.4f * scale, true);
+                DrawCircle(P(wx, 26), 1.4f * scale, C(new Color("#9eb3c4")));
+            }
+
+            Seg(13, 20, 27, 11, new Color("#aebfce"), 5f);
+            Seg(14, 18.5f, 26, 10, new Color("#dce7f0"), 1.6f);
+            DrawRect(R(24, 8, 4, 5), C(StoneDark));
+            DrawCircle(P(28, 10), 2f * scale, C(_accent.Lightened(0.3f)));
+            return;
+        }
+
+        if (isCaster)
+        {
+            var robe = _accent.Darkened(0.2f);
+            DrawColoredPolygon(Poly(8, 28, 11, 17, 21, 17, 24, 28), C(robe));
+            DrawColoredPolygon(Poly(14, 17, 18, 17, 19, 28, 13, 28), C(_accent.Lightened(0.15f)));
+            DrawCircle(P(16, 12), 3.8f * scale, C(Skin));
+            DrawColoredPolygon(Poly(9, 10.5f, 16, 2.5f, 23, 10.5f), C(robe.Lightened(0.1f)));
+            DrawRect(R(8, 10, 16, 2.2f), C(robe.Darkened(0.2f)));
+            Seg(25, 9, 25, 28, new Color("#b08957"), 1.8f);
+            DrawCircle(P(25, 7.5f), 3.2f * scale, C(new Color(_accent.R, _accent.G, _accent.B, 0.3f)));
+            DrawCircle(P(25, 7.5f), 2f * scale, C(Gold.Lightened(0.15f)));
+            if (unit.IsLegendary)
+            {
+                Ring(P(16, 8), 9f, Gold, 1.4f);
+            }
+
+            return;
+        }
+
+        if (unit.PrimaryAttack.Type == AttackType.Pierce)
+        {
+            if (isGun)
+            {
+                DrawRect(R(10, 17, 12, 11), C(new Color("#4b6a68")));
+                DrawRect(R(8, 16, 5, 5), C(StoneDark));
+                DrawRect(R(19, 16, 5, 5), C(StoneDark));
+                DrawCircle(P(16, 11.5f), 3.8f * scale, C(Skin));
+                DrawRect(R(10.5f, 7, 11, 3.5f), C(new Color("#54748c")));
+                DrawRect(R(10, 10, 12, 1.6f), C(new Color("#334a5e")));
+                Seg(12, 22, 19, 19, new Color("#9c6b43"), 3f);
+                Seg(18, 19.5f, 28, 15.5f, new Color("#cbd8e4"), 2.4f);
+            }
+            else
+            {
+                DrawColoredPolygon(Poly(9, 28, 11, 17, 21, 17, 23, 28), C(new Color("#3f8d74")));
+                DrawCircle(P(16, 11), 3.8f * scale, C(Skin));
+                DrawColoredPolygon(Poly(11, 11, 12, 5, 19, 4, 21, 11, 18, 8, 13, 8), C(new Color("#e3c270")));
+                DrawColoredPolygon(Poly(11, 10, 8, 9, 10.5f, 13), C(Skin));
+                DrawRect(R(10, 20, 12, 2), C(new Color("#d8b25c")));
+                var bowPoints = new Vector2[13];
+                for (var i = 0; i < bowPoints.Length; i++)
+                {
+                    var t = i / 12f;
+                    var angle = Mathf.Lerp(-1.2f, 1.2f, t);
+                    bowPoints[i] = P(21f + Mathf.Cos(angle) * 7f, 17f + Mathf.Sin(angle) * 11f);
+                }
+
+                DrawPolyline(bowPoints, C(new Color("#c99a5b")), Math.Max(1.5f, 2f * scale), true);
+                Seg(23.5f, 7.5f, 23.5f, 26.5f, new Color("#e6eef4"), 0.9f);
+                Seg(12, 17, 28, 17, new Color("#d9c39a"), 1.3f);
+                DrawColoredPolygon(Poly(28, 17, 25, 15.5f, 25, 18.5f), C(new Color("#eef7ff")));
+            }
+
+            if (unit.IsLegendary)
+            {
+                DrawColoredPolygon(Poly(12, 5, 13, 1.5f, 16, 4, 19, 1.5f, 20, 5), C(Gold));
+            }
+
+            return;
+        }
+
+        if (unit.PrimaryAttack.Type == AttackType.Hero || unit.IsLegendary)
+        {
+            DrawRect(R(6, 16, 7, 6), C(Gold.Darkened(0.1f)));
+            DrawRect(R(19, 16, 7, 6), C(Gold.Darkened(0.1f)));
+            DrawRect(R(11, 17, 10, 11), C(StoneLight));
+            DrawRect(R(13, 4, 6, 4), C(_accent));
+            DrawRect(R(12, 6, 8, 10), C(StoneLight));
+            DrawRect(R(13, 10, 6, 2), C(new Color("#182430")));
+            DrawRect(R(3, 17, 8, 11), C(_accent));
+            DrawRect(R(6, 19, 2, 7), C(Gold));
+            Seg(25, 12, 28, 27, new Color("#e3edf5"), 2.4f);
+            Seg(23, 16, 27, 15, C(Gold), 1.8f);
+            return;
+        }
+
+        var tabard = _accent.Darkened(0.12f);
+        DrawRect(R(7, 16, 5, 5), C(StoneLight));
+        DrawRect(R(20, 16, 5, 5), C(StoneLight));
+        DrawRect(R(10, 17, 12, 11), C(tabard));
+        DrawRect(R(10, 23, 12, 2), C(new Color("#2b2220")));
+        DrawCircle(P(16, 11), 3.8f * scale, C(Skin));
+        DrawColoredPolygon(Poly(11.5f, 11, 12, 6, 20, 6, 20.5f, 11), C(StoneLight));
+        DrawRect(R(15.2f, 9, 1.6f, 5), C(StoneDark));
+        DrawCircle(P(7, 21), 4.5f * scale, C(StoneDark));
+        DrawCircle(P(7, 21), 3.2f * scale, C(tabard.Lightened(0.2f)));
+        Seg(25, 12, 27.5f, 27, new Color("#e3edf5"), 2.2f);
+        Seg(22.5f, 16, 26.5f, 15, C(Gold), 1.8f);
+    }
+
+    private void DrawFunctionalEmblem(Func<float, float, Vector2> p, Func<float, float, float, float, Rect2> r)
+    {
+        var glow = new Color(Gold.R, Gold.G, Gold.B, _dimmed ? 0.35f : 0.95f);
+        switch (_buildingId)
+        {
+            case "h008":
+                // Crossbow / tower shot emblem.
+                DrawArc(p(16, 16), 9f, 0f, Mathf.Tau, 28, C(glow), 1.6f, true);
+                DrawArc(p(16, 16), 4.5f, 0f, Mathf.Tau, 20, C(glow), 1.3f, true);
+                DrawLine(p(7, 24), p(23, 8), C(glow), 2.2f, true);
+                DrawColoredPolygon(new[] { p(24, 7), p(17, 8), p(22, 13) }, C(glow));
+                break;
+            case "h010":
+                // Rally horn with sound waves.
+                DrawColoredPolygon(new[] { p(5, 17), p(17, 9), p(17, 23), p(5, 20) }, C(glow));
+                DrawRect(r(5, 16, 5, 5), C(glow));
+                DrawArc(p(17, 16), 6f, -0.9f, 0.9f, 12, C(glow), 1.6f, true);
+                DrawArc(p(17, 16), 10.5f, -0.9f, 0.9f, 14, C(glow), 1.5f, true);
+                break;
+            case "h001":
+                // Cannon barrel and bursting shell.
+                DrawLine(p(6, 22), p(20, 11), C(StoneLight), 6f, true);
+                DrawLine(p(7, 21), p(19, 12), C(new Color("#d4e2ee")), 2f, true);
+                for (var i = 0; i < 6; i++)
+                {
+                    var a = i * Mathf.Tau / 6f;
+                    DrawLine(
+                        p(24 + Mathf.Cos(a) * 2.5f, 9 + Mathf.Sin(a) * 2.5f),
+                        p(24 + Mathf.Cos(a) * 5.5f, 9 + Mathf.Sin(a) * 5.5f),
+                        C(new Color("#ff9a4a")),
+                        1.8f,
+                        true);
+                }
+
+                DrawCircle(p(24, 9), 2.6f, C(Gold));
+                break;
+            case "h005":
+                for (var i = 0; i < 8; i++)
+                {
+                    var a = i * Mathf.Pi / 4f;
+                    DrawLine(
+                        p(16 + Mathf.Cos(a) * 5f, 16 + Mathf.Sin(a) * 5f),
+                        p(16 + Mathf.Cos(a) * 12f, 16 + Mathf.Sin(a) * 12f),
+                        C(glow),
+                        1.8f,
+                        true);
+                }
+
+                DrawCircle(p(16, 16), 5.5f, C(glow));
+                DrawCircle(p(16, 16), 3f, C(Color.FromHtml("#fff8dc")));
+                break;
+            case "h00Z":
+                DrawArc(p(16, 16), 9f, 0f, Mathf.Tau, 28, C(new Color("#e58ad8")), 2f, true);
+                DrawArc(p(16, 16), 5f, 0f, Mathf.Tau, 24, C(new Color("#c58cff")), 1.6f, true);
+                for (var i = 0; i < 4; i++)
+                {
+                    var a = i * Mathf.Pi * 0.5f + 0.4f;
+                    DrawCircle(p(16 + Mathf.Cos(a) * 9f, 16 + Mathf.Sin(a) * 9f), 1.8f, C(Gold));
+                }
+
+                DrawCircle(p(16, 16), 2.5f, C(Color.FromHtml("#f5d6ff")));
+                break;
+            default:
+                DrawColoredPolygon(new[] { p(3, 14), p(12, 10), p(12, 14), p(5, 19) }, C(new Color("#f0d48a")));
+                DrawColoredPolygon(new[] { p(29, 14), p(20, 10), p(20, 14), p(27, 19) }, C(new Color("#f0d48a")));
+                DrawRect(r(13.5f, 6, 5, 19), C(glow));
+                DrawRect(r(9, 11, 14, 5), C(glow));
+                DrawCircle(p(16, 15), 12f, C(new Color(Gold.R, Gold.G, Gold.B, 0.14f)));
+                DrawArc(p(16, 15), 12f, 0f, Mathf.Tau, 32, C(glow), 1.3f, true);
+                break;
+        }
+    }
+
+    private void DrawBuildingPortrait(Rect2 inner)
+    {
+        var scale = inner.Size.X / 32f;
+        Vector2 P(float x, float y) => inner.Position + new Vector2(x * scale, y * scale);
+        Vector2[] Poly(params float[] xy)
+        {
+            var pts = new Vector2[xy.Length / 2];
+            for (var i = 0; i < pts.Length; i++)
+            {
+                pts[i] = P(xy[i * 2], xy[i * 2 + 1]);
+            }
+
+            return pts;
+        }
+
+        Rect2 R(float x, float y, float w, float h) => new(P(x, y), new Vector2(w * scale, h * scale));
+        var roof = _accent.Darkened(0.22f);
+        var roofLight = _accent.Lightened(0.08f);
+
+        DrawRect(R(1, 1, 30, 30), C(new Color(_accent.R, _accent.G, _accent.B, 0.1f)));
+        DrawCircle(P(16, 17), 12f * scale, C(new Color(_accent.R, _accent.G, _accent.B, 0.14f)));
+        DrawRect(R(2, 27, 28, 4), C(StoneShadow));
+        DrawRect(R(3, 26.5f, 26, 1.5f), C(StoneDark));
+
+        var unitType = _unit?.PrimaryAttack.Type;
+        var isMageTower = unitType is AttackType.Magic or AttackType.Chaos || _buildingId is "h005" or "h00Z";
+        var isFactory = _definition.Kind == "oC" || unitType == AttackType.Siege;
+        var isTower = _definition.Kind == "VC";
+
+        if (isTower)
+        {
+            DrawRect(R(9, 12, 14, 15), C(StoneLight));
+            DrawRect(R(18, 12, 5, 15), C(StoneDark));
+            for (var i = 0; i < 4; i++)
+            {
+                DrawRect(R(8 + i * 4.2f, 8.5f, 3f, 4f), C(StoneLight));
+            }
+
+            DrawRect(R(14.5f, 16, 3, 6), C(new Color("#14202c")));
+            DrawLine(P(16, 8), P(16, 3), C(StoneLight), 1.2f, true);
+            DrawColoredPolygon(Poly(16, 3, 21, 4, 16, 5.5f), C(roof.Lightened(0.2f)));
+            return;
+        }
+
+        if (isFactory)
+        {
+            DrawRect(R(5, 17, 22, 10), C(StoneDark));
+            DrawRect(R(5, 17, 19, 10), C(StoneLight));
+            DrawColoredPolygon(Poly(4, 17, 10, 11, 10, 17, 17, 11, 17, 17, 24, 11, 28, 17), C(roof));
+            DrawRect(R(22, 7, 3, 7), C(StoneDark));
+            DrawRect(R(12, 20, 7, 7), C(new Color("#14202c")));
+            DrawCircle(P(8, 22), 2.5f * scale, C(Gold.Darkened(0.15f)));
+            return;
+        }
+
+        if (isMageTower)
+        {
+            if (_chainDepth >= 1)
+            {
+                DrawRect(R(5, 18, 6, 9), C(StoneDark));
+                DrawColoredPolygon(Poly(4, 18, 8, 12, 12, 18), C(roof));
+            }
+
+            DrawRect(R(11, 12, 10, 15), C(StoneLight));
+            DrawRect(R(18, 12, 3, 15), C(StoneDark));
+            DrawColoredPolygon(Poly(8, 13, 16, 3, 24, 13), C(roofLight));
+            DrawCircle(P(16, 18), 2.5f * scale, C(new Color("#ffe3a1")));
+            DrawRect(R(14, 23, 4, 4), C(new Color("#14202c")));
+            DrawCircle(P(16, 3), 1.8f * scale, C(Gold));
+            if (_chainDepth >= 2 || _definition.IsLegendary)
+            {
+                DrawColoredPolygon(Poly(11, 8, 12, 4.5f, 14, 7, 16, 4, 18, 7, 20, 4.5f, 21, 8), C(new Color(Gold.R, Gold.G, Gold.B, 0.85f)));
+            }
+
+            return;
+        }
+
+        if (_chainDepth >= 1)
+        {
+            DrawRect(R(4, 19, 6, 8), C(StoneDark));
+            DrawColoredPolygon(Poly(3, 19, 7, 14, 11, 19), C(roof.Darkened(0.12f)));
+        }
+
+        DrawRect(R(8, 16, 17, 11), C(StoneLight));
+        DrawRect(R(20, 16, 5, 11), C(StoneDark));
+        DrawColoredPolygon(Poly(5, 16.5f, 16.5f, 8, 28, 16.5f), C(roofLight));
+        DrawPolyline(Poly(5, 16.5f, 16.5f, 8, 28, 16.5f), C(roof), Math.Max(1.2f, 1.6f * scale), true);
+        DrawRect(R(13.5f, 21, 5, 6), C(new Color("#14202c")));
+        DrawRect(R(11, 18.5f, 3, 2), C(new Color("#ffe3a1")));
+        DrawRect(R(20, 18.5f, 3, 2), C(new Color("#ffe3a1")));
+
+        if (_chainDepth >= 2 || _definition.IsLegendary)
+        {
+            DrawCircle(P(16.5f, 8.5f), 3.2f * scale, C(Gold));
+        }
+
+        DrawLine(P(16.5f, 8), P(16.5f, 3), C(StoneLight), 1.3f, true);
+        DrawColoredPolygon(Poly(16.5f, 3, 22, 4.2f, 16.5f, 5.5f), C(Gold));
+    }
+}

@@ -84,6 +84,34 @@ public static class UiKit
         };
     }
 
+    public static void ApplyButtonIcon(Button button, string iconKey, int sizePx = 28, int leftMargin = 28)
+    {
+        var tex = PixelArtLibrary.GetUiIconThumb(iconKey, sizePx);
+        if (tex is null)
+        {
+            return;
+        }
+
+        button.Icon = tex;
+        button.IconAlignment = HorizontalAlignment.Left;
+        button.Alignment = HorizontalAlignment.Left;
+        button.ExpandIcon = false;
+        button.AddThemeConstantOverride("h_separation", 10);
+
+        // Adjust only ContentMarginLeft on a duplicate stylebox so shared styles
+        // stay untouched and colors/borders/disabled states remain identical.
+        foreach (var sbName in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" })
+        {
+            var sb = button.GetThemeStylebox(sbName);
+            if (sb is StyleBoxFlat flat)
+            {
+                var copy = (StyleBoxFlat)flat.Duplicate();
+                copy.ContentMarginLeft = leftMargin;
+                button.AddThemeStyleboxOverride(sbName, copy);
+            }
+        }
+    }
+
     public static Button CreateButton(string name, string text, int fontSize, bool accent)
     {
         var button = new Button

@@ -204,6 +204,7 @@ public partial class DisplaySettingsPanel : Control
         content.AddChild(modeRow);
         var modeGroup = new ButtonGroup();
         WindowedButton = CreateToggleButton("WindowedButton", "窗口", UiPalette.Blue, modeGroup);
+        UiKit.ApplyButtonIcon(WindowedButton, "opt_window", 28);
         WindowedButton.Pressed += () =>
         {
             _pendingFullscreen = false;
@@ -212,6 +213,7 @@ public partial class DisplaySettingsPanel : Control
         };
         modeRow.AddChild(WindowedButton);
         FullscreenButton = CreateToggleButton("FullscreenButton", "全屏", UiPalette.Accent, modeGroup);
+        UiKit.ApplyButtonIcon(FullscreenButton, "opt_fullscreen", 28);
         FullscreenButton.Pressed += () =>
         {
             _pendingFullscreen = true;
@@ -226,12 +228,15 @@ public partial class DisplaySettingsPanel : Control
         content.AddChild(resolutionRow);
         var resolutionGroup = new ButtonGroup();
         Resolution1280Button = CreateToggleButton("Resolution1280Button", "1280 × 720（最低）", UiPalette.Blue, resolutionGroup);
+        UiKit.ApplyButtonIcon(Resolution1280Button, "opt_resolution", 28);
         Resolution1280Button.Pressed += () => SelectPendingResolution(1280, 720);
         resolutionRow.AddChild(Resolution1280Button);
         Resolution1600Button = CreateToggleButton("Resolution1600Button", "1600 × 900", UiPalette.Blue, resolutionGroup);
+        UiKit.ApplyButtonIcon(Resolution1600Button, "opt_resolution", 28);
         Resolution1600Button.Pressed += () => SelectPendingResolution(1600, 900);
         resolutionRow.AddChild(Resolution1600Button);
         Resolution1920Button = CreateToggleButton("Resolution1920Button", "1920 × 1080", UiPalette.Blue, resolutionGroup);
+        UiKit.ApplyButtonIcon(Resolution1920Button, "opt_resolution", 28);
         Resolution1920Button.Pressed += () => SelectPendingResolution(1920, 1080);
         resolutionRow.AddChild(Resolution1920Button);
 
@@ -250,12 +255,14 @@ public partial class DisplaySettingsPanel : Control
         content.AddChild(actions);
 
         ApplyButton = UiKit.CreateButton("ApplyButton", "应用并保存", 27, accent: true);
+        UiKit.ApplyButtonIcon(ApplyButton, "opt_apply", 30);
         ApplyButton.CustomMinimumSize = new Vector2(0, 64);
         ApplyButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         ApplyButton.Pressed += ApplyAndSave;
         actions.AddChild(ApplyButton);
 
         BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 26, accent: false);
+        UiKit.ApplyButtonIcon(BackButton, "icon_back", 30);
         BackButton.CustomMinimumSize = new Vector2(0, 64);
         BackButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         BackButton.Pressed += () => EmitSignal(SignalName.BackRequested);
