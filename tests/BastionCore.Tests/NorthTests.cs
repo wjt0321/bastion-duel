@@ -879,6 +879,28 @@ public class NorthTests
     }
 
     [Fact]
+    public void FrozenMushroom_HalvesTheStunOnceForResistantAirUnits()
+    {
+        var sim = NewSim();
+        PlaceCompleted(sim, "h047", 400, 190);
+        var dragon = AddUnit(
+            sim,
+            Rich,
+            "n02M",
+            FactionId.Enemy,
+            1200,
+            instanceId: 9121,
+            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
+        Assert.Equal(0.5, dragon.Definition.Abilities.NegativeStatusResistance!.DurationFactor, 6);
+
+        sim.Step();
+
+        // 5s = 125 ticks, halved once by A07B. Feeding an already scaled
+        // duration into ApplyStun used to halve it a second time (32 ticks).
+        Assert.Equal(63, dragon.StunTicksRemaining);
+    }
+
+    [Fact]
     public void FrostLauncher_FreezesEnemyBuildingAndPausesProduction()
     {
         var sim = NewSim();
@@ -1007,5 +1029,45 @@ public class NorthTests
         Assert.Equal(3, lifeSim.NorthFrostOrbs.Count);
         SimHarness.StepTicks(lifeSim, 800);
         Assert.Empty(lifeSim.NorthFrostOrbs);
+    }
+
+    [Fact]
+    public void AbsoluteZeroLauncher_HalvesStunOnceForResistantUnits()
+    {
+        // Air: 8s = 200 ticks, halved once by A07B (it used to be halved twice: 50).
+        var airSim = NewSim();
+        var dragon = AddUnit(
+            airSim,
+            Rich,
+            "n02M",
+            FactionId.Enemy,
+            550,
+            instanceId: 9331,
+            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
+        PlaceCompleted(airSim, "h03O", 400, 190);
+        SimHarness.StepUntil(airSim, () => dragon.StunTicksRemaining > 0, 130);
+        Assert.Equal(100, dragon.StunTicksRemaining);
+
+        // Ground: 0.5s rounds up to 13 ticks, halved once to 7 (it used to be
+        // halved twice to 4).
+        var groundSim = NewSim();
+        var walker = AddUnit(
+            groundSim,
+            Rich,
+            "n02M",
+            FactionId.Enemy,
+            550,
+            instanceId: 9332,
+            definition: Production.GetUnit("n02M") with
+            {
+                MaxHp = 5000,
+                MoveSpeed = 0,
+                IsFlying = false,
+                TargetType = "ground",
+            });
+        PlaceCompleted(groundSim, "h03O", 400, 190);
+        SimHarness.StepUntil(groundSim, () => walker.StunTicksRemaining > 0, 130);
+        Assert.Equal(7, walker.StunTicksRemaining);
+        Assert.Equal(188, walker.RootTicksRemaining);
     }
 }

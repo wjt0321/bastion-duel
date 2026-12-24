@@ -598,11 +598,9 @@ public sealed partial class BattleSimulation
         }
 
         var seconds = target.Definition.IsHero ? rule.HeroStunSeconds : rule.StunSeconds;
-        var ticks = ScaleStatusDurationTicks(target, ToTicks(seconds));
-        if (ticks > 0)
-        {
-            _statuses.ApplyStun(target, "north-frozen-mushroom", rule.AbilityId, ticks);
-        }
+        // ApplyStun already scales by the target's negative-status resistance;
+        // pre-scaling here halved the stun twice on A07B targets.
+        _statuses.ApplyStun(target, "north-frozen-mushroom", rule.AbilityId, ToTicks(seconds));
     }
 
     /// <summary>
@@ -839,20 +837,18 @@ public sealed partial class BattleSimulation
                             var seconds = victim.Definition.IsHero
                                 ? rule.OrbAirHeroStunSeconds
                                 : rule.OrbAirStunSeconds;
-                            var ticks = ScaleStatusDurationTicks(victim, ToTicks(seconds));
-                            if (ticks > 0)
-                            {
-                                _statuses.ApplyStun(victim, "north-winter-orb", rule.AbilityId, ticks);
-                            }
+                            // ApplyStun scales once by negative-status resistance.
+                            _statuses.ApplyStun(victim, "north-winter-orb", rule.AbilityId, ToTicks(seconds));
                         }
                     }
                     else
                     {
-                        var stunTicks = ScaleStatusDurationTicks(victim, ToTicks(rule.OrbGroundStunSeconds));
-                        if (stunTicks > 0)
-                        {
-                            _statuses.ApplyStun(victim, "north-winter-orb", rule.AbilityId, stunTicks);
-                        }
+                        // ApplyStun scales once by negative-status resistance.
+                        _statuses.ApplyStun(
+                            victim,
+                            "north-winter-orb",
+                            rule.AbilityId,
+                            ToTicks(rule.OrbGroundStunSeconds));
 
                         ApplyNorthEntangle(
                             victim,
