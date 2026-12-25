@@ -149,22 +149,22 @@ public partial class ItemShopPanel : Control
         UpdateOrb(sim, "I00J", "神奇法珠", p.HasLightningJadeItem,
             p.LightningJadeCooldownTicksRemaining, hasEnemy);
         var remainingDouble = Math.Max(0, p.DoubleAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
-        SetItem(sim, "I008", "双倍攻击 · 600金", true,
+        SetItem(sim, "I008", $"双倍攻击 · {BattleSimulation.DoubleAttackGoldCost}金", true,
             remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
         var remainingQuad = Math.Max(0, p.QuadAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
         SetItem(sim, "I007", "四倍攻击 · 1400金", true,
             remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
-        UpdatePassive(sim, "I003", "攻击战鼓 · 650金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00A", "加速号角 · 600金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00E", "法力恢复符文 · 500金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
-        UpdatePassive(sim, "I00G", "血月之心 · 620金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I003", $"攻击战鼓 · {BattleSimulation.AttackDrumGoldCost}金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00A", $"加速号角 · {BattleSimulation.ItemSpeedHornGoldCost}金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00E", $"法力恢复符文 · {BattleSimulation.ManaRuneGoldCost}金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I00G", $"血月之心 · {BattleSimulation.BloodMoonGoldCost}金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
         SetItem(sim, "I009", $"修理之歌 · 500金 · 已购{p.RepairSongStacks}层", true,
             "700范围友方建筑每秒回复3.5生命\n在己方半场选点，可叠加");
         SetItem(sim, "I001", "爆破法杖 · 150金/200木", true,
             "每秒60伤 · 护甲+2 · 选点放置\n两把合成强效爆破法杖；爆破法杖+强效爆破法杖合成至尊爆破法杖");
         SetItem(sim, "I002", "强效爆破法杖 · 300金/600木", true,
             "每秒140伤 · 护甲+3 · 选点放置\n和爆破法杖合成至尊爆破法杖");
-        SetItem(sim, "I00C", "地雷 · 400金", !p.HasMineItem,
+        SetItem(sim, "I00C", $"地雷 · {BattleSimulation.MineItemGoldCost}金", !p.HasMineItem,
             p.HasMineItem
                 ? "已生效 · 武器基础伤害 +9\n全图友军生效；爆炸效果不实装"
                 : "友方单位武器伤害 +9\n全图友军生效；爆炸效果不实装");

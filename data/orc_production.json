@@ -89,36 +89,36 @@
     "invulnerable_seconds": 10
   },
   "lane_economy": {
-    "claim_center_x": 1440,
-    "claim_half_width": 700,
+    "claim_center_x": 2400,
+    "claim_half_width": 800,
     "dominance_income_bonus": 0.05
   },
   "building_placement": {
     "width": 208,
     "height": 84,
     "player_top": {
-      "x": 264,
-      "y": 128,
-      "width": 716,
-      "height": 286
+      "x": 360,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
     },
     "player_bottom": {
-      "x": 264,
-      "y": 676,
-      "width": 716,
-      "height": 176
+      "x": 360,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
     },
     "enemy_top": {
-      "x": 1900,
-      "y": 128,
-      "width": 716,
-      "height": 286
+      "x": 3260,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
     },
     "enemy_bottom": {
-      "x": 1900,
-      "y": 676,
-      "width": 716,
-      "height": 176
+      "x": 3260,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
     }
   },
   "ability_rules": {
@@ -309,9 +309,9 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 45,
+          "gold_cost": 50,
           "lumber_cost": 0,
-          "build_time_seconds": 1,
+          "build_time_seconds": 6.0,
           "max_hp": 1000,
           "grants_tech_level": 0
         },
@@ -319,9 +319,9 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 30,
+          "gold_cost": 70,
           "lumber_cost": 20,
-          "build_time_seconds": 1,
+          "build_time_seconds": 14.0,
           "max_hp": 1250,
           "grants_tech_level": 1
         },
@@ -329,9 +329,9 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 75,
-          "lumber_cost": 50,
-          "build_time_seconds": 1,
+          "gold_cost": 110,
+          "lumber_cost": 45,
+          "build_time_seconds": 20.0,
           "max_hp": 1500,
           "grants_tech_level": 2
         },
@@ -339,21 +339,60 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 85,
-          "lumber_cost": 65,
-          "build_time_seconds": 1,
+          "gold_cost": 230,
+          "lumber_cost": 105,
+          "build_time_seconds": 32.0,
           "max_hp": 1750,
           "grants_tech_level": 3
         }
       ]
-    }
+    },
+    "tier_weapon_damage_multipliers": {
+      "0": 0.75,
+      "1": 0.95,
+      "2": 1.15,
+      "3": 1.3
+    },
+    "tier_castle_damage_multipliers": {
+      "0": 0.25,
+      "1": 0.45,
+      "2": 0.85,
+      "3": 1.2
+    },
+    "ai_shop": {
+      "enabled": true,
+      "min_elapsed_seconds": 35.0,
+      "decision_interval_seconds": 1.0,
+      "pre_tech_extra_reserve_gold": 80,
+      "post_tech_gold_reserve": 40,
+      "heal_cooldown_seconds": 12.0,
+      "heal_min_targets": 4,
+      "heal_hp_fraction_threshold": 0.75,
+      "burst_min_units": 5,
+      "passive_priority": [
+        "I00A",
+        "I003",
+        "I00G"
+      ],
+      "optional_production_gold_floor": 300,
+      "max_passive_purchases": 2
+    },
+    "endgame_acceleration": {
+      "enabled": true,
+      "start_seconds": 300.0,
+      "damage_bonus_per_minute": 0.35,
+      "move_speed_bonus_per_minute": 0.06,
+      "max_damage_bonus": 1.2,
+      "max_move_speed_bonus": 0.3
+    },
+    "tier_underdog_damage_factor": 0.68
   },
   "notes": [
-    "獸人正式生产配置：13 条产兵建筑/兵种（战士大厅线 h029→h02U→h031、科多农场线 h02K→h092/h035、萨满帐篷线 h02B→h02J、巨魔小屋线 h02H→h05E、猎鹰营地 h02P、攻城工厂 h02I、兽之魂殿 o000）；3 座功能建筑（仪式图腾、静止图腾、蛇岩）尚未纳入。",
-    "与其它三族共享开局经济与布局：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0、15 个建筑位、主堡、科技链、核战与通用商店；收入倍率 0.4、攻城工厂 0.36，返木 1.0 / 0.75。",
-    "出兵节奏：7 座基础产兵建筑 10 秒、6 座升级产兵建筑 14–28 秒（h02U 14、h031 18、h092 16、h035 18、h02J 28、h05E 28）；单位互伤武器倍率 0.6；出生保护 1.5 秒；同时在场上限 16。",
-    "獸人专属机制由数据显式给出：战士与巨魔狂暴、萨满心灵之火、古尔丹妖术与护甲削减、巫医治疗与妖风结界、天罗地网等。",
-    "2026-12-19 四族平衡：獸人单位基础生命与对单位武器伤害 ×1.20；2026-12-19 方案 A 科技节奏（第二轮）：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 45/0 → 科技小屋 30/20 → 科技馆(2) 75/50 → 科技馆(3) 85/65；科技限制开启时叠加 tech_mode_overrides（獸人产兵建筑造价与 h035 16 秒、h02J/h05E 18 秒出兵周期），科技关闭时保持基础数值。"
+    "獸人 正式生产预设：13 项建筑/升级定义、13–15 个产兵单位（以本文件定义为准），共享 15 建筑位、经济、科技链与商店规则。",
+    "地图逻辑宽 4800，中央走廊宽 1720，中线争夺中心 x=2400（生产路权半宽 800）；每方 15 个建筑位，主堡 10,000 HP，开局 10 秒保护。",
+    "菜单默认开启科技限制（可切关，科技关开局科技 3 级直接建造）：科技开启后双方从 0 级逐级研究四级科技链（50/0 → 70/20 → 110/45 → 230/105 金/木，施工 6/14/20/32 秒，合计 460 金/170 木/72 秒）。",
+    "单位互伤全局武器倍率 0.6 叠加档位倍率 0.75/0.95/1.15/1.30（净武器 0.45/0.57/0.69/0.78），低打高主武器额外乘 0.68^档差，对主堡武器倍率 0.25/0.45/0.85/1.20；单位移速按兵种定位分层在 190–405。",
+    "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
   ],
   "tech_mode_overrides": {
     "building_overrides": {
@@ -382,6 +421,47 @@
       "h035": 16,
       "h02J": 18,
       "h05E": 18
+    }
+  },
+  "unit_overrides": {
+    "o002": {
+      "move_speed": 295
+    },
+    "o004": {
+      "move_speed": 300
+    },
+    "o005": {
+      "move_speed": 315
+    },
+    "o007": {
+      "move_speed": 380
+    },
+    "o00B": {
+      "move_speed": 395
+    },
+    "o008": {
+      "move_speed": 395
+    },
+    "o003": {
+      "move_speed": 215
+    },
+    "h06U": {
+      "move_speed": 210
+    },
+    "n00V": {
+      "move_speed": 275
+    },
+    "n01O": {
+      "move_speed": 280
+    },
+    "o009": {
+      "move_speed": 390
+    },
+    "o001": {
+      "move_speed": 190
+    },
+    "o00E": {
+      "move_speed": 215
     }
   }
 }

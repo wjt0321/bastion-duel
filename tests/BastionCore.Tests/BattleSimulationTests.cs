@@ -17,7 +17,10 @@ public class BattleSimulationTests
 
     private static readonly string[] PlayerDualLaneUpgradePlan =
     {
-        "h000", "h039", "h000", "h003", "h000", "h0A1",
+        // On the 4800-wide map the AI fields three gryphons plus h036; pure melee
+        // loses air control (h05C from h0A1 only hits air/structures). Mix in
+        // gryphons and riflemen while still hitting h039 and h0A1 milestones.
+        "h015", "h000", "h003", "h015", "h0A1", "h039",
     };
 
     [Fact]
@@ -122,8 +125,9 @@ public class BattleSimulationTests
         Assert.True(attackers.Length >= 2);
         var vanguard = attackers.Where(unit => unit.InstanceId <= 2).ToArray();
         Assert.Equal(2, vanguard.Length);
-        // h016 holds at its 450-range castle firing line (2670 - 450 = 2220).
-        Assert.All(vanguard, unit => Assert.InRange(unit.X, 2200.0, 2240.0));
+        // h016 holds at its 450-range castle firing line off the enemy castle front.
+        var firingLine = BattleGeometry.EnemyCastleFrontX - 450.0;
+        Assert.All(vanguard, unit => Assert.InRange(unit.X, firingLine - 20.0, firingLine + 20.0));
 
         sim.Step();
         Assert.Equal(750, sim.Tick);
@@ -289,6 +293,7 @@ public class BattleSimulationTests
         Assert.Equal("需要一座可升级的據點。", missingPredecessor);
         Assert.Equal(1585, sim.Player.Gold);
 
+        sim.Units[0].X = data.Slice.LaneEconomy.ClaimCenterX;
         StepTicks(sim, 25);
         Assert.Equal(75, sim.Tick);
         Assert.False(upgraded.IsUnderConstruction);
@@ -296,6 +301,9 @@ public class BattleSimulationTests
         Assert.Equal(3, sim.Player.UnitsSpawned);
         Assert.Equal("h03A", sim.Units[^1].Definition.Id);
         Assert.Equal(700, upgraded.SpawnIntervalTicks);
+        // On the 4800-wide map footmen take longer than 75 ticks to walk from
+        // spawn x=270 to the x=2400 claim band; place a living ground unit in
+        // the band before stepping so exclusive presence flips lane ownership.
         Assert.True(sim.IsLaneDominatedBy(FactionId.Player));
         Assert.Equal(1.05, sim.GetIncomeMultiplier(FactionId.Player), precision: 12);
         // Base 1.5 + .28 + .35 = 2.13 -> 21 gold; final 21 * 1.05 truncates to 22.
@@ -576,7 +584,7 @@ public class BattleSimulationTests
 
         while (sim.Outcome == BattleOutcome.Ongoing &&
                sim.GetAiStatus().Phase == AiEconomyPhase.Opening &&
-               sim.Tick < 1000)
+               sim.Tick < 1500)
         {
             Advance(1);
         }
@@ -699,10 +707,10 @@ public class BattleSimulationTests
         Assert.True(sawH039);
         Assert.True(sawH0A1);
         Assert.True(sawPlayerUnit);
-        Assert.Equal("h039", sim.Player.Slots[0]?.Definition.Id);
-        Assert.Equal("h000", sim.Player.Slots[1]?.Definition.Id);
+        Assert.Equal("h015", sim.Player.Slots[0]?.Definition.Id);
+        Assert.Equal("h039", sim.Player.Slots[1]?.Definition.Id);
         Assert.Equal("h0A1", sim.Player.Slots[2]?.Definition.Id);
-        Assert.Equal("h000", sim.Player.Slots[3]?.Definition.Id);
+        Assert.Equal("h015", sim.Player.Slots[3]?.Definition.Id);
         Assert.Equal(plan.Length, planIndex);
         Assert.InRange(sim.ElapsedSeconds, 60.0, 600.0);
     }

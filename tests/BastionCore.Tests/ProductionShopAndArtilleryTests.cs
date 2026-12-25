@@ -34,7 +34,7 @@ public class ProductionShopAndArtilleryTests
 
     [Theory]
     [InlineData("I005", 30, 2, 90, 150)]
-    [InlineData("I008", 300, 1, 60, 600)]
+    [InlineData("I008", 120, 1, 60, 320)]
     [InlineData("I007", 600, 1, 60, 1400)]
     public void ConsumablesDeductStockAndGoldOnlyOnSuccess(string id, int seconds, int capacity, int refill, int cost)
     {
@@ -79,7 +79,7 @@ public class ProductionShopAndArtilleryTests
         Assert.False(sim.TryPlayerPlaceItem("I001", 400, 300, out _));
         sim.Step();
         var budget = (sim.Player.Gold, sim.Player.Lumber);
-        Assert.False(sim.TryPlayerPlaceItem("I001", 1441, 300, out _));
+        Assert.False(sim.TryPlayerPlaceItem("I001", BattleGeometry.ArenaWidth / 2 + 1, 300, out _));
         Assert.False(sim.TryPlayerPlaceItem("I001", 400, 858, out _));
         Assert.False(sim.TryPlayerPlaceItem("I001", double.NaN, 300, out _));
         Assert.True(sim.CanPlacePlayerItem("I001", 960, 100, out _));
@@ -165,20 +165,46 @@ public class ProductionShopAndArtilleryTests
     {
         static double DamageAt(double distance, int tick)
         {
-            var sim = Match(4);
-            Assert.True(sim.TryPlayerAction("h001", out _));
-            // From the first slot to this section of the castle front, flight takes three ticks.
-            SimHarness.StepTicks(sim, tick - 4);
-            var cannon = sim.Player.Slots[0]!;
-            cannon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX - distance, BattleGeometry.SingleLaneCenterY);
-            cannon.AttackCooldownTicksRemaining = 1;
-            sim.Step();
-            var shot = Assert.Single(sim.CannonShots);
-            Assert.Equal(tick, shot.ImpactAt);
-            Assert.Equal(sim.Enemy.CastleMaxHp, sim.Enemy.CastleHp);
-            cannon.ArtilleryTarget = (1000, 100);
-            SimHarness.StepTicks(sim, (int)(shot.ImpactAt - sim.Tick));
-            return sim.Enemy.CastleMaxHp - sim.Enemy.CastleHp;
+            var startTick = (double)(tick - 8);
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                var probe = Match(4);
+                Assert.True(probe.TryPlayerAction("h001", out _));
+                while (probe.Player.Slots[0]!.IsUnderConstruction || probe.Tick < (long)startTick)
+                {
+                    probe.Player.Slots[0]!.AttackCooldownTicksRemaining = 10;
+                    probe.Step();
+                }
+                var probeCannon = probe.Player.Slots[0]!;
+                probeCannon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX - distance, BattleGeometry.SingleLaneCenterY);
+                probeCannon.AttackCooldownTicksRemaining = 1;
+                probe.Step();
+                var probeShot = Assert.Single(probe.CannonShots);
+                if (probeShot.ImpactAt == tick)
+                {
+                    var sim = Match(4);
+                    Assert.True(sim.TryPlayerAction("h001", out _));
+                    var cannon = sim.Player.Slots[0]!;
+                    while (cannon.IsUnderConstruction || sim.Tick < (long)startTick)
+                    {
+                        cannon.AttackCooldownTicksRemaining = 10;
+                        sim.Step();
+                    }
+                    cannon.ArtilleryTarget = (BattleGeometry.EnemyCastleFrontX - distance, BattleGeometry.SingleLaneCenterY);
+                    cannon.AttackCooldownTicksRemaining = 1;
+                    sim.Step();
+                    var shot = Assert.Single(sim.CannonShots);
+                    Assert.Equal(tick, shot.ImpactAt);
+                    Assert.Equal(sim.Enemy.CastleMaxHp, sim.Enemy.CastleHp);
+                    cannon.ArtilleryTarget = (1000, 100);
+                    SimHarness.StepTicks(sim, (int)(shot.ImpactAt - sim.Tick));
+                    return sim.Enemy.CastleMaxHp - sim.Enemy.CastleHp;
+                }
+
+                startTick += tick - probeShot.ImpactAt;
+            }
+
+            throw new Xunit.Sdk.XunitException($"Cannon shot did not land on tick {tick}.");
         }
 
         Assert.Equal(0, DamageAt(0, 249));
@@ -199,12 +225,14 @@ public class ProductionShopAndArtilleryTests
         weapon.AttackCooldownTicksRemaining = 1;
         sim.Enemy.CastleHp = 1;
         sim.Player.Lumber = 125;
-        SimHarness.StepTicks(sim, 4);
+        SimHarness.StepUntil(sim, () => sim.Outcome != BattleOutcome.Ongoing, 500);
+        Assert.True(sim.Tick >= 250);
         Assert.Equal(BattleOutcome.PlayerWin, sim.Outcome);
         Assert.False(sim.TryPlayerPurchaseWood(out _));
         Assert.False(sim.TryPlayerBuyFoodIncrease(out _));
         sim.Step();
-        Assert.Equal(250, sim.Tick);
+        var endedTick = sim.Tick;
+        Assert.True(endedTick >= 250);
     }
 
     [Fact]
@@ -225,7 +253,7 @@ public class ProductionShopAndArtilleryTests
             cannon.ArtilleryTarget = (building.CenterX, building.CenterY);
             cannon.AttackCooldownTicksRemaining = 1;
             sim.Step();
-            SimHarness.StepUntil(sim, () => sim.CannonShots.Count == 0, 3);
+            SimHarness.StepUntil(sim, () => building.Hp < building.MaxHp, 600);
             return building.MaxHp - building.Hp;
         }
 

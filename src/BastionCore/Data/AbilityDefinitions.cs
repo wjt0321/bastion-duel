@@ -512,6 +512,43 @@ public static class AbilityRulesLoader
             builders.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Loads a poison row at an explicit 1-based level from canonical abilities.json.
+    /// Used for Naga Aspo (A00C), where units spawn at script-forced different levels
+    /// (L1 for lizards/hatchlings, L2 for hydra/mid-hydra). DataB (move slow) is
+    /// optional on Aspo and defaults to 0 (no movement slow).
+    /// </summary>
+    public static PoisonAttackRule LoadPoisonAttackRule(string path, string abilityId, int levelNumber)
+    {
+        var document = GameDataLoader.ReadDocument<GameDataLoader.AbilitiesDocument>(path);
+        var dto = document.Records.FirstOrDefault(record =>
+            string.Equals(record.Id, abilityId, StringComparison.Ordinal))
+            ?? throw new InvalidDataException($"Poison ability '{abilityId}' not found in {path}.");
+        if (dto.Levels is null || levelNumber < 1 || levelNumber > dto.Levels.Count)
+        {
+            throw new InvalidDataException(
+                $"Poison ability '{abilityId}' has no level {levelNumber} in {path}.");
+        }
+
+        var level = dto.Levels[levelNumber - 1];
+        var code = GameDataLoader.Blank(dto.Code)
+            ?? throw new InvalidDataException($"Poison ability '{abilityId}' has no code.");
+        var targets = NormalizeTargets(level.Targets);
+        var dps = GameDataLoader.RequiredNumericData(level, "A", abilityId);
+        var moveSlow = GameDataLoader.OptionalNumericData(level, "B") ?? 0.0;
+        var attackSlow = GameDataLoader.OptionalNumericData(level, "C") ?? 0.0;
+        var duration = RequirePositive(level.Duration, "Duration", abilityId);
+        var heroDuration = level.HeroDuration ?? duration;
+        RequireRange(dps, 0.0, double.MaxValue, abilityId, "DataA poison damage", exclusiveMin: true);
+        RequireRange(moveSlow, 0.0, 1.0, abilityId, "DataB movement slow");
+        RequireRange(attackSlow, 0.0, 1.0, abilityId, "DataC attack slow");
+        RequireRange(heroDuration, 0.0, double.MaxValue, abilityId, "HeroDuration", exclusiveMin: true);
+        RequireTargetTypes(targets, abilityId);
+        return new PoisonAttackRule(
+            abilityId, code, dps, moveSlow, attackSlow, duration, heroDuration,
+            GameDataLoader.Blank(level.BuffId), targets);
+    }
+
     private static ResolvedAbility ResolveRule(
         AbilityDto dto,
         AbilityRuleConfig preset,
@@ -846,7 +883,7 @@ public static class AbilityRulesLoader
 
                 var triggeredCode = GameDataLoader.Blank(triggered.Code)
                     ?? throw new InvalidDataException($"Triggered ability '{triggeredId}' has no code.");
-                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg" or "ANab" or "AUsl"))
+                if (triggeredCode is not ("AOcl" or "ANfl" or "ANbf" or "AEer" or "Aprg" or "ANab" or "AUsl" or "ACtb" or "AUcs"))
                 {
                     throw new InvalidDataException(
                         $"Ability '{dto.Id}' triggers unsupported ability code '{triggeredCode}'.");
@@ -989,7 +1026,7 @@ public static class AbilityRulesLoader
                     triggeredLevel.Range,
                     triggeredLevel.Duration,
                     GameDataLoader.Blank(triggeredLevel.BuffId),
-                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg" or "ANab" or "AUsl"
+                    triggeredCode is "ANbf" or "ANfl" or "AEer" or "Aprg" or "ANab" or "AUsl" or "AUcs"
                         ? NormalizeTargets(triggeredLevel.Targets)
                         : targets)
                 {

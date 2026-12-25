@@ -54,42 +54,24 @@ try {
     }
 
     Write-Host '[race smoke] Godot headless smoke (M1-M3)'
+    $raceDefs = @(
+        @{ Key = 'human'; Label = 'Human'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
+        @{ Key = 'nightelf'; Label = 'NightElf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Key = 'mech'; Label = 'Mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
+        @{ Key = 'orc'; Label = 'Orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
+        @{ Key = 'north'; Label = 'North'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
+        @{ Key = 'elf'; Label = 'Elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Key = 'naga'; Label = 'Naga'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Key = 'chaos'; Label = 'Chaos'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Key = 'undead'; Label = 'Undead'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
+        @{ Key = 'fallen'; Label = 'Fallen'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' }
+    )
     $raceCases = @(
-        @{ Label = 'NightElf vs Human'; Player = 'nightelf'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Human vs NightElf'; Player = 'human'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'NightElf vs NightElf'; Player = 'nightelf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Mech vs Mech'; Player = 'mech'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'Mech vs Human'; Player = 'mech'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'Human vs Mech'; Player = 'human'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'Mech vs NightElf'; Player = 'mech'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'NightElf vs Mech'; Player = 'nightelf'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Orc vs Orc'; Player = 'orc'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Orc vs Human'; Player = 'orc'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Human vs Orc'; Player = 'human'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'Orc vs NightElf'; Player = 'orc'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'NightElf vs Orc'; Player = 'nightelf'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Orc vs Mech'; Player = 'orc'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Mech vs Orc'; Player = 'mech'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'North vs North'; Player = 'north'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'North vs Human'; Player = 'north'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'Human vs North'; Player = 'human'; Enemy = 'north'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'North vs NightElf'; Player = 'north'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'NightElf vs North'; Player = 'nightelf'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'North vs Mech'; Player = 'north'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'Mech vs North'; Player = 'mech'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'North vs Orc'; Player = 'north'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' },
-        @{ Label = 'Orc vs North'; Player = 'orc'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Elf vs Elf'; Player = 'elf'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'Elf vs Human'; Player = 'elf'; Enemy = 'human'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'Human vs Elf'; Player = 'human'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.human.v1 buildings=17' },
-        @{ Label = 'Elf vs NightElf'; Player = 'elf'; Enemy = 'nightelf'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'NightElf vs Elf'; Player = 'nightelf'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Elf vs Mech'; Player = 'elf'; Enemy = 'mech'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'Mech vs Elf'; Player = 'mech'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=17' },
-        @{ Label = 'Elf vs Orc'; Player = 'elf'; Enemy = 'orc'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'Orc vs Elf'; Player = 'orc'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=13' },
-        @{ Label = 'Elf vs North'; Player = 'elf'; Enemy = 'north'; Slice = 'schema=bastionduel.production.race.v1 buildings=16' },
-        @{ Label = 'North vs Elf'; Player = 'north'; Enemy = 'elf'; Slice = 'schema=bastionduel.production.race.v1 buildings=19' }
+        foreach ($p in $raceDefs) {
+            foreach ($e in $raceDefs) {
+                @{ Label = "$($p.Label) vs $($e.Label)"; Player = $p.Key; Enemy = $e.Key; Slice = $p.Slice }
+            }
+        }
     )
     foreach ($case in $raceCases) {
         $raceLog = & $env:GODOT_EXE --headless --path $projectRoot --quit-after 10 -- --smoke "--player-race=$($case.Player)" "--enemy-race=$($case.Enemy)" 2>&1 | Out-String

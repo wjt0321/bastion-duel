@@ -1,0 +1,766 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 不死 · 正式生产",
+  "player_race": "不死",
+  "buildings": [
+    "h01K",
+    "h04B",
+    "h055",
+    "h01N",
+    "h054",
+    "h02C",
+    "h01R",
+    "h04Z",
+    "h03M",
+    "h01T",
+    "h01L",
+    "h01S",
+    "h01O",
+    "h056",
+    "h00A",
+    "h01Q"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h01N",
+      "h01T",
+      "h01O",
+      "h01K",
+      "h01L",
+      "h01S",
+      "h01R"
+    ],
+    "growth_upgrade_ids": [
+      "h054",
+      "h04B",
+      "h04Z"
+    ],
+    "late_upgrade_ids": [
+      "h02C",
+      "h055",
+      "h03M"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h01N",
+    "root_plan": [
+      "h01N",
+      "h01T",
+      "h01O",
+      "h01N",
+      "h01K",
+      "h01T",
+      "h01S",
+      "h01N",
+      "h01O",
+      "h01L",
+      "h01T",
+      "h01N",
+      "h01O",
+      "h01K",
+      "h01T"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1.0,
+    "EC": 1.0,
+    "oC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [
+    "h055",
+    "h02C"
+  ],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 10000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10
+  },
+  "lane_economy": {
+    "claim_center_x": 2400,
+    "claim_half_width": 800,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208,
+    "height": 84,
+    "player_top": {
+      "x": 360,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "player_bottom": {
+      "x": 360,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    },
+    "enemy_top": {
+      "x": 3260,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "enemy_bottom": {
+      "x": 3260,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    }
+  },
+  "ability_rules": {
+    "A05N": {},
+    "A064": {
+      "slow_factor": 0.3
+    },
+    "A01N": {},
+    "A01R": {},
+    "A01S": {},
+    "A0BV": {},
+    "A00U": {},
+    "A09H": {
+      "spell_damage_factor": 0.8
+    },
+    "A093": {
+      "spell_damage_factor": 0.7
+    },
+    "A0A1": {
+      "spell_damage_factor": 0.6
+    },
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A07H": {},
+    "A06V": {},
+    "A06O": {},
+    "A070": {},
+    "A07K": {},
+    "A03Q": {},
+    "A08X": {},
+    "A0E8": {
+      "visual_only": true
+    }
+  },
+  "first_ai_action_delay_seconds": 10,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "hero_temple_duplicate_chance_percent": 15,
+    "horn_move_speed_bonus": 0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12,
+    "remote_cannon_radius": 320,
+    "guard_tower_range": 600,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370,
+    "magic_burst_damage": 270,
+    "spawn_protection_seconds": 1.5,
+    "unit_weapon_damage_multiplier": 0.6,
+    "max_alive_units": 16,
+    "combat_tuning": {
+      "max_hp_percent": 101,
+      "weapon_damage_percent": 103
+    },
+    "gate_wave": {
+      "enabled": true,
+      "radius": 550.0,
+      "hold_seconds": 10.0
+    },
+    "income_factor_by_building_id": {
+      "h01K": 0.4,
+      "h04B": 0.4,
+      "h055": 0.4,
+      "h01N": 0.4,
+      "h054": 0.4,
+      "h02C": 0.4,
+      "h01R": 0.4,
+      "h04Z": 0.4,
+      "h03M": 0.4,
+      "h01T": 0.36,
+      "h01L": 0.4,
+      "h01S": 0.4,
+      "h01O": 0.4,
+      "h056": 0.24,
+      "h00A": 0.18,
+      "h01Q": 0.18
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h01K": 1.0,
+      "h04B": 1.0,
+      "h055": 0.0,
+      "h01N": 1.0,
+      "h054": 1.0,
+      "h02C": 0.0,
+      "h01R": 1.0,
+      "h04Z": 1.0,
+      "h03M": 1.0,
+      "h01T": 0.75,
+      "h01L": 1.0,
+      "h01S": 1.0,
+      "h01O": 1.0,
+      "h056": 1.0,
+      "h00A": 0.0,
+      "h01Q": 0.0
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h01K": 10,
+      "h01N": 10,
+      "h01R": 10,
+      "h01L": 10,
+      "h01S": 12,
+      "h01O": 10,
+      "h01T": 11,
+      "h04B": 13,
+      "h054": 13,
+      "h04Z": 12,
+      "h055": 23,
+      "h02C": 23,
+      "h03M": 16
+    },
+    "building_combat": {
+      "h01K": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 41
+      },
+      "h04B": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 75
+      },
+      "h055": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h01N": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 39
+      },
+      "h054": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 84
+      },
+      "h02C": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 159
+      },
+      "h01R": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 23
+      },
+      "h04Z": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 43
+      },
+      "h03M": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 84
+      },
+      "h01T": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 73
+      },
+      "h01L": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 57
+      },
+      "h01S": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 99
+      },
+      "h01O": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 53
+      },
+      "h056": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 49
+      },
+      "h00A": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 71
+      },
+      "h01Q": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 129
+      }
+    },
+    "scripted_casts": {},
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 50,
+          "lumber_cost": 0,
+          "build_time_seconds": 6.0,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 70,
+          "lumber_cost": 20,
+          "build_time_seconds": 14.0,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 110,
+          "lumber_cost": 45,
+          "build_time_seconds": 20.0,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 230,
+          "lumber_cost": 105,
+          "build_time_seconds": 32.0,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    },
+    "undead_rules": {
+      "corpse_retention_ticks": 3600,
+      "corpse_require_sapper": true,
+      "corpse_exclude_mechanical": true,
+      "corpse_exclude_flying": true,
+      "corpse_excluded_ability_ids": [],
+      "corpse_owner_filter": "any",
+      "raise_dead": {
+        "permanent_summons": true,
+        "consume_corpse": true,
+        "respect_max_alive_units": true,
+        "tiers": [
+          {
+            "ability_id": "A01Y",
+            "caster_unit_id": "u005",
+            "cooldown_seconds": 45.0,
+            "mana_cost": 75.0,
+            "cast_range": 600.0,
+            "corpse_search_radius": 900.0,
+            "skeleton_count": 1,
+            "corpses_per_skeleton": 1,
+            "pool_weights": {
+              "u002": 1.0,
+              "n00D": 1.0,
+              "u00A": 1.0
+            },
+            "bonus_attack_damage": 0,
+            "bonus_armor": 0
+          },
+          {
+            "ability_id": "A05L",
+            "caster_unit_id": "u009",
+            "cooldown_seconds": 30.0,
+            "mana_cost": 75.0,
+            "cast_range": 600.0,
+            "corpse_search_radius": 900.0,
+            "skeleton_count": 1,
+            "corpses_per_skeleton": 1,
+            "pool_weights": {
+              "u002": 1.0,
+              "n00D": 1.0,
+              "u00A": 1.0,
+              "n00C": 1.0,
+              "u00B": 1.0,
+              "n01L": 1.0,
+              "u003": 1.0
+            },
+            "bonus_attack_damage": 0,
+            "bonus_armor": 0
+          },
+          {
+            "ability_id": "A085",
+            "caster_unit_id": "u00D",
+            "cooldown_seconds": 18.0,
+            "mana_cost": 140.0,
+            "cast_range": 600.0,
+            "corpse_search_radius": 900.0,
+            "skeleton_count": 4,
+            "corpses_per_skeleton": 1,
+            "pool_weights": {
+              "n01M": 0.125,
+              "n00C": 0.21875,
+              "u00B": 0.21875,
+              "n01L": 0.21875,
+              "u003": 0.21875
+            },
+            "bonus_attack_damage": 20,
+            "bonus_armor": 5
+          }
+        ]
+      },
+      "skull_temple": {
+        "building_id": "h056",
+        "ability_id": "A05U",
+        "cooldown_seconds": 12.0,
+        "initial_delay_seconds": 12.0,
+        "mana_cost": 12.0,
+        "max_mana": 15.0,
+        "mana_regen_per_second": 1.0,
+        "global_corpse_search": true,
+        "corpse_search_radius": 20000.0,
+        "general_unit_id": "n01M",
+        "general_chance_percent": 10.0,
+        "standard_pool_unit_ids": [
+          "n00D",
+          "u00A",
+          "n00C",
+          "u00B",
+          "n01L",
+          "u003"
+        ],
+        "spawn_count": 1,
+        "consume_corpse": true,
+        "respect_max_alive_units": true,
+        "consume_cooldown_when_no_corpse": false
+      },
+      "death_pit": {
+        "building_id": "h00A",
+        "ability_id": "A033",
+        "cooldown_seconds": 12.0,
+        "initial_delay_seconds": 12.0,
+        "mana_cost": 12.0,
+        "max_mana": 15.0,
+        "mana_regen_per_second": 1.0,
+        "damage": 50000.0,
+        "bypass_armor_and_resistance": true,
+        "target_radius": 20000.0,
+        "include_air": true,
+        "include_ground": true,
+        "immune_ability_ids": [
+          "A070",
+          "A09L"
+        ],
+        "resist_unit_ids": [
+          "n01T"
+        ],
+        "resist_chance_percent": 60.0,
+        "consume_cooldown_on_immune": true
+      },
+      "decay_city": {
+        "building_id": "h01Q",
+        "damage_ability_id": "A01T",
+        "slow_ability_id": "S007",
+        "radius": 20000.0,
+        "damage_per_second": 10.0,
+        "pulse_interval_seconds": 1.0,
+        "move_speed_factor": 0.9,
+        "attack_speed_factor": 1.0,
+        "damage_type": "spell",
+        "exclude_mechanical": true,
+        "include_air": true,
+        "include_ground": true,
+        "enemy_only": true
+      },
+      "vampiric_aura": {
+        "radius": 900.0,
+        "ally_lifesteal_by_ability_id": {
+          "A01O": 0.15,
+          "A0BK": 0.25,
+          "A0E3": 0.5
+        },
+        "self_lifesteal_by_ability_id": {
+          "A01P": 0.5,
+          "A06N": 1.0,
+          "A0E2": 1.5
+        },
+        "stack_mode": "max",
+        "organic_only": true,
+        "include_air": true
+      },
+      "corruption_aura": {
+        "pulse_interval_seconds": 1.0,
+        "damage_type": "spell",
+        "exclude_mechanical": true,
+        "include_air": true,
+        "auras": [
+          {
+            "ability_id": "A01L",
+            "unit_id": "n00B",
+            "radius": 250.0,
+            "damage_per_second": 8.0
+          },
+          {
+            "ability_id": "A05P",
+            "unit_id": "n01K",
+            "radius": 290.0,
+            "damage_per_second": 12.0
+          },
+          {
+            "ability_id": "A05T",
+            "unit_id": "u007",
+            "radius": 350.0,
+            "damage_per_second": 7.0
+          }
+        ]
+      },
+      "slow_cast": {
+        "ability_id": "A01M",
+        "unit_id": "u001",
+        "cooldown_seconds": 10.0,
+        "mana_cost": 25.0,
+        "range": 800.0,
+        "duration_seconds": 35.0,
+        "hero_duration_seconds": 8.75,
+        "move_speed_slow": 0.3,
+        "attack_speed_slow": 0.3
+      },
+      "vampire_conversion": {
+        "kill_conversion_by_unit_id": {
+          "h01U": "h01V",
+          "h05H": "h01U",
+          "h02A": "h05H"
+        },
+        "target_excluded_ability_ids": [
+          "A07G"
+        ],
+        "exclude_undead_targets": true,
+        "exclude_mechanical_targets": true,
+        "remove_victim_corpse": true,
+        "respect_max_alive_units": true,
+        "kill_heal_fraction_by_unit_id": {
+          "u00H": 0.15
+        }
+      },
+      "lich_king_proc": {
+        "unit_id": "u00D",
+        "marker_ability_id": "A03Q",
+        "self_buff_suppress_id": "B019",
+        "roll_mode": "exclusive_single_roll",
+        "soul_consume_chance_percent": 15.0,
+        "decay_chance_percent": 10.0,
+        "proc_delay_seconds": 1.0,
+        "soul_consume_damage": 10000.0,
+        "soul_consume_attack_type": "chaos",
+        "soul_consume_heal_current_hp_fraction": 0.5,
+        "soul_consume_immune_ability_ids": [
+          "A070"
+        ],
+        "soul_consume_exclude_mechanical": true,
+        "decay_ability_id": "A086",
+        "decay_radius": 300.0,
+        "decay_duration_seconds": 5.0,
+        "decay_hero_duration_seconds": 5.0,
+        "decay_max_hp_percent_per_second": 12.0,
+        "decay_include_air": true,
+        "decay_include_ground": true,
+        "decay_exclude_mechanical": true
+      },
+      "blood_curses": [
+        {
+          "unit_id": "h01U",
+          "ability_ids": [
+            "A0BS"
+          ],
+          "cooldown_seconds": 2.0,
+          "search_radius": 600.0,
+          "initial_spell_damage": 10.0,
+          "dot_per_second": 4.0,
+          "duration_seconds": 10.0,
+          "hero_duration_seconds": 2.0,
+          "shot_count": 1,
+          "dot_stacks": 1
+        },
+        {
+          "unit_id": "h05H",
+          "ability_ids": [
+            "A0BT"
+          ],
+          "cooldown_seconds": 1.5,
+          "search_radius": 800.0,
+          "initial_spell_damage": 35.0,
+          "dot_per_second": 18.0,
+          "duration_seconds": 10.0,
+          "hero_duration_seconds": 2.0,
+          "shot_count": 1,
+          "dot_stacks": 1
+        },
+        {
+          "unit_id": "h02A",
+          "ability_ids": [
+            "A0BT",
+            "A0E6",
+            "A0E7"
+          ],
+          "cooldown_seconds": 1.5,
+          "search_radius": 800.0,
+          "initial_spell_damage": 35.0,
+          "dot_per_second": 18.0,
+          "duration_seconds": 10.0,
+          "hero_duration_seconds": 2.0,
+          "shot_count": 3,
+          "dot_stacks": 1
+        }
+      ],
+      "poison_bindings": [
+        {
+          "unit_id": "n01K",
+          "ability_id": "A05Q",
+          "level": 1
+        },
+        {
+          "unit_id": "u007",
+          "ability_id": "A05S",
+          "level": 1
+        },
+        {
+          "unit_id": "u00H",
+          "ability_id": "A0CO",
+          "level": 1
+        }
+      ],
+      "order_bloodlust": {
+        "enabled": false,
+        "ability_id": "A08W",
+        "marker_ability_id": "A08X",
+        "duration_seconds": 2.5,
+        "attack_speed_bonus": 0.4,
+        "move_speed_bonus": 0.25
+      },
+      "disease_cloud": {
+        "ability_id": "A05R",
+        "unit_id": "u007",
+        "radius": 325.0,
+        "infection_duration_seconds": 120.0,
+        "infection_damage_per_second": 18.0,
+        "cloud_spawn_interval_seconds": 5.0,
+        "spawn_plague_ward_entity": false,
+        "infect_interval_seconds": 5.0,
+        "damage_type": "spell",
+        "include_air": true,
+        "exclude_mechanical": true,
+        "stack_mode": "refresh"
+      },
+      "bleed_aura": {
+        "ability_id": "A0E5",
+        "unit_id": "h02A",
+        "radius": 700.0,
+        "hp_regen_delta_per_second": -3.0,
+        "pulse_interval_seconds": 1.0,
+        "organic_only": true,
+        "enemy_only": true
+      }
+    },
+    "tier_weapon_damage_multipliers": {
+      "0": 0.75,
+      "1": 0.95,
+      "2": 1.15,
+      "3": 1.3
+    },
+    "tier_castle_damage_multipliers": {
+      "0": 0.25,
+      "1": 0.45,
+      "2": 0.85,
+      "3": 1.2
+    },
+    "ai_shop": {
+      "enabled": true,
+      "min_elapsed_seconds": 35.0,
+      "decision_interval_seconds": 1.0,
+      "pre_tech_extra_reserve_gold": 80,
+      "post_tech_gold_reserve": 40,
+      "heal_cooldown_seconds": 12.0,
+      "heal_min_targets": 4,
+      "heal_hp_fraction_threshold": 0.75,
+      "burst_min_units": 5,
+      "passive_priority": [
+        "I00A",
+        "I003",
+        "I00G"
+      ],
+      "optional_production_gold_floor": 300,
+      "max_passive_purchases": 2
+    },
+    "endgame_acceleration": {
+      "enabled": true,
+      "start_seconds": 300.0,
+      "damage_bonus_per_minute": 0.35,
+      "move_speed_bonus_per_minute": 0.06,
+      "max_damage_bonus": 1.2,
+      "max_move_speed_bonus": 0.3
+    },
+    "tier_underdog_damage_factor": 0.68
+  },
+  "notes": [
+    "不死 正式生产预设：16 项建筑/升级定义、13–15 个产兵单位（以本文件定义为准），共享 15 建筑位、经济、科技链与商店规则。",
+    "地图逻辑宽 4800，中央走廊宽 1720，中线争夺中心 x=2400（生产路权半宽 800）；每方 15 个建筑位，主堡 10,000 HP，开局 10 秒保护。",
+    "菜单默认开启科技限制（可切关，科技关开局科技 3 级直接建造）：科技开启后双方从 0 级逐级研究四级科技链（50/0 → 70/20 → 110/45 → 230/105 金/木，施工 6/14/20/32 秒，合计 460 金/170 木/72 秒）。",
+    "单位互伤全局武器倍率 0.6 叠加档位倍率 0.75/0.95/1.15/1.30（净武器 0.45/0.57/0.69/0.78），低打高主武器额外乘 0.68^档差，对主堡武器倍率 0.25/0.45/0.85/1.20；单位移速按兵种定位分层在 190–405。",
+    "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {},
+    "spawn_interval_seconds_by_building_id": {}
+  },
+  "building_overrides": {},
+  "unit_overrides": {
+    "u005": {
+      "move_speed": 215
+    },
+    "u009": {
+      "move_speed": 215
+    },
+    "u00D": {
+      "move_speed": 225
+    },
+    "h01U": {
+      "move_speed": 310
+    },
+    "h05H": {
+      "move_speed": 315
+    },
+    "h02A": {
+      "move_speed": 320
+    },
+    "n00B": {
+      "move_speed": 240
+    },
+    "n01K": {
+      "move_speed": 235
+    },
+    "u007": {
+      "move_speed": 245
+    },
+    "n00E": {
+      "move_speed": 260
+    },
+    "u001": {
+      "move_speed": 215
+    },
+    "u000": {
+      "move_speed": 350
+    },
+    "u00H": {
+      "move_speed": 275
+    }
+  }
+}

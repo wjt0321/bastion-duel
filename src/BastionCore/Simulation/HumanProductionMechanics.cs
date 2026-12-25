@@ -186,7 +186,8 @@ public sealed partial class BattleSimulation
             }
         }
 
-        return factor * MechanicalMovementFactor(unit);
+        return factor * MechanicalMovementFactor(unit) *
+               ChaosMoveSpeedFactor(unit) * UndeadMoveSpeedFactor(unit) * FallenMoveSpeedFactor(unit);
     }
 
     public double GetProductionArmorBonus(long unitInstanceId)
@@ -354,6 +355,10 @@ public sealed partial class BattleSimulation
         }
 
         UpdateElfAbilities();
+        UpdateNagaAbilities();
+        UpdateChaosAbilities();
+        UpdateUndeadAbilities();
+        UpdateFallenAbilities();
 
         foreach (var key in _innerFireBuffs
                      .Where(pair => Tick >= pair.Value.ExpiresAtTick ||
@@ -760,13 +765,16 @@ public sealed partial class BattleSimulation
 
     private double WeaponCooldownTicks(UnitState unit, double baseCooldownSeconds)
     {
-        var haste = HornHaste(unit) + MechanicalHasteBonus(unit) + BerserkHaste(unit);
+        var haste = HornHaste(unit) + MechanicalHasteBonus(unit) + BerserkHaste(unit) +
+                    ChaosAttackSpeedBonus(unit) + UndeadAttackSpeedBonus(unit) + FallenAttackSpeedBonus(unit);
         if (GetFaction(unit.Owner).HasItemAura("I00A"))
         {
             haste += ItemSpeedHornAttackSpeedBonus;
         }
         var venom = unit.VenomTicksRemaining > 0 ? unit.VenomAttackSpeedFactor : 1.0;
-        var mechanicalSlow = MechanicalAttackSlowFactor(unit);
+        var mechanicalSlow = MechanicalAttackSlowFactor(unit) *
+                             ChaosAttackSpeedSlowFactor(unit) * UndeadAttackSpeedSlowFactor(unit) *
+                             FallenAttackSpeedSlowFactor(unit);
         return baseCooldownSeconds * SimConstants.TicksPerSecond / ((1.0 + haste) * venom * mechanicalSlow) +
                unit.AttackTickRemainder;
     }
@@ -790,7 +798,8 @@ public sealed partial class BattleSimulation
                 var combat = SliceOf(building.Owner).ProductionRules!.BuildingCombat[building.Definition.Id];
                 var repairPerSecond = RepairPerSecond(building);
                 var baseRegen = building.IsUnderConstruction ? 0.0 : combat.HpRegenPerSecond;
-                var totalRegen = baseRegen + repairPerSecond;
+                var coralRegen = building.IsUnderConstruction ? 0.0 : NagaCoralBuildingRegenBonus(building);
+                var totalRegen = baseRegen + coralRegen + repairPerSecond;
                 if (totalRegen > 0 && building.Hp < building.MaxHp)
                 {
                     building.Hp = Math.Min(
@@ -835,6 +844,26 @@ public sealed partial class BattleSimulation
                 }
 
                 if (UpdateElfFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateNagaFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateChaosFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateUndeadFunctionalBuilding(building))
+                {
+                    continue;
+                }
+
+                if (UpdateFallenFunctionalBuilding(building))
                 {
                     continue;
                 }
@@ -886,7 +915,10 @@ public sealed partial class BattleSimulation
     // Building damage stays as the shared destruction/bounty path for
     // non-unit effects (nuclear strikes and cannon fire). Normal units never select enemy
     // buildings: they only fight enemy units and the enemy castle.
-    private void DamageProductionBuilding(BuildingState building, double damage, FactionId attackerOwner)
+    private void DamageProductionBuilding(BuildingState building, double damage, FactionId attackerOwner) =>
+        DamageProductionBuildingCore(building, damage, attackerOwner, grantBounty: true);
+
+    private void DamageProductionBuildingCore(BuildingState building, double damage, FactionId attackerOwner, bool grantBounty)
     {
         if (building.IsDestroyed || !double.IsFinite(damage) || damage <= 0)
         {
@@ -907,8 +939,11 @@ public sealed partial class BattleSimulation
         var bounty = SliceOf(building.Owner).ProductionRules!.BuildingCombat[building.Definition.Id].BountyGold + 1;
         owner.BuildingsLost++;
         attacker.BuildingsDestroyed++;
-        attacker.BountyGoldEarned += bounty;
-        attacker.Gold += bounty;
+        if (grantBounty)
+        {
+            attacker.BountyGoldEarned += bounty;
+            attacker.Gold += bounty;
+        }
         // Destroying a building removes its registered income coefficient
         // (including all predecessor gold) from the live total. No lumber
         // refund or death refund is issued for the building.

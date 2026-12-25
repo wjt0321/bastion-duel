@@ -18,6 +18,15 @@ namespace BastionDuel.Core.Tests;
 /// </summary>
 public class OnAttackSpellTests
 {
+
+
+    private static TempDataCopy NewWorkspace()
+    {
+        var workspace = new TempDataCopy();
+        workspace.ClearPresetMoveSpeedOverrides();
+        return workspace;
+    }
+
     // DataValidation requires MoveSpeed > 0. 1e-12 * 0.04 is far below the
     // double ULP at x=1650, so these victims stay at their spawn X exactly.
     private const double StationarySpeed = 1e-12;
@@ -224,7 +233,7 @@ public class OnAttackSpellTests
     [Fact]
     public void Chain_HitsEachEligibleTargetOnceAndSkipsFriendlyCaster()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             DisablePassive(abilities, "A05K");
@@ -403,7 +412,7 @@ public class OnAttackSpellTests
         // Breath: h013's lethal magic weapon kills the primary; the forced A0C8
         // roll still consumes its draw but the dead target is not hit again and
         // the second same-lane enemy is not chosen as a replacement.
-        using (var workspace = new TempDataCopy())
+        using (var workspace = NewWorkspace())
         {
             workspace.EditAbilities(abilities =>
             {
@@ -447,7 +456,7 @@ public class OnAttackSpellTests
 
         // Chain: same boundary for h016's A01B; no bounce to the surviving
         // same-lane target within 500 and no double kill credit.
-        using (var workspace = new TempDataCopy())
+        using (var workspace = NewWorkspace())
         {
             workspace.EditAbilities(abilities =>
             {
@@ -495,7 +504,7 @@ public class OnAttackSpellTests
     [Fact]
     public void EvadedWeaponAttack_DoesNotRollOnAttackSpells()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             IsolatePhoenix(abilities);
@@ -539,7 +548,7 @@ public class OnAttackSpellTests
     [Fact]
     public void EvadedAttack_DoesNotRollCritBashOrOnAttackSpells()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             // 100% AEev on the h03A defender.
@@ -598,7 +607,7 @@ public class OnAttackSpellTests
     [Fact]
     public void ReflectedRangedPierceAttack_DoesNotRollCritOrOnAttackSpells()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             // Fixture-only: attach the real A0C8 fire breath to the hrif
@@ -768,7 +777,7 @@ public class OnAttackSpellTests
     [Fact]
     public void Chain_Real500RadiusIsMeasuredFromPreviousTarget_NotFromCaster()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             DisablePassive(abilities, "A05K");
@@ -826,7 +835,7 @@ public class OnAttackSpellTests
 
     private static Duel RunBreathDuel(ulong seed, Action<JsonObject>? editAbilities = null)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             IsolatePhoenix(abilities);
@@ -858,7 +867,7 @@ public class OnAttackSpellTests
 
     private static Duel RunChainDuel(ulong seed, Action<JsonObject>? editAbilities = null)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             DisablePassive(abilities, "A05K");
@@ -888,7 +897,7 @@ public class OnAttackSpellTests
 
     private static Duel RunBashAndChainDuel(ulong seed)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditUnits(units =>
         {
             var caster = FindUnit(units, "h016");
@@ -912,7 +921,7 @@ public class OnAttackSpellTests
 
     private static Duel RunCritAndChainDuel(ulong seed)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             DisablePassive(abilities, "A05K");
@@ -943,7 +952,7 @@ public class OnAttackSpellTests
 
     private static Duel RunDoubleOrbDuel(ulong seed, double primaryDamageBeforeAttack = 0)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             IsolatePhoenix(abilities);
@@ -985,7 +994,7 @@ public class OnAttackSpellTests
 
     private static Volley RunChainVolley(ulong seed)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             DisablePassive(abilities, "A05K");
@@ -1032,7 +1041,7 @@ public class OnAttackSpellTests
 
     private static string RunReplayFingerprint(bool withOrbs, ulong seed)
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         workspace.EditAbilities(abilities =>
         {
             if (withOrbs)
@@ -1171,7 +1180,7 @@ public class OnAttackSpellTests
     }
 
     private static SliceConfig LoadEconomy(GameData data) =>
-        data.WithSlice(data.Slice with { StartingGold = 5000, StartingLumber = 1000 }).Slice;
+        data.WithSlice(data.Slice with { StartingGold = 5000, StartingLumber = 1000, BaseIncomeRate = 0.0, IncomeFactorByKind = data.Slice.IncomeFactorByKind.ToDictionary(kv => kv.Key, _ => 0.0, StringComparer.Ordinal) }).Slice;
 
     private static JsonObject FindAbility(JsonObject document, string id) =>
         document["records"]!

@@ -151,6 +151,10 @@ try {
         'orc_production.json',
         'north_production.json',
         'elf_production.json',
+        'naga_production.json',
+        'chaos_production.json',
+        'undead_production.json',
+        'fallen_production.json',
         'm1\human_mirror.json'
     )
     foreach ($relative in $runtimeDataFiles) {

@@ -12,23 +12,23 @@ public sealed partial class BattleSimulation
     public const int LightningBallMaxHits = 10;
     public const double LightningBallCooldownSeconds = 60;
 
-    public const int AttackDrumGoldCost = 650;
+    public const int AttackDrumGoldCost = 380;
     public const double AttackDrumDamageBonus = 0.33;
-    public const int ItemSpeedHornGoldCost = 600;
+    public const int ItemSpeedHornGoldCost = 350;
     public const double ItemSpeedHornMoveBonus = 0.15;
     public const double ItemSpeedHornAttackSpeedBonus = 0.30;
-    public const int ManaRuneGoldCost = 500;
+    public const int ManaRuneGoldCost = 300;
     public const double ManaRuneRegenBonus = 0.12;
-    public const int BloodMoonGoldCost = 620;
+    public const int BloodMoonGoldCost = 400;
     public const double BloodMoonEnemyArmor = 5;
-    public const int DoubleAttackGoldCost = 600;
+    public const int DoubleAttackGoldCost = 320;
     public const double DoubleAttackBonus = 1.0;
     public const int QuadAttackGoldCost = 1400;
     public const double QuadAttackBonus = 3.0;
     public const double TimedAttackAuraSeconds = 29.0;
     public const int RepairSongGoldCost = 500;
     public const double RepairSongHealingPerSecond = 3.5;
-    public const int MineItemGoldCost = 400;
+    public const int MineItemGoldCost = 250;
     public const double MineItemWeaponDamageBonus = 9;
     public const int SpellbookI00FGoldCost = 325;
     public const int SpellbookI00FWaves = 3;
@@ -81,32 +81,36 @@ public sealed partial class BattleSimulation
     /// to the whole faction; placement, explosion, inventory displacement or
     /// timer effects are not implemented.
     /// </summary>
-    public bool TryPlayerBuyMine(out string message)
+    public bool TryPlayerBuyMine(out string message) => BuyMine(Player, out message);
+
+    private bool BuyMine(FactionState faction, out string message)
     {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing)
         {
             message = "当前对局不能购买地雷道具。";
             return false;
         }
 
-        if (Player.HasMineItem)
+        if (faction.HasMineItem)
         {
             message = "地雷已生效；库存上限为1，不可重复购买。";
             return false;
         }
 
-        if (Player.Gold < MineItemGoldCost)
+        if (faction.Gold < MineItemGoldCost)
         {
             message = $"地雷需要{MineItemGoldCost}金。";
             return false;
         }
 
-        if (!TakeStock("I00C", out message))
+        if (!TakeStock(faction.Id, "I00C", out message))
         {
             return false;
         }
-        Player.Gold -= MineItemGoldCost;
-        Player.HasMineItem = true;
+        faction.Gold -= MineItemGoldCost;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += MineItemGoldCost;
+        faction.HasMineItem = true;
         message = $"已购入地雷：全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}；不实装无依据的引爆效果。";
         return true;
     }
@@ -224,10 +228,16 @@ public sealed partial class BattleSimulation
     /// Adopted compact entry: 150 gold per use, point picked on the map, no
     /// backpack. Charges consume one stocked scroll only on a successful cast.
     /// </summary>
-    public bool TryPlayerUseHealingScroll(double x, double y, out string message)
+    public bool TryPlayerUseHealingScroll(double x, double y, out string message) =>
+        UseHealingScroll(Player, x, y, out message);
+
+    private bool UseHealingScroll(FactionState faction, double x, double y, out string message)
     {
-        LastHealingScrollAffectedUnits = 0;
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (faction.Id == FactionId.Player)
+        {
+            LastHealingScrollAffectedUnits = 0;
+        }
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing)
         {
             message = "当前对局不能使用治疗卷轴。";
             return false;
@@ -239,7 +249,7 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (Player.Gold < HealingScrollGoldCost)
+        if (faction.Gold < HealingScrollGoldCost)
         {
             message = $"治疗卷轴需要{HealingScrollGoldCost}金。";
             return false;
@@ -249,7 +259,7 @@ public sealed partial class BattleSimulation
         var affected = _units
             .Where(unit =>
             {
-                if (!unit.IsAlive || unit.Owner != Player.Id)
+                if (!unit.IsAlive || unit.Owner != faction.Id)
                 {
                     return false;
                 }
@@ -265,12 +275,14 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (!TakeStock("I005", out message))
+        if (!TakeStock(faction.Id, "I005", out message))
         {
             return false;
         }
-        Player.Gold -= HealingScrollGoldCost;
-        Player.HealingScrollUses++;
+        faction.Gold -= HealingScrollGoldCost;
+        faction.HealingScrollUses++;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += HealingScrollGoldCost;
         var expiresAtTick = Tick + ToTicks(HealingScrollDurationSeconds);
         foreach (var unit in affected)
         {
@@ -283,7 +295,10 @@ public sealed partial class BattleSimulation
             ApplyHealingScrollArmor(unit, expiresAtTick);
         }
 
-        LastHealingScrollAffectedUnits = affected.Count;
+        if (faction.Id == FactionId.Player)
+        {
+            LastHealingScrollAffectedUnits = affected.Count;
+        }
         message = $"已花{HealingScrollGoldCost}金使用治疗卷轴：半径{HealingScrollRadius:0}内{affected.Count}个友方单位" +
                   $"回复{HealingScrollHeal:0}生命、{HealingScrollMana:0}法力（仅有法力池者），并获得+{HealingScrollArmorBonus:0}护甲持续{HealingScrollDurationSeconds:0}秒。";
         return true;
@@ -345,9 +360,12 @@ public sealed partial class BattleSimulation
     /// Buys and immediately uses one I008 or I007 consumable. Both are
     /// single-use items whose scripted A06D/A06C aura lasts 29 seconds.
     /// </summary>
-    public bool TryPlayerBuyTimedAttackItem(string itemId, out string message)
+    public bool TryPlayerBuyTimedAttackItem(string itemId, out string message) =>
+        TryBuyTimedAttackItem(Player, itemId, out message);
+
+    private bool TryBuyTimedAttackItem(FactionState faction, string itemId, out string message)
     {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing)
         {
             message = "当前对局不能购买限时攻击道具。";
             return false;
@@ -365,30 +383,32 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (Player.Gold < cost)
+        if (faction.Gold < cost)
         {
             message = $"{name}需要{cost}金。";
             return false;
         }
 
-        if (!TakeStock(itemId, out message))
+        if (!TakeStock(faction.Id, itemId, out message))
         {
             return false;
         }
-        Player.Gold -= cost;
+        faction.Gold -= cost;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += cost;
         var expires = Tick + ToTicks(TimedAttackAuraSeconds);
         if (itemId == "I008")
         {
             // Same aura source: additive bonus is not stacked. A later use
             // creates its own 29s interval; the active window is their union.
-            Player.DoubleAttackExpiresAtTick = Math.Max(Player.DoubleAttackExpiresAtTick, expires);
-            Player.DoubleAttackItemUses++;
+            faction.DoubleAttackExpiresAtTick = Math.Max(faction.DoubleAttackExpiresAtTick, expires);
+            faction.DoubleAttackItemUses++;
             message = "已使用双倍攻击：29秒内友方地面/空中单位伤害+100%，不作用建筑。";
         }
         else
         {
-            Player.QuadAttackExpiresAtTick = Math.Max(Player.QuadAttackExpiresAtTick, expires);
-            Player.QuadAttackItemUses++;
+            faction.QuadAttackExpiresAtTick = Math.Max(faction.QuadAttackExpiresAtTick, expires);
+            faction.QuadAttackItemUses++;
             message = "已使用四倍攻击：29秒内友方地面/空中单位伤害+300%，不作用建筑。";
         }
 
@@ -419,7 +439,10 @@ public sealed partial class BattleSimulation
     /// the fourth performs the set synthesis into I00I plus a free I00J.
     /// Inventory slots are not represented, only the owned-item set.
     /// </summary>
-    public bool TryPlayerBuyPassiveItem(string itemId, out string message)
+    public bool TryPlayerBuyPassiveItem(string itemId, out string message) =>
+        TryBuyPassiveItem(Player, itemId, out message);
+
+    private bool TryBuyPassiveItem(FactionState faction, string itemId, out string message)
     {
         var (cost, name) = itemId switch
         {
@@ -429,30 +452,32 @@ public sealed partial class BattleSimulation
             "I00G" => (BloodMoonGoldCost, "血月之心"),
             _ => (0, ""),
         };
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing || cost <= 0)
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing || cost <= 0)
         {
             message = "该被动道具不可购买或当前对局已结束。";
             return false;
         }
 
-        if (Player.HasItemAura(itemId))
+        if (faction.HasItemAura(itemId))
         {
             message = $"{name}已拥有或已合成合作力量；同名光环不可叠加。";
             return false;
         }
 
-        if (Player.Gold < cost)
+        if (faction.Gold < cost)
         {
             message = $"{name}需要{cost}金。";
             return false;
         }
 
-        if (!TakeStock(itemId, out message))
+        if (!TakeStock(faction.Id, itemId, out message))
         {
             return false;
         }
-        Player.Gold -= cost;
-        Player.GrantPassiveItem(itemId);
+        faction.Gold -= cost;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += cost;
+        faction.GrantPassiveItem(itemId);
         message = itemId switch
         {
             "I003" => $"{name}已启用：全图友军单位攻击伤害+33%，不可叠加。",
@@ -460,18 +485,18 @@ public sealed partial class BattleSimulation
             "I00E" => $"{name}已启用，友方建筑回蓝 +12%。",
             _ => $"{name}已启用：所有敌方单位护甲-5，不可叠加。",
         };
-        if (Player.HasPassiveItem("I003") && Player.HasPassiveItem("I00A") &&
-            Player.HasPassiveItem("I00E") && Player.HasPassiveItem("I00G"))
+        if (faction.HasPassiveItem("I003") && faction.HasPassiveItem("I00A") &&
+            faction.HasPassiveItem("I00E") && faction.HasPassiveItem("I00G"))
         {
             // Consuming the four held items grants I00I, which carries all
             // four auras, and additionally grants I00J (A02H).
-            Player.RevokePassiveItem("I003");
-            Player.RevokePassiveItem("I00A");
-            Player.RevokePassiveItem("I00E");
-            Player.RevokePassiveItem("I00G");
-            Player.GrantPassiveItem("I00I");
-            Player.GrantPassiveItem("I00J");
-            Player.HasLightningJadeItem = true;
+            faction.RevokePassiveItem("I003");
+            faction.RevokePassiveItem("I00A");
+            faction.RevokePassiveItem("I00E");
+            faction.RevokePassiveItem("I00G");
+            faction.GrantPassiveItem("I00I");
+            faction.GrantPassiveItem("I00J");
+            faction.HasLightningJadeItem = true;
             message += " 四件套已合成合作力量（保留四光环），并额外获得神奇法珠（闪电球能力）。";
         }
 

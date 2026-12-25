@@ -57,6 +57,23 @@ internal sealed class TempDataCopy : IDisposable
     public void EditProduction(string fileName, Action<System.Text.Json.Nodes.JsonObject> edit) =>
         EditDocument(fileName, edit);
 
+    public void ClearPresetMoveSpeedOverrides()
+    {
+        foreach (var file in System.IO.Directory.GetFiles(Path, "*_production.json"))
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(file))!.AsObject();
+            if (node["unit_overrides"] is System.Text.Json.Nodes.JsonObject overrides)
+            {
+                foreach (var pair in overrides.ToList())
+                {
+                    pair.Value?.AsObject().Remove("move_speed");
+                }
+            }
+
+            System.IO.File.WriteAllText(file, node.ToJsonString());
+        }
+    }
+
     private void EditDocument(string relativePath, Action<System.Text.Json.Nodes.JsonObject> edit)
     {
         var fullPath = System.IO.Path.Combine(Path, relativePath);

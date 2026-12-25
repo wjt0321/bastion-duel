@@ -100,7 +100,20 @@ public class MechTests
             ?? throw new MissingMethodException(nameof(BattleSimulation), name);
         try
         {
-            return method.Invoke(sim, args);
+            var parameters = method.GetParameters();
+        if (args.Length < parameters.Length)
+        {
+            var padded = (object?[])args.Clone();
+            Array.Resize(ref padded, parameters.Length);
+            for (var i = args.Length; i < parameters.Length; i++)
+            {
+                padded[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : Type.Missing;
+            }
+
+            args = padded;
+        }
+
+        return method.Invoke(sim, args);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -375,12 +388,12 @@ public class MechTests
     public void MechanicalSpawnBuffs_ApplyFromPlantsWithinAuraRadius()
     {
         var sim = NewSim();
-        var plant = PlaceCompleted(sim, "h09T", 400, 190);
-        var producer = PlaceCompleted(sim, "h05T", 520, 276);
+        var plant = PlaceCompleted(sim, "h09T", 510, 190);
+        var producer = PlaceCompleted(sim, "h05T", 630, 276);
         Assert.True(
             sim.Player.Slots.OfType<BuildingState>().Count(building => building.Definition.Id == "h09T") == 1);
 
-        var fresh = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 700, BattleGeometry.SingleLaneCenterY, 1);
+        var fresh = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 810, BattleGeometry.SingleLaneCenterY, 1);
         CallVoid(sim, "ApplyMechanicalSpawnBuffs", fresh, producer);
         Assert.Equal(100.0, fresh.MechBonusHp);
         Assert.Equal(2.0, fresh.MechArmorBonus);
@@ -390,16 +403,16 @@ public class MechTests
         Assert.Equal(fresh.MaxHp, fresh.Hp, 6);
 
         // Far producer receives nothing.
-        var farProducer = PlaceCompleted(sim, "h05U", 800, 320);
-        var unbuffed = AddUnit(sim, NoAbilities("n01T"), FactionId.Player, 650, BattleGeometry.SingleLaneCenterY, 2);
+        var farProducer = PlaceCompleted(sim, "h05U", 910, 320);
+        var unbuffed = AddUnit(sim, NoAbilities("n01T"), FactionId.Player, 760, BattleGeometry.SingleLaneCenterY, 2);
         CallVoid(sim, "ApplyMechanicalSpawnBuffs", unbuffed, farProducer);
         Assert.Equal(0.0, unbuffed.MechBonusHp);
         Assert.Equal(0.0, unbuffed.MechArmorBonus);
         Assert.Equal(unbuffed.Definition.MaxHp, unbuffed.MaxHp);
 
         // Nuclear plant stacks armor/damage/haste and raises HP bonus to +300.
-        PlaceCompleted(sim, "h069", 640, 190);
-        var nuclearFresh = AddUnit(sim, NoAbilities("n01T"), FactionId.Player, 700, BattleGeometry.SingleLaneCenterY, 3);
+        PlaceCompleted(sim, "h069", 750, 190);
+        var nuclearFresh = AddUnit(sim, NoAbilities("n01T"), FactionId.Player, 810, BattleGeometry.SingleLaneCenterY, 3);
         CallVoid(sim, "ApplyMechanicalSpawnBuffs", nuclearFresh, producer);
         Assert.Equal(300.0, nuclearFresh.MechBonusHp);
         Assert.Equal(5.0, nuclearFresh.MechArmorBonus);
@@ -412,14 +425,14 @@ public class MechTests
     public void PowerAndNuclearPlants_ApplyBuildingAurasReactorAndTechnician()
     {
         var sim = NewSim();
-        PlaceCompleted(sim, "h09T", 400, 190);
-        var producer = PlaceCompleted(sim, "h05T", 520, 276);
+        PlaceCompleted(sim, "h09T", 510, 190);
+        var producer = PlaceCompleted(sim, "h05T", 630, 276);
         Assert.Equal(4.0, CallResult<double>(sim, "MechanicalBuildingArmorBonus", producer));
         Assert.Equal(0.15, CallResult<double>(sim, "MechanicalBuildingManaRegenBonus", producer), 6);
         Assert.Equal(0.20, CallResult<double>(sim, "MechanicalTowerDamageBonus", producer), 6);
         Assert.Equal(0.0, CallResult<double>(sim, "MechanicalBuildingRegenPerSecond", producer), 6);
 
-        var nuclear = PlaceCompleted(sim, "h069", 640, 190);
+        var nuclear = PlaceCompleted(sim, "h069", 750, 190);
         Assert.Equal(6.0, CallResult<double>(sim, "MechanicalBuildingArmorBonus", producer));
         Assert.Equal(0.25, CallResult<double>(sim, "MechanicalBuildingManaRegenBonus", producer), 6);
         // Nuclear plant adds no tower damage; power plant still applies.
@@ -427,19 +440,19 @@ public class MechTests
         Assert.Equal(5.0, CallResult<double>(sim, "MechanicalBuildingRegenPerSecond", producer), 6);
 
         // Technician window opens after the 60s interval and heals buildings
-        // (+2/s) and units (+2/s) inside 400.
+        // (+2/s) and units (+2/s) inside 510.
         SimHarness.StepTicks(sim, 1525);
         Assert.True(ReadMember<long>(nuclear, "TechnicianActiveUntilTick") > sim.Tick);
         Assert.Equal(7.0, CallResult<double>(sim, "MechanicalBuildingRegenPerSecond", producer), 6);
 
-        var unit = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 640, 320, 7);
+        var unit = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 750, 320, 7);
         Assert.Equal(2.0, CallResult<double>(sim, "MechanicalUnitRegenBonus", unit), 6);
         unit.Hp = 100;
         SimHarness.StepTicks(sim, 25);
         Assert.Equal(100.0 + 2.0 + unit.Definition.HpRegen, unit.Hp, 3);
 
-        // Outside the 400 radius there is no technician healing.
-        var outside = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 1300, 492, 8);
+        // Outside the 510 radius there is no technician healing.
+        var outside = AddUnit(sim, NoAbilities("z002"), FactionId.Player, 1410, 492, 8);
         Assert.Equal(0.0, CallResult<double>(sim, "MechanicalUnitRegenBonus", outside), 6);
     }
 
@@ -447,8 +460,8 @@ public class MechTests
     public void ShieldGenerators_ApplyShieldsAndBlockEnemyBuildingDamage()
     {
         var sim = NewSim();
-        var blue = PlaceCompleted(sim, "h06J", 400, 190);
-        var unit = AddUnit(sim, Plain("hfoo", 600), FactionId.Player, 700, BattleGeometry.SingleLaneCenterY, 1);
+        var blue = PlaceCompleted(sim, "h06J", 510, 190);
+        var unit = AddUnit(sim, Plain("hfoo", 600), FactionId.Player, 810, BattleGeometry.SingleLaneCenterY, 1);
         SimHarness.StepUntil(sim, () => unit.ShieldLevel > 0, 50);
         Assert.Equal(1, unit.ShieldLevel);
         Assert.Equal(2.0, unit.ShieldArmorBonus);
@@ -480,7 +493,7 @@ public class MechTests
             sim,
             NoAbilities("n01V") with { ManaMax = 500 },
             FactionId.Player,
-            720,
+            830,
             BattleGeometry.SingleLaneCenterY,
             2);
         caster.Mana = 0;
@@ -797,14 +810,14 @@ public class MechTests
     public void MechanicalFoodCap_BlocksSecondLegendaryUntilFoodPurchase()
     {
         var sim = NewSim();
-        var golemFactory = PlaceCompleted(sim, "h05V", 400, 190);
+        var golemFactory = PlaceCompleted(sim, "h05V", 510, 190);
         var golemSlot = SlotOf(sim, "h05V");
         UpgradeCompleted(sim, "h097", golemSlot);
         Assert.True(sim.Player.Slots[golemSlot]!.Definition.IsLegendary);
         Assert.Equal(1, sim.Player.FoodUsed);
         _ = golemFactory;
 
-        PlaceCompleted(sim, "h05X", 640, 190);
+        PlaceCompleted(sim, "h05X", 750, 190);
         var tankSlot = SlotOf(sim, "h05X");
         UpgradeCompleted(sim, "h09B", tankSlot);
         Assert.False(sim.TryPlayerUpgrade("h09H", tankSlot, out _));

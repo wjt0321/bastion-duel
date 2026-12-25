@@ -15,6 +15,9 @@ public class BalanceOverrideTests
     private static readonly GameData Baseline =
         GameDataLoader.LoadProductionFromDirectory(TestData.DirectoryPath);
 
+    private static readonly GameData Canonical =
+        GameDataLoader.LoadFromDirectory(TestData.DirectoryPath);
+
     private static GameData LoadEdited(string fileName, Action<JsonObject> edit)
     {
         var workspace = new TempDataCopy();
@@ -96,7 +99,7 @@ public class BalanceOverrideTests
         var rif = data.GetUnit("hrif");
         Assert.Equal(baseRif.MaxHp, rif.MaxHp);
         Assert.Equal(baseRif.Armor, rif.Armor);
-        Assert.Equal(baseRif.MoveSpeed, rif.MoveSpeed);
+        Assert.Equal(Canonical.GetUnit("hrif").MoveSpeed, rif.MoveSpeed);
         Assert.Equal(baseRif.PrimaryAttack.Plus, rif.PrimaryAttack.Plus);
         Assert.Equal(baseRif.PrimaryAttack.CooldownSeconds, rif.PrimaryAttack.CooldownSeconds);
         Assert.Equal(baseH003, data.GetBuilding("h003"));
@@ -137,7 +140,7 @@ public class BalanceOverrideTests
         Assert.Equal(baseE001.PrimaryAttack.Plus, e001.PrimaryAttack.Plus);
         Assert.Equal(baseE001.PrimaryAttack.CooldownSeconds, e001.PrimaryAttack.CooldownSeconds);
         Assert.Equal(baseE001.PrimaryAttack.Range, e001.PrimaryAttack.Range);
-        Assert.Equal(baseE001.MoveSpeed, e001.MoveSpeed);
+        Assert.Equal(Canonical.GetUnit("e001").MoveSpeed, e001.MoveSpeed);
         Assert.Equal(baseH00S.GoldCost + 10, data.GetBuilding("h00S").GoldCost);
         Assert.Equal(444, data.GetUnit("z002").MaxHp);
         // The replacement override explicitly sets 230 (canonical 220 + 10); real presets may already carry h05T overrides.

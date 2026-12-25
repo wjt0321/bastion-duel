@@ -1,0 +1,590 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 墮落 · 正式生产",
+  "player_race": "墮落",
+  "buildings": [
+    "h04V",
+    "h04W",
+    "h09Y",
+    "h04Q",
+    "h04P",
+    "h01W",
+    "h04O",
+    "h04M",
+    "h04L",
+    "h04N",
+    "h04S",
+    "h04U",
+    "n01J",
+    "h04K",
+    "h04R",
+    "h04T"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h04Q",
+      "h04S",
+      "h04V",
+      "h04U",
+      "n01J",
+      "h04O",
+      "h04L"
+    ],
+    "growth_upgrade_ids": [
+      "h04P",
+      "h04W",
+      "h04M",
+      "h04N"
+    ],
+    "late_upgrade_ids": [
+      "h09Y",
+      "h01W"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h04S",
+    "root_plan": [
+      "h04Q",
+      "h04S",
+      "h04V",
+      "h04U",
+      "n01J",
+      "h04Q",
+      "h04S",
+      "h04V",
+      "h04U",
+      "h04O",
+      "h04Q",
+      "h04S",
+      "n01J",
+      "h04V",
+      "h04U"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5.0,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36,
+    "rC": 0.24,
+    "RC": 0.36
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1.0,
+    "EC": 1.0,
+    "oC": 0.75,
+    "rC": 0.0,
+    "RC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 10000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10.0
+  },
+  "lane_economy": {
+    "claim_center_x": 2400,
+    "claim_half_width": 800,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208.0,
+    "height": 84.0,
+    "player_top": {
+      "x": 360,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "player_bottom": {
+      "x": 360,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    },
+    "enemy_top": {
+      "x": 3260,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "enemy_bottom": {
+      "x": 3260,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    }
+  },
+  "ability_rules": {
+    "A070": {},
+    "A06V": {},
+    "A07H": {},
+    "A0AH": {
+      "spell_damage_factor": 0.3
+    },
+    "A053": {},
+    "A058": {},
+    "A0AL": {},
+    "A04V": {},
+    "A04Y": {},
+    "A0DR": {},
+    "A0DV": {},
+    "A0A5": {},
+    "A0DS": {},
+    "A0DT": {},
+    "S004": {},
+    "S005": {},
+    "A0DU": {
+      "visual_only": true
+    },
+    "A04W": {},
+    "A0DP": {}
+  },
+  "first_ai_action_delay_seconds": 10.0,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "income_factor_by_building_id": {
+      "h04V": 0.4,
+      "h04W": 0.4,
+      "h09Y": 0.4,
+      "h04Q": 0.36,
+      "h04P": 0.36,
+      "h01W": 0.36,
+      "h04O": 0.4,
+      "h04M": 0.4,
+      "h04L": 0.4,
+      "h04N": 0.4,
+      "h04S": 0.4,
+      "h04U": 0.4,
+      "n01J": 0.4,
+      "h04K": 0.18,
+      "h04R": 0.18,
+      "h04T": 0.24
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h04V": 1.0,
+      "h04W": 1.0,
+      "h09Y": 0.0,
+      "h04Q": 0.75,
+      "h04P": 0.75,
+      "h01W": 0.0,
+      "h04O": 1.0,
+      "h04M": 1.0,
+      "h04L": 1.0,
+      "h04N": 1.0,
+      "h04S": 1.0,
+      "h04U": 1.0,
+      "n01J": 1.0,
+      "h04K": 0.0,
+      "h04R": 0.0,
+      "h04T": 0.0
+    },
+    "hero_temple_duplicate_chance_percent": 15.0,
+    "horn_move_speed_bonus": 0.0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12.0,
+    "remote_cannon_radius": 320.0,
+    "guard_tower_range": 600.0,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370.0,
+    "magic_burst_damage": 270.0,
+    "spawn_protection_seconds": 1.5,
+    "unit_weapon_damage_multiplier": 0.6,
+    "max_alive_units": 16,
+    "combat_tuning": {
+      "max_hp_percent": 119,
+      "weapon_damage_percent": 120
+    },
+    "gate_wave": {
+      "enabled": true,
+      "radius": 550.0,
+      "hold_seconds": 10.0
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h04V": 10,
+      "h04W": 13,
+      "h09Y": 22,
+      "h04Q": 10,
+      "h04P": 13,
+      "h01W": 22,
+      "h04O": 10,
+      "h04M": 13,
+      "h04L": 10,
+      "h04N": 13,
+      "n01J": 11,
+      "h04S": 10,
+      "h04U": 13
+    },
+    "building_combat": {
+      "h04V": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 24
+      },
+      "h04W": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 49
+      },
+      "h09Y": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h04Q": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 59
+      },
+      "h04P": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 89
+      },
+      "h01W": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 165
+      },
+      "h04O": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 46
+      },
+      "h04M": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 79
+      },
+      "h04L": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 37
+      },
+      "h04N": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 75
+      },
+      "h04S": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 47
+      },
+      "h04U": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 90
+      },
+      "n01J": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 63
+      },
+      "h04K": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 54
+      },
+      "h04R": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 51
+      },
+      "h04T": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 99
+      }
+    },
+    "scripted_casts": {},
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 50,
+          "lumber_cost": 0,
+          "build_time_seconds": 6.0,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 70,
+          "lumber_cost": 20,
+          "build_time_seconds": 14.0,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 110,
+          "lumber_cost": 45,
+          "build_time_seconds": 20.0,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 230,
+          "lumber_cost": 105,
+          "build_time_seconds": 32.0,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    },
+    "exclusive_shop_items": [],
+    "fallen_rules": {
+      "cripple_strikes": [
+        {
+          "unit_id": "n01I",
+          "ability_id": "A04P",
+          "triggered_ability_id": "A04Q",
+          "damage_reduction": 0.27,
+          "duration_seconds": 5.0,
+          "hero_duration_seconds": 2.0,
+          "chance_percent": 100.0
+        },
+        {
+          "unit_id": "n01H",
+          "ability_id": "A054",
+          "triggered_ability_id": "A055",
+          "damage_reduction": 0.55,
+          "duration_seconds": 10.0,
+          "hero_duration_seconds": 3.0,
+          "chance_percent": 100.0
+        },
+        {
+          "unit_id": "n027",
+          "ability_id": "A0AC",
+          "triggered_ability_id": "A0AB",
+          "damage_reduction": 1.0,
+          "duration_seconds": 20.0,
+          "hero_duration_seconds": 5.0,
+          "chance_percent": 100.0
+        }
+      ],
+      "incinerate": {
+        "unit_id": "n02C",
+        "ability_id": "ANic",
+        "stack_damage": 7.0,
+        "inner_damage": 40.0,
+        "inner_radius": 90.0,
+        "outer_damage": 20.0,
+        "outer_radius": 180.0,
+        "stack_duration_seconds": 2.0,
+        "data_f": 0.2,
+        "buff_id": "BNic"
+      },
+      "orb_splashes": [
+        {
+          "unit_id": "n01D",
+          "ability_id": "A04Z",
+          "bonus_damage": 20.0,
+          "half_factor": 0.5,
+          "quarter_factor": 0.25,
+          "full_radius": 75.0,
+          "half_radius": 175.0,
+          "outer_radius": 250.0,
+          "mana_cost": 20.0
+        },
+        {
+          "unit_id": "n01B",
+          "ability_id": "A069",
+          "bonus_damage": 25.0,
+          "half_factor": 0.66,
+          "quarter_factor": 0.33,
+          "full_radius": 75.0,
+          "half_radius": 175.0,
+          "outer_radius": 250.0,
+          "mana_cost": 20.0
+        }
+      ],
+      "spell_steals": [
+        {
+          "unit_id": "n019",
+          "ability_id": "A0AO",
+          "cooldown_seconds": 4.0,
+          "mana_cost": 40.0,
+          "range": 600.0,
+          "radius": 600.0,
+          "max_effects": 1
+        },
+        {
+          "unit_id": "n01A",
+          "ability_id": "A0AQ",
+          "cooldown_seconds": 3.0,
+          "mana_cost": 40.0,
+          "range": 800.0,
+          "radius": 800.0,
+          "max_effects": 1
+        }
+      ],
+      "haste_aura": {
+        "unit_id": "n01G",
+        "ability_id": "A04T",
+        "radius": 900.0,
+        "attack_speed_bonus": 0.18,
+        "move_speed_bonus": 0.0
+      },
+      "enemy_armor_auras": [
+        {
+          "unit_id": "n02C",
+          "ability_id": "A05G",
+          "radius": 650.0,
+          "armor_reduction": 4.0
+        }
+      ],
+      "impale": {
+        "unit_id": "n027",
+        "ability_id": "A0AE",
+        "triggered_ability_id": "A0AF",
+        "cooldown_seconds": 12.0,
+        "mana_cost": 40.0,
+        "range": 400.0,
+        "damage": 250.0,
+        "stun_seconds": 4.0,
+        "hero_stun_seconds": 1.75,
+        "line_travel_length": 800.0,
+        "line_radius": 200.0,
+        "spoke_distance": 100.0,
+        "angle_offsets_degrees": [
+          10.0,
+          0.0,
+          -10.0,
+          -20.0
+        ]
+      },
+      "well_of_pain": {
+        "building_id": "h04K",
+        "ability_id": "A057",
+        "cooldown_seconds": 4.0,
+        "initial_cooldown_seconds": 0.0,
+        "damage": 200.0,
+        "honor_immunity_marker": true
+      },
+      "forgotten_one": {
+        "building_id": "h04R",
+        "ability_id": "A04U",
+        "cooldown_seconds": 12.0,
+        "initial_cooldown_seconds": 12.0,
+        "tentacle_unit_id": "n01C",
+        "tentacle_count": 6,
+        "ring_radius": 64.0,
+        "lifetime_seconds": 6.0,
+        "ground_target_only": true,
+        "honor_immunity_marker_for_center": false
+      },
+      "eye_of_corruption": {
+        "building_id": "h04T",
+        "ability_id": "A04R",
+        "aura_ability_id": "A04S",
+        "cooldown_seconds": 50.0,
+        "initial_cooldown_seconds": 50.0,
+        "armor_reduction": 12.0,
+        "duration_seconds": 20.0,
+        "radius": 99999.0,
+        "non_stacking": true
+      }
+    },
+    "tier_weapon_damage_multipliers": {
+      "0": 0.75,
+      "1": 0.95,
+      "2": 1.15,
+      "3": 1.3
+    },
+    "tier_castle_damage_multipliers": {
+      "0": 0.25,
+      "1": 0.45,
+      "2": 0.85,
+      "3": 1.2
+    },
+    "ai_shop": {
+      "enabled": true,
+      "min_elapsed_seconds": 35.0,
+      "decision_interval_seconds": 1.0,
+      "pre_tech_extra_reserve_gold": 80,
+      "post_tech_gold_reserve": 40,
+      "heal_cooldown_seconds": 12.0,
+      "heal_min_targets": 4,
+      "heal_hp_fraction_threshold": 0.75,
+      "burst_min_units": 5,
+      "passive_priority": [
+        "I00A",
+        "I003",
+        "I00G"
+      ],
+      "optional_production_gold_floor": 300,
+      "max_passive_purchases": 2
+    },
+    "endgame_acceleration": {
+      "enabled": true,
+      "start_seconds": 300.0,
+      "damage_bonus_per_minute": 0.35,
+      "move_speed_bonus_per_minute": 0.06,
+      "max_damage_bonus": 1.2,
+      "max_move_speed_bonus": 0.3
+    },
+    "tier_underdog_damage_factor": 0.68
+  },
+  "notes": [
+    "墮落 正式生产预设：16 项建筑/升级定义、13–15 个产兵单位（以本文件定义为准），共享 15 建筑位、经济、科技链与商店规则。",
+    "地图逻辑宽 4800，中央走廊宽 1720，中线争夺中心 x=2400（生产路权半宽 800）；每方 15 个建筑位，主堡 10,000 HP，开局 10 秒保护。",
+    "菜单默认开启科技限制（可切关，科技关开局科技 3 级直接建造）：科技开启后双方从 0 级逐级研究四级科技链（50/0 → 70/20 → 110/45 → 230/105 金/木，施工 6/14/20/32 秒，合计 460 金/170 木/72 秒）。",
+    "单位互伤全局武器倍率 0.6 叠加档位倍率 0.75/0.95/1.15/1.30（净武器 0.45/0.57/0.69/0.78），低打高主武器额外乘 0.68^档差，对主堡武器倍率 0.25/0.45/0.85/1.20；单位移速按兵种定位分层在 190–405。",
+    "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {},
+    "spawn_interval_seconds_by_building_id": {}
+  },
+  "building_overrides": {},
+  "unit_overrides": {
+    "n01I": {
+      "move_speed": 275
+    },
+    "n01H": {
+      "move_speed": 265
+    },
+    "n027": {
+      "move_speed": 260
+    },
+    "n01F": {
+      "move_speed": 235
+    },
+    "n01E": {
+      "move_speed": 245
+    },
+    "n02E": {
+      "move_speed": 290
+    },
+    "n01D": {
+      "move_speed": 350
+    },
+    "n01B": {
+      "move_speed": 350
+    },
+    "n019": {
+      "move_speed": 285
+    },
+    "n01A": {
+      "move_speed": 280
+    },
+    "n01G": {
+      "move_speed": 395
+    },
+    "h04I": {
+      "move_speed": 305
+    },
+    "n02C": {
+      "move_speed": 210
+    }
+  }
+}

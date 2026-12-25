@@ -127,7 +127,20 @@ public class ElfTests
             ?? throw new MissingMethodException(nameof(BattleSimulation), name);
         try
         {
-            return method.Invoke(sim, args);
+            var parameters = method.GetParameters();
+        if (args.Length < parameters.Length)
+        {
+            var padded = (object?[])args.Clone();
+            Array.Resize(ref padded, parameters.Length);
+            for (var i = args.Length; i < parameters.Length; i++)
+            {
+                padded[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : Type.Missing;
+            }
+
+            args = padded;
+        }
+
+        return method.Invoke(sim, args);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -206,7 +219,7 @@ public class ElfTests
         Assert.Equal(ElfBuildings, slice.Buildings);
         Assert.Equal(16, slice.Buildings.Count);
         Assert.Contains("精靈", Production.RaceSlices.Keys);
-        Assert.Equal(6, Production.RaceSlices.Count);
+        Assert.Equal(10, Production.RaceSlices.Count);
         Assert.Equal(15, slice.BuildingSlots);
         Assert.Equal(500, slice.StartingGold);
         Assert.Equal(125, slice.StartingLumber);
@@ -694,7 +707,7 @@ public class ElfTests
         attacker.Hp = attacker.MaxHp - 100;
         var hpBefore = attacker.Hp;
         var attack = attacker.Definition.PrimaryAttack with { Dice = 0, Plus = 100, WeaponKind = "normal" };
-        var expected = 100 * 0.6 * Production.Damage.GetMultiplier(attack.Type, target.Definition.ArmorType);
+        var expected = 100 * CallResult<double>(sim, "UnitWeaponDamageScale", attacker, target) * Production.Damage.GetMultiplier(attack.Type, target.Definition.ArmorType);
 
         CallVoid(sim, "ApplyAttackToUnit", attacker, target, attack);
 
@@ -714,7 +727,7 @@ public class ElfTests
         var attacker = AddUnit(sim, "n02H", FactionId.Player, 500, 9001, mana: 160);
         var target = AddUnit(sim, TestUnit(), FactionId.Enemy, 900, 9002);
         var attack = attacker.Definition.PrimaryAttack with { Dice = 0, Plus = 0 };
-        var expected = 30 * 0.6 * Production.Damage.GetMultiplier(attack.Type, target.Definition.ArmorType);
+        var expected = 30 * CallResult<double>(sim, "UnitWeaponDamageScale", attacker, target) * Production.Damage.GetMultiplier(attack.Type, target.Definition.ArmorType);
 
         CallVoid(sim, "ApplyAttackToUnit", attacker, target, attack);
 

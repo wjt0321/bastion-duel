@@ -28,6 +28,22 @@ public enum AbilityFxKind
     Sheep,
     Beam,
     GraceRevive,
+    NagaPurge,
+    NagaSummon,
+    NagaManaShield,
+    NagaCarapaceOrb,
+    NagaPyramid,
+    NagaTidalWave,
+    NagaCharm,
+    ChaosSpell,
+    ChaosSummon,
+    ChaosRoar,
+    UndeadRaise,
+    UndeadSpell,
+    UndeadRot,
+    FallenImpale,
+    FallenIncinerate,
+    FallenCorruption,
 }
 
 public static class AbilityFxCatalog

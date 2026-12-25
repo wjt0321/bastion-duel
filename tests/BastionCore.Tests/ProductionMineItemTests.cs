@@ -24,27 +24,27 @@ public class ProductionMineItemTests
     }
 
     [Fact]
-    public void MineItem_Charges400OnceRejectsDuplicateAndInsufficientGold()
+    public void MineItem_Charges250OnceRejectsDuplicateAndInsufficientGold()
     {
         var sim = new BattleSimulation(Profile(), seed: 2, enableAi: false);
         Assert.False(sim.Player.HasMineItem);
         var gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyMine(out var bought), bought);
         Assert.True(sim.Player.HasMineItem);
-        Assert.Equal(gold - 400, sim.Player.Gold);
+        Assert.Equal(gold - 250, sim.Player.Gold);
         Assert.Contains("地雷", bought);
         Assert.Contains("不实装", bought);
 
         Assert.False(sim.TryPlayerBuyMine(out var duplicate));
         Assert.Contains("不可重复购买", duplicate);
-        Assert.Equal(gold - 400, sim.Player.Gold);
+        Assert.Equal(gold - 250, sim.Player.Gold);
 
         var poorData = Profile();
-        poorData = poorData.WithSlice(poorData.Slice with { StartingGold = 399 });
+        poorData = poorData.WithSlice(poorData.Slice with { StartingGold = 249 });
         var poor = new BattleSimulation(poorData, seed: 2, enableAi: false);
         Assert.False(poor.TryPlayerBuyMine(out _));
         Assert.False(poor.Player.HasMineItem);
-        Assert.Equal(399, poor.Player.Gold);
+        Assert.Equal(249, poor.Player.Gold);
     }
 
     [Fact]
@@ -73,7 +73,8 @@ public class ProductionMineItemTests
         var data = Profile();
         var baselineHit = FirstCastleHit(withMine: false);
         var improvedHit = FirstCastleHit(withMine: true);
-        var expectedIncrease = 9.0 *
+        var castleScale = data.Slice.ProductionRules!.TierCastleDamageMultipliers.GetValueOrDefault(0, 1.0);
+        var expectedIncrease = 9.0 * castleScale *
                                data.GetDamageMultiplier(AttackType.Normal, data.Slice.Castle.ArmorType) *
                                ArmorFormula.DamageFactor(data.Slice.Castle.Armor);
         Assert.True(expectedIncrease > 0);

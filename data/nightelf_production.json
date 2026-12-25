@@ -89,36 +89,36 @@
     "invulnerable_seconds": 10
   },
   "lane_economy": {
-    "claim_center_x": 1440,
-    "claim_half_width": 700,
+    "claim_center_x": 2400,
+    "claim_half_width": 800,
     "dominance_income_bonus": 0.05
   },
   "building_placement": {
     "width": 208,
     "height": 84,
     "player_top": {
-      "x": 264,
-      "y": 128,
-      "width": 716,
-      "height": 286
+      "x": 360,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
     },
     "player_bottom": {
-      "x": 264,
-      "y": 676,
-      "width": 716,
-      "height": 176
+      "x": 360,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
     },
     "enemy_top": {
-      "x": 1900,
-      "y": 128,
-      "width": 716,
-      "height": 286
+      "x": 3260,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
     },
     "enemy_bottom": {
-      "x": 1900,
-      "y": 676,
-      "width": 716,
-      "height": 176
+      "x": 3260,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
     }
   },
   "ability_rules": {
@@ -321,9 +321,9 @@
           "building_id": "h0AW",
           "name": "科技帳篷",
           "previous_building_id": null,
-          "gold_cost": 45,
+          "gold_cost": 50,
           "lumber_cost": 0,
-          "build_time_seconds": 1,
+          "build_time_seconds": 6.0,
           "max_hp": 1000,
           "grants_tech_level": 0
         },
@@ -331,9 +331,9 @@
           "building_id": "h0AT",
           "name": "科技小屋 · Research Tech 1",
           "previous_building_id": "h0AW",
-          "gold_cost": 30,
+          "gold_cost": 70,
           "lumber_cost": 20,
-          "build_time_seconds": 1,
+          "build_time_seconds": 14.0,
           "max_hp": 1250,
           "grants_tech_level": 1
         },
@@ -341,9 +341,9 @@
           "building_id": "h0AX",
           "name": "科技館 · Research Tech 2",
           "previous_building_id": "h0AT",
-          "gold_cost": 75,
-          "lumber_cost": 50,
-          "build_time_seconds": 1,
+          "gold_cost": 110,
+          "lumber_cost": 45,
+          "build_time_seconds": 20.0,
           "max_hp": 1500,
           "grants_tech_level": 2
         },
@@ -351,24 +351,60 @@
           "building_id": "h0AY",
           "name": "科技館 · Research Tech 3",
           "previous_building_id": "h0AX",
-          "gold_cost": 85,
-          "lumber_cost": 65,
-          "build_time_seconds": 1,
+          "gold_cost": 230,
+          "lumber_cost": 105,
+          "build_time_seconds": 32.0,
           "max_hp": 1750,
           "grants_tech_level": 3
         }
       ]
-    }
+    },
+    "tier_weapon_damage_multipliers": {
+      "0": 0.75,
+      "1": 0.95,
+      "2": 1.15,
+      "3": 1.3
+    },
+    "tier_castle_damage_multipliers": {
+      "0": 0.25,
+      "1": 0.45,
+      "2": 0.85,
+      "3": 1.2
+    },
+    "ai_shop": {
+      "enabled": true,
+      "min_elapsed_seconds": 35.0,
+      "decision_interval_seconds": 1.0,
+      "pre_tech_extra_reserve_gold": 80,
+      "post_tech_gold_reserve": 40,
+      "heal_cooldown_seconds": 12.0,
+      "heal_min_targets": 4,
+      "heal_hp_fraction_threshold": 0.75,
+      "burst_min_units": 5,
+      "passive_priority": [
+        "I00A",
+        "I003",
+        "I00G"
+      ],
+      "optional_production_gold_floor": 300,
+      "max_passive_purchases": 2
+    },
+    "endgame_acceleration": {
+      "enabled": true,
+      "start_seconds": 300.0,
+      "damage_bonus_per_minute": 0.35,
+      "move_speed_bonus_per_minute": 0.06,
+      "max_damage_bonus": 1.2,
+      "max_move_speed_bonus": 0.3
+    },
+    "tier_underdog_damage_factor": 0.68
   },
   "notes": [
-    "夜精靈正式生产配置：13 条产兵建筑/兵种，各类数值字段完整载入；不含 h07H 荒野尖碑、h08P 祝福之井、h07I 星隕方尖碑三座功能建筑。",
-    "与人族共享平衡后的开局经济：初始金币 500、木材 125、每 5 秒结算一次收入、基础收入速率 1.0（基础每跳 +5 金）；收入倍率与人族同步 ×2，保持每次结算的建筑收益不变并使金币获取速度翻倍。共享 15 个建筑位、主堡与科技链；科技/核战/商店使用双方通用系统。",
-    "A07P/A07R 的 ANpa 条目指向占位 UnitID nfbr，实际触发的 A07A/A07Q (AEer) 由 scripted_casts 直接释放，相关参数在预设中逐条给出并在加载时校验。",
-    "收入/返木倍率沿用人族按 kind 的系数：Wc/EC 收入 ×2 后为 0.4（返木 1.0），oC(h011) 收入 ×2 后为 0.36（返木 0.75）；建筑回血与赏金由各建筑注册的战斗规则给出。",
-    "单路中央战线调整：战场逻辑宽 2880、兵线中心 y=548、出兵点 x=270/2610、主堡前沿 x=210/2670；保留上下两张己方建造区与 15 槽自由布防，所有单位只走中央战线；路权只判定单路（claim_center_x=1440、claim_half_width=700），主导方下一次收入 ×1.05。",
-    "2026-12-18 节奏与滚雪球优化：7 座基础产兵建筑出兵间隔 10 秒、单位互伤武器倍率 0.6、新兵出生保护 1.5 秒（保护期内不可选中、不可行动且停在出生位置，配蓝色出生保护光环）、同时在场上限 16（达上限冻结出兵计时）；6 座升级产兵建筑纳入周期覆盖：h03D=16、h03E=26、h07L=16、h028=28、h07D=18、h07N=20 秒；units.json 的 20–56 秒规范值不变。",
-    "2026-12-19 三族平衡：夜精靈单位基础生命与对单位武器伤害 ×1.67；共享守门波次开启（主堡 550 半径内出现敌方单位时守军最多暂存 10 秒成波放出）。",
-    "2026-12-19 方案 A 科技节奏（第二轮）：主堡生命提升至 10,000；四族共享科技链调整为科技帐篷 45/0 → 科技小屋 30/20 → 科技馆(2) 75/50 → 科技馆(3) 85/65；科技限制开启时叠加 tech_mode_overrides（夜精靈 T2 建筑造价与 T2 9 秒 / T3 10 秒出兵周期），科技关闭时保持基础数值。"
+    "夜精靈 正式生产预设：13 项建筑/升级定义、13–15 个产兵单位（以本文件定义为准），共享 15 建筑位、经济、科技链与商店规则。",
+    "地图逻辑宽 4800，中央走廊宽 1720，中线争夺中心 x=2400（生产路权半宽 800）；每方 15 个建筑位，主堡 10,000 HP，开局 10 秒保护。",
+    "菜单默认开启科技限制（可切关，科技关开局科技 3 级直接建造）：科技开启后双方从 0 级逐级研究四级科技链（50/0 → 70/20 → 110/45 → 230/105 金/木，施工 6/14/20/32 秒，合计 460 金/170 木/72 秒）。",
+    "单位互伤全局武器倍率 0.6 叠加档位倍率 0.75/0.95/1.15/1.30（净武器 0.45/0.57/0.69/0.78），低打高主武器额外乘 0.68^档差，对主堡武器倍率 0.25/0.45/0.85/1.20；单位移速按兵种定位分层在 190–405。",
+    "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
   ],
   "tech_mode_overrides": {
     "building_overrides": {
@@ -403,6 +439,47 @@
       "h07D": 10,
       "h028": 10,
       "h07N": 10
+    }
+  },
+  "unit_overrides": {
+    "e001": {
+      "move_speed": 385
+    },
+    "e003": {
+      "move_speed": 280
+    },
+    "e004": {
+      "move_speed": 285
+    },
+    "n01Z": {
+      "move_speed": 385
+    },
+    "n020": {
+      "move_speed": 390
+    },
+    "n02G": {
+      "move_speed": 390
+    },
+    "e007": {
+      "move_speed": 225
+    },
+    "e00J": {
+      "move_speed": 215
+    },
+    "e00B": {
+      "move_speed": 255
+    },
+    "e00A": {
+      "move_speed": 255
+    },
+    "e000": {
+      "move_speed": 345
+    },
+    "e00I": {
+      "move_speed": 285
+    },
+    "e002": {
+      "move_speed": 195
     }
   }
 }

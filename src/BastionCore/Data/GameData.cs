@@ -67,6 +67,7 @@ public sealed record UnitDefinition(
     public bool IsSapper { get; init; }
     public bool IsMechanical { get; init; }
     public bool IsHero { get; init; }
+    public bool IsUndead { get; init; }
     /// <summary>
     /// True when the unit is produced by a legendary (p-flagged) building. The
     /// legendary table P is keyed by building and unit ids; the
@@ -76,6 +77,7 @@ public sealed record UnitDefinition(
     public int ManaMax { get; init; }
     public int ManaStart { get; init; }
     public double ManaRegenPerSecond { get; init; }
+    public int Level { get; init; } = 1;
     public ProductionUnitAbilities ProductionAbilities { get; init; } = ProductionUnitAbilities.None;
 }
 
@@ -527,7 +529,7 @@ public sealed class GameData
     }
 }
 
-public static class GameDataLoader
+public static partial class GameDataLoader
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -587,6 +589,19 @@ public static class GameDataLoader
             presetFiles.Add("elf_production.json");
         }
 
+        if (File.Exists(Path.Combine(dataDirectory, "naga_production.json")))
+        {
+            presetFiles.Add("naga_production.json");
+        }
+
+        foreach (var extraPreset in new[] { "chaos_production.json", "undead_production.json", "fallen_production.json" })
+        {
+            if (File.Exists(Path.Combine(dataDirectory, extraPreset)))
+            {
+                presetFiles.Add(extraPreset);
+            }
+        }
+
         var buildings = LoadBuildings(Path.Combine(dataDirectory, "buildings.json"));
         var slices = presetFiles
             .Select(file => LoadSlice(Path.Combine(dataDirectory, file)))
@@ -609,6 +624,7 @@ public static class GameDataLoader
             mergedAbilityRules);
         var units = LoadUnits(Path.Combine(dataDirectory, "units.json"), unitAbilities, production: true);
         EnsureProductionUnitDefinitions(units);
+        EnsureThreeRaceUnitDefinitions(units);
         MarkLegendaryUnits(buildings, units);
 
         var assignedUnits = new HashSet<string>(StringComparer.Ordinal);
@@ -636,6 +652,9 @@ public static class GameDataLoader
             {
                 units[pair.Key] = units[pair.Key] with { ProductionAbilities = pair.Value };
             }
+
+            ApplyNagaUnitPoisonBindings(slice, Path.Combine(dataDirectory, "abilities.json"), units);
+            ApplyThreeRaceUnitBindings(slice, Path.Combine(dataDirectory, "abilities.json"), units);
         }
 
         var damage = LoadDamage(Path.Combine(dataDirectory, "damage_matrix.json"));
@@ -708,68 +727,237 @@ public static class GameDataLoader
         }
     }
 
-    private static void EnsureProductionUnitDefinitions(Dictionary<string, UnitDefinition> units)
+    private static void ApplyNagaUnitPoisonBindings(
+        SliceConfig slice,
+        string abilitiesPath,
+        Dictionary<string, UnitDefinition> units)
     {
-        if (units.ContainsKey("n028"))
+        if (slice.ProductionRules?.NagaRules is not { } nagaRules)
         {
             return;
         }
 
-        // n028 (鳳凰) is only summoned by the elf phoenix mark (ANba A0EA) and has
-        // no producing building, so the canonical units projection (which requires
-        // a spawner) does not contain it. Register the hand-authored
-        // production-only definition here with audited raw values, the same way
-        // h012/h06K are registered for structures.
-        // Raw data: HP 850, def 6 / defType none, spd 320, regenHP 5,
-        // bounty 3 + 1d1, type sapper,ward. Movement: fly, target type air.
-        // Weapon: chaos 1d1+64, cool 1.25, range 400, msplash with full 25 /
-        // half 66 (x0.5) / quarter 125 (x0.25) areas. UnitUI name is the default
-        // "sludgeminion"; the elf card calls the summon 鳳凰.
-        // UnitAbilities lists A0AI, ACrk, Apxf; none is modelled here.
-        units.Add("n028", new UnitDefinition(
-            Id: "n028",
-            Name: "鳳凰",
-            Race: "精靈",
-            MaxHp: 850,
-            Armor: 6,
-            ArmorType: ArmorType.None,
+        foreach (var (unitId, levelNumber) in nagaRules.PoisonLevelByUnitId)
+        {
+            if (!units.TryGetValue(unitId, out var unit))
+            {
+                throw new InvalidDataException($"Naga poison unit '{unitId}' is not registered.");
+            }
+
+            var poison = AbilityRulesLoader.LoadPoisonAttackRule(
+                abilitiesPath, nagaRules.PoisonAbilityId, levelNumber);
+            units[unitId] = unit with
+            {
+                Abilities = unit.Abilities with { PoisonAttack = poison },
+            };
+        }
+    }
+
+    private static void EnsureProductionUnitDefinitions(Dictionary<string, UnitDefinition> units)
+    {
+        if (!units.ContainsKey("n028"))
+        {
+            // n028 (鳳凰) is only summoned by the elf phoenix mark (ANba A0EA) and has
+            // no producing building, so the canonical units projection (which requires
+            // a spawner) does not contain it. Register the hand-authored
+            // production-only definition here with audited raw values, the same way
+            // h012/h06K are registered for structures.
+            // Raw StatTable: HP 850, def 6 / defType none, spd 320, regenHP 5,
+            // bounty 3 + 1d1, type sapper,ward. UnitTable: movetp fly, targType air.
+            // WeaponTable: chaos 1d1+64, cool 1.25, range 400, msplash with full 25 /
+            // half 66 (x0.5) / quarter 125 (x0.25) areas. UnitUI name is the default
+            // "sludgeminion"; the elf card calls the summon 鳳凰.
+            // UnitAbilities lists A0AI, ACrk, Apxf; none is modelled here.
+            units.Add("n028", new UnitDefinition(
+                Id: "n028",
+                Name: "鳳凰",
+                Race: "精靈",
+                MaxHp: 850,
+                Armor: 6,
+                ArmorType: ArmorType.None,
+                Attacks: new[]
+                {
+                    new AttackProfile(
+                        Type: AttackType.Chaos,
+                        Dice: 1,
+                        Sides: 1,
+                        Plus: 64,
+                        CooldownSeconds: 1.25,
+                        Range: 400,
+                        Targets: new[] { "ground", "structure", "debris", "air", "item", "ward" },
+                        WeaponKind: "msplash",
+                        MinRange: 0,
+                        SplashTargets: new[] { "ground", "structure", "debris", "air", "enemy" },
+                        FullDamageArea: 25,
+                        HalfDamageArea: 66,
+                        QuarterDamageArea: 125,
+                        HalfDamageFactor: 0.5,
+                        QuarterDamageFactor: 0.25,
+                        TargetCount: 1,
+                        DamageLoss: 0,
+                        SpillDistance: 0,
+                        SpillRadius: 0),
+                },
+                MoveSpeed: 320,
+                SpawnIntervalSeconds: 1.0,
+                BountyGold: 4,
+                HpRegen: 5,
+                IsFlying: true,
+                TargetType: "air",
+                MoveType: "fly",
+                AbilityIds: new[] { "A0AI", "ACrk", "Apxf" },
+                Passives: Array.Empty<UnitPassiveDefinition>(),
+                Abilities: UnitAbilityRules.Empty)
+            {
+                IsSapper = true,
+            });
+        }
+
+        // Naga summon and hydra split children are absent from units.json (no
+        // producing building). Values audited from raw StatTable/UnitTable/
+        // WeaponTable/UnitAbilities Table and recorded in data catalog.
+        if (!units.ContainsKey("n00W"))
+        {
+            // n00W 召喚龍蝦 (queen AOsf summon, 45 s timed life set on spawn):
+            // HP 360, def 6 large, regenHP 0.5, spd 300, collision 16, foot;
+            // pierce normal melee 1d16+34 cool 1.35 range 90; bounty 1d1+2 (=3).
+            // UnitAbilities: A07G (ANcl marker), A02R (AOcr 10% x3), A02Q (Assk:
+            // 50% chance flat -35, min 5). A02Q/A02R are absent from abilities.json.
+            var lobsterCritTargets = new[] { "air", "ground", "enemy", "neutral" };
+            var lobsterPassives = new[]
+            {
+                new UnitPassiveDefinition("A02R", "AOcr", lobsterCritTargets, 10, 3, 0, 0),
+            };
+            var lobsterAbilities = UnitAbilityRules.Empty with
+            {
+                FlatDamage = new FlatDamageRule("A02Q", "Assk", 35, 5, lobsterCritTargets)
+                {
+                    ChancePercent = 50,
+                },
+            };
+            units.Add("n00W", new UnitDefinition(
+                Id: "n00W",
+                Name: "召喚龍蝦",
+                Race: "納迦",
+                MaxHp: 360,
+                Armor: 6,
+                ArmorType: ArmorType.Large,
+                Attacks: new[]
+                {
+                    new AttackProfile(
+                        Type: AttackType.Pierce,
+                        Dice: 1,
+                        Sides: 16,
+                        Plus: 34,
+                        CooldownSeconds: 1.35,
+                        Range: 90,
+                        Targets: new[] { "debris", "ground", "item", "structure", "ward" },
+                        WeaponKind: "normal",
+                        MinRange: 0,
+                        SplashTargets: Array.Empty<string>(),
+                        FullDamageArea: 0,
+                        HalfDamageArea: 0,
+                        QuarterDamageArea: 0,
+                        HalfDamageFactor: 0,
+                        QuarterDamageFactor: 0,
+                        TargetCount: 1,
+                        DamageLoss: 0,
+                        SpillDistance: 0,
+                        SpillRadius: 0),
+                },
+                MoveSpeed: 300,
+                SpawnIntervalSeconds: 1.35,
+                BountyGold: 3,
+                HpRegen: 0.5,
+                IsFlying: false,
+                TargetType: "ground",
+                MoveType: "foot",
+                AbilityIds: new[] { "A07G", "A02R", "A02Q" },
+                Passives: lobsterPassives,
+                Abilities: lobsterAbilities)
+            {
+                // Naga summoned lobster is not a human sapper (h010 horn / human
+                // death-revive tag) and has no mana-costing ability.
+                IsSapper = false,
+            });
+        }
+
+        if (!units.ContainsKey("n01Q"))
+        {
+            // n01Q 九頭蛇 (first-generation hydra split from A06J):
+            // HP 750, def 6 medium, regenHP 10, spd 350, collision 24, amph;
+            // chaos msplash 1d51+74 cool 1.5 range 500, areas 10 / 75(x0.4) / 150(x0.2);
+            // bounty 1d1+4 (=5). Poison is bound at L2 via naga_rules.
+            units.Add("n01Q", CreateNagaHydraSplitDefinition(
+                "n01Q", "九頭蛇", 750, 6, 10.0, 5, 51, 74,
+                new[] { "A07H", "A07G", "A00C", "A06K" }));
+        }
+
+        if (!units.ContainsKey("n01R"))
+        {
+            // n01R 小九頭蛇 (second-generation split from A06K on n01Q):
+            // HP 350, def 3 medium, regenHP 5, spd 350, collision 16, amph;
+            // chaos msplash 1d21+39 cool 1.5 range 500, same splash areas;
+            // bounty 1d1+1 (=2). Poison is bound at L1 via naga_rules.
+            units.Add("n01R", CreateNagaHydraSplitDefinition(
+                "n01R", "小九頭蛇", 350, 3, 5.0, 2, 21, 39,
+                new[] { "A00C" }));
+        }
+    }
+
+    private static UnitDefinition CreateNagaHydraSplitDefinition(
+        string id,
+        string name,
+        int hp,
+        int armor,
+        double regen,
+        int bountyGold,
+        int sides,
+        int plus,
+        IReadOnlyList<string> abilityIds) =>
+        new(
+            Id: id,
+            Name: name,
+            Race: "納迦",
+            MaxHp: hp,
+            Armor: armor,
+            ArmorType: ArmorType.Medium,
             Attacks: new[]
             {
                 new AttackProfile(
                     Type: AttackType.Chaos,
                     Dice: 1,
-                    Sides: 1,
-                    Plus: 64,
-                    CooldownSeconds: 1.25,
-                    Range: 400,
-                    Targets: new[] { "ground", "structure", "debris", "air", "item", "ward" },
+                    Sides: sides,
+                    Plus: plus,
+                    CooldownSeconds: 1.5,
+                    Range: 500,
+                    Targets: new[] { "ground", "air", "structure", "debris", "item", "ward" },
                     WeaponKind: "msplash",
                     MinRange: 0,
                     SplashTargets: new[] { "ground", "structure", "debris", "air", "enemy" },
-                    FullDamageArea: 25,
-                    HalfDamageArea: 66,
-                    QuarterDamageArea: 125,
-                    HalfDamageFactor: 0.5,
-                    QuarterDamageFactor: 0.25,
+                    FullDamageArea: 10,
+                    HalfDamageArea: 75,
+                    QuarterDamageArea: 150,
+                    HalfDamageFactor: 0.4,
+                    QuarterDamageFactor: 0.2,
                     TargetCount: 1,
                     DamageLoss: 0,
                     SpillDistance: 0,
                     SpillRadius: 0),
             },
-            MoveSpeed: 320,
-            SpawnIntervalSeconds: 1.0,
-            BountyGold: 4,
-            HpRegen: 5,
-            IsFlying: true,
-            TargetType: "air",
-            MoveType: "fly",
-            AbilityIds: new[] { "A0AI", "ACrk", "Apxf" },
+            MoveSpeed: 350,
+            SpawnIntervalSeconds: 1.5,
+            BountyGold: bountyGold,
+            HpRegen: regen,
+            IsFlying: false,
+            TargetType: "ground",
+            MoveType: "amph",
+            AbilityIds: abilityIds,
             Passives: Array.Empty<UnitPassiveDefinition>(),
             Abilities: UnitAbilityRules.Empty)
         {
             IsSapper = true,
-        });
-    }
+        };
 
     private static void MarkLegendaryUnits(
         IReadOnlyDictionary<string, BuildingDefinition> buildings,
@@ -865,7 +1053,12 @@ public static class GameDataLoader
                 left.MagicBurstDamage != right.MagicBurstDamage ||
                 !Equals(left.GateWave, right.GateWave) ||
                 left.Technology.StartingLevelWhenEnabled != right.Technology.StartingLevelWhenEnabled ||
-                !left.Technology.Chain.SequenceEqual(right.Technology.Chain))
+                !left.Technology.Chain.SequenceEqual(right.Technology.Chain) ||
+                left.TierUnderdogDamageFactor != right.TierUnderdogDamageFactor ||
+                !TierMultipliersEqual(left.TierWeaponDamageMultipliers, right.TierWeaponDamageMultipliers) ||
+                !TierMultipliersEqual(left.TierCastleDamageMultipliers, right.TierCastleDamageMultipliers) ||
+                !AiShopRulesEqual(left.AiShop, right.AiShop) ||
+                left.EndgameAcceleration != right.EndgameAcceleration)
             {
                 throw new InvalidDataException(
                     $"Production presets '{baseline.PlayerRace}' and '{slice.PlayerRace}' must share production scalars and technology chain.");
@@ -1150,9 +1343,11 @@ public static class GameDataLoader
                 IsSapper = dto.TypeTags?.Contains("sapper", StringComparer.OrdinalIgnoreCase) == true,
                 IsMechanical = dto.TypeTags?.Contains("mechanical", StringComparer.OrdinalIgnoreCase) == true,
                 IsHero = dto.TypeTags?.Contains("hero", StringComparer.OrdinalIgnoreCase) == true,
+                IsUndead = dto.TypeTags?.Contains("undead", StringComparer.OrdinalIgnoreCase) == true,
                 ManaMax = dto.Mana?.Max ?? 0,
                 ManaStart = dto.Mana?.Start ?? dto.Mana?.Max ?? 0,
                 ManaRegenPerSecond = dto.Mana?.Regen ?? 0,
+                Level = dto.Level ?? 1,
             };
 
             if (definition.MaxHp <= 0 || definition.MoveSpeed <= 0 ||
@@ -1845,10 +2040,12 @@ public static class GameDataLoader
 
         var spawnProtectionSeconds = dto.SpawnProtectionSeconds ?? 0.0;
         var unitWeaponDamageMultiplier = dto.UnitWeaponDamageMultiplier ?? 1.0;
+        var tierUnderdogDamageFactor = dto.TierUnderdogDamageFactor ?? 1.0;
         var maxAliveUnits = dto.MaxAliveUnits ?? 0;
         if (maxAliveUnits < 0 ||
             !double.IsFinite(spawnProtectionSeconds) || spawnProtectionSeconds < 0 ||
-            !double.IsFinite(unitWeaponDamageMultiplier) || unitWeaponDamageMultiplier <= 0)
+            !double.IsFinite(unitWeaponDamageMultiplier) || unitWeaponDamageMultiplier <= 0 ||
+            !double.IsFinite(tierUnderdogDamageFactor) || tierUnderdogDamageFactor <= 0 || tierUnderdogDamageFactor > 1.0)
         {
             throw new InvalidDataException(
                 $"Production preset has invalid spawn_protection_seconds, unit_weapon_damage_multiplier or max_alive_units values in {path}.");
@@ -1874,6 +2071,10 @@ public static class GameDataLoader
         var orcRules = ReadOrcRules(dto.OrcRules, path);
         var northRules = ReadNorthRules(dto.NorthRules, path);
         var elfRules = ReadElfRules(dto.ElfRules, path);
+        var nagaRules = ReadNagaRules(dto.NagaRules, path);
+        var chaosRules = ReadChaosRules(dto.ChaosRules, path);
+        var undeadRules = ReadUndeadRules(dto.UndeadRules, path);
+        var fallenRules = ReadFallenRules(dto.FallenRules, path);
         var exclusiveShopItems = ReadExclusiveShopItems(dto.ExclusiveShopItems, path);
         var gateWave = ReadGateWave(dto.GateWave, path);
         var combatTuning = ReadCombatTuning(dto.CombatTuning, path);
@@ -1904,17 +2105,154 @@ public static class GameDataLoader
             ScriptedCasts = new ReadOnlyDictionary<string, ScriptedCastRule>(scriptedCasts),
             SpawnProtectionSeconds = spawnProtectionSeconds,
             UnitWeaponDamageMultiplier = unitWeaponDamageMultiplier,
+            TierUnderdogDamageFactor = tierUnderdogDamageFactor,
             MaxAliveUnits = maxAliveUnits,
             SpawnIntervalSecondsByBuildingId = new ReadOnlyDictionary<string, double>(spawnIntervalByBuilding),
             MechanicalRules = mechanicalRules,
             OrcRules = orcRules,
             NorthRules = northRules,
             ElfRules = elfRules,
+            NagaRules = nagaRules,
+            ChaosRules = chaosRules,
+            UndeadRules = undeadRules,
+            FallenRules = fallenRules,
             ExclusiveShopItems = exclusiveShopItems,
             GateWave = gateWave,
             CombatTuning = combatTuning,
+            TierWeaponDamageMultipliers = ReadTierMultipliers(
+                dto.TierWeaponDamageMultipliers, "tier_weapon_damage_multipliers", path),
+            TierCastleDamageMultipliers = ReadTierMultipliers(
+                dto.TierCastleDamageMultipliers, "tier_castle_damage_multipliers", path),
+            AiShop = ReadAiShop(dto.AiShop, path),
+            EndgameAcceleration = ReadEndgameAcceleration(dto.EndgameAcceleration, path),
         };
     }
+
+    private static IReadOnlyDictionary<int, double> ReadTierMultipliers(
+        Dictionary<string, double>? dto,
+        string fieldName,
+        string path)
+    {
+        var result = new Dictionary<int, double>();
+        if (dto is null)
+        {
+            return result;
+        }
+
+        foreach (var (key, value) in dto)
+        {
+            if (!int.TryParse(key, out var tier) || tier < 0 || tier > 3 ||
+                !double.IsFinite(value) || value <= 0.0 || value > 5.0)
+            {
+                throw new InvalidDataException(
+                    $"Production {fieldName} has invalid tier key '{key}' or multiplier '{value}' in {path}; " +
+                    "keys must be 0..3 and multipliers in (0, 5].");
+            }
+
+            result[tier] = value;
+        }
+
+        return new ReadOnlyDictionary<int, double>(result);
+    }
+
+    private static AiShopRule ReadAiShop(AiShopDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return AiShopRule.Disabled;
+        }
+
+        if (dto.Enabled is null || dto.MinElapsedSeconds is null ||
+            dto.DecisionIntervalSeconds is null || dto.PreTechExtraReserveGold is null ||
+            dto.PostTechGoldReserve is null || dto.HealCooldownSeconds is null ||
+            dto.HealMinTargets is null || dto.HealHpFractionThreshold is null ||
+            dto.BurstMinUnits is null || dto.PassivePriority is null)
+        {
+            throw new InvalidDataException($"Production ai_shop is incomplete in {path}.");
+        }
+
+        if (!double.IsFinite(dto.MinElapsedSeconds.Value) || dto.MinElapsedSeconds.Value < 0 ||
+            !double.IsFinite(dto.DecisionIntervalSeconds.Value) || dto.DecisionIntervalSeconds.Value <= 0 ||
+            dto.PreTechExtraReserveGold.Value < 0 || dto.PostTechGoldReserve.Value < 0 ||
+            !double.IsFinite(dto.HealCooldownSeconds.Value) || dto.HealCooldownSeconds.Value < 0 ||
+            dto.HealMinTargets.Value < 1 || dto.HealMinTargets.Value > 64 ||
+            !double.IsFinite(dto.HealHpFractionThreshold.Value) ||
+            dto.HealHpFractionThreshold.Value <= 0 || dto.HealHpFractionThreshold.Value > 1 ||
+            dto.BurstMinUnits.Value < 1 || dto.BurstMinUnits.Value > 64 ||
+            dto.PassivePriority.Count == 0 || dto.PassivePriority.Any(string.IsNullOrWhiteSpace) ||
+            dto.OptionalProductionGoldFloor is < 0 ||
+            dto.MaxPassivePurchases is < 1)
+        {
+            throw new InvalidDataException($"Production ai_shop has invalid values in {path}.");
+        }
+
+        return new AiShopRule(
+            dto.Enabled.Value,
+            dto.MinElapsedSeconds.Value,
+            dto.DecisionIntervalSeconds.Value,
+            dto.PreTechExtraReserveGold.Value,
+            dto.PostTechGoldReserve.Value,
+            dto.HealCooldownSeconds.Value,
+            dto.HealMinTargets.Value,
+            dto.HealHpFractionThreshold.Value,
+            dto.BurstMinUnits.Value,
+            dto.PassivePriority.ToArray())
+        {
+            OptionalProductionGoldFloor = dto.OptionalProductionGoldFloor ?? 0,
+            MaxPassivePurchases = dto.MaxPassivePurchases ?? 3,
+        };
+    }
+
+    private static EndgameAccelerationRule ReadEndgameAcceleration(
+        EndgameAccelerationDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return EndgameAccelerationRule.Disabled;
+        }
+
+        if (dto.Enabled is null || dto.StartSeconds is null ||
+            dto.DamageBonusPerMinute is null || dto.MoveSpeedBonusPerMinute is null ||
+            dto.MaxDamageBonus is null || dto.MaxMoveSpeedBonus is null)
+        {
+            throw new InvalidDataException($"Production endgame_acceleration is incomplete in {path}.");
+        }
+
+        if (!double.IsFinite(dto.StartSeconds.Value) || dto.StartSeconds.Value < 0 ||
+            !double.IsFinite(dto.DamageBonusPerMinute.Value) || dto.DamageBonusPerMinute.Value < 0 ||
+            !double.IsFinite(dto.MoveSpeedBonusPerMinute.Value) || dto.MoveSpeedBonusPerMinute.Value < 0 ||
+            !double.IsFinite(dto.MaxDamageBonus.Value) || dto.MaxDamageBonus.Value < 0 ||
+            !double.IsFinite(dto.MaxMoveSpeedBonus.Value) || dto.MaxMoveSpeedBonus.Value < 0)
+        {
+            throw new InvalidDataException($"Production endgame_acceleration has invalid values in {path}.");
+        }
+
+        return new EndgameAccelerationRule(
+            dto.Enabled.Value,
+            dto.StartSeconds.Value,
+            dto.DamageBonusPerMinute.Value,
+            dto.MoveSpeedBonusPerMinute.Value,
+            dto.MaxDamageBonus.Value,
+            dto.MaxMoveSpeedBonus.Value);
+    }
+
+    private static bool TierMultipliersEqual(
+        IReadOnlyDictionary<int, double> left, IReadOnlyDictionary<int, double> right) =>
+        left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out var value) && value == pair.Value);
+
+    private static bool AiShopRulesEqual(AiShopRule left, AiShopRule right) =>
+        left.Enabled == right.Enabled &&
+        left.MinElapsedSeconds == right.MinElapsedSeconds &&
+        left.DecisionIntervalSeconds == right.DecisionIntervalSeconds &&
+        left.PreTechExtraReserveGold == right.PreTechExtraReserveGold &&
+        left.PostTechGoldReserve == right.PostTechGoldReserve &&
+        left.HealCooldownSeconds == right.HealCooldownSeconds &&
+        left.HealMinTargets == right.HealMinTargets &&
+        left.HealHpFractionThreshold == right.HealHpFractionThreshold &&
+        left.BurstMinUnits == right.BurstMinUnits &&
+        left.OptionalProductionGoldFloor == right.OptionalProductionGoldFloor &&
+        left.MaxPassivePurchases == right.MaxPassivePurchases &&
+        left.PassivePriority.SequenceEqual(right.PassivePriority);
 
     private static CombatTuningRule ReadCombatTuning(CombatTuningDto? dto, string path)
     {
@@ -2088,6 +2426,145 @@ public static class GameDataLoader
             ReadNorthFrostArrow(dto.FrostLauncher, "north_rules.frost_launcher", path),
             ReadNorthFrostArrow(dto.GreaterFrostLauncher, "north_rules.greater_frost_launcher", path),
             ReadNorthWinterOrb(dto.WinterOrb, path));
+    }
+
+    private static NagaRules? ReadNagaRules(NagaRulesDto? dto, string path)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (dto.PurgeCast is null || dto.PoisonAbilityId is null ||
+            dto.PoisonLevelByUnitId is null || dto.PoisonLevelByUnitId.Count == 0 ||
+            dto.DeathSplits is null || dto.FishDoubleSpawnUnitIds is null ||
+            dto.CoralStatue is null || dto.Pyramid is null ||
+            dto.TidalGuard is null || dto.SirenOracle is null)
+        {
+            throw new InvalidDataException($"Production naga_rules is incomplete in {path}.");
+        }
+
+        var purge = dto.PurgeCast;
+        if (string.IsNullOrWhiteSpace(purge.AbilityId))
+        {
+            throw new InvalidDataException($"Production naga_rules.purge_cast is incomplete in {path}.");
+        }
+
+        var purgeConfig = new NagaPurgeCastConfig(
+            purge.AbilityId,
+            RequiredNumber(purge.DurationSeconds, "naga_rules.purge_cast.duration_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(purge.HeroDurationSeconds, "naga_rules.purge_cast.hero_duration_seconds", path, 0, exclusiveMin: true),
+            RequireUnitFactor(purge.MoveSpeedFactor, "naga_rules.purge_cast.move_speed_factor", path),
+            RequireUnitFactor(purge.AttackSpeedFactor, "naga_rules.purge_cast.attack_speed_factor", path));
+
+        foreach (var (unitId, level) in dto.PoisonLevelByUnitId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || level < 1 || level > 10)
+            {
+                throw new InvalidDataException($"Production naga_rules.poison_level_by_unit_id is invalid in {path}.");
+            }
+        }
+
+        var splits = new Dictionary<string, NagaDeathSplitRule>(StringComparer.Ordinal);
+        foreach (var (unitId, split) in dto.DeathSplits)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || split is null ||
+                string.IsNullOrWhiteSpace(split.ChildUnitId) || split.Count is null ||
+                split.Count.Value < 1 || split.Count.Value > 10)
+            {
+                throw new InvalidDataException($"Production naga_rules.death_splits has invalid entry '{unitId}' in {path}.");
+            }
+
+            splits[unitId] = new NagaDeathSplitRule(unitId, split.ChildUnitId, split.Count.Value);
+        }
+
+        if (dto.FishDoubleSpawnUnitIds.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidDataException($"Production naga_rules.fish_double_spawn_unit_ids is invalid in {path}.");
+        }
+
+        var coral = dto.CoralStatue;
+        if (string.IsNullOrWhiteSpace(coral.BuildingId))
+        {
+            throw new InvalidDataException($"Production naga_rules.coral_statue is incomplete in {path}.");
+        }
+
+        var coralRule = new NagaCoralStatueRule(
+            coral.BuildingId,
+            RequiredNumber(coral.UnitHpRegenPerSecond, "naga_rules.coral_statue.unit_hp_regen_per_second", path, 0, exclusiveMin: true),
+            RequiredNumber(coral.BuildingHpRegenPerSecond, "naga_rules.coral_statue.building_hp_regen_per_second", path, 0, exclusiveMin: true));
+
+        var pyramid = dto.Pyramid;
+        if (string.IsNullOrWhiteSpace(pyramid.BuildingId))
+        {
+            throw new InvalidDataException($"Production naga_rules.pyramid is incomplete in {path}.");
+        }
+
+        var pyramidRule = new NagaPyramidRule(
+            pyramid.BuildingId,
+            RequiredNumber(pyramid.CooldownSeconds, "naga_rules.pyramid.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(pyramid.Radius, "naga_rules.pyramid.radius", path, 0, exclusiveMin: true),
+            RequiredNumber(pyramid.Damage, "naga_rules.pyramid.damage", path, 0),
+            RequireUnitFactor(pyramid.MoveSpeedFactor, "naga_rules.pyramid.move_speed_factor", path),
+            RequireUnitFactor(pyramid.AttackSpeedFactor, "naga_rules.pyramid.attack_speed_factor", path),
+            RequiredNumber(pyramid.DurationSeconds, "naga_rules.pyramid.duration_seconds", path, 0, exclusiveMin: true));
+
+        var tidal = dto.TidalGuard;
+        if (string.IsNullOrWhiteSpace(tidal.BuildingId))
+        {
+            throw new InvalidDataException($"Production naga_rules.tidal_guard is incomplete in {path}.");
+        }
+
+        var tidalRule = new NagaTidalGuardRule(
+            tidal.BuildingId,
+            RequiredNumber(tidal.CooldownSeconds, "naga_rules.tidal_guard.cooldown_seconds", path, 0, exclusiveMin: true),
+            RequiredNumber(tidal.Damage, "naga_rules.tidal_guard.damage", path, 0, exclusiveMin: true),
+            RequiredNumber(tidal.SplashRadius, "naga_rules.tidal_guard.splash_radius", path, 0, exclusiveMin: true));
+
+        var siren = dto.SirenOracle;
+        if (string.IsNullOrWhiteSpace(siren.BuildingId) || siren.MaxUnitLevel is null ||
+            siren.ResistUnitIds is null || siren.ImmuneAbilityIds is null || siren.ResistUnitIds.Count == 0 ||
+            siren.ImmuneAbilityIds.Count == 0)
+        {
+            throw new InvalidDataException($"Production naga_rules.siren_oracle is incomplete in {path}.");
+        }
+
+        var resistChance = RequiredNumber(
+            siren.ResistChancePercent, "naga_rules.siren_oracle.resist_chance_percent", path, 0);
+        if (resistChance > 100 || siren.MaxUnitLevel.Value < 1)
+        {
+            throw new InvalidDataException($"Production naga_rules.siren_oracle has invalid numbers in {path}.");
+        }
+
+        var sirenRule = new NagaSirenOracleRule(
+            siren.BuildingId,
+            RequiredNumber(siren.CooldownSeconds, "naga_rules.siren_oracle.cooldown_seconds", path, 0, exclusiveMin: true),
+            siren.MaxUnitLevel.Value,
+            resistChance,
+            siren.ResistUnitIds.AsReadOnly(),
+            siren.ImmuneAbilityIds.AsReadOnly());
+
+        return new NagaRules(
+            purgeConfig,
+            dto.PoisonAbilityId,
+            new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(dto.PoisonLevelByUnitId, StringComparer.Ordinal)),
+            new ReadOnlyDictionary<string, NagaDeathSplitRule>(splits),
+            dto.FishDoubleSpawnUnitIds.AsReadOnly(),
+            coralRule,
+            pyramidRule,
+            tidalRule,
+            sirenRule);
+    }
+
+    private static double RequireUnitFactor(double? value, string field, string path)
+    {
+        var number = RequiredNumber(value, field, path, 0, exclusiveMin: true);
+        if (number > 1.0)
+        {
+            throw new InvalidDataException($"Production {field} must be within (0, 1] in {path}.");
+        }
+
+        return number;
     }
 
     private static ElfRules? ReadElfRules(ElfRulesDto? dto, string path)
@@ -2983,6 +3460,7 @@ if (slice.ProductionRules is { NorthRules: { } northRules })
         public ManaDto? Mana { get; set; }
         public double? MoveSpeed { get; set; }
         public double? SpawnIntervalSeconds { get; set; }
+        public int? Level { get; set; }
         public BountyDto? Bounty { get; set; }
         public double? HpRegen { get; set; }
     }
@@ -3184,9 +3662,44 @@ if (slice.ProductionRules is { NorthRules: { } northRules })
         public OrcRulesDto? OrcRules { get; set; }
         public NorthRulesDto? NorthRules { get; set; }
         public ElfRulesDto? ElfRules { get; set; }
+        public NagaRulesDto? NagaRules { get; set; }
+        public ChaosRulesDto? ChaosRules { get; set; }
+        public UndeadRulesDto? UndeadRules { get; set; }
+        public FallenRulesDto? FallenRules { get; set; }
         public List<ExclusiveShopItemDto>? ExclusiveShopItems { get; set; }
         public GateWaveDto? GateWave { get; set; }
         public CombatTuningDto? CombatTuning { get; set; }
+        public double? TierUnderdogDamageFactor { get; set; }
+        public Dictionary<string, double>? TierWeaponDamageMultipliers { get; set; }
+        public Dictionary<string, double>? TierCastleDamageMultipliers { get; set; }
+        public AiShopDto? AiShop { get; set; }
+        public EndgameAccelerationDto? EndgameAcceleration { get; set; }
+    }
+
+    private sealed class AiShopDto
+    {
+        public bool? Enabled { get; set; }
+        public double? MinElapsedSeconds { get; set; }
+        public double? DecisionIntervalSeconds { get; set; }
+        public int? PreTechExtraReserveGold { get; set; }
+        public int? PostTechGoldReserve { get; set; }
+        public double? HealCooldownSeconds { get; set; }
+        public int? HealMinTargets { get; set; }
+        public double? HealHpFractionThreshold { get; set; }
+        public int? BurstMinUnits { get; set; }
+        public List<string>? PassivePriority { get; set; }
+        public int? OptionalProductionGoldFloor { get; set; }
+        public int? MaxPassivePurchases { get; set; }
+    }
+
+    private sealed class EndgameAccelerationDto
+    {
+        public bool? Enabled { get; set; }
+        public double? StartSeconds { get; set; }
+        public double? DamageBonusPerMinute { get; set; }
+        public double? MoveSpeedBonusPerMinute { get; set; }
+        public double? MaxDamageBonus { get; set; }
+        public double? MaxMoveSpeedBonus { get; set; }
     }
 
     private sealed class CombatTuningDto
@@ -3272,6 +3785,70 @@ if (slice.ProductionRules is { NorthRules: { } northRules })
         public double? OrbGroundRootSeconds { get; set; }
         public double? OrbGroundRootHeroSeconds { get; set; }
         public double? OrbGroundDamagePerSecond { get; set; }
+    }
+
+    private sealed class NagaRulesDto
+    {
+        public NagaPurgeCastDto? PurgeCast { get; set; }
+        public string? PoisonAbilityId { get; set; }
+        public Dictionary<string, int>? PoisonLevelByUnitId { get; set; }
+        public Dictionary<string, NagaDeathSplitDto>? DeathSplits { get; set; }
+        public List<string>? FishDoubleSpawnUnitIds { get; set; }
+        public NagaCoralStatueDto? CoralStatue { get; set; }
+        public NagaPyramidDto? Pyramid { get; set; }
+        public NagaTidalGuardDto? TidalGuard { get; set; }
+        public NagaSirenOracleDto? SirenOracle { get; set; }
+    }
+
+    private sealed class NagaPurgeCastDto
+    {
+        public string? AbilityId { get; set; }
+        public double? DurationSeconds { get; set; }
+        public double? HeroDurationSeconds { get; set; }
+        public double? MoveSpeedFactor { get; set; }
+        public double? AttackSpeedFactor { get; set; }
+    }
+
+    private sealed class NagaDeathSplitDto
+    {
+        public string? ChildUnitId { get; set; }
+        public int? Count { get; set; }
+    }
+
+    private sealed class NagaCoralStatueDto
+    {
+        public string? BuildingId { get; set; }
+        public double? UnitHpRegenPerSecond { get; set; }
+        public double? BuildingHpRegenPerSecond { get; set; }
+    }
+
+    private sealed class NagaPyramidDto
+    {
+        public string? BuildingId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Radius { get; set; }
+        public double? Damage { get; set; }
+        public double? MoveSpeedFactor { get; set; }
+        public double? AttackSpeedFactor { get; set; }
+        public double? DurationSeconds { get; set; }
+    }
+
+    private sealed class NagaTidalGuardDto
+    {
+        public string? BuildingId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public double? Damage { get; set; }
+        public double? SplashRadius { get; set; }
+    }
+
+    private sealed class NagaSirenOracleDto
+    {
+        public string? BuildingId { get; set; }
+        public double? CooldownSeconds { get; set; }
+        public int? MaxUnitLevel { get; set; }
+        public double? ResistChancePercent { get; set; }
+        public List<string>? ResistUnitIds { get; set; }
+        public List<string>? ImmuneAbilityIds { get; set; }
     }
 
     private sealed class ElfRulesDto

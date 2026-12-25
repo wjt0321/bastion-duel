@@ -57,7 +57,8 @@ public class ProductionHealingScrollTests
             return allNearby ? candidate : null;
         }
 
-        SimHarness.StepUntil(sim, () => Victim() is not null, 3000);
+        SimHarness.StepTicks(sim, 750); // I005 first sale at 30s
+        SimHarness.StepUntil(sim, () => Victim() is not null, 4000);
         var victim = Victim();
         Assert.NotNull(victim);
         var centerX = victim!.X;

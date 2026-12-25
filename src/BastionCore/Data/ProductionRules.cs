@@ -287,9 +287,167 @@ public sealed record ElfRules(
     ElfBeamRule Beam);
 
 /// <summary>
-/// Race-exclusive shop card defined by a production preset. These two
-/// mechanical cards are new adopted designs stored as data rather than
-/// hardcoded simulation constants.
+/// Queen purge (A02U, ANpa shell; script slot 24 Sh uses dummy A02T Aprg).
+/// Cooldown/mana/range come from canonical A02U; the dummy duration and adopted
+/// remaining-speed multipliers (0.5 = -50%) come from naga_rules.purge_cast.
+/// </summary>
+public sealed record NagaPurgeCastConfig(
+    string AbilityId,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    double MoveSpeedFactor,
+    double AttackSpeedFactor);
+
+public sealed record NagaDeathSplitRule(string UnitId, string ChildUnitId, int Count);
+
+public sealed record NagaCoralStatueRule(
+    string BuildingId,
+    double UnitHpRegenPerSecond,
+    double BuildingHpRegenPerSecond);
+
+public sealed record NagaPyramidRule(
+    string BuildingId,
+    double CooldownSeconds,
+    double Radius,
+    double Damage,
+    double MoveSpeedFactor,
+    double AttackSpeedFactor,
+    double DurationSeconds);
+
+public sealed record NagaTidalGuardRule(
+    string BuildingId,
+    double CooldownSeconds,
+    double Damage,
+    double SplashRadius);
+
+public sealed record NagaSirenOracleRule(
+    string BuildingId,
+    double CooldownSeconds,
+    int MaxUnitLevel,
+    double ResistChancePercent,
+    IReadOnlyList<string> ResistUnitIds,
+    IReadOnlyList<string> ImmuneAbilityIds);
+
+/// <summary>
+/// Naga race rules from naga_production.json. Includes unit-level bindings
+/// (per-unit poison level from canonical levels, hydra death-split chain and
+/// murloc double-spawn ids) so unit ids are never hardcoded in simulation code,
+/// plus the four scripted functional buildings (coral statue, pyramid, tidal
+/// guard and siren oracle). Numbers sourced in data catalog.
+/// </summary>
+public sealed record NagaRules(
+    NagaPurgeCastConfig PurgeCast,
+    string PoisonAbilityId,
+    IReadOnlyDictionary<string, int> PoisonLevelByUnitId,
+    IReadOnlyDictionary<string, NagaDeathSplitRule> DeathSplits,
+    IReadOnlyList<string> FishDoubleSpawnUnitIds,
+    NagaCoralStatueRule CoralStatue,
+    NagaPyramidRule Pyramid,
+    NagaTidalGuardRule TidalGuard,
+    NagaSirenOracleRule SirenOracle);
+
+public sealed record ChaosImmolationRule(string AbilityId, double Dps, double Radius, IReadOnlyList<string> Targets, IReadOnlyList<string> UnitIds);
+public sealed record ChaosCurseRule(string AbilityId, double MissChance, double CooldownSeconds, double ManaCost, double Range, double DurationSeconds, double HeroDurationSeconds);
+public sealed record ChaosCaptureOrbRule(string AbilityId, string TriggeredAbilityId, double ChancePercent, double CooldownSeconds, int MaxNeutralLevel, bool ExcludeHeroFlag, IReadOnlyList<string> ExcludeAbilityIds, bool RespectUnitCap);
+public sealed record ChaosEnsnareRule(string AbilityId, string TriggeredAbilityId, double CooldownSeconds, double Range, double DurationSeconds, double HeroDurationSeconds, double ManaCost, IReadOnlyList<string> Targets);
+public sealed record ChaosParasiteRule(string AbilityId, string SummonUnitId, int SummonCount, double CooldownSeconds, double ManaCost, double Range, double DurationSeconds, double HeroDurationSeconds);
+public sealed record ChaosShadowStrikeRule(string AbilityId, string TriggeredAbilityId, double ChancePercent, double CooldownSeconds, double Range, double InstantDamage, double TickDamage, double TickIntervalSeconds, double DurationSeconds, double HeroDurationSeconds, double MoveSpeedFactor, double AttackSpeedFactor, double SlowDurationSeconds);
+public sealed record ChaosEnemyArmorAuraRule(string AbilityId, double Radius, double ArmorDelta);
+public sealed record ChaosUnholyAuraRule(string AbilityId, double Radius, double MoveSpeedBonus, double HpRegenPerSecond, bool IncludeFlying);
+public sealed record ChaosEnemySlowAuraRule(string AbilityId, double Radius, double MoveSpeedFactor, double AttackSpeedFactor);
+public sealed record ChaosSlowAutocastRule(string AbilityId, string OwnerUnitId, double CooldownSeconds, double ManaCost, double Range, double DurationSeconds, double HeroDurationSeconds, double MoveSpeedFactor, double AttackSpeedFactor, IReadOnlyList<string> Targets);
+public sealed record ChaosBloodlustRule(string AbilityId, double CooldownSeconds, double ManaCost, double Range, double DurationSeconds, double HeroDurationSeconds, double AttackSpeedBonus, double MoveSpeedBonus);
+public sealed record ChaosSupremeRoarRule(string AbilityId, string TriggeredAbilityId, double CooldownSeconds, double ManaCost, double TriggerRange, double Radius, double DurationSeconds, double WeaponDamageBonus, double ArmorBonus);
+public sealed record ChaosSpawnReplacementOption(string UnitId, double ProbabilityPercent);
+public sealed record ChaosNightmareObeliskRule(string BuildingId, string AbilityId, double CooldownSeconds, double ManaCost, double DurationSeconds, double Dps, string SummonUnitId, int SummonCount);
+public sealed record ChaosVolcanoRule(string BuildingId, string AbilityId, string TriggeredAbilityId, double CooldownSeconds, double Radius, double Dps, double DurationSeconds, int MaxUnitTargets, double BuildingDamageFactor);
+public sealed record ChaosDestructionTowerRule(string BuildingId, string AbilityId, double CooldownSeconds, double ManaCost, int MaxRandomDraws, bool ExcludeLegendary, IReadOnlyList<string> ExcludeAbilityIds, bool GrantBounty);
+
+public sealed record ChaosRules(
+    IReadOnlyList<ChaosImmolationRule> Immolations,
+    IReadOnlyList<ChaosCurseRule> Curses,
+    ChaosCaptureOrbRule CaptureOrb,
+    ChaosEnsnareRule Ensnare,
+    ChaosParasiteRule Parasite,
+    ChaosShadowStrikeRule ShadowStrike,
+    IReadOnlyList<ChaosEnemyArmorAuraRule> EnemyArmorAuras,
+    IReadOnlyList<ChaosUnholyAuraRule> UnholyAuras,
+    IReadOnlyList<ChaosEnemySlowAuraRule> EnemySlowAuras,
+    IReadOnlyList<ChaosSlowAutocastRule> SlowAutocasts,
+    ChaosBloodlustRule Bloodlust,
+    ChaosSupremeRoarRule SupremeRoar,
+    IReadOnlyDictionary<string, IReadOnlyList<ChaosSpawnReplacementOption>> SpawnReplacements,
+    ChaosNightmareObeliskRule NightmareObelisk,
+    ChaosVolcanoRule Volcano,
+    ChaosDestructionTowerRule DestructionTower,
+    IReadOnlyList<string> IgnoredVisualAbilities);
+
+public sealed record FallenCrippleStrikeRule(string UnitId, string AbilityId, string TriggeredAbilityId, double DamageReduction, double DurationSeconds, double HeroDurationSeconds, double ChancePercent);
+public sealed record FallenIncinerateRule(string UnitId, string AbilityId, double StackDamage, double InnerDamage, double InnerRadius, double OuterDamage, double OuterRadius, double StackDurationSeconds, double DataF, string BuffId);
+public sealed record FallenOrbSplashRule(string UnitId, string AbilityId, double BonusDamage, double HalfFactor, double QuarterFactor, double FullRadius, double HalfRadius, double OuterRadius, double ManaCost);
+public sealed record FallenSpellStealRule(string UnitId, string AbilityId, double CooldownSeconds, double ManaCost, double Range, double Radius, int MaxEffects);
+public sealed record FallenHasteAuraRule(string UnitId, string AbilityId, double Radius, double AttackSpeedBonus, double MoveSpeedBonus);
+public sealed record FallenEnemyArmorAuraRule(string UnitId, string AbilityId, double Radius, double ArmorReduction);
+public sealed record FallenImpaleRule(string UnitId, string AbilityId, string TriggeredAbilityId, double CooldownSeconds, double ManaCost, double Range, double Damage, double StunSeconds, double HeroStunSeconds, double LineTravelLength, double LineRadius, double SpokeDistance, IReadOnlyList<double> AngleOffsetsDegrees);
+public sealed record FallenWellOfPainRule(string BuildingId, string AbilityId, double CooldownSeconds, double InitialCooldownSeconds, double Damage, bool HonorImmunityMarker);
+public sealed record FallenForgottenOneRule(string BuildingId, string AbilityId, double CooldownSeconds, double InitialCooldownSeconds, string TentacleUnitId, int TentacleCount, double RingRadius, double LifetimeSeconds, bool GroundTargetOnly, bool HonorImmunityMarkerForCenter);
+public sealed record FallenEyeOfCorruptionRule(string BuildingId, string AbilityId, string AuraAbilityId, double CooldownSeconds, double InitialCooldownSeconds, double ArmorReduction, double DurationSeconds, double Radius, bool NonStacking);
+
+public sealed record FallenRules(
+    IReadOnlyList<FallenCrippleStrikeRule> CrippleStrikes,
+    FallenIncinerateRule? Incinerate,
+    IReadOnlyList<FallenOrbSplashRule> OrbSplashes,
+    IReadOnlyList<FallenSpellStealRule> SpellSteals,
+    FallenHasteAuraRule? HasteAura,
+    IReadOnlyList<FallenEnemyArmorAuraRule> EnemyArmorAuras,
+    FallenImpaleRule? Impale,
+    FallenWellOfPainRule WellOfPain,
+    FallenForgottenOneRule ForgottenOne,
+    FallenEyeOfCorruptionRule EyeOfCorruption);
+
+public sealed record UndeadRaiseDeadTierRule(string AbilityId, string CasterUnitId, double CooldownSeconds, double ManaCost, double CastRange, double CorpseSearchRadius, int SkeletonCount, int CorpsesPerSkeleton, IReadOnlyDictionary<string, double> PoolWeights, int BonusAttackDamage, int BonusArmor);
+public sealed record UndeadRaiseDeadRule(bool PermanentSummons, bool ConsumeCorpse, bool RespectMaxAliveUnits, IReadOnlyList<UndeadRaiseDeadTierRule> Tiers);
+public sealed record UndeadSkullTempleRule(string BuildingId, string AbilityId, double CooldownSeconds, double InitialDelaySeconds, double ManaCost, double MaxMana, double ManaRegenPerSecond, bool GlobalCorpseSearch, double CorpseSearchRadius, string GeneralUnitId, double GeneralChancePercent, IReadOnlyList<string> StandardPoolUnitIds, int SpawnCount, bool ConsumeCorpse, bool RespectMaxAliveUnits, bool ConsumeCooldownWhenNoCorpse);
+public sealed record UndeadDeathPitRule(string BuildingId, string AbilityId, double CooldownSeconds, double InitialDelaySeconds, double ManaCost, double MaxMana, double ManaRegenPerSecond, double Damage, bool BypassArmorAndResistance, double TargetRadius, bool IncludeAir, bool IncludeGround, IReadOnlyList<string> ImmuneAbilityIds, IReadOnlyList<string> ResistUnitIds, double ResistChancePercent, bool ConsumeCooldownOnImmune);
+public sealed record UndeadDecayCityRule(string BuildingId, string DamageAbilityId, string SlowAbilityId, double Radius, double DamagePerSecond, double PulseIntervalSeconds, double MoveSpeedFactor, double AttackSpeedFactor, string DamageType, bool ExcludeMechanical, bool IncludeAir, bool IncludeGround, bool EnemyOnly);
+public sealed record UndeadVampiricAuraRule(double Radius, IReadOnlyDictionary<string, double> AllyLifestealByAbilityId, IReadOnlyDictionary<string, double> SelfLifestealByAbilityId, string StackMode, bool OrganicOnly, bool IncludeAir);
+public sealed record UndeadCorruptionAuraItem(string AbilityId, string UnitId, double Radius, double DamagePerSecond);
+public sealed record UndeadCorruptionAuraRule(double PulseIntervalSeconds, string DamageType, bool ExcludeMechanical, bool IncludeAir, IReadOnlyList<UndeadCorruptionAuraItem> Auras);
+public sealed record UndeadSlowCastRule(string AbilityId, string UnitId, double CooldownSeconds, double ManaCost, double Range, double DurationSeconds, double HeroDurationSeconds, double MoveSpeedSlow, double AttackSpeedSlow);
+public sealed record UndeadVampireConversionRule(IReadOnlyDictionary<string, string> KillConversionByUnitId, IReadOnlyList<string> TargetExcludedAbilityIds, bool ExcludeUndeadTargets, bool ExcludeMechanicalTargets, bool RemoveVictimCorpse, bool RespectMaxAliveUnits, IReadOnlyDictionary<string, double> KillHealFractionByUnitId);
+public sealed record UndeadLichKingProcRule(string UnitId, string MarkerAbilityId, string SelfBuffSuppressId, string RollMode, double SoulConsumeChancePercent, double DecayChancePercent, double ProcDelaySeconds, double SoulConsumeDamage, string SoulConsumeAttackType, double SoulConsumeHealCurrentHpFraction, IReadOnlyList<string> SoulConsumeImmuneAbilityIds, bool SoulConsumeExcludeMechanical, string DecayAbilityId, double DecayRadius, double DecayDurationSeconds, double DecayHeroDurationSeconds, double DecayMaxHpPercentPerSecond, bool DecayIncludeAir, bool DecayIncludeGround, bool DecayExcludeMechanical);
+public sealed record UndeadBloodCurseRule(string UnitId, IReadOnlyList<string> AbilityIds, double CooldownSeconds, double SearchRadius, double InitialSpellDamage, double DotPerSecond, double DurationSeconds, double HeroDurationSeconds, int ShotCount, int DotStacks);
+public sealed record UndeadPoisonBindingRule(string UnitId, string AbilityId, int Level);
+public sealed record UndeadOrderBloodlustRule(bool Enabled, string AbilityId, string MarkerAbilityId, double DurationSeconds, double AttackSpeedBonus, double MoveSpeedBonus);
+public sealed record UndeadDiseaseCloudRule(string AbilityId, string UnitId, double Radius, double InfectionDurationSeconds, double InfectionDamagePerSecond, double CloudSpawnIntervalSeconds, bool SpawnPlagueWardEntity, double InfectIntervalSeconds, string DamageType, bool IncludeAir, bool ExcludeMechanical, string StackMode);
+public sealed record UndeadBleedAuraRule(string AbilityId, string UnitId, double Radius, double HpRegenDeltaPerSecond, double PulseIntervalSeconds, bool OrganicOnly, bool EnemyOnly);
+
+public sealed record UndeadRules(
+    int CorpseRetentionTicks,
+    bool CorpseRequireSapper,
+    bool CorpseExcludeMechanical,
+    bool CorpseExcludeFlying,
+    IReadOnlyList<string> CorpseExcludedAbilityIds,
+    string CorpseOwnerFilter,
+    UndeadRaiseDeadRule RaiseDead,
+    UndeadSkullTempleRule SkullTemple,
+    UndeadDeathPitRule DeathPit,
+    UndeadDecayCityRule DecayCity,
+    UndeadVampiricAuraRule VampiricAura,
+    UndeadCorruptionAuraRule CorruptionAura,
+    UndeadSlowCastRule SlowCast,
+    UndeadVampireConversionRule VampireConversion,
+    UndeadLichKingProcRule LichKingProc,
+    IReadOnlyList<UndeadBloodCurseRule> BloodCurses,
+    IReadOnlyList<UndeadPoisonBindingRule> PoisonBindings,
+    UndeadOrderBloodlustRule? OrderBloodlust,
+    UndeadDiseaseCloudRule? DiseaseCloud,
+    UndeadBleedAuraRule? BleedAura);
+
+/// <summary>
+/// Race-exclusive shop card defined by a production preset. The classic
+/// package has no mechanical shop items, so these two cards are new adopted
+/// designs stored as data rather than hardcoded simulation constants.
 /// </summary>
 public sealed record ExclusiveShopItemRule(
     string Id,
@@ -419,9 +577,87 @@ public sealed record ProductionRules(
     public ElfRules? ElfRules { get; init; }
 
     /// <summary>
+    /// Naga mechanics (queen purge, poison level bindings, hydra death splits,
+    /// murloc double spawn and the four functional buildings). Null for other races.
+    /// </summary>
+    public NagaRules? NagaRules { get; init; }
+
+    public ChaosRules? ChaosRules { get; init; }
+
+    public UndeadRules? UndeadRules { get; init; }
+
+    public FallenRules? FallenRules { get; init; }
+
+    /// <summary>
     /// Race-exclusive shop cards. Empty when the soldier shop keeps only the
     /// shared human item table.
     /// </summary>
     public IReadOnlyList<ExclusiveShopItemRule> ExclusiveShopItems { get; init; } =
         Array.Empty<ExclusiveShopItemRule>();
+
+    /// <summary>
+    /// Optional weapon damage multiplier by the producing building's
+    /// RequiredTechLevel (0..3). Applied to unit-vs-unit weapon damage on top
+    /// of UnitWeaponDamageMultiplier; absent tiers default to 1.0.
+    /// </summary>
+    public double TierUnderdogDamageFactor { get; init; } = 1.0;
+
+    public IReadOnlyDictionary<int, double> TierWeaponDamageMultipliers { get; init; } =
+        new Dictionary<int, double>();
+
+    /// <summary>
+    /// Optional multiplier on weapon damage dealt to the enemy castle by the
+    /// producing building's RequiredTechLevel (0..3). Keeps basic tier-0
+    /// swarms from melting the castle before researched armies matter.
+    /// </summary>
+    public IReadOnlyDictionary<int, double> TierCastleDamageMultipliers { get; init; } =
+        new Dictionary<int, double>();
+
+    /// <summary>AI item-shop behavior; disabled when not configured.</summary>
+    public AiShopRule AiShop { get; init; } = AiShopRule.Disabled;
+
+    /// <summary>
+    /// Optional symmetric late-game acceleration (classic -dead style),
+    /// active from StartSeconds onward for both sides.
+    /// </summary>
+    public EndgameAccelerationRule EndgameAcceleration { get; init; } = EndgameAccelerationRule.Disabled;
+}
+
+public sealed record AiShopRule(
+    bool Enabled,
+    double MinElapsedSeconds,
+    double DecisionIntervalSeconds,
+    int PreTechExtraReserveGold,
+    int PostTechGoldReserve,
+    double HealCooldownSeconds,
+    int HealMinTargets,
+    double HealHpFractionThreshold,
+    int BurstMinUnits,
+    IReadOnlyList<string> PassivePriority)
+{
+    public static AiShopRule Disabled { get; } = new(
+        false, 45.0, 4.0, 350, 250, 12.0, 6, 0.75, 8,
+        new[] { "I003", "I00A", "I00G" });
+
+    /// <summary>
+    /// Minimum gold balance kept after purchasing optional in-place building
+    /// upgrades so gold pools for shop items. Root producers, tech-roster
+    /// prerequisites and technology research are exempt. 0 disables the floor.
+    /// </summary>
+    public int OptionalProductionGoldFloor { get; init; }
+
+    /// <summary>Maximum passive auras the AI may own from PassivePriority.</summary>
+    public int MaxPassivePurchases { get; init; } = 3;
+}
+
+public sealed record EndgameAccelerationRule(
+    bool Enabled,
+    double StartSeconds,
+    double DamageBonusPerMinute,
+    double MoveSpeedBonusPerMinute,
+    double MaxDamageBonus,
+    double MaxMoveSpeedBonus)
+{
+    public static EndgameAccelerationRule Disabled { get; } = new(
+        false, 480.0, 0.25, 0.05, 1.0, 0.25);
 }

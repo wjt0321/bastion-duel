@@ -98,6 +98,12 @@ public class LaneEconomyTests
         Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Player);
         Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Enemy);
         Assert.Null(sim.GetLaneOwner());
+        // Keep this 1v1 ownership fixture from spawning a second wave inside the
+        // longer T0 duel: T0 fights now outlast a 10s spawn cycle.
+        foreach (var slot in new[] { sim.Player.Slots[0]!, sim.Enemy.Slots[0]! })
+        {
+            slot.IsAutoSpawnEnabled = false;
+        }
 
         // Both are still alive and fighting inside the band: presence remains
         // contested, so ownership does not move to either side.

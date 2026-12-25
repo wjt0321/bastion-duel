@@ -93,7 +93,20 @@ public class NightElfTests
             ?? throw new MissingMethodException(nameof(BattleSimulation), name);
         try
         {
-            return method.Invoke(sim, args);
+            var parameters = method.GetParameters();
+        if (args.Length < parameters.Length)
+        {
+            var padded = (object?[])args.Clone();
+            Array.Resize(ref padded, parameters.Length);
+            for (var i = args.Length; i < parameters.Length; i++)
+            {
+                padded[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : Type.Missing;
+            }
+
+            args = padded;
+        }
+
+        return method.Invoke(sim, args);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -528,7 +541,7 @@ public class NightElfTests
         var stealthedDamage = stealthedTarget.MaxHp - stealthedTarget.Hp;
         var plainDamage = plainTarget.MaxHp - plainTarget.Hp;
         var expectedBackstab = 100 *
-            Production.Slice.ProductionRules!.UnitWeaponDamageMultiplier *
+            CallResult<double>(simA, "UnitWeaponDamageScale", stealthed, stealthedTarget) *
             AbilityRules.DefenseWeaponFactor(targetDefinition.Abilities.Defense, definition.PrimaryAttack.Type) *
             Production.GetDamageMultiplier(definition.PrimaryAttack.Type, targetDefinition.ArmorType) *
             ArmorFormula.DamageFactor(targetDefinition.Armor);
@@ -753,7 +766,7 @@ public class NightElfTests
             Assert.Equal(step.BuildingId, next!.BuildingId);
             Assert.True(sim.TryPlayerAdvanceTechnology(out var message), message);
             var guard = 0;
-            while (sim.Player.TechStructure is { IsBusy: true } && guard++ < 200)
+            while (sim.Player.TechStructure is { IsBusy: true } && guard++ < 2500)
             {
                 sim.Step();
             }

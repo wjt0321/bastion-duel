@@ -103,7 +103,20 @@ public class NorthTests
             ?? throw new MissingMethodException(nameof(BattleSimulation), name);
         try
         {
-            return method.Invoke(sim, args);
+            var parameters = method.GetParameters();
+        if (args.Length < parameters.Length)
+        {
+            var padded = (object?[])args.Clone();
+            Array.Resize(ref padded, parameters.Length);
+            for (var i = args.Length; i < parameters.Length; i++)
+            {
+                padded[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : Type.Missing;
+            }
+
+            args = padded;
+        }
+
+        return method.Invoke(sim, args);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -134,7 +147,7 @@ public class NorthTests
         Assert.Equal(NorthBuildings, slice.Buildings);
         Assert.Equal(19, slice.Buildings.Count);
         Assert.Contains("北方", Production.RaceSlices.Keys);
-        Assert.Equal(6, Production.RaceSlices.Count);
+        Assert.Equal(10, Production.RaceSlices.Count);
         Assert.Equal(15, slice.BuildingSlots);
         Assert.Equal(500, slice.StartingGold);
         Assert.Equal(125, slice.StartingLumber);
@@ -587,6 +600,7 @@ public class NorthTests
         var before = sim.Enemy.CastleHp;
         CallVoid(sim, "ApplyAttackToCastle", mammoth, sim.Enemy, fixedAttack);
         var expectedMammoth = 100 * 1.5 *
+                              CallResult<double>(sim, "TierCastleDamageScale", mammoth) *
                               Production.Damage.GetMultiplier(AttackType.Siege, ArmorType.Fort) *
                               ArmorFormula.DamageFactor(5);
         Assert.Equal(before - expectedMammoth, sim.Enemy.CastleHp, 6);
@@ -595,6 +609,7 @@ public class NorthTests
         var plainAttack = fixedAttack with { Type = AttackType.Normal };
         CallVoid(sim, "ApplyAttackToCastle", plain, sim.Enemy, plainAttack);
         var expectedPlain = 100 *
+                            CallResult<double>(sim, "TierCastleDamageScale", plain) *
                             Production.Damage.GetMultiplier(AttackType.Normal, ArmorType.Fort) *
                             ArmorFormula.DamageFactor(5);
         Assert.Equal(beforePlain - expectedPlain, sim.Enemy.CastleHp, 6);
@@ -855,7 +870,7 @@ public class NorthTests
     public void FrozenMushroom_StunsAndDamagesRandomEnemyAirUnit()
     {
         var sim = NewSim();
-        var mushroom = PlaceCompleted(sim, "h047", 400, 190);
+        var mushroom = PlaceCompleted(sim, "h047", 520, 210);
         SimHarness.StepTicks(sim, 5);
         Assert.Equal(0, mushroom.AttackCooldownTicksRemaining);
 
@@ -870,7 +885,7 @@ public class NorthTests
         Assert.Equal(0, ground.StunTicksRemaining);
 
         var heroSim = NewSim();
-        PlaceCompleted(heroSim, "h047", 400, 190);
+        PlaceCompleted(heroSim, "h047", 520, 210);
         var heroAir = AddUnit(
             heroSim, Rich, "hfoo", FactionId.Enemy, 1200, instanceId: 9111, definition: TestUnit(flying: true, hero: true));
         heroSim.Step();
@@ -882,7 +897,7 @@ public class NorthTests
     public void FrozenMushroom_HalvesTheStunOnceForResistantAirUnits()
     {
         var sim = NewSim();
-        PlaceCompleted(sim, "h047", 400, 190);
+        PlaceCompleted(sim, "h047", 520, 210);
         var dragon = AddUnit(
             sim,
             Rich,
@@ -904,10 +919,10 @@ public class NorthTests
     public void FrostLauncher_FreezesEnemyBuildingAndPausesProduction()
     {
         var sim = NewSim();
-        var launcher = PlaceCompleted(sim, "h048", 400, 190);
+        var launcher = PlaceCompleted(sim, "h048", 520, 210);
         Assert.Equal(0, launcher.AttackCooldownTicksRemaining);
 
-        var producer = PlaceEnemyCompleted(sim, "h049", 2200, 190);
+        var producer = PlaceEnemyCompleted(sim, "h049", 3450, 210);
         var spawnTicks = producer.SpawnIntervalTicks;
         Assert.True(producer.IsNorthFrozen);
         Assert.Equal(250, producer.FrozenTicksRemaining);
@@ -935,18 +950,18 @@ public class NorthTests
     public void GreaterFrostLauncher_SplashesEnemyBuildingsAndGroundUnits()
     {
         var sim = NewSim();
-        PlaceCompleted(sim, "h048", 400, 190);
+        PlaceCompleted(sim, "h048", 520, 210);
         var slot = SlotOf(sim, "h048");
         UpgradeCompleted(sim, "h03L", slot);
         var launcher = sim.Player.Slots[slot]!;
         Assert.Equal("h03L", launcher.Definition.Id);
         SetBuildingCooldown(launcher, 1000);
 
-        var first = PlaceEnemyCompleted(sim, "h049", 2150, 740);
-        var second = PlaceEnemyCompleted(sim, "h049", 2370, 740);
-        var ground = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 2260, instanceId: 9201, definition: TestUnit());
-        var hero = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 2260, instanceId: 9202, definition: TestUnit(hero: true));
-        var air = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 2260, instanceId: 9203, definition: TestUnit(flying: true));
+        var first = PlaceEnemyCompleted(sim, "h049", 3400, 740);
+        var second = PlaceEnemyCompleted(sim, "h049", 3620, 740);
+        var ground = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9201, definition: TestUnit());
+        var hero = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9202, definition: TestUnit(hero: true));
+        var air = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9203, definition: TestUnit(flying: true));
         var farAway = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 1000, instanceId: 9204, definition: TestUnit());
 
         var firstHp = first.Hp;
@@ -979,7 +994,7 @@ public class NorthTests
         var sim = NewSim();
         var air = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 550, instanceId: 9301, definition: TestUnit(flying: true));
         var ally = AddUnit(sim, Rich, "hfoo", FactionId.Player, 900, instanceId: 9302, definition: TestUnit());
-        var winter = PlaceCompleted(sim, "h03O", 400, 190);
+        var winter = PlaceCompleted(sim, "h03O", 520, 210);
         Assert.True(winter.Definition.IsLegendary);
         Assert.Equal(1, sim.Player.FoodUsed);
         Assert.Equal(3, sim.NorthFrostOrbs.Count);
@@ -1008,7 +1023,7 @@ public class NorthTests
 
         var groundSim = NewSim();
         var ground = AddUnit(groundSim, Rich, "hfoo", FactionId.Enemy, 550, instanceId: 9311, definition: TestUnit());
-        PlaceCompleted(groundSim, "h03O", 400, 190);
+        PlaceCompleted(groundSim, "h03O", 520, 210);
         SimHarness.StepUntil(groundSim, () => ground.StunTicksRemaining > 0, 130);
         Assert.Equal(13, ground.StunTicksRemaining);
         Assert.Equal(375, ground.RootTicksRemaining);
@@ -1025,7 +1040,7 @@ public class NorthTests
         Assert.Equal(5000 - victimDamage, victim.Hp, 6);
 
         var lifeSim = NewSim();
-        PlaceCompleted(lifeSim, "h03O", 400, 190);
+        PlaceCompleted(lifeSim, "h03O", 520, 210);
         Assert.Equal(3, lifeSim.NorthFrostOrbs.Count);
         SimHarness.StepTicks(lifeSim, 800);
         Assert.Empty(lifeSim.NorthFrostOrbs);
@@ -1044,7 +1059,7 @@ public class NorthTests
             550,
             instanceId: 9331,
             definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
-        PlaceCompleted(airSim, "h03O", 400, 190);
+        PlaceCompleted(airSim, "h03O", 520, 210);
         SimHarness.StepUntil(airSim, () => dragon.StunTicksRemaining > 0, 130);
         Assert.Equal(100, dragon.StunTicksRemaining);
 
@@ -1065,7 +1080,7 @@ public class NorthTests
                 IsFlying = false,
                 TargetType = "ground",
             });
-        PlaceCompleted(groundSim, "h03O", 400, 190);
+        PlaceCompleted(groundSim, "h03O", 520, 210);
         SimHarness.StepUntil(groundSim, () => walker.StunTicksRemaining > 0, 130);
         Assert.Equal(7, walker.StunTicksRemaining);
         Assert.Equal(188, walker.RootTicksRemaining);

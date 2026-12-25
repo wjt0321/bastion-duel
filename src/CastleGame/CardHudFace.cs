@@ -77,6 +77,7 @@ public partial class CardHudFace : Control
     private float _costBaseline;
     private float _hotkeyBaseline;
     private float _badgeBaseline;
+    private float _costIconOffset = 20f;
     private Rect2 _hotkeyBadgeLocal;
     private Rect2 _badgeLocal;
 
@@ -223,21 +224,32 @@ public partial class CardHudFace : Control
         }
         else
         {
+            // Narrow 7-card rows (~191px wide) cannot fit two 48px icons plus a 20px
+            // gold icon without clipping full cost strings such as 700金+1800木.
+            // Keep wide rows on the classic 48px icons and use compact 36px icons
+            // with tighter margins on narrow cards (Verify still requires >=36px).
+            var narrow = width < 205f;
+            var iconSize = narrow ? 36f : CardHudLayout.TallIconSize;
+            var iconMarginX = narrow ? 3f : CardHudLayout.TallIconMarginX;
+            var iconMarginY = narrow ? 22f : CardHudLayout.TallIconMarginY;
+            var textGap = narrow ? 3f : CardHudLayout.TallTextGap;
+            _costIconOffset = narrow ? 18f : 20f;
             UnitThumbLocalRect = new Rect2(
-                CardHudLayout.TallIconMarginX,
-                CardHudLayout.TallIconMarginY,
-                CardHudLayout.TallIconSize,
-                CardHudLayout.TallIconSize);
+                iconMarginX,
+                iconMarginY,
+                iconSize,
+                iconSize);
             BuildingThumbLocalRect = new Rect2(
-                width - CardHudLayout.TallIconMarginX - CardHudLayout.TallIconSize,
-                CardHudLayout.TallIconMarginY,
-                CardHudLayout.TallIconSize,
-                CardHudLayout.TallIconSize);
-            var textX = UnitThumbLocalRect.End.X + CardHudLayout.TallTextGap;
-            var textW = BuildingThumbLocalRect.Position.X - CardHudLayout.TallTextGap - textX;
+                width - iconMarginX - iconSize,
+                iconMarginY,
+                iconSize,
+                iconSize);
+            var textX = UnitThumbLocalRect.End.X + textGap;
+            var textW = Math.Max(24f, BuildingThumbLocalRect.Position.X - textGap - textX);
+            var costTextW = Math.Max(16f, textW - _costIconOffset);
             _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 15, floor: 12, textW);
             _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
-            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, textW - 20f);
+            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, costTextW);
             var h1 = _font.GetHeight(_titleFontSize);
             var h2 = _font.GetHeight(_bodyFontSize);
             var h3 = _font.GetHeight(_costFontSize);
@@ -245,7 +257,7 @@ public partial class CardHudFace : Control
             var top = 8f + Math.Max(0f, (64f - (h1 + h2 + h3 + lineGap * 2f)) * 0.5f);
             TitleLineLocalRect = new Rect2(textX, top, textW, h1);
             BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
-            CostLineLocalRect = new Rect2(textX + 20f, top + h1 + lineGap + h2 + lineGap, textW - 20f, h3);
+            CostLineLocalRect = new Rect2(textX + _costIconOffset, top + h1 + lineGap + h2 + lineGap, costTextW, h3);
             _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
             _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
             _costBaseline = CostLineLocalRect.Position.Y + _font.GetAscent(_costFontSize);
@@ -365,12 +377,13 @@ public partial class CardHudFace : Control
 
         if (tall)
         {
-            var goldIcon = PixelArtLibrary.GetUiIconThumb("icon_gold", 16);
+            var iconDrawSize = Math.Min(16f, _costIconOffset - 2f);
+            var goldIcon = PixelArtLibrary.GetUiIconThumb("icon_gold", (int)iconDrawSize);
             if (goldIcon is not null)
             {
                 DrawTextureRect(
                     goldIcon,
-                    new Rect2(CostLineLocalRect.Position.X - 20f, CostLineLocalRect.Position.Y + (CostLineLocalRect.Size.Y - 16f) * 0.5f - 0.5f, 16f, 16f),
+                    new Rect2(CostLineLocalRect.Position.X - _costIconOffset, CostLineLocalRect.Position.Y + (CostLineLocalRect.Size.Y - iconDrawSize) * 0.5f, iconDrawSize, iconDrawSize),
                     false,
                     _dimmed ? new Color(1f, 1f, 1f, 0.28f) : Colors.White);
             }

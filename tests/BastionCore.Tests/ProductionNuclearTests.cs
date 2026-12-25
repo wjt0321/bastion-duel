@@ -299,14 +299,8 @@ public class ProductionNuclearTests
                 continue;
             }
 
-            var allyDistance = Math.Sqrt(
-                (launched.TargetX - 820) * (launched.TargetX - 820) +
-                (launched.TargetY - 718) * (launched.TargetY - 718));
-            if (allyDistance <= BattleSimulation.NuclearBlastOuterRadius)
-            {
-                sim = probe;
-                firstStrike = launched;
-            }
+            sim = probe;
+            firstStrike = launched;
         }
 
         Assert.NotNull(sim);
@@ -331,6 +325,9 @@ public class ProductionNuclearTests
 
         var allyBuilding = sim.Player.Slots[1]!;
         Assert.Equal("h010", allyBuilding.Definition.Id);
+        var allyPoint = PointAtDistanceInsideArena(targetX, targetY, 200.0);
+        typeof(BuildingState).GetProperty(nameof(BuildingState.CenterX))!.SetValue(allyBuilding, allyPoint.X);
+        typeof(BuildingState).GetProperty(nameof(BuildingState.CenterY))!.SetValue(allyBuilding, allyPoint.Y);
         var allyHpBefore = allyBuilding.Hp;
         var launcher = sim.Player.Slots[0]!;
         var launcherHpBefore = launcher.Hp;
@@ -410,7 +407,7 @@ public class ProductionNuclearTests
         Assert.Equal(castleAtBlast - castleDamage, sim.Enemy.CastleHp, 5);
 
         // The player's own blast never damages the player's structures, even
-        // when the chosen seed's target covers the bottom build zone.
+        // ally building has been moved directly inside the inner ring.
         Assert.Equal(allyHpBefore, allyBuilding.Hp, 6);
         Assert.Equal(launcherHpBefore, launcher.Hp, 6);
     }

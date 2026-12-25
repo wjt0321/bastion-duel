@@ -204,6 +204,43 @@ public static class UiLayout
             "h070" => UiKit.ActionFamily.WeaponLab,
             "h06Y" => UiKit.ActionFamily.Griffin,
             "h059" or "h00Z" or "h005" => UiKit.ActionFamily.Support,
+            // Naga chains: murloc line, swamp line (with hydra fountain fork),
+            // turtle pool line, spawning ground line, naga fountain and flyer
+            // temple; four functional buildings share neutral support colour.
+            "h00H" or "h020" or "h022" => UiKit.ActionFamily.Army,
+            "h00J" or "h02X" or "h05F" => UiKit.ActionFamily.ArcaneSanctum,
+            "h01B" or "h02W" => UiKit.ActionFamily.Rifle,
+            "h00F" or "h032" => UiKit.ActionFamily.Church,
+            "h01Z" => UiKit.ActionFamily.FireMage,
+            "h01Y" => UiKit.ActionFamily.Griffin,
+            "h00G" or "h00I" or "h00N" or "h00M" => UiKit.ActionFamily.Support,
+            // Chaos lines.
+            "h01I" or "h026" or "h02T" => UiKit.ActionFamily.Army,
+            "h01D" or "h03G" or "h01X" => UiKit.ActionFamily.Rifle,
+            "h01C" or "h01P" => UiKit.ActionFamily.Church,
+            "h009" or "h02V" => UiKit.ActionFamily.Griffin,
+            "h025" => UiKit.ActionFamily.FireMage,
+            "h05I" => UiKit.ActionFamily.ArcaneSanctum,
+            "h007" => UiKit.ActionFamily.WeaponLab,
+            "h01M" or "h01F" or "h01E" => UiKit.ActionFamily.Support,
+            // Undead lines.
+            "h01K" or "h04B" or "h055" => UiKit.ActionFamily.ArcaneSanctum,
+            "h01N" or "h054" or "h02C" => UiKit.ActionFamily.Church,
+            "h01R" or "h04Z" or "h03M" => UiKit.ActionFamily.Army,
+            "h01T" => UiKit.ActionFamily.Rifle,
+            "h01L" => UiKit.ActionFamily.WeaponLab,
+            "h01S" => UiKit.ActionFamily.Griffin,
+            "h01O" => UiKit.ActionFamily.FireMage,
+            "h056" or "h00A" or "h01Q" => UiKit.ActionFamily.Support,
+            // Fallen lines.
+            "h04V" or "h04W" or "h09Y" => UiKit.ActionFamily.Army,
+            "h04Q" or "h04P" or "h01W" => UiKit.ActionFamily.WeaponLab,
+            "h04O" or "h04M" => UiKit.ActionFamily.ArcaneSanctum,
+            "h04L" or "h04N" => UiKit.ActionFamily.Griffin,
+            "h04S" => UiKit.ActionFamily.Rifle,
+            "h04U" => UiKit.ActionFamily.FireMage,
+            "n01J" => UiKit.ActionFamily.Church,
+            "h04K" or "h04R" or "h04T" => UiKit.ActionFamily.Support,
             _ => UiKit.ActionFamily.Default,
         };
 
@@ -333,6 +370,13 @@ public partial class BattleView : Control
     private static readonly Color SheepRing = Color.FromHtml("#f2f2f2");
     private static readonly Color BeamRing = Color.FromHtml("#fff3a8");
     private static readonly Color GraceReviveRing = Color.FromHtml("#ffd36a");
+    private static readonly Color NagaPurgeColor = Color.FromHtml("#7fd4ff");
+    private static readonly Color NagaSummonColor = Color.FromHtml("#ff9d6e");
+    private static readonly Color NagaManaShieldColor = Color.FromHtml("#8fb8ff");
+    private static readonly Color NagaCarapaceOrbColor = Color.FromHtml("#b8e986");
+    private static readonly Color NagaPyramidColor = Color.FromHtml("#d9b26f");
+    private static readonly Color NagaTidalWaveColor = Color.FromHtml("#3fc3d9");
+    private static readonly Color NagaCharmColor = Color.FromHtml("#e58ad8");
     private static readonly Color StealthRing = new(0.76f, 0.7f, 1f, 0.7f);
     private static readonly Color RootRing = new(0.35f, 0.86f, 0.5f, 0.85f);
     private static readonly Color SpawnShieldRing = new(0.55f, 0.9f, 1f, 0.9f);
@@ -455,6 +499,7 @@ public partial class BattleView : Control
         // large 650–700 range ellipses never paint over UI chrome.
         DrawActiveWards(sim, font);
         DrawBuildZones(sim, font);
+        _buildingBadges.Clear();
         for (var index = 0; index < sim.Player.Slots.Count; index++)
         {
             if (DraggingSlot != index)
@@ -465,6 +510,7 @@ public partial class BattleView : Control
             DrawBuilding(sim, FactionId.Enemy, index, font);
         }
 
+        DrawBuildingBadges(font);
         DrawBuildZoneCaptions(sim, font);
 
         foreach (var item in sim.Player.PlacedItems)
@@ -966,15 +1012,13 @@ public partial class BattleView : Control
     // The old "中央战线 · ..." pill on top of the lane was removed: it sat over
     // the busiest part of the battlefield while TopHud already shows lane dominance.
 
-    private static string AiSectionLabel(BattleSimulation sim, PlacementPlot plot, out Color color)
+    private static string AiCompactCaption(BattleSimulation sim, PlacementPlot plot, int built, int slotsCount, float maxTextWidth, Font font, out Color color)
     {
-        var built = sim.Enemy.Slots.Count(slot => slot is not null);
-        var baseLabel =
-            $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{sim.Data.Slice.BuildingSlots}";
-        color = SoftText;
-        if (sim.Outcome != BattleOutcome.Ongoing)
+        var baseText = $"AI {UiLayout.PlotName(plot)} {built}/{slotsCount}";
+        color = new Color(0.98f, 0.96f, 0.94f);
+        if (plot == PlacementPlot.Lower || sim.Outcome != BattleOutcome.Ongoing)
         {
-            return baseLabel;
+            return baseText;
         }
 
         var status = sim.GetAiStatus();
@@ -985,37 +1029,47 @@ public partial class BattleView : Control
             AiEconomyPhase.Late => "后期",
             _ => string.Empty,
         };
+        string detail;
         if (status.SavingForTechnology)
         {
-            if (sim.Enemy.TechStructure is { IsBusy: true })
+            detail = sim.Enemy.TechStructure is { IsBusy: true } ? "科技研究中" : "科技研究";
+            if (status.WaitingForResources)
             {
-                return ZhHans.Simplify($"{baseLabel} · {phase} · 科技研究中");
+                color = InvulnerableText;
             }
-
-            var techLabel = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：科技研究");
-            if (!status.WaitingForResources)
+        }
+        else if (status.NextBuildingId is null)
+        {
+            detail = "计划完成";
+        }
+        else
+        {
+            detail = ZhHans.Simplify(sim.Data.GetBuilding(status.NextBuildingId).Name);
+            if (status.WaitingForResources)
             {
-                return techLabel;
+                color = InvulnerableText;
             }
-
-            color = InvulnerableText;
-            return $"{techLabel} · 等待资源";
         }
 
-        if (status.NextBuildingId is null)
+        // Pick the richest candidate that fits the outer-margin strip at 12pt so
+        // the caption never overflows its compact pill (yellow text marks waiting).
+        var phaseText = string.IsNullOrEmpty(phase) ? baseText : $"{baseText} · {phase}";
+        var candidates = new[]
         {
-            return $"{baseLabel} · 计划已完成";
-        }
-
-        var next = sim.Data.GetBuilding(status.NextBuildingId);
-        var label = ZhHans.Simplify($"{baseLabel} · {phase} · 下一步：{next.Name}");
-        if (!status.WaitingForResources)
+            $"{baseText} · {phase} · {detail}",
+            $"{baseText}·{phase}·{detail}",
+            phaseText,
+            baseText,
+        };
+        foreach (var candidate in candidates)
         {
-            return label;
+            if (font.GetStringSize(candidate, HorizontalAlignment.Left, -1f, 12).X <= maxTextWidth)
+            {
+                return candidate;
+            }
         }
 
-        color = InvulnerableText;
-        return $"{label} · 等待资源";
+        return baseText;
     }
 
     private void DrawCastle(BattleSimulation sim, FactionId owner, Font font)
@@ -1154,12 +1208,26 @@ public partial class BattleView : Control
     }
 
     /// <summary>
-    /// High-contrast dark title plates for every build zone, painted AFTER the
-    /// buildings so sprites/name tags never cover them, and placed just inside
-    /// the zone's top-left corner so they never crowd or touch the top HUD.
+    /// Compact zone tags placed OUTSIDE the build-zone rectangles in the free
+    /// outer side margins (player tags left of the left border, AI tags right of
+    /// the right border) so they never cover buildings, roofs or zone interiors.
+    /// Painted after buildings and drawn in a slim 22px semi-transparent pill.
     /// </summary>
     private void DrawBuildZoneCaptions(BattleSimulation sim, Font font)
     {
+        foreach (var (pillRect, _, title, textColor, accent) in CollectZoneCaptions(sim, font))
+        {
+            DrawRect(pillRect, new Color(0.04f, 0.09f, 0.13f, 0.80f));
+            DrawRect(pillRect, accent, false, 1.2f);
+            DrawRect(new Rect2(pillRect.Position.X, pillRect.Position.Y, 3f, pillRect.Size.Y), accent);
+            var captionFontSize = CardHudLayout.FitFontSize(font, title, 12, 10, pillRect.Size.X - 14f);
+            DrawString(font, new Vector2(pillRect.Position.X + 5f, pillRect.Position.Y + 15.5f), title, HorizontalAlignment.Center, pillRect.Size.X - 7f, captionFontSize, textColor);
+        }
+    }
+
+    private List<(Rect2 Rect, Rect2 ZoneRect, string Title, Color TextColor, Color Accent)> CollectZoneCaptions(BattleSimulation sim, Font font)
+    {
+        var list = new List<(Rect2, Rect2, string, Color, Color)>();
         foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
         {
             var slots = sim.GetFaction(owner).Slots;
@@ -1170,37 +1238,40 @@ public partial class BattleView : Control
                 var rect = UiLayout.WorldRect(zone.X, zone.Y, zone.Width, zone.Height);
                 var isPlayer = owner == FactionId.Player;
                 var placingPlayerBuilding = isPlayer && PendingPlacementName is not null;
+                const float pillHeight = 22f;
+                const int preferredFontSize = 12;
                 string title;
                 Color textColor;
+                Rect2 pillRect;
                 if (isPlayer)
                 {
-                    title = $"你方 · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
+                    title = $"{UiLayout.PlotName(plot)}建造区 {built}/{slots.Count}";
                     textColor = placingPlayerBuilding ? GuidanceBadge : new Color(0.95f, 0.99f, 1f);
-                }
-                else if (plot == PlacementPlot.Upper)
-                {
-                    title = AiSectionLabel(sim, plot, out var aiColor);
-                    textColor = aiColor == SoftText ? new Color(0.98f, 0.96f, 0.94f) : aiColor;
+                    var maxW = Math.Max(60f, rect.Position.X - 12f);
+                    var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, preferredFontSize).X;
+                    var pillW = Math.Clamp(textW + 16f, Math.Min(84f, maxW), maxW);
+                    var pillX = Math.Max(4f, rect.Position.X - 4f - pillW);
+                    pillRect = new Rect2(pillX, rect.Position.Y + 4f, pillW, pillHeight);
                 }
                 else
                 {
-                    title = $"AI · {UiLayout.PlotName(plot)}建造区 · 已建 {built}/{slots.Count}";
-                    textColor = new Color(0.98f, 0.96f, 0.94f);
+                    var pillX = rect.End.X + 4f;
+                    var maxW = Math.Max(60f, UiLayout.Width - pillX - 8f);
+                    title = AiCompactCaption(sim, plot, built, slots.Count, maxW - 18f, font, out var aiColor);
+                    textColor = aiColor == SoftText ? new Color(0.98f, 0.96f, 0.94f) : aiColor;
+                    var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, preferredFontSize).X;
+                    var pillW = Math.Clamp(textW + 16f, Math.Min(84f, maxW), maxW);
+                    pillRect = new Rect2(pillX, rect.Position.Y + 4f, pillW, pillHeight);
                 }
 
                 var accent = isPlayer
                     ? (placingPlayerBuilding ? GuidanceBadge : new Color(0.46f, 0.80f, 1f, 0.92f))
                     : new Color(0.95f, 0.55f, 0.48f, 0.88f);
-                const float pillHeight = 27f;
-                var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, 15).X;
-                var pillW = Math.Min(rect.Size.X - 12f, Math.Max(180f, textW + 22f));
-                var pillRect = new Rect2(rect.Position.X + 6f, rect.Position.Y + 6f, pillW, pillHeight);
-                DrawRect(pillRect, new Color(0.04f, 0.09f, 0.13f, 0.93f));
-                DrawRect(pillRect, accent, false, 1.5f);
-                DrawRect(new Rect2(pillRect.Position.X, pillRect.Position.Y, 4f, pillHeight), accent);
-                DrawString(font, new Vector2(pillRect.Position.X + 12f, pillRect.Position.Y + 19.5f), title, HorizontalAlignment.Left, pillW - 16f, 15, textColor);
+                list.Add((pillRect, rect, title, textColor, accent));
             }
         }
+
+        return list;
     }
 
     private void DrawPendingPlacementGuides(BattleSimulation sim, Font font)
@@ -1565,6 +1636,139 @@ public partial class BattleView : Control
             color);
     }
 
+    private readonly record struct BuildingBadgeDraw(Rect2 Rect, Rect2 FootRect, float FootY, string Text, int FontSize, Color Accent, bool IsUpgradeTag);
+
+    private readonly List<BuildingBadgeDraw> _buildingBadges = new();
+    private readonly List<BuildingBadgeDraw> _lastDrawnBadges = new();
+
+    public int LastDrawnBadgeCount => _lastDrawnBadges.Count;
+
+    private void DrawBuildingBadges(Font font)
+    {
+        _lastDrawnBadges.Clear();
+        _lastDrawnBadges.AddRange(_buildingBadges);
+        foreach (var item in _buildingBadges.Where(item => !item.IsUpgradeTag).Concat(_buildingBadges.Where(item => item.IsUpgradeTag)))
+        {
+            var rect = item.Rect;
+            if (item.IsUpgradeTag)
+            {
+                DrawRect(rect, new Color(0.98f, 0.82f, 0.36f, 0.97f));
+                DrawString(font, new Vector2(rect.Position.X, rect.Position.Y + 15f), item.Text, HorizontalAlignment.Center, rect.Size.X, item.FontSize, Color.FromHtml("#1b2430"));
+                continue;
+            }
+
+            DrawRect(rect, new Color(0.07f, 0.12f, 0.16f, 0.88f));
+            DrawRect(rect, new Color(1f, 1f, 1f, 0.12f), false, 1f);
+            DrawRect(new Rect2(rect.Position.X, rect.Position.Y, 3f, rect.Size.Y), item.Accent);
+            DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + rect.Size.Y * 0.5f + item.FontSize * 0.36f), item.Text, HorizontalAlignment.Center, rect.Size.X - 3f, item.FontSize, BrightText);
+        }
+    }
+
+    /// <summary>
+    /// Probe-only check of the last drawn building badges: every badge stays inside
+    /// its own footprint, above its HP bar, clear of zone captions, pairwise
+    /// non-overlapping, and not straddling the top HUD or bottom panel edge.
+    /// </summary>
+    public string? VerifyBuildingLabelsForProbe(BattleSimulation sim)
+    {
+        var font = UiFont ?? GetThemeDefaultFont();
+        var captions = CollectZoneCaptions(sim, font);
+        var expectedPixelBadges = 0;
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            var slots = sim.GetFaction(owner).Slots;
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (owner == FactionId.Player && DraggingSlot == i)
+                {
+                    continue;
+                }
+
+                if (slots[i] is { } building && PixelArtLibrary.GetBuildingTexture(building.Definition.Id) is not null)
+                {
+                    expectedPixelBadges++;
+                }
+            }
+        }
+
+        var badges = _lastDrawnBadges.Where(item => !item.IsUpgradeTag).ToList();
+        if (badges.Count != expectedPixelBadges)
+        {
+            return $"badge count {badges.Count} != expected pixel building count {expectedPixelBadges}";
+        }
+
+        for (var i = 0; i < _lastDrawnBadges.Count; i++)
+        {
+            var item = _lastDrawnBadges[i];
+            var badge = item.Rect;
+            if (badge.Position.X < item.FootRect.Position.X - 0.5f || badge.End.X > item.FootRect.End.X + 0.5f ||
+                badge.Position.Y < item.FootRect.Position.Y - 0.5f || badge.End.Y > item.FootRect.End.Y + 0.5f)
+            {
+                return $"badge '{item.Text}' leaves its footprint: badge={badge} foot={item.FootRect}";
+            }
+
+            if (badge.End.Y > item.FootY - 4f + 0.01f)
+            {
+                return $"badge '{item.Text}' overlaps HP bar zone: badgeEnd={badge.End.Y:0.#} footY={item.FootY:0.#}";
+            }
+
+            foreach (var caption in captions)
+            {
+                if (badge.Intersects(caption.Rect))
+                {
+                    return $"badge '{item.Text}' intersects zone caption '{caption.Title}': {badge} vs {caption.Rect}";
+                }
+            }
+
+            if (item.FootRect.Position.Y >= UiLayout.TopHudHeight - 0.5f && badge.Position.Y < UiLayout.TopHudHeight)
+            {
+                return $"badge '{item.Text}' enters top HUD: {badge}";
+            }
+
+            if (item.FootRect.End.Y <= EffectiveBottomPanelTop + 0.5f && badge.End.Y > EffectiveBottomPanelTop)
+            {
+                return $"badge '{item.Text}' crosses bottom panel top {EffectiveBottomPanelTop}: {badge}";
+            }
+        }
+
+        for (var i = 0; i < badges.Count; i++)
+        {
+            for (var j = i + 1; j < badges.Count; j++)
+            {
+                if (badges[i].Rect.Intersects(badges[j].Rect))
+                {
+                    return $"badges overlap: '{badges[i].Text}' {badges[i].Rect} and '{badges[j].Text}' {badges[j].Rect}";
+                }
+            }
+        }
+
+        foreach (var caption in captions)
+        {
+            if (caption.Rect.Intersects(caption.ZoneRect))
+            {
+                return $"zone caption '{caption.Title}' intrudes into build zone: {caption.Rect} vs zone {caption.ZoneRect}";
+            }
+
+            if (caption.Rect.Position.Y < UiLayout.TopHudHeight || caption.Rect.End.Y > EffectiveBottomPanelTop)
+            {
+                return $"zone caption '{caption.Title}' crosses HUD or bottom panel boundary: {caption.Rect}";
+            }
+
+            if (caption.Rect.Position.X < 4f || caption.Rect.End.X > UiLayout.Width - 4f)
+            {
+                return $"zone caption '{caption.Title}' leaves screen bounds: {caption.Rect}";
+            }
+
+            var capFontSize = CardHudLayout.FitFontSize(font, caption.Title, 12, 10, caption.Rect.Size.X - 14f);
+            if (font.GetStringSize(caption.Title, HorizontalAlignment.Left, -1f, capFontSize).X > caption.Rect.Size.X - 8f)
+            {
+                return $"zone caption '{caption.Title}' text overflows pill {caption.Rect}";
+            }
+        }
+
+        return null;
+    }
+
     private void DrawPixelBuilding(BattleSimulation sim, BuildingState building, Rect2 rect, Texture2D tex, Font font)
     {
         var owner = building.Owner;
@@ -1599,21 +1803,22 @@ public partial class BattleView : Control
             DrawRect(new Rect2(cx - drawSize * 0.42f, topY + 4f, drawSize * 0.84f, drawSize - 6f), new Color(0.96f, 0.81f, 0.42f), false, 2.5f);
         }
 
-        // Name pill above the building so text stays legible over bright grass.
+        // Name badge lives inside the building layer (bottom facade band above HP bars)
+        // and is painted in one pass after all building sprites so neighbours, the top
+        // HUD and zone captions never cut it. Only queue geometry here.
         var label = ZhHans.Simplify(building.Definition.Name);
-        var pillW = Math.Max(86f, Math.Min(rect.Size.X + 36f, font.GetStringSize(label, HorizontalAlignment.Left, -1f, 14).X + 18f));
-        var pillRect = new Rect2(cx - pillW * 0.5f, topY - 24f, pillW, 22f);
-        DrawRect(pillRect, new Color(0.07f, 0.12f, 0.16f, 0.82f));
-        DrawString(font, new Vector2(pillRect.Position.X, pillRect.Position.Y + 16f), label, HorizontalAlignment.Center, pillW, 14, BrightText);
+        var textW = font.GetStringSize(label, HorizontalAlignment.Left, -1f, 14).X;
+        var badgeBox = BuildingLabelLayout.ComputeNameBadge(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y, textW);
+        var pillRect = new Rect2(badgeBox.X, badgeBox.Y, badgeBox.Width, badgeBox.Height);
+        var badgeFontSize = CardHudLayout.FitFontSize(font, label, 14, 11, pillRect.Size.X - 12f);
+        _buildingBadges.Add(new BuildingBadgeDraw(pillRect, rect, footY, label, badgeFontSize, accent, IsUpgradeTag: false));
 
         if (isUpgradeSource)
         {
             var tagText = UpgradeDragActive ? "松手升级到这里" : "点这里升级";
-            var tagW = font.GetStringSize(tagText, HorizontalAlignment.Left, -1f, 14).X + 20f;
-            var tagY = Math.Max(pillRect.Position.Y - 25f, footY + 14f);
-            var tagRect = new Rect2(cx - tagW * 0.5f, tagY, tagW, 22f);
-            DrawRect(tagRect, new Color(0.98f, 0.82f, 0.36f));
-            DrawString(font, new Vector2(tagRect.Position.X, tagRect.Position.Y + 16f), tagText, HorizontalAlignment.Center, tagW, 14, Color.FromHtml("#1b2430"));
+            var tagTextW = font.GetStringSize(tagText, HorizontalAlignment.Left, -1f, 14).X;
+            var tagBox = BuildingLabelLayout.ComputeUpgradeTag(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y, tagTextW);
+            _buildingBadges.Add(new BuildingBadgeDraw(new Rect2(tagBox.X, tagBox.Y, tagBox.Width, tagBox.Height), rect, footY, tagText, 14, GuidanceBadge, IsUpgradeTag: true));
         }
 
         var barW = drawSize * 0.78f;
@@ -2010,6 +2215,22 @@ public partial class BattleView : Control
                 AbilityFxKind.Sheep => (SheepRing, "变羊"),
                 AbilityFxKind.Beam => (BeamRing, "光束"),
                 AbilityFxKind.GraceRevive => (GraceReviveRing, "恩典复活"),
+                AbilityFxKind.NagaPurge => (NagaPurgeColor, "净化"),
+                AbilityFxKind.NagaSummon => (NagaSummonColor, "召唤龙虾"),
+                AbilityFxKind.NagaManaShield => (NagaManaShieldColor, "法力护盾"),
+                AbilityFxKind.NagaCarapaceOrb => (NagaCarapaceOrbColor, "海波石"),
+                AbilityFxKind.NagaPyramid => (NagaPyramidColor, "地震"),
+                AbilityFxKind.NagaTidalWave => (NagaTidalWaveColor, "海啸"),
+                AbilityFxKind.NagaCharm => (NagaCharmColor, "夺取控制权"),
+                AbilityFxKind.ChaosSpell => (Color.FromHtml("#d96bff"), "混乱法术"),
+                AbilityFxKind.ChaosSummon => (Color.FromHtml("#ff6b4a"), "混乱召唤"),
+                AbilityFxKind.ChaosRoar => (Color.FromHtml("#ffb347"), "至尊咆哮"),
+                AbilityFxKind.UndeadRaise => (Color.FromHtml("#7ce8a8"), "亡灵复苏"),
+                AbilityFxKind.UndeadSpell => (Color.FromHtml("#9b7bff"), "亡灵法术"),
+                AbilityFxKind.UndeadRot => (Color.FromHtml("#9fd356"), "腐朽侵蚀"),
+                AbilityFxKind.FallenImpale => (Color.FromHtml("#ff5d73"), "尖刺突袭"),
+                AbilityFxKind.FallenIncinerate => (Color.FromHtml("#ff8a3d"), "燃灰爆裂"),
+                AbilityFxKind.FallenCorruption => (Color.FromHtml("#c65dff"), "腐败诅咒"),
                 _ => (BrightText, string.Empty),
             };
 
@@ -2039,6 +2260,16 @@ public partial class BattleView : Control
                 case AbilityFxKind.Sheep:
                 case AbilityFxKind.Beam:
                 case AbilityFxKind.GraceRevive:
+                case AbilityFxKind.NagaPurge:
+                case AbilityFxKind.NagaSummon:
+                case AbilityFxKind.NagaManaShield:
+                case AbilityFxKind.NagaCarapaceOrb:
+                case AbilityFxKind.NagaCharm:
+                case AbilityFxKind.ChaosSpell:
+                case AbilityFxKind.ChaosSummon:
+                case AbilityFxKind.UndeadRaise:
+                case AbilityFxKind.UndeadSpell:
+                case AbilityFxKind.FallenIncinerate:
                 {
                     if ((to - from).Length() > 2f)
                     {
@@ -2065,6 +2296,12 @@ public partial class BattleView : Control
                 case AbilityFxKind.Howl:
                 case AbilityFxKind.Stomp:
                 case AbilityFxKind.SunStrike:
+                case AbilityFxKind.NagaPyramid:
+                case AbilityFxKind.NagaTidalWave:
+                case AbilityFxKind.ChaosRoar:
+                case AbilityFxKind.UndeadRot:
+                case AbilityFxKind.FallenImpale:
+                case AbilityFxKind.FallenCorruption:
                 {
                     var radiusX = MathF.Max(28f, (float)fx.Radius * UiLayout.WorldScaleX) * (0.55f + 0.45f * progress);
                     var radiusY = MathF.Max(28f, (float)fx.Radius) * (0.55f + 0.45f * progress);
@@ -2840,6 +3077,82 @@ public partial class BattleView : Control
             "e005" => ("弩", 21f),
             "n01Y" => ("鹰", 20f),
             "n028" => ("凰", 20f),
+            // Naga roster badges (including queen summon and hydra split chain).
+            "n003" => ("鱼", 18f),
+            "n00I" => ("武", 19f),
+            "n00K" => ("泰", 23f),
+            "n004" => ("蜥", 18f),
+            "n02Y" => ("赤", 19f),
+            "n01P" => ("蛇", 26f),
+            "n007" => ("龟", 20f),
+            "n02X" => ("深", 22f),
+            "n002" => ("守", 19f),
+            "n00X" => ("卫", 21f),
+            "n00S" => ("后", 22f),
+            "n00H" => ("翼", 18f),
+            "n00W" => ("虾", 18f),
+            "n01Q" => ("九", 21f),
+            "n01R" => ("幼", 18f),
+            // Chaos roster badges (plus 666 variants and hidden summons).
+            "n00A" => ("魔", 18f),
+            "z000" => ("猎", 19f),
+            "z001" => ("异", 19f),
+            "n009" => ("战", 18f),
+            "n00Z" => ("冠", 20f),
+            "n011" => ("尊", 25f),
+            "n008" => ("魅", 18f),
+            "n02D" => ("帝", 25f),
+            "n029" => ("犬", 18f),
+            "n02W" => ("狂", 20f),
+            "n001" => ("红", 22f),
+            "n02F" => ("六", 20f),
+            "n000" => ("炎", 26f),
+            "n00M" => ("魔", 20f),
+            "n00R" => ("魔", 20f),
+            "n00Q" => ("魔", 20f),
+            "n00N" => ("魔", 20f),
+            "n00O" => ("魔", 20f),
+            "n00P" => ("魔", 20f),
+            "n02V" => ("变", 18f),
+            "n01S" => ("梦", 18f),
+            // Undead roster badges (plus skeleton summons).
+            "u005" => ("巫", 18f),
+            "u009" => ("术", 19f),
+            "u00D" => ("妖", 26f),
+            "h01U" => ("吸", 18f),
+            "h05H" => ("血", 20f),
+            "h02A" => ("德", 26f),
+            "n00B" => ("尸", 18f),
+            "n01K" => ("窒", 19f),
+            "u007" => ("疫", 20f),
+            "n00E" => ("傀", 22f),
+            "u001" => ("女", 19f),
+            "u000" => ("冰", 22f),
+            "u00H" => ("射", 19f),
+            "u002" => ("骷", 18f),
+            "n00D" => ("骨", 18f),
+            "u00A" => ("法", 18f),
+            "n00C" => ("勇", 19f),
+            "u00B" => ("猛", 20f),
+            "n01L" => ("弓", 19f),
+            "u003" => ("贤", 20f),
+            "n01M" => ("将", 23f),
+            "h01V" => ("幼", 17f),
+            // Fallen roster badges (plus tentacle summon).
+            "n01I" => ("树", 18f),
+            "n01H" => ("林", 20f),
+            "n027" => ("灭", 25f),
+            "n01F" => ("车", 19f),
+            "n01E" => ("坦", 20f),
+            "n02E" => ("紫", 25f),
+            "n01D" => ("影", 19f),
+            "n01B" => ("龙", 21f),
+            "n019" => ("虚", 18f),
+            "n01A" => ("护", 20f),
+            "n01G" => ("犬", 19f),
+            "h04I" => ("暗", 22f),
+            "n02C" => ("法", 20f),
+            "n01C" => ("触", 18f),
             _ => ("?", 18f),
         };
 

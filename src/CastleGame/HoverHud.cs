@@ -83,15 +83,29 @@ public partial class HoverHud : PanelContainer
         }
 
         Visible = true;
+        const float gap = 12f;
+        const float edge = 16f;
         var width = content.Width;
+        if (content.PlaceLeft)
+        {
+            // Fit inside the space left of the card anchor so the clamped HUD
+            // never spills over the menu card (ten-race menu card starts at x≈437).
+            var maxLeftWidth = Mathf.Max(200f, anchorRect.Position.X - gap - edge);
+            width = Mathf.Min(width, maxLeftWidth);
+        }
+        else if (content.PlaceRight)
+        {
+            // Mirror constraint on the right side of the card anchor.
+            var maxRightWidth = Mathf.Max(200f, viewportWidth - edge - (anchorRect.End.X + gap));
+            width = Mathf.Min(width, maxRightWidth);
+        }
+
         CustomMinimumSize = new Vector2(width, 0);
         Size = new Vector2(width, 10);
         var minimum = GetCombinedMinimumSize();
         var height = Mathf.Clamp(minimum.Y, 84f, Mathf.Max(84f, viewportHeight - 32f));
         Size = new Vector2(width, height);
 
-        const float gap = 12f;
-        const float edge = 16f;
         float x;
         float y;
         var maxX = Mathf.Max(edge, viewportWidth - width - edge);

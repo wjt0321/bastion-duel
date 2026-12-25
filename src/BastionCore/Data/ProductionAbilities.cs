@@ -157,6 +157,42 @@ public sealed record SunStrikeRule(
     double StunSeconds,
     double HeroStunSeconds);
 
+/// <summary>Naga queen purge (A02U): strips supported buffs and applies a slow.</summary>
+public sealed record PurgeCastRule(
+    string AbilityId,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double DurationSeconds,
+    double HeroDurationSeconds,
+    double MoveSpeedFactor,
+    double AttackSpeedFactor,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Naga queen AOsf summon (A02S): summons Count copies of SummonUnitId with limited lifetime.</summary>
+public sealed record SummonRule(
+    string AbilityId,
+    string SummonUnitId,
+    int Count,
+    double CooldownSeconds,
+    double ManaCost,
+    double Range,
+    double DurationSeconds,
+    IReadOnlyList<string> Targets);
+
+/// <summary>Naga ANms mana shield (A0GA): active shield absorbs DamageAbsorbPerMana damage per point of mana.</summary>
+public sealed record ManaShieldRule(
+    string AbilityId,
+    double DamageAbsorbPerMana,
+    double ManaCost,
+    double CooldownSeconds);
+
+/// <summary>Naga AUts carapace (A01C/A0G7): multiplies incoming damage by DamageTakenFactor and adds ArmorBonus.</summary>
+public sealed record CarapaceRule(
+    string AbilityId,
+    double DamageTakenFactor,
+    double ArmorBonus);
+
 /// <summary>
 /// Additional full-human mechanics that are not part of the historical
 /// nine-unit MVP primitives. Rules are materialized only for the production
@@ -179,6 +215,10 @@ public sealed record ProductionUnitAbilities(
     public FreezeAttackRule? FreezeAttack { get; init; }
     public HealingWaveRule? HealingWave { get; init; }
     public SunStrikeRule? SunStrike { get; init; }
+    public PurgeCastRule? PurgeCast { get; init; }
+    public SummonRule? Summon { get; init; }
+    public ManaShieldRule? ManaShield { get; init; }
+    public CarapaceRule? Carapace { get; init; }
 
     public static ProductionUnitAbilities None { get; } = new(null, null, null, null, null, null, null);
 }
@@ -197,9 +237,10 @@ public static class ProductionAbilityLoader
         var usedWardCasts = new HashSet<string>(StringComparer.Ordinal);
         var usedHealingWaves = new HashSet<string>(StringComparer.Ordinal);
         var usedSunStrikes = new HashSet<string>(StringComparer.Ordinal);
+        var usedNagaPurges = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in document.Records)
         {
-            if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab" or "AUfu" or "Afrz") ||
+            if (dto.Code is not ("ANca" or "Ahea" or "Ainf" or "AHre" or "ANpa" or "AEar" or "AHab" or "AUfu" or "Afrz" or "AOsf" or "ANms" or "AUts") ||
                 dto.ReferencedByUnits is null || dto.ReferencedByUnits.Count == 0)
             {
                 continue;
@@ -298,6 +339,42 @@ public static class ProductionAbilityLoader
                             RequiredPositive(level.Range, "Range", dto.Id));
                         break;
                     case "ANpa":
+                        if (production.ChaosRules is { } chaosCasts &&
+                            (string.Equals(chaosCasts.Ensnare.AbilityId, dto.Id, StringComparison.Ordinal) ||
+                             string.Equals(chaosCasts.Parasite.AbilityId, dto.Id, StringComparison.Ordinal) ||
+                             string.Equals(chaosCasts.SupremeRoar.AbilityId, dto.Id, StringComparison.Ordinal)))
+                        {
+                            // Chaos ensnare / parasite / supreme roar are driven by
+                            // ChaosRules in ChaosMechanics, never MagicBurst.
+                            break;
+                        }
+
+                        if (production.FallenRules?.Impale is { } fallenImpale &&
+                            string.Equals(fallenImpale.AbilityId, dto.Id, StringComparison.Ordinal))
+                        {
+                            // Fallen impale is a custom multi-line spell driven by FallenRules.
+                            break;
+                        }
+
+                        if (production.NagaRules?.PurgeCast is { } nagaPurge &&
+                            string.Equals(nagaPurge.AbilityId, dto.Id, StringComparison.Ordinal))
+                        {
+                            // Explicit Naga purge: must be claimed before the generic
+                            // ANpa fallback below turns A02U into MagicBurst.
+                            builder.PurgeCast = new PurgeCastRule(
+                                dto.Id,
+                                RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                                level.ManaCost ?? 0.0,
+                                RequiredPositive(level.Range, "Range", dto.Id),
+                                nagaPurge.DurationSeconds,
+                                nagaPurge.HeroDurationSeconds,
+                                nagaPurge.MoveSpeedFactor,
+                                nagaPurge.AttackSpeedFactor,
+                                NormalizeTargets(level.Targets));
+                            usedNagaPurges.Add(dto.Id);
+                            break;
+                        }
+
                         if (production.MechanicalRules?.Grenade is { } grenade &&
                             string.Equals(grenade.AbilityId, dto.Id, StringComparison.Ordinal))
                         {
@@ -360,6 +437,13 @@ public static class ProductionAbilityLoader
                                 sunStrike.StunSeconds,
                                 sunStrike.HeroStunSeconds);
                             usedSunStrikes.Add(dto.Id);
+                            break;
+                        }
+
+                        if (level.ManaCost is not > 0)
+                        {
+                            // Never fall through to MagicBurst for custom shells that
+                            // omit Table mana cost (their cooldown is tracked in race rules).
                             break;
                         }
 
@@ -450,6 +534,57 @@ public static class ProductionAbilityLoader
                             RequiredPositive(level.HeroDuration ?? level.Duration, "HeroDuration", dto.Id),
                             NormalizeTargets(level.Targets));
                         break;
+                    case "AOsf":
+                        var summonUnitId = GameDataLoader.Blank(level.UnitId)
+                            ?? throw new InvalidDataException($"Summon ability '{dto.Id}' has no UnitID.");
+                        var summonCount = GameDataLoader.OptionalNumericData(level, "B") ?? 1.0;
+                        if (summonCount < 1 || summonCount > 20 || summonCount % 1 != 0)
+                        {
+                            throw new InvalidDataException(
+                                $"Summon ability '{dto.Id}' has invalid count {summonCount}.");
+                        }
+
+                        builder.Summon = new SummonRule(
+                            dto.Id,
+                            summonUnitId,
+                            (int)summonCount,
+                            RequiredPositive(level.Cooldown, "Cooldown", dto.Id),
+                            level.ManaCost ?? 0.0,
+                            RequiredPositive(level.Range, "Range", dto.Id),
+                            RequiredPositive(level.Duration, "Duration", dto.Id),
+                            NormalizeTargets(level.Targets));
+                        break;
+                    case "ANms":
+                        builder.ManaShield = new ManaShieldRule(
+                            dto.Id,
+                            RequiredPositive(
+                                GameDataLoader.RequiredNumericData(level, "A", dto.Id),
+                                "DataA absorb per mana",
+                                dto.Id),
+                            RequiredPositive(level.ManaCost, "ManaCost", dto.Id),
+                            RequiredPositive(level.Cooldown, "Cooldown", dto.Id));
+                        break;
+                    case "AUts":
+                    {
+                        // AUts: DataA = thorns reflect (0 on Naga rows), DataB =
+                        // damage taken multiplier (0.8 / 0.7), DataC = armor bonus.
+                        var damageTaken = GameDataLoader.OptionalNumericData(level, "B") ?? 1.0;
+                        if (!double.IsFinite(damageTaken) || damageTaken <= 0 || damageTaken > 1.0)
+                        {
+                            throw new InvalidDataException(
+                                $"Carapace ability '{dto.Id}' has invalid DataB damage factor {damageTaken}.");
+                        }
+
+                        var armorBonus = GameDataLoader.OptionalNumericData(level, "C") ?? 0.0;
+                        if (!double.IsFinite(armorBonus) || armorBonus < 0)
+                        {
+                            throw new InvalidDataException(
+                                $"Carapace ability '{dto.Id}' has invalid DataC armor bonus {armorBonus}.");
+                        }
+
+                        builder.Carapace = new CarapaceRule(dto.Id, damageTaken, armorBonus);
+                        break;
+                    }
                 }
             }
         }
@@ -493,6 +628,13 @@ public static class ProductionAbilityLoader
                 throw new InvalidDataException(
                     $"Production elf sun strike '{elfRules.SunStrike.AbilityId}' does not match any ANpa ability on this slice's units.");
             }
+        }
+
+        if (production.NagaRules is { } nagaRules &&
+            !usedNagaPurges.Contains(nagaRules.PurgeCast.AbilityId))
+        {
+            throw new InvalidDataException(
+                $"Production naga purge '{nagaRules.PurgeCast.AbilityId}' does not match any ANpa ability on this slice's units.");
         }
 
         return new ReadOnlyDictionary<string, ProductionUnitAbilities>(
@@ -544,6 +686,10 @@ public static class ProductionAbilityLoader
         public FreezeAttackRule? FreezeAttack { get; set; }
         public HealingWaveRule? HealingWave { get; set; }
         public SunStrikeRule? SunStrike { get; set; }
+        public PurgeCastRule? PurgeCast { get; set; }
+        public SummonRule? Summon { get; set; }
+        public ManaShieldRule? ManaShield { get; set; }
+        public CarapaceRule? Carapace { get; set; }
 
         public ProductionUnitAbilities Build() =>
             new(Cleave, AutoHeal, InnerFire, Resurrect, MagicBurst, RangedDamageAura, ManaRegenAura)
@@ -555,6 +701,10 @@ public static class ProductionAbilityLoader
                 FreezeAttack = FreezeAttack,
                 HealingWave = HealingWave,
                 SunStrike = SunStrike,
+                PurgeCast = PurgeCast,
+                Summon = Summon,
+                ManaShield = ManaShield,
+                Carapace = Carapace,
             };
     }
 }

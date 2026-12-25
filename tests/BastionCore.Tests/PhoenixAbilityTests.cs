@@ -10,10 +10,18 @@ namespace BastionDuel.Core.Tests;
 
 public class PhoenixAbilityTests
 {
+
+    private static TempDataCopy NewWorkspace()
+    {
+        var workspace = new TempDataCopy();
+        workspace.ClearPresetMoveSpeedOverrides();
+        return workspace;
+    }
+
     [Fact]
     public void Phoenix_FiresEvery75TicksAndTracksAt28PerTick()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         workspace.EditUnits(units =>
         {
@@ -78,7 +86,7 @@ public class PhoenixAbilityTests
     public void TargetDeath_FizzlesButCasterDeath_DoesNotRemoveProjectile()
     {
         // Target dies while the projectile is in flight: projectile fizzles without retargeting.
-        using (var workspace = new TempDataCopy())
+        using (var workspace = NewWorkspace())
         {
             IsolateWeaponCooldowns(workspace);
             var data = GameDataLoader.LoadFromDirectory(workspace.Path);
@@ -101,7 +109,7 @@ public class PhoenixAbilityTests
 
         // Caster dies while the projectile is in flight: projectile survives, hits,
         // and its burn still credits the dead caster's faction for the kill.
-        using (var workspace = new TempDataCopy())
+        using (var workspace = NewWorkspace())
         {
             IsolateWeaponCooldowns(workspace);
             workspace.EditUnits(units =>
@@ -142,7 +150,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void Burn_Hits25ThenSixTicksOfSixAndRefreshesWithoutStacking()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         SlowPhoenixCooldown(workspace);
         workspace.EditUnits(units =>
@@ -218,7 +226,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void ResistantSkin_HalvesH027BurnToThreeTicksAndStunTo25Ticks()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         SlowPhoenixCooldown(workspace);
         workspace.EditAbilities(abilities =>
@@ -258,7 +266,7 @@ public class PhoenixAbilityTests
         StepTicks(sim, 25);
         var guardian = Assert.Single(sim.Units, unit => unit.Definition.Id == "h027");
 
-        StepUntil(sim, () => sim.GetStatuses(guardian.InstanceId).Count > 0, 200);
+        StepUntil(sim, () => sim.GetStatuses(guardian.InstanceId).Count > 0, 1500);
         // Task 5 frozen combination: A0DO 0.35 × real A0AH 0.30 = 0.105.
         // 25 × 0.105 = 2.625 instant; burn 6 × 0.105 = 0.63 per damage tick.
         Assert.Equal(1500.0 - 2.625, guardian.Hp, precision: 9);
@@ -345,7 +353,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void NoTargetOrOutOfRangeTarget_DoesNotLaunch()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         workspace.EditUnits(units => FindUnit(units, "hfoo")["move_speed"] = 25);
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
@@ -440,7 +448,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void BattleEnd_FreezesInFlightProjectileAndLiveBurnOnFlipTick_AndFreshBattleStartsIndependent()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         // Slow the projectile well below the 75-tick cast cadence so an A0CA stays
         // in flight continuously once combat starts. The first hit then leaves a
         // live burn while the next projectile is already chasing the same target.
@@ -584,7 +592,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void BurnKill_ClearsStatusesOnTheKillingTick()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         SlowPhoenixCooldown(workspace);
         workspace.EditUnits(units =>
@@ -635,7 +643,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void TargetDeath_WithAnotherValidSameLaneEnemy_DoesNotRetarget()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         var data = GameDataLoader.LoadFromDirectory(workspace.Path);
         var sim = new BattleSimulation(data.WithSlice(LoadEconomy(data)), seed: 17, enableAi: false);
@@ -696,7 +704,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void StunnedPhoenix_DoesNotLaunchForFiftyTicks_WhileCooldownAndRegenContinue()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         workspace.EditAbilities(abilities =>
         {
@@ -715,11 +723,21 @@ public class PhoenixAbilityTests
         Assert.True(sim.TryIssueAction(FactionId.Player, "h006", out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h015", out _));
         StepTicks(sim, 25);
+        // Stop further waves from spawning on the 4800 map so the stun window
+        // below isolates exactly this caster and this basher (no second caster's
+        // projectiles or bashes entering the assertion window).
+        foreach (var building in sim.Player.Slots.Concat(sim.Enemy.Slots))
+        {
+            if (building is not null)
+            {
+                building.IsAutoSpawnEnabled = false;
+            }
+        }
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
         var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
         Assert.True(sim.IsCastReady(caster.InstanceId));
         Assert.False(sim.IsCastReady(target.InstanceId));
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 500);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 2000);
         Assert.Equal(75, caster.AbilityCooldownTicksRemaining);
         Assert.False(sim.IsCastReady(caster.InstanceId));
 
@@ -729,7 +747,7 @@ public class PhoenixAbilityTests
     [Fact]
     public void StunnedResistantGuardian_DoesNotLaunchForTwentyFiveTicks_WhileCooldownAndRegenContinue()
     {
-        using var workspace = new TempDataCopy();
+        using var workspace = NewWorkspace();
         IsolateWeaponCooldowns(workspace);
         workspace.EditAbilities(abilities =>
         {
@@ -752,6 +770,16 @@ public class PhoenixAbilityTests
         Assert.True(sim.TryIssueAction(FactionId.Player, "h000", out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h015", out _));
         StepTicks(sim, 25);
+        // Stop further waves from spawning on the 4800 map so the stun window
+        // below isolates exactly this caster and this basher (no second caster's
+        // projectiles or bashes entering the assertion window).
+        foreach (var building in sim.Player.Slots.Concat(sim.Enemy.Slots))
+        {
+            if (building is not null)
+            {
+                building.IsAutoSpawnEnabled = false;
+            }
+        }
         var playerFootman = Assert.Single(sim.Units, unit =>
             unit.Definition.Id == "hfoo" && unit.Owner == FactionId.Player);
         sim.ApplySpellDamage(playerFootman, playerFootman, 100000);

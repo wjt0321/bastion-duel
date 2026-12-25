@@ -57,7 +57,20 @@ public class ProductionPacingRulesTests
             ?? throw new MissingMethodException(nameof(BattleSimulation), name);
         try
         {
-            return method.Invoke(sim, args);
+            var parameters = method.GetParameters();
+        if (args.Length < parameters.Length)
+        {
+            var padded = (object?[])args.Clone();
+            Array.Resize(ref padded, parameters.Length);
+            for (var i = args.Length; i < parameters.Length; i++)
+            {
+                padded[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : Type.Missing;
+            }
+
+            args = padded;
+        }
+
+        return method.Invoke(sim, args);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -486,7 +499,7 @@ public class ProductionPacingRulesTests
         var sim = NewSim(data);
         var footman = Profile.GetUnit("hfoo") with { Abilities = UnitAbilityRules.Empty };
         var rifleDef = Profile.GetUnit("hrif") with { Abilities = UnitAbilityRules.Empty };
-        var defender = AddUnit(sim, footman, FactionId.Enemy, 2210, 1);
+        var defender = AddUnit(sim, footman, FactionId.Enemy, BattleGeometry.EnemyCastleFrontX - 540.0, 1);
         defender.SpawnProtectionTicksRemaining = 4;
         var ranger = AddUnit(sim, rifleDef, FactionId.Player, BattleGeometry.EnemyCastleFrontX - 500, 2);
         var castleBefore = sim.Enemy.CastleHp;

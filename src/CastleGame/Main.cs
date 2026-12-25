@@ -793,6 +793,10 @@ public partial class Main : Control
 
                 UpdateButtons();
                 _view.QueueRedraw();
+                await WaitCaptureFramesAsync(2);
+                var badgeProbeError = _view.VerifyBuildingLabelsForProbe(_sim);
+                Require(badgeProbeError is null, $"pixel demo building label layer check failed: {badgeProbeError}");
+                GD.Print($"[BastionDuel] pixel demo building_labels_verify_ok=True labels={_view.LastDrawnBadgeCount}");
                 var label = $"pixel-demo-{ZhHans.Simplify(playerRace)}-vs-{ZhHans.Simplify(enemyRace)}";
                 await CaptureFrameAsync(directory, label);
                 GD.Print($"[BastionDuel] pixel demo saved {label}.png tick={_sim.Tick} units={_sim.Units.Count} cardHud={_view.CardHudStyle}");
@@ -3527,6 +3531,10 @@ public partial class Main : Control
                 "orc" or "o" or "獸人" or "兽人" => "獸人",
                 "north" or "northland" or "北方" => "北方",
                 "elf" or "e" or "精靈" or "精灵" => "精靈",
+                "naga" or "納迦" or "娜迦" or "纳迦" => "納迦",
+                "chaos" or "c" or "混亂" or "混乱" => "混亂",
+                "undead" or "u" or "不死" => "不死",
+                "fallen" or "d" or "墮落" or "堕落" => "墮落",
                 _ => value,
             };
         }
@@ -3644,12 +3652,53 @@ public partial class Main : Control
                 GetTree().Quit(0);
                 return;
             }
+
+            if (_playerRace == "納迦")
+            {
+                await RunNagaCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "混亂")
+            {
+                await RunChaosCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "不死")
+            {
+                await RunUndeadCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
+
+            if (_playerRace == "墮落")
+            {
+                await RunFallenCaptureAsync(directory);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GetTree().Quit(0);
+                return;
+            }
             _nextSeed = FirstSeed;
             StartMatch();
+            Require(
+                _sim.IsTechModeEnabled && _sim.Player.TechLevel == 0,
+                "default human StartMatch must start with tech limitation on at TechLevel 0.");
             await CaptureFrameAsync(directory, "01-start");
             OpenItemShop();
             await CaptureFrameAsync(directory, "02-item-shop");
             CloseItemShop();
+
+            // Pure price-affordability probes below isolate gold/lumber checks;
+            // run them with tech gating explicitly switched off.
+            _menuPanel.SetTechModeEnabled(false);
+            StartMatch();
+            Require(!_sim.IsTechModeEnabled, "pure affordability capture fixture must run with tech limitation off.");
 
             // Nuclear-mode developer showcase: exercises the painted warning,
             // missile and blast layers on a rich fixture. Capture-only.
@@ -3704,11 +3753,12 @@ public partial class Main : Control
                 await ProbeProductionUiAsync(directory);
                 await ProbeShopAffordabilityAsync(directory);
                 await CaptureHumanCombatAsync(directory);
+                await CaptureTechModeCombatAsync(directory);
                 GD.Print(
-                    "[BastionDuel] production capture complete | frames=00-menu,00b-menu-hover,00c-encyclopedia," +
+                    "[BastionDuel] production capture complete | frames=00-menu,00b-menu-tech-on,00b-menu-hover,00c-encyclopedia," +
                     "00d-help,01-start,02-item-shop,03-nuclear-warning,04-nuclear-missile,05-nuclear-blast," +
                     "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast," +
-                    "10-staff-preview,11-shop-stock,12-shop-unaffordable,13-shop-affordable,14-human-combat");
+                    "10-staff-preview,11-shop-stock,12-shop-unaffordable,13-shop-affordable,14-human-combat,15-tech-mode-battle");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -4157,16 +4207,7 @@ public partial class Main : Control
         await ProbeRaceDropdownsAsync("orc", directory);
         await CaptureFrameAsync(directory, "orc-00c-menu-races");
         await HoverControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
-        Require(
-            _hoverHud.Visible && _hoverHud.HasContent &&
-            _hoverHud.CurrentTitle.Contains("科技限制") &&
-            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
-            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
-        await CaptureFrameAsync(directory, "orc-00d-menu-tech-off");
-        await ClickControlAsync(_menuPanel.TechModeButton);
-        await HoverControlAsync(_menuPanel.TechModeButton);
-        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on (research unlock for high-tier units).");
         Require(
             _hoverHud.Visible && _hoverHud.HasContent &&
             _hoverHud.CurrentTitle.Contains("科技限制") &&
@@ -4174,7 +4215,16 @@ public partial class Main : Control
             $"tech limitation on hover must state the research-gated meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
         await CaptureFrameAsync(directory, "orc-00e-menu-tech-on");
         await ClickControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell once must switch to all-units-unlocked.");
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
+            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "orc-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default on state.");
         await MovePointerAsync(new Vector2(24, 24));
         // A changed pairing picked only through the dropdowns must reach the
         // started match; then restore the launch pairing the same way.
@@ -4487,18 +4537,13 @@ public partial class Main : Control
         await ProbeRaceDropdownsAsync("north", directory);
         await CaptureFrameAsync(directory, "north-00c-menu-races");
         await HoverControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
-        Require(
-            _hoverHud.Visible && _hoverHud.HasContent &&
-            _hoverHud.CurrentTitle.Contains("科技限制") &&
-            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
-            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
-        await CaptureFrameAsync(directory, "north-00d-menu-tech-off");
-        await ClickControlAsync(_menuPanel.TechModeButton);
-        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on (research unlock for high-tier units).");
         await CaptureFrameAsync(directory, "north-00e-menu-tech-on");
         await ClickControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell once must switch to all-units-unlocked.");
+        await CaptureFrameAsync(directory, "north-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default on state.");
         await MovePointerAsync(new Vector2(24, 24));
         // A changed pairing picked only through the dropdowns must reach the
         // started match; then restore the launch pairing the same way.
@@ -4850,18 +4895,13 @@ public partial class Main : Control
         await ProbeRaceDropdownsAsync("elf", directory);
         await CaptureFrameAsync(directory, "elf-00c-menu-races");
         await HoverControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "tech limitation must default to off (all units buildable).");
-        Require(
-            _hoverHud.Visible && _hoverHud.HasContent &&
-            _hoverHud.CurrentTitle.Contains("科技限制") &&
-            _hoverHud.CurrentSubtitle.Contains("全兵种免研究"),
-            $"tech limitation off hover must state the all-units-unlocked meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
-        await CaptureFrameAsync(directory, "elf-00d-menu-tech-off");
-        await ClickControlAsync(_menuPanel.TechModeButton);
-        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell must enable research gating.");
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on (research unlock for high-tier units).");
         await CaptureFrameAsync(directory, "elf-00e-menu-tech-on");
         await ClickControlAsync(_menuPanel.TechModeButton);
-        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default off state.");
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell once must switch to all-units-unlocked.");
+        await CaptureFrameAsync(directory, "elf-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default on state.");
         await MovePointerAsync(new Vector2(24, 24));
         // A changed pairing picked only through the dropdowns must reach the
         // started match; then restore the launch pairing the same way.
@@ -5190,19 +5230,9 @@ public partial class Main : Control
 
         // Nine player buildings on the 3x3 upper and 3x2 lower plots; the
         // placement order below is the slot order used by the upgrades.
-        var placement = _slice.BuildingPlacement;
-        Vector2 PlotPoint(PlacementPlot plot, int row, int column)
-        {
-            var zone = _sim.GetPlacementZone(FactionId.Player, plot);
-            var usable = zone.Width - placement.Width;
-            return new Vector2(
-                (float)(zone.X + placement.Width * 0.5 + usable * column / 2.0),
-                (float)(zone.Y + placement.Height * (row + 0.5)));
-        }
-
         void PlacePlayer(string buildingId, PlacementPlot plot, int row, int column)
         {
-            var point = PlotPoint(plot, row, column);
+            var point = NagaPlotPoint(plot, row, column);
             RequireMessage(
                 _sim.TryPlayerPlace(buildingId, point.X, point.Y, out var placeError),
                 placeError,
@@ -5440,6 +5470,778 @@ public partial class Main : Control
             sawRevive,
             $"elf grace revive capture never observed a revive (tick={_sim.Tick} outcome={_sim.Outcome}).");
         GD.Print("[BastionDuel] elf grace revive probe grace_ok=True tick=" + _sim.Tick);
+    }
+
+    /// <summary>
+    /// Capture-only Naga showcase: seven-race menu cycling, the 16-cell
+    /// (6+4+6) bar layout, non-placeholder badges/tags, shop and hover HUDs,
+    /// a live battle, the seven Naga ability effect kinds in a dedicated
+    /// fixture, plus a deterministic hydra three-generation split and murloc
+    /// double-spawn probe. No pixel-art assumptions (P0 vector fallback).
+    /// </summary>
+    private async Task RunNagaCaptureAsync(string directory)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync("naga", directory);
+        await CaptureFrameAsync(directory, "naga-00c-menu-races");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on (research unlock for high-tier units).");
+        await CaptureFrameAsync(directory, "naga-00e-menu-tech-on");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell once must switch to all-units-unlocked.");
+        await CaptureFrameAsync(directory, "naga-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default on state.");
+        await MovePointerAsync(new Vector2(24, 24));
+
+        // Dropdown-only pairing naga vs night elf must reach the real match.
+        await SelectRaceViaDropdownAsync(playerSide: true, "納迦");
+        await SelectRaceViaDropdownAsync(playerSide: false, "夜精靈");
+        Require(
+            _menuPanel.PlayerRace == "納迦" && _menuPanel.EnemyRace == "夜精靈",
+            "dropdown selections must form the naga vs night elf pairing.");
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "納迦" && _sim.EnemySlice.PlayerRace == "夜精靈",
+            "starting a match must use the dropdown-picked naga vs night elf slices.");
+        Require(_actionButtons.Length == 16, "naga action bar must rebuild to 16 buttons.");
+
+        ShowMenu();
+        await WaitCaptureFramesAsync(2);
+        await SelectRaceViaDropdownAsync(playerSide: true, initialPlayerRace);
+        await SelectRaceViaDropdownAsync(playerSide: false, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "dropdowns must restore the launch races before the naga showcase.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == "納迦" && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "naga capture must start with the selected races.");
+        Require(_actionButtons.Length == 16, "naga action bar must rebuild to 16 buttons.");
+        foreach (var buildingId in _slice.Buildings)
+        {
+            Require(
+                ProductionHudCatalog.ShortTagFor(buildingId) != "建筑" &&
+                ProductionHudCatalog.EmblemFor(buildingId) != "建",
+                $"naga building {buildingId} must use a specific card tag and emblem, not the generic fallback.");
+            Require(
+                UiLayout.ProductionActionFamily(buildingId) != UiKit.ActionFamily.Default,
+                $"naga building {buildingId} must use a specific production action family colour.");
+        }
+
+        await CaptureFrameAsync(directory, "naga-01-start");
+        RequireProductionBarLayout(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h00H"] = 0, ["h020"] = 0, ["h022"] = 0,
+                ["h00J"] = 0, ["h02X"] = 0, ["h05F"] = 0,
+                ["h01B"] = 1, ["h02W"] = 1,
+                ["h00F"] = 1, ["h032"] = 1,
+                ["h01Z"] = 2, ["h01Y"] = 2, ["h00G"] = 2, ["h00I"] = 2, ["h00N"] = 2, ["h00M"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h00H"] = "Ⅰ", ["h020"] = "Ⅱ", ["h022"] = "Ⅲ",
+                ["h00J"] = "Ⅰ", ["h02X"] = "ⅡA", ["h05F"] = "ⅡB",
+                ["h01B"] = "Ⅰ", ["h02W"] = "Ⅱ",
+                ["h00F"] = "Ⅰ", ["h032"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 1);
+        GD.Print("[BastionDuel] naga layout probe chain_layout_ok=True rows=6+4+6 families=10 connectors=6 either=1");
+
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "naga shop must hide the human-only vault card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "naga shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, "naga-02-item-shop");
+        CloseItemShop();
+
+        var fountainIndex = ActionIndexForBuildingId("h01Z");
+        Require(fountainIndex >= 0, "naga slice must contain naga fountain.");
+        await HoverControlAsync(_actionButtons[fountainIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains("娜迦之泉"),
+            $"hovering the naga fountain cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, "naga-03-cell-hover");
+        foreach (var (buildingId, frame, title) in new[]
+        {
+            ("h05F", "naga-03b-hover-hydra", "勒奈喷泉"),
+            ("h022", "naga-03c-hover-murloc", "鱼人要塞"),
+            ("h02W", "naga-03d-hover-turtle", "海龟神殿"),
+            ("h00G", "naga-03e-hover-coral", "珊瑚雕像"),
+            ("h00I", "naga-03f-hover-pyramid", "古代金字塔"),
+            ("h00N", "naga-03g-hover-tidal", "潮汐卫士"),
+            ("h00M", "naga-03h-hover-siren", "塞壬神谕"),
+        })
+        {
+            var hoverIndex = ActionIndexForBuildingId(buildingId);
+            Require(hoverIndex >= 0, $"naga slice must contain {buildingId}.");
+            await HoverControlAsync(_actionButtons[hoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(title),
+                $"hovering {buildingId} must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+            await CaptureFrameAsync(directory, frame);
+            await MovePointerAsync(new Vector2(960, 300));
+        }
+
+        var richSlice = _slice with { StartingGold = 6000, StartingLumber = 3000 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        foreach (var (id, plot, row, col) in new[]
+        {
+            ("h01Z", PlacementPlot.Upper, 0, 0),
+            ("h01Y", PlacementPlot.Upper, 0, 1),
+            ("h00F", PlacementPlot.Upper, 0, 2),
+            ("h00G", PlacementPlot.Lower, 0, 0),
+        })
+        {
+            var point = NagaPlotPoint(plot, row, col);
+            Require(
+                _sim.TryPlayerPlace(id, point.X, point.Y, out var placeError),
+                $"naga capture could not place {id}: " + placeError);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "naga capture fixture must spawn at least one Naga unit.");
+        await CaptureFrameAsync(directory, "naga-04-battle");
+        for (var tick = 0; tick < 250 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "naga-05-combat");
+        await ProbeShopAffordabilityAsync(directory, "naga-");
+        await CaptureNagaSkillShowcaseAsync(directory);
+        await CaptureNagaSplitAndDoubleSpawnAsync(directory);
+        GD.Print(
+            "[BastionDuel] naga capture complete | showcase=" +
+            "naga-01-start,naga-02-item-shop,naga-03-cell-hover,naga-04-battle,naga-05-combat,12/13-shop," +
+            "naga-08-mana-bars,naga-09-fx-purge,naga-10-fx-summon,naga-11-fx-mana-shield," +
+            "naga-12-fx-carapace-orb,naga-13-fx-pyramid,naga-14-fx-tidal-wave,naga-15-fx-charm," +
+            "naga-16-hydra-split,naga-17-hydra-split-third,naga-18-murloc-double");
+    }
+
+    private Vector2 NagaPlotPoint(PlacementPlot plot, int row, int column)
+    {
+        var placement = _slice.BuildingPlacement;
+        var zone = _sim.GetPlacementZone(FactionId.Player, plot);
+        var usable = zone.Width - placement.Width;
+        return new Vector2(
+            (float)(zone.X + placement.Width * 0.5 + usable * column / 2.0),
+            (float)(zone.Y + placement.Height * (row + 0.5)));
+    }
+
+    private Task RunChaosCaptureAsync(string directory) =>
+        RunNewRaceCaptureAsync(
+            directory,
+            prefix: "chaos",
+            raceId: "混亂",
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h01I"] = 0, ["h026"] = 0, ["h02T"] = 0,
+                ["h01D"] = 0, ["h03G"] = 0, ["h01X"] = 0,
+                ["h01C"] = 1, ["h01P"] = 1, ["h009"] = 1, ["h02V"] = 1,
+                ["h025"] = 2, ["h007"] = 2, ["h05I"] = 2,
+                ["h01M"] = 2, ["h01F"] = 2, ["h01E"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h026"] = "ⅡA", ["h02T"] = "ⅡB",
+                ["h03G"] = "Ⅱ", ["h01X"] = "Ⅲ",
+                ["h01P"] = "Ⅱ", ["h02V"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 1,
+            firstHoverId: "h01M",
+            firstHoverTitle: "噩梦方尖碑",
+            new[]
+            {
+                ("h01P", "chaos-03b-hover-empress", "幻惑深渊"),
+                ("h05I", "chaos-03c-hover-666", "恶魔之地"),
+                ("h01F", "chaos-03d-hover-volcano", "火山"),
+                ("h01E", "chaos-03e-hover-tower", "毁灭之塔"),
+                ("h026", "chaos-03f-hover-hunter", "恶魔猎人"),
+            },
+            new[]
+            {
+                ("h01D", PlacementPlot.Upper, 0, 0),
+                ("h01I", PlacementPlot.Upper, 0, 1),
+                ("h009", PlacementPlot.Upper, 0, 2),
+                ("h01F", PlacementPlot.Lower, 0, 0),
+            });
+
+    private Task RunUndeadCaptureAsync(string directory) =>
+        RunNewRaceCaptureAsync(
+            directory,
+            prefix: "undead",
+            raceId: "不死",
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h01K"] = 0, ["h04B"] = 0, ["h055"] = 0,
+                ["h01N"] = 0, ["h054"] = 0, ["h02C"] = 0,
+                ["h01R"] = 0, ["h04Z"] = 0, ["h03M"] = 0,
+                ["h01T"] = 2, ["h01L"] = 2, ["h01S"] = 2, ["h01O"] = 2,
+                ["h01Q"] = 2, ["h056"] = 2, ["h00A"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h04B"] = "Ⅱ", ["h055"] = "Ⅲ",
+                ["h054"] = "Ⅱ", ["h02C"] = "Ⅲ",
+                ["h04Z"] = "Ⅱ", ["h03M"] = "Ⅲ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 3,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 0,
+            firstHoverId: "h00A",
+            firstHoverTitle: "死亡坑",
+            new[]
+            {
+                ("h055", "undead-03b-hover-lich", "亡灵高塔"),
+                ("h02C", "undead-03c-hover-dracula", "墓地之巅"),
+                ("h01Q", "undead-03d-hover-decay", "腐朽之城"),
+                ("h056", "undead-03e-hover-skull", "骷髅神殿"),
+                ("h01S", "undead-03f-hover-dragon", "龙之墓"),
+            },
+            new[]
+            {
+                ("h01K", PlacementPlot.Upper, 0, 0),
+                ("h01N", PlacementPlot.Upper, 0, 1),
+                ("h01T", PlacementPlot.Upper, 0, 2),
+                ("h056", PlacementPlot.Lower, 0, 0),
+            });
+
+    private Task RunFallenCaptureAsync(string directory) =>
+        RunNewRaceCaptureAsync(
+            directory,
+            prefix: "fallen",
+            raceId: "墮落",
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["h04V"] = 0, ["h04W"] = 0, ["h09Y"] = 0,
+                ["h04Q"] = 0, ["h04P"] = 0, ["h01W"] = 0,
+                ["h04O"] = 1, ["h04M"] = 1, ["h04L"] = 1, ["h04N"] = 1,
+                ["h04U"] = 2, ["h04S"] = 2, ["n01J"] = 2,
+                ["h04T"] = 2, ["h04R"] = 2, ["h04K"] = 2,
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h04W"] = "Ⅱ", ["h09Y"] = "Ⅲ",
+                ["h04P"] = "Ⅱ", ["h01W"] = "Ⅲ",
+                ["h04M"] = "Ⅱ", ["h04N"] = "Ⅱ",
+            },
+            expectedFamilies: 10,
+            expectedChainedFamilies: 4,
+            expectedConnectors: 6,
+            expectedEitherConnectors: 0,
+            firstHoverId: "h04R",
+            firstHoverTitle: "遗忘触手",
+            new[]
+            {
+                ("h09Y", "fallen-03b-hover-annihilator", "歼灭堕落古树"),
+                ("h01W", "fallen-03c-hover-hellfire", "地狱之堡垒"),
+                ("n01J", "fallen-03d-hover-wood", "虚空神木"),
+                ("h04T", "fallen-03e-hover-eye", "腐败之眼"),
+                ("h04K", "fallen-03f-hover-well", "痛苦之井"),
+            },
+            new[]
+            {
+                ("h04V", PlacementPlot.Upper, 0, 0),
+                ("h04Q", PlacementPlot.Upper, 0, 1),
+                ("h04L", PlacementPlot.Upper, 0, 2),
+                ("h04R", PlacementPlot.Lower, 0, 0),
+            });
+
+    private async Task RunNewRaceCaptureAsync(
+        string directory,
+        string prefix,
+        string raceId,
+        Dictionary<string, int> expectedRows,
+        Dictionary<string, string> expectedBadges,
+        int expectedFamilies,
+        int expectedChainedFamilies,
+        int expectedConnectors,
+        int expectedEitherConnectors,
+        string firstHoverId,
+        string firstHoverTitle,
+        (string Id, string Frame, string Title)[] extraHovers,
+        (string Id, PlacementPlot Plot, int Row, int Col)[] placements)
+    {
+        Require(_menuPanel.PlayerRace == _playerRace, "menu player race must match the launch argument.");
+        var initialPlayerRace = _menuPanel.PlayerRace;
+        var initialEnemyRace = _menuPanel.EnemyRace;
+        await ProbeRaceDropdownsAsync(prefix, directory);
+        await CaptureFrameAsync(directory, prefix + "-00c-menu-races");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on (research unlock for high-tier units).");
+        await CaptureFrameAsync(directory, prefix + "-00e-menu-tech-on");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(!_menuPanel.TechModeEnabled, "clicking the tech limitation cell once must switch to all-units-unlocked.");
+        await CaptureFrameAsync(directory, prefix + "-00d-menu-tech-off");
+        await ClickControlAsync(_menuPanel.TechModeButton);
+        Require(_menuPanel.TechModeEnabled, "clicking the tech limitation cell twice must restore the default on state.");
+        await MovePointerAsync(new Vector2(24, 24));
+
+        await SelectRaceViaDropdownAsync(playerSide: true, raceId);
+        await SelectRaceViaDropdownAsync(playerSide: false, "夜精靈");
+        Require(
+            _menuPanel.PlayerRace == raceId && _menuPanel.EnemyRace == "夜精靈",
+            "dropdown selections must form the new race vs night elf pairing.");
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == raceId && _sim.EnemySlice.PlayerRace == "夜精靈",
+            "starting a match must use the dropdown-picked slices.");
+        Require(_actionButtons.Length == 16, "new race action bar must rebuild to 16 buttons.");
+
+        ShowMenu();
+        await WaitCaptureFramesAsync(2);
+        await SelectRaceViaDropdownAsync(playerSide: true, initialPlayerRace);
+        await SelectRaceViaDropdownAsync(playerSide: false, initialEnemyRace);
+        Require(
+            _menuPanel.PlayerRace == initialPlayerRace && _menuPanel.EnemyRace == initialEnemyRace,
+            "dropdowns must restore the launch races before the showcase.");
+
+        _nextSeed = FirstSeed;
+        StartMatch();
+        Require(
+            _sim.PlayerSlice.PlayerRace == raceId && _sim.EnemySlice.PlayerRace == initialEnemyRace,
+            "new race capture must start with the selected races.");
+        Require(_actionButtons.Length == 16, "new race action bar must rebuild to 16 buttons.");
+        foreach (var buildingId in _slice.Buildings)
+        {
+            Require(
+                ProductionHudCatalog.ShortTagFor(buildingId) != "建筑" &&
+                ProductionHudCatalog.EmblemFor(buildingId) != "建",
+                $"building {buildingId} must use a specific card tag and emblem, not the generic fallback.");
+            Require(
+                UiLayout.ProductionActionFamily(buildingId) != UiKit.ActionFamily.Default,
+                $"building {buildingId} must use a specific production action family colour.");
+        }
+
+        await CaptureFrameAsync(directory, prefix + "-01-start");
+        RequireProductionBarLayout(
+            expectedRows,
+            expectedBadges,
+            expectedFamilies,
+            expectedChainedFamilies,
+            expectedConnectors,
+            expectedEitherConnectors);
+        GD.Print($"[BastionDuel] {prefix} layout probe chain_layout_ok=True");
+
+        OpenItemShop();
+        await WaitCaptureFramesAsync(2);
+        Require(!_itemShopPanel.ItemButtons["h012"].Visible, "new race shop must hide the human-only vault card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "new race shop must keep the nuclear launcher card.");
+        await CaptureFrameAsync(directory, prefix + "-02-item-shop");
+        CloseItemShop();
+
+        var firstIndex = ActionIndexForBuildingId(firstHoverId);
+        Require(firstIndex >= 0, "slice must contain the first hover building.");
+        await HoverControlAsync(_actionButtons[firstIndex]);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(firstHoverTitle),
+            $"hovering {firstHoverTitle} must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
+        await CaptureFrameAsync(directory, prefix + "-03-cell-hover");
+        foreach (var (buildingId, frame, title) in extraHovers)
+        {
+            var hoverIndex = ActionIndexForBuildingId(buildingId);
+            Require(hoverIndex >= 0, $"slice must contain building at index {hoverIndex}.");
+            await HoverControlAsync(_actionButtons[hoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Contains(title),
+                $"hovering must show floating HUD '{title}', got '{_hoverHud.CurrentTitle}'.");
+            await CaptureFrameAsync(directory, frame);
+            await MovePointerAsync(new Vector2(960, 300));
+        }
+
+        var richSlice = _slice with { StartingGold = 6000, StartingLumber = 3000 };
+        var fixture = _gameData.WithSlice(richSlice);
+        _sim = new BattleSimulation(
+            fixture,
+            FirstSeed,
+            enableAi: true,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        foreach (var (id, plot, row, col) in placements)
+        {
+            var point = NagaPlotPoint(plot, row, col);
+            Require(
+                _sim.TryPlayerPlace(id, point.X, point.Y, out var placeError),
+                $"new race capture could not place a building: " + placeError);
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        for (var tick = 0; tick < 950 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        Require(_sim.Player.UnitsSpawned > 0, "new race capture fixture must spawn units.");
+        await CaptureFrameAsync(directory, prefix + "-04-battle");
+        for (var tick = 0; tick < 250 && _sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            _sim.Step();
+        }
+
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, prefix + "-05-combat");
+        await ProbeShopAffordabilityAsync(directory, prefix + "-");
+        GD.Print($"[BastionDuel] {prefix} capture complete");
+    }
+
+    /// <summary>
+    /// Deterministic seven-kind Naga ability FX fixture: naga queen (purge +
+    /// summon), swamp pond to bog (mana shield) and turtle pool to shrine
+    /// (carapace orb) plus the four functional buildings. Steps the real
+    /// simulation and captures the first frame for each player FX kind.
+    /// </summary>
+    private async Task CaptureNagaSkillShowcaseAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var skillSlice = _slice with { StartingGold = 12000, StartingLumber = 6000 };
+        var skillFixture = _gameData.WithSlice(skillSlice);
+        _sim = new BattleSimulation(
+            skillFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var placement = _slice.BuildingPlacement;
+        Vector2 PlotPoint(PlacementPlot plot, int row, int column)
+        {
+            var zone = _sim.GetPlacementZone(FactionId.Player, plot);
+            var usable = zone.Width - placement.Width;
+            return new Vector2(
+                (float)(zone.X + placement.Width * 0.5 + usable * column / 2.0),
+                (float)(zone.Y + placement.Height * (row + 0.5)));
+        }
+
+        void PlacePlayer(string buildingId, PlacementPlot plot, int row, int column)
+        {
+            var point = PlotPoint(plot, row, column);
+            RequireMessage(
+                _sim.TryPlayerPlace(buildingId, point.X, point.Y, out var placeError),
+                placeError,
+                $"naga skill capture could not place {buildingId}: ");
+        }
+
+        PlacePlayer("h01Z", PlacementPlot.Upper, 0, 0);
+        PlacePlayer("h00J", PlacementPlot.Upper, 0, 1);
+        PlacePlayer("h01B", PlacementPlot.Upper, 0, 2);
+        PlacePlayer("h00G", PlacementPlot.Lower, 0, 0);
+        PlacePlayer("h00I", PlacementPlot.Lower, 0, 1);
+        PlacePlayer("h00N", PlacementPlot.Lower, 0, 2);
+        PlacePlayer("h00M", PlacementPlot.Upper, 1, 0);
+
+        foreach (var enemyBuilding in new[] { "h000", "h000", "h000" })
+        {
+            RequireMessage(
+                _sim.TryIssueAction(FactionId.Enemy, enemyBuilding, out var placeMessage),
+                placeMessage,
+                $"naga skill capture could not place enemy {enemyBuilding}: ");
+        }
+
+        for (var tick = 0; tick < 75; tick++)
+        {
+            _sim.Step();
+        }
+
+        var bogSlot = _sim.Player.Slots.First(s => s is not null && s.Definition.Id == "h00J")!.SlotIndex;
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02X", bogSlot, out var upgradeMessage),
+            upgradeMessage,
+            "naga skill capture could not upgrade swamp pond to bog: ");
+        var shrineSlot = _sim.Player.Slots.First(s => s is not null && s.Definition.Id == "h01B")!.SlotIndex;
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h02W", shrineSlot, out upgradeMessage),
+            upgradeMessage,
+            "naga skill capture could not upgrade turtle pool to shrine: ");
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        var frameByKind = new Dictionary<AbilityFxKind, string>
+        {
+            [AbilityFxKind.NagaPurge] = "naga-09-fx-purge",
+            [AbilityFxKind.NagaSummon] = "naga-10-fx-summon",
+            [AbilityFxKind.NagaManaShield] = "naga-11-fx-mana-shield",
+            [AbilityFxKind.NagaCarapaceOrb] = "naga-12-fx-carapace-orb",
+            [AbilityFxKind.NagaPyramid] = "naga-13-fx-pyramid",
+            [AbilityFxKind.NagaTidalWave] = "naga-14-fx-tidal-wave",
+            [AbilityFxKind.NagaCharm] = "naga-15-fx-charm",
+        };
+        var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
+        var sawManaBars = false;
+        var seenFxId = _sim.RecentAbilityFx.Count == 0 ? 0 : _sim.RecentAbilityFx[^1].EventId;
+        const int skillCaptureTicks = 25 * 300;
+        for (var tick = 0;
+             tick < skillCaptureTicks &&
+             _sim.Outcome == BattleOutcome.Ongoing &&
+             (capturedFrames.Count < frameByKind.Count || !sawManaBars);
+             tick++)
+        {
+            _sim.Step();
+            if (!sawManaBars &&
+                _sim.Units.Count(unit => unit.IsAlive && unit.Owner == FactionId.Player &&
+                    unit.MaxMana > 0 && unit.Mana < unit.MaxMana - 1e-6) >= 2)
+            {
+                sawManaBars = true;
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, "naga-08-mana-bars");
+            }
+
+            var newFrames = new List<string>();
+            foreach (var fx in _sim.RecentAbilityFx)
+            {
+                if (fx.EventId <= seenFxId)
+                {
+                    continue;
+                }
+
+                seenFxId = fx.EventId;
+                if (fx.Owner == FactionId.Player &&
+                    frameByKind.TryGetValue(fx.Kind, out var frame) &&
+                    capturedFrames.Add(frame))
+                {
+                    newFrames.Add(frame);
+                }
+            }
+
+            foreach (var frame in newFrames)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, frame);
+            }
+        }
+
+        Require(sawManaBars, "naga skill capture never had two mana-using units with spent mana.");
+        foreach (var frame in frameByKind.Values)
+        {
+            Require(
+                capturedFrames.Contains(frame),
+                $"naga skill capture never observed {frame} (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        }
+
+        GD.Print(
+            "[BastionDuel] naga skill probe skills_ok=True mana_ok=True " +
+            "kinds=purge,summon,mana_shield,carapace_orb,pyramid,tidal_wave,charm tick=" + _sim.Tick);
+    }
+
+    /// <summary>
+    /// Dedicated fixture for mechanics that are easy to mask in a big army:
+    /// fish double spawn (two murlocs per training) and the three-generation
+    /// hydra death-split chain (ancient hydra -> 2 hydras -> 2 small hydras each).
+    /// </summary>
+    private async Task CaptureNagaSplitAndDoubleSpawnAsync(string directory)
+    {
+        static void RequireMessage(bool ok, string message, string prefix)
+        {
+            Require(ok, prefix + message);
+        }
+
+        var splitSlice = _slice with { StartingGold = 12000, StartingLumber = 6000 };
+        var splitFixture = _gameData.WithSlice(splitSlice);
+        _sim = new BattleSimulation(
+            splitFixture,
+            FirstSeed,
+            enableAi: false,
+            enableTechMode: false,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: "人類");
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _pausePanel.Visible = false;
+        _resultPanel.Visible = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        var murlocPoint = NagaPlotPoint(PlacementPlot.Lower, 0, 0);
+        RequireMessage(
+            _sim.TryPlayerPlace("h00H", murlocPoint.X, murlocPoint.Y, out var placeMessage),
+            placeMessage,
+            "naga split capture could not place murloc hut: ");
+        var hydraPoint = NagaPlotPoint(PlacementPlot.Upper, 0, 0);
+        RequireMessage(
+            _sim.TryPlayerPlace("h00J", hydraPoint.X, hydraPoint.Y, out placeMessage),
+            placeMessage,
+            "naga split capture could not place swamp pond: ");
+
+        for (var tick = 0; tick < 50; tick++)
+        {
+            _sim.Step();
+        }
+
+        var pondSlot = _sim.Player.Slots.First(s => s is not null && s.Definition.Id == "h00J")!.SlotIndex;
+        RequireMessage(
+            _sim.TryPlayerUpgrade("h05F", pondSlot, out placeMessage),
+            placeMessage,
+            "naga split capture could not upgrade to lerai fountain: ");
+        UpdateButtons();
+        _view.QueueRedraw();
+
+        // Ancient hydra is a strong splash unit that crushes ordinary infantry
+        // waves without dying, which would end the match before any split.
+        // Cull freshly spawned hydra bodies via the real DamageUnit pipeline
+        // (capture-only probe) so death callbacks and the real split queue run.
+        var damageMethod = typeof(BattleSimulation).GetMethod(
+            "DamageUnit",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+            binder: null,
+            types: new[] { typeof(UnitState), typeof(double), typeof(FactionId), typeof(UnitState) },
+            modifiers: null)!;
+        var protectionProperty = typeof(UnitState).GetProperty(nameof(UnitState.SpawnProtectionTicksRemaining))!;
+        var culledIds = new HashSet<long>();
+
+        var capturedFrames = new HashSet<string>(StringComparer.Ordinal);
+        const int splitCaptureTicks = 25 * 240;
+        for (var tick = 0;
+             tick < splitCaptureTicks &&
+             _sim.Outcome == BattleOutcome.Ongoing &&
+             capturedFrames.Count < 3;
+             tick++)
+        {
+            _sim.Step();
+            var playerAlive = _sim.Units
+                .Where(unit => unit.IsAlive && unit.Owner == FactionId.Player)
+                .ToList();
+            var newFrames = new List<string>();
+            var capturedFirstSplitNow = false;
+            if (playerAlive.Any(unit => unit.Definition.Id == "n01Q") &&
+                capturedFrames.Add("naga-16-hydra-split"))
+            {
+                newFrames.Add("naga-16-hydra-split");
+                capturedFirstSplitNow = true;
+            }
+
+            if (playerAlive.Any(unit => unit.Definition.Id == "n01R") &&
+                capturedFrames.Add("naga-17-hydra-split-third"))
+            {
+                newFrames.Add("naga-17-hydra-split-third");
+            }
+
+            if (playerAlive.Count(unit => unit.Definition.Id == "n003") >= 2 &&
+                capturedFrames.Add("naga-18-murloc-double"))
+            {
+                newFrames.Add("naga-18-murloc-double");
+            }
+
+            foreach (var frame in newFrames)
+            {
+                UpdateButtons();
+                _view.QueueRedraw();
+                await CaptureFrameAsync(directory, frame);
+            }
+
+            if (capturedFirstSplitNow)
+            {
+                continue;
+            }
+
+            foreach (var unit in playerAlive)
+            {
+                if (!unit.IsAlive ||
+                    (unit.Definition.Id != "n01P" && unit.Definition.Id != "n01Q") ||
+                    !culledIds.Add(unit.InstanceId))
+                {
+                    continue;
+                }
+
+                protectionProperty.SetValue(unit, 0);
+                damageMethod.Invoke(_sim, new object?[] { unit, unit.MaxHp * 10.0, FactionId.Enemy, null });
+            }
+        }
+
+        foreach (var frame in new[]
+        {
+            "naga-16-hydra-split", "naga-17-hydra-split-third", "naga-18-murloc-double",
+        })
+        {
+            Require(
+                capturedFrames.Contains(frame),
+                $"naga split/double capture never observed {frame} (tick={_sim.Tick} outcome={_sim.Outcome}).");
+        }
+
+        GD.Print(
+            "[BastionDuel] naga split probe split_chain_ok=True murloc_double_ok=True tick=" + _sim.Tick);
     }
 
     /// <summary>
@@ -5713,6 +6515,16 @@ public partial class Main : Control
             $"hovering the player-race menu cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
         RequireMenuHoverHudSide(expectLeft: false, "player-race");
 
+        Require(_menuPanel.TechModeEnabled, "tech limitation must default to on in the production menu.");
+        await HoverControlAsync(_menuPanel.TechModeButton);
+        Require(
+            _hoverHud.Visible && _hoverHud.HasContent &&
+            _hoverHud.CurrentTitle.Contains("科技限制") &&
+            _hoverHud.CurrentSubtitle.Contains("高级兵需研究"),
+            $"tech limitation on hover must state the research-gated meaning, got '{_hoverHud.CurrentTitle}' / '{_hoverHud.CurrentSubtitle}'.");
+        await CaptureFrameAsync(directory, "00b-menu-tech-on");
+        await MovePointerAsync(new Vector2(24, 24));
+
         await HoverControlAsync(_menuPanel.EncyclopediaButton);
         Require(
             _hoverHud.Visible &&
@@ -5817,21 +6629,38 @@ public partial class Main : Control
             Require(connector.Label is "→" or "或", $"unexpected chain connector label '{connector.Label}'.");
         }
 
+        var cardProbe = _cardHudProbe &&
+                        _cardFaces.Length == layout.Cells.Count &&
+                        _cardFaces.All(face => face is not null);
         foreach (var cell in layout.Cells)
         {
             var button = _actionButtons[cell.ActionIndex];
+            var expectedRect = cardProbe
+                ? CardHudLayout.CardRectFor(layout, cell.ActionIndex, _cardHudStyle)
+                : cell.Rect;
             Require(
-                button.Position.IsEqualApprox(cell.Rect.Position) &&
-                button.Size.IsEqualApprox(cell.Rect.Size),
-                $"action button {cell.BuildingId} must use its layout cell rect.");
+                button.Position.IsEqualApprox(expectedRect.Position) &&
+                button.Size.IsEqualApprox(expectedRect.Size),
+                $"action button {cell.BuildingId} must use its layout cell rect (pos={button.Position} vs {expectedRect.Position}, size={button.Size} vs {expectedRect.Size}).");
             var expectedBadge = ProductionBarLayout.BadgeFor(_gameData, cell.BuildingId);
             Require(
                 cell.Badge == expectedBadge,
                 $"layout badge for {cell.BuildingId} must be '{expectedBadge}', got '{cell.Badge}'.");
-            var title = button.FindChild("Title", true, false) as Label;
-            Require(
-                title is not null && title.Text.Contains(cell.Badge, StringComparison.Ordinal),
-                $"cell title for {cell.BuildingId} must show its level/branch badge '{cell.Badge}', got '{title?.Text}'.");
+            if (cardProbe)
+            {
+                var face = _cardFaces[cell.ActionIndex];
+                Require(
+                    face is not null && face.TitleText == ZhHans.Simplify(_gameData.GetBuilding(cell.BuildingId).Name),
+                    $"card face for {cell.BuildingId} must bind the building title, got '{face?.TitleText}'.");
+            }
+            else
+            {
+                var title = button.FindChild("Title", true, false) as Label;
+                Require(
+                    title is not null && title.Text.Contains(cell.Badge, StringComparison.Ordinal),
+                    $"cell title for {cell.BuildingId} must show its level/branch badge '{cell.Badge}', got '{title?.Text}'.");
+            }
+
             if (cell.Row == 2)
             {
                 Require(cell.Badge == "独", $"standalone cell must carry the 独 badge.");
@@ -5907,6 +6736,10 @@ public partial class Main : Control
             controls.Add(($"ActionButton{i + 1}", _actionButtons[i]));
         }
 
+        var cardProbe = _cardHudProbe &&
+                        _cardFaces.Length == _actionButtons.Length &&
+                        _cardFaces.All(face => face is not null);
+        var panelTopY = cardProbe ? EffectiveBottomPanelTopPx() : UiLayout.BottomPanelTop;
         var rects = new List<(string Name, Rect2 Rect)>();
         foreach (var (name, control) in controls)
         {
@@ -5914,10 +6747,10 @@ public partial class Main : Control
             var rect = new Rect2(control.Position, control.Size);
             Require(
                 rect.Position.X >= 0 &&
-                rect.Position.Y >= UiLayout.BottomPanelTop + 20f &&
+                rect.Position.Y >= panelTopY + 20f &&
                 rect.End.X <= UiLayout.Width &&
                 rect.End.Y <= UiLayout.Height,
-                $"production control '{name}' is outside the bottom panel: {rect}.");
+                $"production control '{name}' is outside the bottom panel (panelTop={panelTopY:0.#}): {rect}.");
             rects.Add((name, rect));
         }
 
@@ -5961,40 +6794,6 @@ public partial class Main : Control
 
         Color NormalColor(Button button) =>
             ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
-        Color FamilyColor(string buildingId)
-        {
-            var index = ActionIndexForBuildingId(buildingId);
-            Require(index >= 0, $"family probe is missing building '{buildingId}'.");
-            return NormalColor(_actionButtons[index]);
-        }
-
-        var familyChecks = new (string Id, string Group)[]
-        {
-            ("h000", "army"), ("h039", "army"), ("h036", "army"),
-            ("h003", "rifle"), ("h05D", "rifle"), ("h0A1", "rifle"),
-            ("h037", "church"), ("h038", "church"),
-            ("h015", "griffin"), ("h09J", "griffin"),
-            ("h006", "fireMage"), ("h00K", "arcaneSanctum"), ("h004", "weaponLab"),
-            ("h008", "support"), ("h010", "support"), ("h001", "support"), ("h05G", "support"),
-        };
-        foreach (var group in familyChecks.GroupBy(entry => entry.Group))
-        {
-            Require(
-                group.Select(entry => FamilyColor(entry.Id)).Distinct().Count() == 1,
-                $"same-line family '{group.Key}' must share one button colour.");
-        }
-
-        Require(
-            FamilyColor("h000") != FamilyColor("h003") &&
-            FamilyColor("h003") != FamilyColor("h037") &&
-            FamilyColor("h037") != FamilyColor("h015") &&
-            FamilyColor("h015") != FamilyColor("h006") &&
-            FamilyColor("h006") != FamilyColor("h00K") &&
-            FamilyColor("h00K") != FamilyColor("h004") &&
-            FamilyColor("h004") != FamilyColor("h008"),
-            "distinct building families must use distinct button colours.");
-        GD.Print("[BastionDuel] production ui probe families_ok=True colors=9");
-
         Color DisabledColor(Button button) =>
             ((StyleBoxFlat)button.GetThemeStylebox("disabled")).BgColor;
         bool IsGray(Color color) =>
@@ -6002,30 +6801,88 @@ public partial class Main : Control
         var griffinIndex = ActionIndexForBuildingId("h015");
         var shrineIndex = ActionIndexForBuildingId("h05G");
         Require(griffinIndex >= 0 && shrineIndex >= 0, "affordability probe is missing h015 or h05G.");
-        Require(
-            !_actionButtons[griffinIndex].Disabled &&
-            !IsGray(NormalColor(_actionButtons[griffinIndex])) &&
-            IsGray(DisabledColor(_actionButtons[griffinIndex])),
-            "affordable h015 should keep its lit family colour and reserve a gray disabled style.");
-        Require(
-            _actionButtons[shrineIndex].Disabled &&
-            IsGray(DisabledColor(_actionButtons[shrineIndex])) &&
-            DisabledColor(_actionButtons[shrineIndex]) != NormalColor(_actionButtons[shrineIndex]),
-            "unaffordable h05G should render with a distinct gray disabled style.");
-        var shrineDisabledBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("disabled");
-        var shrineNormalBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("normal");
-        Require(
-            IsGray(shrineDisabledBox.BgColor) &&
-            shrineDisabledBox.BorderColor.IsEqualApprox(shrineNormalBox.BorderColor) &&
-            !IsGray(shrineDisabledBox.BorderColor),
-            "gray-disabled production cell must keep its family-coloured border.");
-        var shrineGlyph = _actionButtons[shrineIndex].FindChild("IconGlyph", true, false) as Label;
-        Require(
-            shrineGlyph is not null &&
-            shrineGlyph.GetThemeColor("font_color").A > 0.7f &&
-            !IsGray(shrineGlyph.GetThemeColor("font_color")),
-            "gray-disabled production cell must keep its family-hued emblem glyph.");
-        GD.Print("[BastionDuel] production ui probe affordability_ok=True gray_disabled=True");
+
+        if (!cardProbe)
+        {
+            // Legacy ButtonCell bar keeps its family-tinted StyleBox backgrounds
+            // and IconGlyph label; CardHudFace cards clear button boxes on purpose.
+            Color FamilyColor(string buildingId)
+            {
+                var index = ActionIndexForBuildingId(buildingId);
+                Require(index >= 0, $"family probe is missing building '{buildingId}'.");
+                return NormalColor(_actionButtons[index]);
+            }
+
+            var familyChecks = new (string Id, string Group)[]
+            {
+                ("h000", "army"), ("h039", "army"), ("h036", "army"),
+                ("h003", "rifle"), ("h05D", "rifle"), ("h0A1", "rifle"),
+                ("h037", "church"), ("h038", "church"),
+                ("h015", "griffin"), ("h09J", "griffin"),
+                ("h006", "fireMage"), ("h00K", "arcaneSanctum"), ("h004", "weaponLab"),
+                ("h008", "support"), ("h010", "support"), ("h001", "support"), ("h05G", "support"),
+            };
+            foreach (var group in familyChecks.GroupBy(entry => entry.Group))
+            {
+                Require(
+                    group.Select(entry => FamilyColor(entry.Id)).Distinct().Count() == 1,
+                    $"same-line family '{group.Key}' must share one button colour.");
+            }
+
+            Require(
+                FamilyColor("h000") != FamilyColor("h003") &&
+                FamilyColor("h003") != FamilyColor("h037") &&
+                FamilyColor("h037") != FamilyColor("h015") &&
+                FamilyColor("h015") != FamilyColor("h006") &&
+                FamilyColor("h006") != FamilyColor("h00K") &&
+                FamilyColor("h00K") != FamilyColor("h004") &&
+                FamilyColor("h004") != FamilyColor("h008"),
+                "distinct building families must use distinct button colours.");
+            GD.Print("[BastionDuel] production ui probe families_ok=True colors=9");
+
+            Require(
+                !_actionButtons[griffinIndex].Disabled &&
+                !IsGray(NormalColor(_actionButtons[griffinIndex])) &&
+                IsGray(DisabledColor(_actionButtons[griffinIndex])),
+                "affordable h015 should keep its lit family colour and reserve a gray disabled style.");
+            Require(
+                _actionButtons[shrineIndex].Disabled &&
+                IsGray(DisabledColor(_actionButtons[shrineIndex])) &&
+                DisabledColor(_actionButtons[shrineIndex]) != NormalColor(_actionButtons[shrineIndex]),
+                "unaffordable h05G should render with a distinct gray disabled style.");
+            var shrineDisabledBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("disabled");
+            var shrineNormalBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("normal");
+            Require(
+                IsGray(shrineDisabledBox.BgColor) &&
+                shrineDisabledBox.BorderColor.IsEqualApprox(shrineNormalBox.BorderColor) &&
+                !IsGray(shrineDisabledBox.BorderColor),
+                "gray-disabled production cell must keep its family-coloured border.");
+            var shrineGlyph = _actionButtons[shrineIndex].FindChild("IconGlyph", true, false) as Label;
+            Require(
+                shrineGlyph is not null &&
+                shrineGlyph.GetThemeColor("font_color").A > 0.7f &&
+                !IsGray(shrineGlyph.GetThemeColor("font_color")),
+                "gray-disabled production cell must keep its family-hued emblem glyph.");
+            GD.Print("[BastionDuel] production ui probe affordability_ok=True gray_disabled=True");
+        }
+        else
+        {
+            // Default CardHudFace bar: verify painted thumbnails, text lines and
+            // full unclipped cost strings on the live cards at the same fixture state.
+            await WaitCaptureFramesAsync(2);
+            foreach (var face in _cardFaces)
+            {
+                face.QueueRedraw();
+            }
+            await WaitCaptureFramesAsync(2);
+            var faces = _cardFaces.Cast<CardHudFace>().ToList();
+            var style = _cardHudStyle ?? CardHudLayout.TallStyle;
+            var cardReport = CardHudLayout.Verify(faces, _actionButtons, _toolCells.Keys, style, _uiFont);
+            var cardLog = cardReport.ToProbeLogLine(style, ZhHans.Simplify(_playerRace));
+            GD.Print(cardLog);
+            Require(cardReport.Passed, $"production card HUD verification failed: {cardLog}");
+            GD.Print("[BastionDuel] production ui probe card_hud_verify_ok=True affordability_via_button_disabled=True");
+        }
 
         // Even a disabled cell must expose its floating HUD (with the
         // unavailable reason), and it must dismiss after the pointer leaves.
@@ -6067,13 +6924,13 @@ public partial class Main : Control
         // h015 then grays out while h000 (100) stays affordable.
         Require(
             !_actionButtons[griffinIndex].Disabled &&
-            !IsGray(NormalColor(_actionButtons[griffinIndex])),
+            (cardProbe || !IsGray(NormalColor(_actionButtons[griffinIndex]))),
             "h015 must stay enabled while the opening purse still covers its 250 cost.");
         var barracksIndex = ActionIndexForBuildingId("h000");
         Require(
             barracksIndex >= 0 &&
             !_actionButtons[barracksIndex].Disabled &&
-            !IsGray(NormalColor(_actionButtons[barracksIndex])),
+            (cardProbe || !IsGray(NormalColor(_actionButtons[barracksIndex]))),
             "h000 must stay lit while the opening purse still covers its 100 cost.");
         Require(
             _sim.TryPlayerAction("h004", out var labBuilt),
@@ -6081,12 +6938,17 @@ public partial class Main : Control
         UpdateButtons();
         Require(
             _actionButtons[griffinIndex].Disabled &&
-            IsGray(DisabledColor(_actionButtons[griffinIndex])),
+            (cardProbe || IsGray(DisabledColor(_actionButtons[griffinIndex]))),
             $"h015 must switch to gray-disabled once spending drops gold below its 250 cost (gold={_sim.Player.Gold}).");
         Require(
             !_actionButtons[barracksIndex].Disabled &&
-            !IsGray(NormalColor(_actionButtons[barracksIndex])),
+            (cardProbe || !IsGray(NormalColor(_actionButtons[barracksIndex]))),
             $"h000 must stay lit while {_sim.Player.Gold} gold still covers its 100 cost.");
+        _view.QueueRedraw();
+        await WaitCaptureFramesAsync(2);
+        var buildingLabelError = _view.VerifyBuildingLabelsForProbe(_sim);
+        Require(buildingLabelError is null, $"building label layer probe failed: {buildingLabelError}");
+        GD.Print($"[BastionDuel] production ui probe building_labels_verify_ok=True labels={_view.LastDrawnBadgeCount}");
         await CaptureFrameAsync(directory, "07-production-placed");
 
         await ClickControlAsync(_itemShopButton!);
@@ -6181,7 +7043,7 @@ public partial class Main : Control
         await ClickControlAsync(_itemShopPanel.ItemButtons["I001"]);
         Require(_targetItemId == "I001" && _mapInputMode == MapInputMode.PickScrollTarget,
             "a staff card must enter map targeting.");
-        await ClickMapAsync(new Vector2(1500, 450));
+        await ClickMapAsync(new Vector2((float)(BattleGeometry.ArenaWidth * 0.5 + 60), 450));
         Require(_mapInputMode == MapInputMode.PickScrollTarget && _sim.Player.PlacedItems.Count == 0,
             "placing a staff on the enemy half must fail.");
         await RightClickMapAsync(staffPoint);
@@ -6381,6 +7243,185 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "14-human-combat");
+    }
+
+    private async Task CaptureTechModeCombatAsync(string directory)
+    {
+        var fixtureSlice = _slice with { StartingGold = 6000, StartingLumber = 2500 };
+        var sim = new BattleSimulation(
+            _gameData.WithSlice(fixtureSlice),
+            seed: 31,
+            enableAi: true,
+            enableTechMode: true,
+            enableNuclearMode: false,
+            playerRace: _playerRace,
+            enemyRace: _enemyRace);
+        _sim = sim;
+        _view.Simulation = _sim;
+        _view.Paused = false;
+        _paused = false;
+        _accumulator = 0;
+        _resultShown = false;
+        _itemShopOpen = false;
+        _itemShopPanel.Visible = false;
+        _adviceCacheValid = false;
+        ResetMapInteraction();
+
+        Require(sim.IsTechModeEnabled && sim.Player.TechLevel == 0, "tech battle fixture must start at TechLevel 0.");
+        var producers = sim.PlayerSlice.Buildings
+            .Select(id => sim.Data.GetBuilding(id))
+            .Where(def => def.SpawnUnitId is not null)
+            .ToList();
+        var tierMap = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var def in producers)
+        {
+            var uid = def.SpawnUnitId!;
+            tierMap[uid] = tierMap.TryGetValue(uid, out var prev) ? Math.Max(prev, def.RequiredTechLevel) : def.RequiredTechLevel;
+        }
+
+        var tier2PlusRoots = producers
+            .Where(def => def.PreviousBuildingId is null && def.RequiredTechLevel >= 2)
+            .ToList();
+        var hasTier2PlusRoots = tier2PlusRoots.Count > 0;
+        var highRoots = hasTier2PlusRoots
+            ? tier2PlusRoots
+            : producers.Where(def => def.PreviousBuildingId is null && def.RequiredTechLevel >= 1).ToList();
+        Require(highRoots.Count > 0, "tech battle fixture found no research-gated root producer.");
+
+        var firstHigh = highRoots[0];
+        var lockedAction = sim.GetPlayerActions().First(a => a.BuildingId == firstHigh.Id);
+        Require(
+            !lockedAction.Enabled && lockedAction.Reason.Contains("需要技术水平"),
+            $"root producer {firstHigh.Id} must be tech-locked at TechLevel 0, got enabled={lockedAction.Enabled} reason='{lockedAction.Reason}'.");
+        Require(
+            !sim.TryPlayerPlace(firstHigh.Id, 480, 200, out var lockMsg) && sim.Player.Gold == 6000,
+            $"TryPlayerPlace must reject tech-locked producer without charging gold: {lockMsg}");
+
+        var upper = sim.GetPlacementZone(FactionId.Player, PlacementPlot.Upper);
+        var lower = sim.GetPlacementZone(FactionId.Player, PlacementPlot.Lower);
+        var roots = producers
+            .Where(def => def.PreviousBuildingId is null && def.RequiredTechLevel == 0 && !highRoots.Contains(def))
+            .Take(2)
+            .ToList();
+        Require(roots.Count == 2, "tech battle fixture needs two tier-0 root producers.");
+        Require(sim.TryPlayerPlace(roots[0].Id, upper.X + 130, upper.Y + upper.Height * 0.5, out var r0Msg), "root0 placement failed: " + r0Msg);
+        Require(sim.TryPlayerPlace(roots[1].Id, upper.X + 360, upper.Y + upper.Height * 0.5, out var r1Msg), "root1 placement failed: " + r1Msg);
+
+        var researchGuard = 0;
+        while (sim.Player.TechLevel < 3 && researchGuard < 25 * 300 && sim.Outcome == BattleOutcome.Ongoing)
+        {
+            sim.TryPlayerAdvanceTechnology(out _);
+            sim.Step();
+            researchGuard++;
+        }
+        Require(sim.Player.TechLevel == 3, $"tech battle fixture failed to reach TechLevel 3 (got {sim.Player.TechLevel}).");
+        Require(
+            sim.GetPlayerActions().First(a => a.BuildingId == firstHigh.Id).Enabled,
+            "previously tech-locked root must become enabled once TechLevel 3 is researched.");
+
+        var extraRootDefs = new[] { "h037", "h015" }
+            .Select(id => producers.FirstOrDefault(d => d.Id == id))
+            .Where(d => d is not null)
+            .Select(d => d!)
+            .Where(d => !highRoots.Contains(d) && !roots.Contains(d))
+            .ToList();
+        var h037 = extraRootDefs.FirstOrDefault(d => d.Id == "h037");
+        if (h037 is not null)
+        {
+            Require(sim.TryPlayerPlace(h037.Id, upper.X + 590, upper.Y + upper.Height * 0.5, out var cMsg),
+                "h037 placement failed: " + cMsg);
+        }
+        var h015 = extraRootDefs.FirstOrDefault(d => d.Id == "h015");
+        if (h015 is not null)
+        {
+            Require(sim.TryPlayerPlace(h015.Id, lower.X + 130, lower.Y + lower.Height * 0.5, out var gMsg),
+                "h015 placement failed: " + gMsg);
+        }
+        var spots = new (double X, double Y)[]
+        {
+            (upper.X + 820, upper.Y + upper.Height * 0.5),
+            (upper.X + 1050, upper.Y + upper.Height * 0.5),
+            (lower.X + 360, lower.Y + lower.Height * 0.5),
+            (lower.X + 590, lower.Y + lower.Height * 0.5),
+        };
+        var placedHigh = 0;
+        foreach (var def in highRoots.Where(d => d.Id != "h015").Take(spots.Length))
+        {
+            Require(sim.TryPlayerPlace(def.Id, spots[placedHigh].X, spots[placedHigh].Y, out var hMsg),
+                $"unlocked high-tier root {def.Id} failed to place: {hMsg}");
+            placedHigh++;
+        }
+
+        var upgradedIds = new HashSet<string>(StringComparer.Ordinal);
+        var trackedHighInstances = new HashSet<long>();
+        var sawHighSpawn = false;
+        var sawHighTierCombat = false;
+        var maxTierEver = 0;
+        var maxAliveTierNow = 0;
+        for (var tick = 0; tick < 25 * 160 && sim.Outcome == BattleOutcome.Ongoing; tick++)
+        {
+            if (tick % 50 == 0)
+            {
+                sim.TryPlayerBuyFoodIncrease(out _);
+            }
+            if (tick % 25 == 0)
+            {
+                var up = sim.GetPlayerActions()
+                    .Where(a => a.IsUpgrade && a.Enabled && sim.Data.GetBuilding(a.BuildingId).RequiredTechLevel >= 2)
+                    .OrderByDescending(a => sim.Data.GetBuilding(a.BuildingId).RequiredTechLevel)
+                    .FirstOrDefault();
+                if (up is not null && sim.TryPlayerAction(up.BuildingId, out _))
+                {
+                    upgradedIds.Add(up.BuildingId);
+                }
+            }
+
+            sim.Step();
+            maxAliveTierNow = 0;
+            foreach (var u in sim.Units)
+            {
+                if (!u.IsAlive) continue;
+                if (u.Owner == FactionId.Player)
+                {
+                    var t = tierMap.TryGetValue(u.Definition.Id, out var tt) ? tt : 0;
+                    if (t > maxAliveTierNow) maxAliveTierNow = t;
+                    if (t > maxTierEver) maxTierEver = t;
+                    if (t >= 2)
+                    {
+                        trackedHighInstances.Add(u.InstanceId);
+                        sawHighSpawn = true;
+                    }
+                }
+            }
+            foreach (var dmg in sim.StepDamageEvents)
+            {
+                if (dmg.Amount <= 0 || dmg.TargetIsCastle) continue;
+                if (dmg.SourceInstanceId is long sid && trackedHighInstances.Contains(sid) ||
+                    dmg.TargetInstanceId is long tid && trackedHighInstances.Contains(tid))
+                {
+                    sawHighTierCombat = true;
+                }
+            }
+            if (tick >= 25 * 35 && maxTierEver >= 3 && sawHighSpawn && sawHighTierCombat && maxAliveTierNow >= 2)
+            {
+                for (var extra = 0; extra < 10 && sim.Outcome == BattleOutcome.Ongoing; extra++)
+                {
+                    sim.Step();
+                }
+                break;
+            }
+        }
+
+        Require(maxTierEver >= 3, $"researched and upgraded battle must field tier-3 units (maxTierEver={maxTierEver}).");
+        Require(sawHighSpawn, "researched/upgraded high-tier producers must spawn tier>=2 units on the field.");
+        Require(sawHighTierCombat, "high-tier units must participate in live combat before capture.");
+        UpdateButtons();
+        _view.QueueRedraw();
+        await CaptureFrameAsync(directory, "15-tech-mode-battle");
+        GD.Print(
+            $"[BastionDuel] tech battle probe techLevel={sim.Player.TechLevel} placedHighRoots={placedHigh} " +
+            $"upgrades={upgradedIds.Count} maxTierEver={maxTierEver} maxAliveTierNow={maxAliveTierNow} " +
+            $"aliveUnits={sim.Units.Count(u => u.IsAlive)} tier3PlusCombat=True arenaWidth={BattleGeometry.ArenaWidth:0}");
     }
 
     private async Task ProbeUpgradeSourceChoiceAsync()
@@ -7114,7 +8155,7 @@ public partial class Main : Control
             (float)(zone.Y + zone.Height * 0.5));
     }
 
-    // Map probe helpers take world coordinates (the 2880-wide arena used by
+    // Map probe helpers take world coordinates (the 4800-wide arena used by
     // BastionCore) and convert once to viewport coordinates before pushing
     // synthetic input; Main._Input converts viewport coordinates back to world.
     private async Task ClickMapAsync(Vector2 worldPoint)
@@ -7575,10 +8616,13 @@ public partial class Main : Control
             {
                 var tw = CardHudLayout.StringWidth(_uiFont, f.TitleText, f.AppliedTitleFontSize);
                 var bw = CardHudLayout.StringWidth(_uiFont, f.SubtitleText, f.AppliedBodyFontSize);
-                if (tw > f.TitleLineLocalRect.Size.X + 0.01f || bw > f.BodyLineLocalRect.Size.X + 0.01f)
+                var cw = CardHudLayout.IsTall(style) ? CardHudLayout.StringWidth(_uiFont, f.CostText, f.AppliedCostFontSize) : 0f;
+                if (tw > f.TitleLineLocalRect.Size.X + 0.01f || bw > f.BodyLineLocalRect.Size.X + 0.01f ||
+                    cw > f.CostLineLocalRect.Size.X + 0.01f)
                 {
                     GD.Print($"[BastionDuel] card text overflow detail title='{f.TitleText}'({tw:0.0}/{f.TitleLineLocalRect.Size.X:0.0}@{f.AppliedTitleFontSize}) " +
-                             $"body='{f.SubtitleText}'({bw:0.0}/{f.BodyLineLocalRect.Size.X:0.0}@{f.AppliedBodyFontSize})");
+                             $"body='{f.SubtitleText}'({bw:0.0}/{f.BodyLineLocalRect.Size.X:0.0}@{f.AppliedBodyFontSize}) " +
+                             $"cost='{f.CostText}'({cw:0.0}/{f.CostLineLocalRect.Size.X:0.0}@{f.AppliedCostFontSize})");
                 }
             }
         }

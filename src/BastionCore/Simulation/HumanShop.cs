@@ -30,7 +30,7 @@ public sealed partial class BattleSimulation
     {
         ["I006"] = new(30, 1, 150),
         ["I00J"] = new(30, 1, 150),
-        ["I008"] = new(300, 1, 60),
+        ["I008"] = new(120, 1, 60),
         ["I007"] = new(600, 1, 60),
         ["I003"] = new(30, 1, 10000),
         ["I00A"] = new(30, 1, 10000),
@@ -44,7 +44,14 @@ public sealed partial class BattleSimulation
         ["I005"] = new(30, 2, 90),
     };
 
-    private readonly Dictionary<string, long> _fullStockAt = new(StringComparer.Ordinal);
+    // Classic map_script.j:4295 creates one shop per team (Player(0) for team 0,
+    // Player(6) for team 1); each team therefore owns its own shop stock so
+    // the AI buying items never depletes the player's shelf and vice versa.
+    private readonly Dictionary<FactionId, Dictionary<string, long>> _fullStockAtByOwner = new()
+    {
+        [FactionId.Player] = new Dictionary<string, long>(StringComparer.Ordinal),
+        [FactionId.Enemy] = new Dictionary<string, long>(StringComparer.Ordinal),
+    };
 
     /// <summary>
     /// Shop display price for one item. Owned orb reuse is free and is handled
@@ -53,7 +60,12 @@ public sealed partial class BattleSimulation
     /// </summary>
     public ShopPrice? GetShopPrice(string itemId)
     {
-        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } exclusive)
+        return GetShopPriceFor(FactionId.Player, itemId);
+    }
+
+    private ShopPrice? GetShopPriceFor(FactionId owner, string itemId)
+    {
+        if (SliceOf(owner).ProductionRules?.ExclusiveShopItems is { } exclusive)
         {
             foreach (var item in exclusive)
             {
@@ -85,14 +97,14 @@ public sealed partial class BattleSimulation
         };
     }
 
-    private bool TryGetShopSupply(string itemId, out Supply supply)
+    private bool TryGetShopSupply(FactionId owner, string itemId, out Supply supply)
     {
         if (ShopSupplies.TryGetValue(itemId, out supply))
         {
             return true;
         }
 
-        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } exclusive)
+        if (SliceOf(owner).ProductionRules?.ExclusiveShopItems is { } exclusive)
         {
             foreach (var item in exclusive)
             {
@@ -111,9 +123,11 @@ public sealed partial class BattleSimulation
         return false;
     }
 
-    public ShopStock? GetShopStock(string itemId)
+    public ShopStock? GetShopStock(string itemId) => GetShopStock(FactionId.Player, itemId);
+
+    public ShopStock? GetShopStock(FactionId owner, string itemId)
     {
-        if (!_slice.IsProduction || !TryGetShopSupply(itemId, out var rule))
+        if (!SliceOf(owner).IsProduction || !TryGetShopSupply(owner, itemId, out var rule))
         {
             return null;
         }
@@ -125,7 +139,8 @@ public sealed partial class BattleSimulation
         }
 
         // Each purchase appends one replenishment to the existing queue.
-        var remaining = _fullStockAt.GetValueOrDefault(itemId) - Tick;
+        var fullStockAt = _fullStockAtByOwner[owner];
+        var remaining = fullStockAt.GetValueOrDefault(itemId) - Tick;
         if (remaining <= 0)
         {
             return new ShopStock(rule.Capacity, rule.Capacity, 0, false);
@@ -136,22 +151,26 @@ public sealed partial class BattleSimulation
         return new ShopStock(rule.Capacity - missing, rule.Capacity, (remaining - 1) % interval + 1, false);
     }
 
-    private bool TakeStock(string itemId, out string message)
+    private bool TakeStock(string itemId, out string message) =>
+        TakeStock(FactionId.Player, itemId, out message);
+
+    private bool TakeStock(FactionId owner, string itemId, out string message)
     {
-        if (GetShopStock(itemId) is not { } stock || stock.Count == 0)
+        if (GetShopStock(owner, itemId) is not { } stock || stock.Count == 0)
         {
             message = "尚未上架或售罄，请等待补货。";
             return false;
         }
 
-        if (!TryGetShopSupply(itemId, out var supply))
+        if (!TryGetShopSupply(owner, itemId, out var supply))
         {
             message = "尚未上架或售罄，请等待补货。";
             return false;
         }
 
-        var previous = _fullStockAt.GetValueOrDefault(itemId);
-        _fullStockAt[itemId] = Math.Max(previous, Tick) + supply.RefillSeconds * SimConstants.TicksPerSecond;
+        var fullStockAt = _fullStockAtByOwner[owner];
+        var previous = fullStockAt.GetValueOrDefault(itemId);
+        fullStockAt[itemId] = Math.Max(previous, Tick) + supply.RefillSeconds * SimConstants.TicksPerSecond;
         message = string.Empty;
         return true;
     }
@@ -161,16 +180,19 @@ public sealed partial class BattleSimulation
     /// (機械: I0M1 超频模块 / I0M2 能量护盾). Other races have no matching
     /// entries, so the same call cleanly reports that the item is unavailable.
     /// </summary>
-    public bool TryPlayerBuyExclusiveShopItem(string itemId, out string message)
+    public bool TryPlayerBuyExclusiveShopItem(string itemId, out string message) =>
+        BuyExclusiveShopItem(Player, itemId, out message);
+
+    private bool BuyExclusiveShopItem(FactionState faction, string itemId, out string message)
     {
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing)
         {
             message = "当前对局不能购买该道具。";
             return false;
         }
 
         ExclusiveShopItemRule? rule = null;
-        if (_playerSlice.ProductionRules?.ExclusiveShopItems is { } items)
+        if (SliceOf(faction.Id).ProductionRules?.ExclusiveShopItems is { } items)
         {
             foreach (var item in items)
             {
@@ -188,24 +210,26 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (Player.Gold < rule.GoldCost || Player.Lumber < rule.LumberCost)
+        if (faction.Gold < rule.GoldCost || faction.Lumber < rule.LumberCost)
         {
             message = $"{rule.Name}需要 {rule.GoldCost} 金、{rule.LumberCost} 木。";
             return false;
         }
 
-        if (!TakeStock(itemId, out message))
+        if (!TakeStock(faction.Id, itemId, out message))
         {
             return false;
         }
 
-        Player.Gold -= rule.GoldCost;
-        Player.Lumber -= rule.LumberCost;
+        faction.Gold -= rule.GoldCost;
+        faction.Lumber -= rule.LumberCost;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += rule.GoldCost;
         if (rule.Effect == "attack_speed")
         {
             var expires = Tick + ToTicks(rule.DurationSeconds);
-            Player.MechOverclockExpiresAtTick = Math.Max(Player.MechOverclockExpiresAtTick, expires);
-            Player.MechOverclockBonus = rule.Value;
+            faction.MechOverclockExpiresAtTick = Math.Max(faction.MechOverclockExpiresAtTick, expires);
+            faction.MechOverclockBonus = rule.Value;
             message = $"已使用{rule.Name}：全图友军攻击速度提高 {rule.Value * 100:0.#}%，持续 {rule.DurationSeconds:0.#} 秒。";
             return true;
         }
@@ -214,7 +238,7 @@ public sealed partial class BattleSimulation
         var affected = 0;
         foreach (var unit in _units)
         {
-            if (!unit.IsAlive || unit.Owner != FactionId.Player || unit.ShieldLevel > 0)
+            if (!unit.IsAlive || unit.Owner != faction.Id || unit.ShieldLevel > 0)
             {
                 continue;
             }
@@ -302,6 +326,8 @@ public sealed partial class BattleSimulation
         }
 
         items.Add(new PlacedItem(result, x, y));
+        Player.ShopPurchaseCount++;
+        Player.ShopItemGoldSpent += gold;
         message = result == itemId
             ? $"已在所选位置放置{PlacedItemDisplayName(result)}，消耗 {gold} 金、{lumber} 木。"
             : $"已合成{PlacedItemDisplayName(result)}，在新落点生效。";
@@ -397,6 +423,168 @@ public sealed partial class BattleSimulation
             };
             staff.NextAttackTick = Tick + ToTicks(period);
             _projectiles.LaunchStaff(Player.Id, staff, nearest, ability, damage, speed);
+        }
+    }
+
+    private long _aiNextShopCheckTick;
+    private long _aiLastHealScrollTick = long.MinValue;
+
+    private int GetAiShopReserveGold(AiShopRule? rules)
+    {
+        if (rules is null)
+        {
+            return 0;
+        }
+
+        var nextIdleTech = Enemy.TechStructure is { IsBusy: true }
+            ? null
+            : GetNextTechUpgrade(Enemy);
+        var reserveGold = rules.PostTechGoldReserve;
+        if (IsTechModeEnabled)
+        {
+            if (nextIdleTech is not null)
+            {
+                reserveGold = Math.Max(reserveGold, (int)Math.Ceiling(nextIdleTech.GoldCost * 0.5));
+            }
+            if (Enemy.TechLevel < 1)
+            {
+                reserveGold += rules.PreTechExtraReserveGold;
+            }
+        }
+        return reserveGold;
+    }
+
+    /// <summary>
+    /// AI item-shop policy. Reads production_rules.ai_shop (never hardcoded
+    /// trigger numbers); keeps research funding untouched via gold reserves
+    /// and buys from Enemy's own per-team shop stock. At most one purchase per
+    /// evaluation tick so spending is paced instead of dumped in one frame.
+    /// In production mode the shop runs right before research on each AI tick
+    /// so saved aura gold is spent on the aura instead of being eaten first.
+    /// </summary>
+    private void RunAiShop()
+    {
+        if (Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        var rules = SliceOf(FactionId.Enemy).ProductionRules?.AiShop;
+        if (rules is not { Enabled: true } || ElapsedSeconds < rules.MinElapsedSeconds ||
+            Tick < _aiNextShopCheckTick)
+        {
+            return;
+        }
+
+        _aiNextShopCheckTick = Tick + ToTicks(rules.DecisionIntervalSeconds);
+
+        // Research runs right after the shop on each AI tick and deducts its full
+        // cost on start; reserve gold below keeps research and tech buildings funded.
+        // Shared with production's aura upgrade reserve so both agree on how much
+        // gold is spendable on items right now.
+        var reserveGold = GetAiShopReserveGold(rules);
+        var spendableGold = Enemy.Gold - reserveGold;
+        // While a one-time aura save is active, reserve cash for that aura and
+        // defer non-aura consumables until the aura is bought or the window ends.
+        var savingForAura = _aiAuraSaveTargetId is not null &&
+                            !Enemy.HasItemAura(_aiAuraSaveTargetId) &&
+                            rules.PassivePriority.Contains(_aiAuraSaveTargetId, StringComparer.Ordinal);
+
+        // 1. Emergency sustain: healing scroll on a wounded cluster.
+        if (!savingForAura && (_aiLastHealScrollTick == long.MinValue ||
+              Tick - _aiLastHealScrollTick >= ToTicks(rules.HealCooldownSeconds)) &&
+            spendableGold >= HealingScrollGoldCost &&
+            GetShopStock(FactionId.Enemy, "I005") is { Count: > 0 })
+        {
+            var wounded = _units
+                .Where(unit => unit.IsAlive && unit.Owner == FactionId.Enemy &&
+                               unit.Hp < unit.MaxHp * rules.HealHpFractionThreshold)
+                .ToList();
+            if (wounded.Count >= rules.HealMinTargets)
+            {
+                var cx = wounded.Average(unit => unit.X);
+                var cy = wounded.Average(unit => unit.Y);
+                var radiusSq = HealingScrollRadius * HealingScrollRadius;
+                var inArea = _units.Count(unit =>
+                    unit.IsAlive && unit.Owner == FactionId.Enemy &&
+                    (unit.X - cx) * (unit.X - cx) + (unit.Y - cy) * (unit.Y - cy) <= radiusSq + 1e-9);
+                if (inArea >= rules.HealMinTargets && UseHealingScroll(Enemy, cx, cy, out _))
+                {
+                    _aiLastHealScrollTick = Tick;
+                    return;
+                }
+            }
+        }
+
+        // 2. Permanent non-stacking auras in preset priority order (before temporary burst),
+        // capped so passive auras never crowd out consumables forever.
+        var ownedPassives = rules.PassivePriority.Count(itemId => Enemy.HasItemAura(itemId));
+        foreach (var auraId in ownedPassives < rules.MaxPassivePurchases ? rules.PassivePriority : Array.Empty<string>())
+        {
+            if (Enemy.HasItemAura(auraId))
+            {
+                continue;
+            }
+            var auraPrice = GetShopPriceFor(FactionId.Enemy, auraId);
+            var auraSpendableGold = _aiAuraSaveTargetId == auraId
+                ? Enemy.Gold - Math.Min(reserveGold, rules.PostTechGoldReserve)
+                : spendableGold;
+            if (auraPrice is null || auraSpendableGold < auraPrice.Value.Gold || Enemy.Lumber < auraPrice.Value.Lumber ||
+                GetShopStock(FactionId.Enemy, auraId) is not { Count: > 0 })
+            {
+                continue;
+            }
+            if (TryBuyPassiveItem(Enemy, auraId, out _))
+            {
+                return;
+            }
+        }
+
+        if (!savingForAura)
+        {
+            var armyCount = GetAliveUnitCount(FactionId.Enemy);
+
+            // 3. Mid-battle burst: double attack while an army is fielded.
+            if (armyCount >= rules.BurstMinUnits &&
+                Enemy.DoubleAttackExpiresAtTick <= Tick &&
+                Enemy.QuadAttackExpiresAtTick <= Tick &&
+                spendableGold >= DoubleAttackGoldCost &&
+                GetShopStock(FactionId.Enemy, "I008") is { Count: > 0 } &&
+                TryBuyTimedAttackItem(Enemy, "I008", out _))
+            {
+                return;
+            }
+
+            // 4. Race-exclusive overclock card when configured for this race.
+            var exclusiveItems = SliceOf(FactionId.Enemy).ProductionRules?.ExclusiveShopItems;
+            if (exclusiveItems is { Count: > 0 })
+            {
+                foreach (var item in exclusiveItems)
+                {
+                    if (!string.Equals(item.Effect, "attack_speed", StringComparison.Ordinal) ||
+                        Enemy.MechOverclockExpiresAtTick > Tick ||
+                        armyCount < rules.BurstMinUnits ||
+                        spendableGold < item.GoldCost || Enemy.Lumber < item.LumberCost ||
+                        GetShopStock(FactionId.Enemy, item.Id) is not { Count: > 0 })
+                    {
+                        continue;
+                    }
+
+                    if (BuyExclusiveShopItem(Enemy, item.Id, out _))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            // 5. One-off flat weapon bonus item once passives are secured.
+            if (!Enemy.HasMineItem &&
+                spendableGold >= MineItemGoldCost &&
+                GetShopStock(FactionId.Enemy, "I00C") is { Count: > 0 })
+            {
+                BuyMine(Enemy, out _);
+            }
+    
         }
     }
 }

@@ -1,0 +1,487 @@
+{
+  "schema": "bastionduel.production.race.v1",
+  "title": "堡垒对决 · 納迦 · 正式生产",
+  "player_race": "納迦",
+  "buildings": [
+    "h00H",
+    "h020",
+    "h022",
+    "h00J",
+    "h02X",
+    "h05F",
+    "h01B",
+    "h02W",
+    "h00F",
+    "h032",
+    "h01Z",
+    "h01Y",
+    "h00G",
+    "h00I",
+    "h00N",
+    "h00M"
+  ],
+  "ai_economy": {
+    "opening_build_pool": [
+      "h00H",
+      "h00J",
+      "h01Y",
+      "h00F",
+      "h01B",
+      "h01Z"
+    ],
+    "growth_upgrade_ids": [
+      "h02W",
+      "h05F",
+      "h032",
+      "h02X",
+      "h020"
+    ],
+    "late_upgrade_ids": [
+      "h022"
+    ]
+  },
+  "ai_plan": {
+    "fallback_root_id": "h01B",
+    "root_plan": [
+      "h00J",
+      "h01B",
+      "h00F",
+      "h01Y",
+      "h01Z",
+      "h00J",
+      "h01B",
+      "h00F",
+      "h00H",
+      "h01B",
+      "h00J",
+      "h00F",
+      "h01Y",
+      "h01B",
+      "h01Z"
+    ]
+  },
+  "building_slots": 15,
+  "starting_gold": 500,
+  "starting_lumber": 125,
+  "income_interval_seconds": 5,
+  "base_income_rate": 1.0,
+  "income_factor_by_kind": {
+    "Wc": 0.4,
+    "EC": 0.4,
+    "oC": 0.36
+  },
+  "lumber_refund_factor_by_kind": {
+    "Wc": 1,
+    "EC": 1,
+    "oC": 0.75
+  },
+  "lumber_refund_exempt_building_ids": [],
+  "spawn_immediately_on_completion": false,
+  "castle": {
+    "id": "hcas",
+    "name": "主堡",
+    "max_hp": 10000,
+    "armor": 5,
+    "armor_type": "fort",
+    "hp_regen_per_second": 0.5,
+    "invulnerable_seconds": 10
+  },
+  "lane_economy": {
+    "claim_center_x": 2400,
+    "claim_half_width": 800,
+    "dominance_income_bonus": 0.05
+  },
+  "building_placement": {
+    "width": 208,
+    "height": 84,
+    "player_top": {
+      "x": 360,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "player_bottom": {
+      "x": 360,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    },
+    "enemy_top": {
+      "x": 3260,
+      "y": 128.0,
+      "width": 1180.0,
+      "height": 286.0
+    },
+    "enemy_bottom": {
+      "x": 3260,
+      "y": 676.0,
+      "width": 1180.0,
+      "height": 176.0
+    }
+  },
+  "ability_rules": {
+    "A0G8": {},
+    "A0G4": {},
+    "A0F9": {},
+    "A0FA": {},
+    "A0B9": {},
+    "A073": {},
+    "A0DM": {},
+    "A0DN": {
+      "visual_only": true
+    }
+  },
+  "first_ai_action_delay_seconds": 10,
+  "ai_decision_interval_seconds": 0.5,
+  "production_rules": {
+    "starting_food_cap": 1,
+    "legendary_food_cost": 1,
+    "starting_tech_level": 3,
+    "enforce_tech_requirements": false,
+    "hero_temple_duplicate_chance_percent": 15,
+    "horn_move_speed_bonus": 0,
+    "horn_attack_speed_bonus": 0.33,
+    "remote_cannon_cooldown_seconds": 12,
+    "remote_cannon_radius": 320,
+    "guard_tower_range": 600,
+    "guard_tower_targets": 3,
+    "magic_burst_radius": 370,
+    "magic_burst_damage": 270,
+    "spawn_protection_seconds": 1.5,
+    "unit_weapon_damage_multiplier": 0.6,
+    "max_alive_units": 16,
+    "combat_tuning": {
+      "max_hp_percent": 116,
+      "weapon_damage_percent": 120
+    },
+    "gate_wave": {
+      "enabled": true,
+      "radius": 550.0,
+      "hold_seconds": 10.0
+    },
+    "income_factor_by_building_id": {
+      "h00H": 0.4,
+      "h020": 0.4,
+      "h022": 0.4,
+      "h00J": 0.4,
+      "h02X": 0.4,
+      "h05F": 0.4,
+      "h01B": 0.36,
+      "h02W": 0.4,
+      "h01Y": 0.4,
+      "h00F": 0.4,
+      "h032": 0.4,
+      "h01Z": 0.4,
+      "h00G": 0.24,
+      "h00I": 0.24,
+      "h00N": 0.18,
+      "h00M": 0.24
+    },
+    "lumber_refund_factor_by_building_id": {
+      "h00H": 1.0,
+      "h020": 1.0,
+      "h022": 1.0,
+      "h00J": 1.0,
+      "h02X": 1.0,
+      "h05F": 1.0,
+      "h01B": 0.75,
+      "h02W": 1.0,
+      "h01Y": 1.0,
+      "h00F": 1.0,
+      "h032": 1.0,
+      "h01Z": 1.0,
+      "h00G": 0.0,
+      "h00I": 0.0,
+      "h00N": 0.0,
+      "h00M": 0.0
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h00H": 10,
+      "h00J": 10,
+      "h01Y": 10,
+      "h00F": 10,
+      "h01B": 11,
+      "h01Z": 12,
+      "h02X": 13,
+      "h020": 13,
+      "h02W": 13,
+      "h032": 13,
+      "h022": 22,
+      "h05F": 24
+    },
+    "building_combat": {
+      "h00H": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 29
+      },
+      "h020": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 59
+      },
+      "h022": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 149
+      },
+      "h00J": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 34
+      },
+      "h02X": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 69
+      },
+      "h05F": {
+        "hp_regen_per_second": 4.0,
+        "bounty_gold": 179
+      },
+      "h01B": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 55
+      },
+      "h02W": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 95
+      },
+      "h01Y": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 45
+      },
+      "h00F": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 49
+      },
+      "h032": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 89
+      },
+      "h01Z": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 69
+      },
+      "h00G": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 49
+      },
+      "h00I": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 71
+      },
+      "h00N": {
+        "hp_regen_per_second": 1.0,
+        "bounty_gold": 149
+      },
+      "h00M": {
+        "hp_regen_per_second": 0.5,
+        "bounty_gold": 61
+      }
+    },
+    "scripted_casts": {},
+    "technology": {
+      "starting_level_when_enabled": 0,
+      "chain": [
+        {
+          "building_id": "h0AW",
+          "name": "科技帳篷",
+          "previous_building_id": null,
+          "gold_cost": 50,
+          "lumber_cost": 0,
+          "build_time_seconds": 6.0,
+          "max_hp": 1000,
+          "grants_tech_level": 0
+        },
+        {
+          "building_id": "h0AT",
+          "name": "科技小屋 · Research Tech 1",
+          "previous_building_id": "h0AW",
+          "gold_cost": 70,
+          "lumber_cost": 20,
+          "build_time_seconds": 14.0,
+          "max_hp": 1250,
+          "grants_tech_level": 1
+        },
+        {
+          "building_id": "h0AX",
+          "name": "科技館 · Research Tech 2",
+          "previous_building_id": "h0AT",
+          "gold_cost": 110,
+          "lumber_cost": 45,
+          "build_time_seconds": 20.0,
+          "max_hp": 1500,
+          "grants_tech_level": 2
+        },
+        {
+          "building_id": "h0AY",
+          "name": "科技館 · Research Tech 3",
+          "previous_building_id": "h0AX",
+          "gold_cost": 230,
+          "lumber_cost": 105,
+          "build_time_seconds": 32.0,
+          "max_hp": 1750,
+          "grants_tech_level": 3
+        }
+      ]
+    },
+    "naga_rules": {
+      "purge_cast": {
+        "ability_id": "A02U",
+        "duration_seconds": 8.0,
+        "hero_duration_seconds": 3.0,
+        "move_speed_factor": 0.5,
+        "attack_speed_factor": 0.5
+      },
+      "poison_ability_id": "A00C",
+      "poison_level_by_unit_id": {
+        "n004": 1,
+        "n01P": 2,
+        "n01Q": 2,
+        "n01R": 1
+      },
+      "death_splits": {
+        "n01P": {
+          "child_unit_id": "n01Q",
+          "count": 2
+        },
+        "n01Q": {
+          "child_unit_id": "n01R",
+          "count": 2
+        }
+      },
+      "fish_double_spawn_unit_ids": [
+        "n003",
+        "n00I",
+        "n00K"
+      ],
+      "coral_statue": {
+        "building_id": "h00G",
+        "unit_hp_regen_per_second": 7.5,
+        "building_hp_regen_per_second": 3.5
+      },
+      "pyramid": {
+        "building_id": "h00I",
+        "cooldown_seconds": 7.0,
+        "radius": 375.0,
+        "damage": 40.0,
+        "move_speed_factor": 0.5,
+        "attack_speed_factor": 0.5,
+        "duration_seconds": 10.0
+      },
+      "tidal_guard": {
+        "building_id": "h00N",
+        "cooldown_seconds": 15.0,
+        "damage": 270.0,
+        "splash_radius": 200.0
+      },
+      "siren_oracle": {
+        "building_id": "h00M",
+        "cooldown_seconds": 18.0,
+        "max_unit_level": 5,
+        "resist_chance_percent": 60.0,
+        "resist_unit_ids": [
+          "n01T"
+        ],
+        "immune_ability_ids": [
+          "A070"
+        ]
+      }
+    },
+    "tier_weapon_damage_multipliers": {
+      "0": 0.75,
+      "1": 0.95,
+      "2": 1.15,
+      "3": 1.3
+    },
+    "tier_castle_damage_multipliers": {
+      "0": 0.25,
+      "1": 0.45,
+      "2": 0.85,
+      "3": 1.2
+    },
+    "ai_shop": {
+      "enabled": true,
+      "min_elapsed_seconds": 35.0,
+      "decision_interval_seconds": 1.0,
+      "pre_tech_extra_reserve_gold": 80,
+      "post_tech_gold_reserve": 40,
+      "heal_cooldown_seconds": 12.0,
+      "heal_min_targets": 4,
+      "heal_hp_fraction_threshold": 0.75,
+      "burst_min_units": 5,
+      "passive_priority": [
+        "I00A",
+        "I003",
+        "I00G"
+      ],
+      "optional_production_gold_floor": 300,
+      "max_passive_purchases": 2
+    },
+    "endgame_acceleration": {
+      "enabled": true,
+      "start_seconds": 300.0,
+      "damage_bonus_per_minute": 0.35,
+      "move_speed_bonus_per_minute": 0.06,
+      "max_damage_bonus": 1.2,
+      "max_move_speed_bonus": 0.3
+    },
+    "tier_underdog_damage_factor": 0.68
+  },
+  "notes": [
+    "納迦 正式生产预设：16 项建筑/升级定义、13–15 个产兵单位（以本文件定义为准），共享 15 建筑位、经济、科技链与商店规则。",
+    "地图逻辑宽 4800，中央走廊宽 1720，中线争夺中心 x=2400（生产路权半宽 800）；每方 15 个建筑位，主堡 10,000 HP，开局 10 秒保护。",
+    "菜单默认开启科技限制（可切关，科技关开局科技 3 级直接建造）：科技开启后双方从 0 级逐级研究四级科技链（50/0 → 70/20 → 110/45 → 230/105 金/木，施工 6/14/20/32 秒，合计 460 金/170 木/72 秒）。",
+    "单位互伤全局武器倍率 0.6 叠加档位倍率 0.75/0.95/1.15/1.30（净武器 0.45/0.57/0.69/0.78），低打高主武器额外乘 0.68^档差，对主堡武器倍率 0.25/0.45/0.85/1.20；单位移速按兵种定位分层在 190–405。",
+    "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
+  ],
+  "tech_mode_overrides": {
+    "building_overrides": {
+      "h022": {
+        "lumber_cost": 150
+      },
+      "h05F": {
+        "lumber_cost": 180
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h022": 15,
+      "h05F": 15
+    }
+  },
+  "building_overrides": {},
+  "unit_overrides": {
+    "n003": {
+      "move_speed": 295
+    },
+    "n00I": {
+      "move_speed": 300
+    },
+    "n00K": {
+      "move_speed": 290
+    },
+    "n004": {
+      "move_speed": 305
+    },
+    "n02Y": {
+      "move_speed": 310
+    },
+    "n01P": {
+      "move_speed": 290
+    },
+    "n007": {
+      "move_speed": 250
+    },
+    "n02X": {
+      "move_speed": 245
+    },
+    "n002": {
+      "move_speed": 290
+    },
+    "n00X": {
+      "move_speed": 290
+    },
+    "n00S": {
+      "move_speed": 235
+    },
+    "n00H": {
+      "move_speed": 350
+    }
+  }
+}

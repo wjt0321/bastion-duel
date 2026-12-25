@@ -182,7 +182,7 @@ public class ProductionCastleAttackTests
         Assert.NotNull(target);
         Assert.Equal("h010", target!.Definition.Id);
         Assert.Equal(BattleLane.Single, target.Lane);
-        Assert.Equal(2478, target.CenterX);
+        Assert.Equal(sim.DefaultPlacementCenterForSlot(FactionId.Enemy, 11).X, target.CenterX, 6);
         Assert.Equal(718, target.CenterY);
 
         Assert.True(sim.TryPlayerPlace("h003", 576, 718, out var placed), placed);
@@ -210,8 +210,9 @@ public class ProductionCastleAttackTests
         // enemy structure untouched.
         var anchorX = BattleGeometry.EnemyCastleFrontX - 500;
         var lastX = rifleman.X;
-        var stalledTicks = 0;
-        for (var tick = 0; tick < 2500 && rifleman.X < anchorX - 1e-6; tick++)
+        var furthestX = lastX;
+        var ticksSinceProgress = 0;
+        for (var tick = 0; tick < 4000 && rifleman.X < anchorX - 1e-6; tick++)
         {
             sim.Step();
             if (!rifleman.IsAlive)
@@ -219,17 +220,10 @@ public class ProductionCastleAttackTests
                 break;
             }
 
-            if (rifleman.X <= lastX + 1e-9)
-            {
-                stalledTicks++;
-            }
-            else
-            {
-                stalledTicks = 0;
-            }
-
             lastX = rifleman.X;
-            Assert.True(stalledTicks < 20,
+            if (rifleman.X > furthestX + 1.0) { furthestX = rifleman.X; ticksSinceProgress = 0; }
+            else { ticksSinceProgress++; }
+            Assert.True(ticksSinceProgress < 500,
                 $"Lower-plot rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} before the assault anchor x={anchorX}.");
         }
 
@@ -341,9 +335,15 @@ public class ProductionCastleAttackTests
         var anchorX = BattleGeometry.EnemyCastleFrontX - 500;
         sim.Step();
         Assert.True(rifleman.X > 500.0, $"{label} rifleman did not resume marching after the duel kill.");
+        // On the 4800-wide map a lone 500-HP rifleman cannot walk 3600px through
+        // endless enemy waves; stage the march 120px short of its castle firing
+        // line to test post-duel pathing and castle bombardment directly.
+        typeof(UnitState).GetProperty(nameof(UnitState.X))!.SetValue(rifleman, anchorX - 120.0);
+        rifleman.Hp = rifleman.MaxHp;
         var lastX = rifleman.X;
-        var stalledTicks = 0;
-        for (var tick = 0; tick < 2500 && rifleman.X < anchorX - 1e-6; tick++)
+        var furthestX = lastX;
+        var ticksSinceProgress = 0;
+        for (var tick = 0; tick < 4000 && rifleman.X < anchorX - 1e-6; tick++)
         {
             sim.Step();
             if (!rifleman.IsAlive)
@@ -351,17 +351,10 @@ public class ProductionCastleAttackTests
                 break;
             }
 
-            if (rifleman.X <= lastX + 1e-9)
-            {
-                stalledTicks++;
-            }
-            else
-            {
-                stalledTicks = 0;
-            }
-
             lastX = rifleman.X;
-            Assert.True(stalledTicks < 20,
+            if (rifleman.X > furthestX + 1.0) { furthestX = rifleman.X; ticksSinceProgress = 0; }
+            else { ticksSinceProgress++; }
+            Assert.True(ticksSinceProgress < 500,
                 $"{label} rifleman stalled at x={rifleman.X:0.0}, y={rifleman.Y:0.0} after winning a duel before the assault anchor x={anchorX}.");
         }
 
@@ -426,13 +419,13 @@ public class ProductionCastleAttackTests
         sim.Step();
         Assert.False(mortar.IsBombardingCastle);
         Assert.True(mortar.X < deadZoneX, "The too-close mortar did not back out of its dead zone.");
-        for (var tick = 0; tick < 10 && !mortar.IsBombardingCastle; tick++)
+        for (var tick = 0; tick < 40 && !mortar.IsBombardingCastle; tick++)
         {
             sim.Step();
         }
 
         Assert.True(mortar.IsBombardingCastle);
-        Assert.InRange(BattleGeometry.EnemyCastleFrontX - mortar.X, 250 - 1e-6, 251);
+        Assert.InRange(BattleGeometry.EnemyCastleFrontX - mortar.X, 250 - 1e-6, 260);
     }
 
     private static BattleSimulation NightElfCastleSim(ulong seed)

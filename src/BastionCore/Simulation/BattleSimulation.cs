@@ -33,12 +33,13 @@ public enum PlacementPlot
 
 /// <summary>
 /// Shared 2D arena coordinates for the slice simulation and its view.
-/// The 2880-wide logical arena is mapped horizontally into the 1920-wide
-/// viewport, giving one long central march instead of two short lanes.
+/// The 4800-wide logical arena is mapped horizontally into the 1920-wide
+/// viewport (+1920 world units vs the old 2880-wide arena, one extra 1920-wide
+/// logical screen of march depth), giving one long central front.
 /// </summary>
 public static class BattleGeometry
 {
-    public const double ArenaWidth = 2880;
+    public const double ArenaWidth = 4800;
     public const double ArenaHeight = 1080;
     /// <summary>Painted playfield top/bottom (below top HUD, above bottom panel).</summary>
     public const double ArenaPlayfieldTop = 100;
@@ -160,6 +161,10 @@ public sealed class FactionState
     internal bool GrantPassiveItem(string itemId) => _passiveItemIds.Add(itemId);
     internal void RevokePassiveItem(string itemId) => _passiveItemIds.Remove(itemId);
     public int BountyGoldEarned { get; internal set; }
+    /// <summary>Total item-shop purchases/consumables successfully used by this faction.</summary>
+    public int ShopPurchaseCount { get; internal set; }
+    /// <summary>Total gold spent on item-shop purchases by this faction.</summary>
+    public int ShopItemGoldSpent { get; internal set; }
     public int FoodCap { get; internal set; }
     public int TechLevel { get; internal set; }
     public long MechOverclockExpiresAtTick { get; internal set; }
@@ -275,7 +280,7 @@ public sealed class UnitState
     }
 
     public long InstanceId { get; }
-    public FactionId Owner { get; }
+    public FactionId Owner { get; internal set; }
     public UnitDefinition Definition { get; }
     public BattleLane Lane { get; }
     public double X { get; internal set; }
@@ -294,8 +299,8 @@ public sealed class UnitState
     internal double SlowMoveSpeedFactor { get; set; } = 1.0;
     internal double SlowAttackSpeedFactor { get; set; } = 1.0;
     internal int[]? AntiAirRocketCooldownTicks { get; set; }
-    internal double TuningMaxHpScale { get; } = 1.0;
-    internal double TuningWeaponDamageScale { get; } = 1.0;
+    internal double TuningMaxHpScale { get; set; } = 1.0;
+    internal double TuningWeaponDamageScale { get; set; } = 1.0;
     public double MaxHp => Definition.MaxHp * TuningMaxHpScale + BlessingHpBonus + MechBonusHp;
     internal long InnerFireReadyAt { get; set; }
     internal long ResurrectionReadyAt { get; set; }
@@ -349,6 +354,14 @@ public sealed class UnitState
     /// <summary>Elf production casts with their own cooldowns.</summary>
     internal long HealingWaveReadyAtTick { get; set; }
     internal long SunStrikeReadyAtTick { get; set; }
+    /// <summary>Naga queen purge/summon independent cooldowns and ANms shield state.</summary>
+    internal long PurgeCastReadyAtTick { get; set; }
+    internal long SummonReadyAtTick { get; set; }
+    internal bool ManaShieldActive { get; set; }
+    internal long ManaShieldReadyAtTick { get; set; }
+    internal long CarapaceOrbReadyAtTick { get; set; }
+    /// <summary>Timed-life summon expiry tick (0 = no expiry; n00W lobster).</summary>
+    internal long ExpiresAtTick { get; set; }
     public double MaxMana => Definition.ManaMax;
     public int AttackCooldownTicksRemaining { get; internal set; }
     public int SpawnProtectionTicksRemaining { get; internal set; }
@@ -451,6 +464,7 @@ public sealed partial class BattleSimulation
     private readonly UnitArmorAuraBoard _armorAuras = new();
     private readonly List<AttackFxEvent> _attackFx = new();
     private readonly List<StepDamageEvent> _stepDamageEvents = new();
+    private readonly Dictionary<string, int> _unitTechTiers = new(StringComparer.Ordinal);
     private AiEconomyPhase _aiPhase = AiEconomyPhase.Opening;
     private long _nextAttackFxId;
     private long _nextUnitInstanceId;
@@ -515,6 +529,22 @@ public sealed partial class BattleSimulation
         {
             Enemy.FoodCap = enemyProduction.StartingFoodCap;
             Enemy.TechLevel = enemyProduction.StartingTechLevel;
+        }
+
+        foreach (var slice in new[] { _playerSlice, _enemySlice })
+        {
+            foreach (var buildingId in slice.Buildings)
+            {
+                var buildingDef = _data.GetBuilding(buildingId);
+                if (buildingDef.SpawnUnitId is not { Length: > 0 } unitId)
+                {
+                    continue;
+                }
+
+                _unitTechTiers[unitId] = _unitTechTiers.TryGetValue(unitId, out var prev)
+                    ? Math.Max(prev, buildingDef.RequiredTechLevel)
+                    : buildingDef.RequiredTechLevel;
+            }
         }
 
         if (enableTechMode)
@@ -1520,8 +1550,18 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        definition = ChaosSpawnDefinitionOverride(building, definition);
         var spawnedUnit = SpawnUnitInstance(faction, definition, lane);
         ApplyMechanicalSpawnBuffs(spawnedUnit, building);
+        if (production?.NagaRules is { } nagaSpawnRules &&
+            nagaSpawnRules.FishDoubleSpawnUnitIds.Contains(definition.Id, StringComparer.Ordinal) &&
+            (cap <= 0 || GetAliveUnitCount(faction.Id) < cap))
+        {
+            // Murloc A07J / script Ic-Rc double spawn (n003/n00I/n00K each train 2).
+            var extraMurloc = SpawnUnitInstance(faction, definition, lane, spawnedUnit);
+            ApplyMechanicalSpawnBuffs(extraMurloc, building);
+        }
+
         if (production is not null && !definition.AbilityIds.Contains("A07H"))
         {
             var completedTemples = faction.Slots.Count(
@@ -1571,6 +1611,35 @@ public sealed partial class BattleSimulation
         return unit;
     }
 
+    /// <summary>
+    /// Spawn a summoned unit at an explicit arena position (ring offsets, corpse
+    /// positions). Callers outside UpdateUnits' per-unit loop only.
+    /// </summary>
+    private UnitState SpawnSummonedUnitAt(
+        FactionId owner,
+        UnitDefinition definition,
+        double x,
+        double y,
+        double? lifetimeSeconds = null,
+        bool grantSpawnProtection = false)
+    {
+        var lane = BattleGeometry.LaneForY(y);
+        var unit = SpawnUnitInstance(GetFaction(owner), definition, lane);
+        unit.X = Math.Clamp(x, BattleGeometry.PlayerCastleFrontX + 1.0, BattleGeometry.EnemyCastleFrontX - 1.0);
+        unit.Y = y;
+        if (!grantSpawnProtection)
+        {
+            unit.SpawnProtectionTicksRemaining = 0;
+        }
+
+        if (lifetimeSeconds is double life && life > 0)
+        {
+            unit.ExpiresAtTick = Tick + ToTicks(life);
+        }
+
+        return unit;
+    }
+
     private void RecomputeAuras()
     {
         _armorAuras.Recompute(_units);
@@ -1593,8 +1662,10 @@ public sealed partial class BattleSimulation
             : 0.0;
         return ArmorFormula.DamageFactor(
             target.Definition.Armor + _armorAuras.GetBonusArmor(target.InstanceId) +
-            ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus -
-            voodooShred - faerieFire - bloodMoon);
+            ProductionArmorBonus(target) + target.MechArmorBonus + target.ShieldArmorBonus +
+            (target.Definition.ProductionAbilities.Carapace?.ArmorBonus ?? 0.0) -
+            voodooShred - faerieFire - bloodMoon -
+            ChaosEnemyArmorShred(target) - UndeadEnemyArmorShred(target) - FallenEnemyArmorShred(target));
     }
 
     /// <summary>
@@ -1637,6 +1708,7 @@ public sealed partial class BattleSimulation
             {
                 var regen = unit.Definition.HpRegen + ProductionHpRegenBonus(unit) +
                             MechanicalUnitRegenBonus(unit) +
+                            NagaCoralUnitRegenBonus(unit) +
                             (unit.Definition.Abilities.HealingAura?.HpPerSecond ?? 0.0);
                 unit.Hp = Math.Min(unit.MaxHp, unit.Hp + regen * dt);
             }
@@ -2069,7 +2141,7 @@ public sealed partial class BattleSimulation
             ? 1.0 + rage.MoveSpeedBonus
             : 1.0;
         return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * venom * stealth * berserk *
-               SimConstants.SecondsPerTick;
+               EndgameMoveSpeedFactor * SimConstants.SecondsPerTick;
     }
 
     private void MoveUnit(UnitState unit, double? stopAtCastleDistance = null)
@@ -2143,6 +2215,11 @@ public sealed partial class BattleSimulation
 
         var targetAbilities = target.Definition.Abilities;
 
+        if (ChaosAttackMisses(attacker, target))
+        {
+            return;
+        }
+
         // 1. Evasion (AEev) only avoids weapon attacks; a miss consumes no damage dice.
         foreach (var evasion in targetAbilities.Evasions)
         {
@@ -2153,7 +2230,8 @@ public sealed partial class BattleSimulation
             }
         }
 
-        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * UnitWeaponDamageScale(attacker);
+        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * UnitWeaponDamageScale(attacker, target) *
+                        ChaosWeaponDamageFactor(attacker) * FallenWeaponDamageFactor(attacker);
         var defense = targetAbilities.Defense;
 
         // 2. Adef reflects ranged pierce back as the base attack hit. Reflected
@@ -2211,9 +2289,13 @@ public sealed partial class BattleSimulation
         ApplyElfLifesteal(attacker, target, hpBeforeHit - target.Hp);
         ApplyProductionCleave(attacker, target, attack, rawDamage);
 
-        if (bashBonus > 0 && target.IsAlive)
+        if ((bashBonus > 0 || bashDurationSeconds > 0) && bashAbilityId is not null && target.IsAlive)
         {
-            DamageUnit(target, ApplyWeaponFlatDamageRule(target, bashBonus * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor), attacker);
+            if (bashBonus > 0)
+            {
+                DamageUnit(target, ApplyWeaponFlatDamageRule(target, bashBonus * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor), attacker);
+            }
+
             if (target.IsAlive && bashDurationSeconds > 0)
             {
                 _statuses.ApplyStun(
@@ -2236,6 +2318,10 @@ public sealed partial class BattleSimulation
         // pulverize resolve after the weapon hit and before AIsb/splash.
         ApplyManaBurnOnHit(attacker, target);
         ApplyPoisonOnHit(attacker, target);
+        var threeRaceHpLost = Math.Max(0.0, hpBeforeHit - target.Hp);
+        ApplyChaosOnHit(attacker, target, attack, threeRaceHpLost);
+        ApplyUndeadOnHit(attacker, target, attack, threeRaceHpLost);
+        ApplyFallenOnHit(attacker, target, attack, threeRaceHpLost);
         ApplyAreaProcs(attacker, target);
         ApplyMechanicalOnHit(attacker, target, attack);
         ApplyNorthOnHit(attacker, target, attack);
@@ -2331,7 +2417,13 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (_slice.IsProduction && spell.TriggeredCode is "ANbf" or "ANfl")
+            if (spell.TriggeredCode == "ACtb")
+            {
+                ApplyNagaCarapaceOrb(attacker, primaryTarget, spell);
+                continue;
+            }
+
+            if (_slice.IsProduction && spell.TriggeredCode is "ANbf" or "ANfl" or "AUcs")
             {
                 ApplyDirectionalSpell(attacker, primaryTarget, spell);
                 continue;
@@ -2484,9 +2576,12 @@ public sealed partial class BattleSimulation
         DamageUnit(target, damage, attacker.Owner, attacker);
 
     private void DamageUnit(UnitState target, double damage, FactionId attackerOwner) =>
-        DamageUnit(target, damage, attackerOwner, killer: null);
+        DamageUnitCore(target, damage, attackerOwner, killer: null, grantBounty: true);
 
-    private void DamageUnit(UnitState target, double damage, FactionId attackerOwner, UnitState? killer)
+    private void DamageUnit(UnitState target, double damage, FactionId attackerOwner, UnitState? killer) =>
+        DamageUnitCore(target, damage, attackerOwner, killer, grantBounty: true);
+
+    private void DamageUnitCore(UnitState target, double damage, FactionId attackerOwner, UnitState? killer = null, bool grantBounty = true)
     {
         if (!target.IsAlive || damage <= 0 || target.SpawnProtectionTicksRemaining > 0)
         {
@@ -2513,6 +2608,22 @@ public sealed partial class BattleSimulation
             damage *= 1.0 + berserkRule.DamageTakenBonus;
         }
 
+        // Naga AUts carapace: single damage-taken multiplier at the choke point.
+        if (target.Definition.ProductionAbilities.Carapace is { } carapaceRule)
+        {
+            damage *= carapaceRule.DamageTakenFactor;
+        }
+
+        // Naga ANms mana shield: active shield absorbs damage using mana first.
+        if (target.ManaShieldActive)
+        {
+            AbsorbWithNagaManaShield(target, ref damage);
+            if (damage <= 1e-9)
+            {
+                return;
+            }
+        }
+
         var effectiveDamage = Math.Min(damage, target.Hp);
         target.Hp -= damage;
         if (effectiveDamage > 0)
@@ -2537,11 +2648,19 @@ public sealed partial class BattleSimulation
         target.IsAlive = false;
         RecordFallenHuman(target);
         OnElfUnitDeath(target);
+        OnNagaUnitDeath(target);
+        OnChaosUnitDeath(target, killer);
+        OnUndeadUnitDeath(target, killer);
+        OnFallenUnitDeath(target, killer);
         var attackerFaction = GetFaction(attackerOwner);
         var victimFaction = GetFaction(target.Owner);
         attackerFaction.Kills++;
-        attackerFaction.BountyGoldEarned += target.Definition.BountyGold;
-        attackerFaction.Gold += target.Definition.BountyGold;
+        if (grantBounty)
+        {
+            attackerFaction.BountyGoldEarned += target.Definition.BountyGold;
+            attackerFaction.Gold += target.Definition.BountyGold;
+        }
+
         victimFaction.UnitsLost++;
         OnUnitKilled(killer, target);
         ApplyDeathAreaDamage(target);
@@ -2550,7 +2669,9 @@ public sealed partial class BattleSimulation
     private void ApplyAttackToCastle(UnitState attacker, FactionState defender, AttackProfile attack)
     {
         // ANde pulverize (n02B A08R): weapon damage against structures is scaled.
-        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * NorthStructureDamageFactor(attacker);
+        var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * NorthStructureDamageFactor(attacker) *
+                        ChaosWeaponDamageFactor(attacker) * FallenWeaponDamageFactor(attacker) *
+                        TierCastleDamageScale(attacker) * EndgameDamageFactor;
         var castle = SliceOf(defender.Id).Castle;
         var multiplier = _data.GetDamageMultiplier(attack.Type, castle.ArmorType);
         var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(castle.Armor);
@@ -2579,11 +2700,59 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>
-    /// Scales unit weapon damage without touching castle or spell damage.
+    /// Scales unit weapon damage against units (plus tier-based castle scaling
+    /// is applied separately in ApplyAttackToCastle). Spell damage is unaffected.
     /// </summary>
-    private double UnitWeaponDamageScale(UnitState attacker) =>
+    private double UnitWeaponDamageScale(UnitState attacker, UnitState? target = null) =>
         (SliceOf(attacker.Owner).ProductionRules?.UnitWeaponDamageMultiplier ?? 1.0) *
-        attacker.TuningWeaponDamageScale;
+        attacker.TuningWeaponDamageScale * TierWeaponDamageScale(attacker) * TierUnderdogScale(attacker, target) * EndgameDamageFactor;
+
+    private double TierUnderdogScale(UnitState attacker, UnitState? target)
+    {
+        if (target is null) return 1.0;
+        var factor = SliceOf(attacker.Owner).ProductionRules?.TierUnderdogDamageFactor ?? 1.0;
+        if (factor >= 1.0) return 1.0;
+        var gap = TechTierOf(target) - TechTierOf(attacker);
+        return gap <= 0 ? 1.0 : Math.Pow(factor, gap);
+    }
+
+    private int TechTierOf(UnitState unit) =>
+        _unitTechTiers.TryGetValue(unit.Definition.Id, out var tier)
+            ? tier
+            : unit.Definition.IsLegendary ? 3 : 0;
+
+    private double TierWeaponDamageScale(UnitState attacker)
+    {
+        var tiers = SliceOf(attacker.Owner).ProductionRules?.TierWeaponDamageMultipliers;
+        return tiers is not null && tiers.TryGetValue(TechTierOf(attacker), out var scale) ? scale : 1.0;
+    }
+
+    private double TierCastleDamageScale(UnitState attacker)
+    {
+        var tiers = SliceOf(attacker.Owner).ProductionRules?.TierCastleDamageMultipliers;
+        return tiers is not null && tiers.TryGetValue(TechTierOf(attacker), out var scale) ? scale : 1.0;
+    }
+
+    public bool IsEndgameAccelerationActive =>
+        SliceOf(FactionId.Player).ProductionRules?.EndgameAcceleration is { Enabled: true } endgame &&
+        ElapsedSeconds >= endgame.StartSeconds;
+
+    public double EndgameDamageFactor => EndgameAccelerationFactor(isMoveSpeed: false);
+    public double EndgameMoveSpeedFactor => EndgameAccelerationFactor(isMoveSpeed: true);
+
+    private double EndgameAccelerationFactor(bool isMoveSpeed)
+    {
+        var rule = SliceOf(FactionId.Player).ProductionRules?.EndgameAcceleration;
+        if (rule is null || !rule.Enabled || ElapsedSeconds <= rule.StartSeconds)
+        {
+            return 1.0;
+        }
+
+        var minutes = (ElapsedSeconds - rule.StartSeconds) / 60.0;
+        return isMoveSpeed
+            ? 1.0 + Math.Min(rule.MaxMoveSpeedBonus, rule.MoveSpeedBonusPerMinute * minutes)
+            : 1.0 + Math.Min(rule.MaxDamageBonus, rule.DamageBonusPerMinute * minutes);
+    }
 
     private double RollDamage(AttackProfile attack)
     {
@@ -2613,13 +2782,12 @@ public sealed partial class BattleSimulation
 
         if (_slice.IsProduction)
         {
+            RunAiShop();
             if (IsTechModeEnabled && TechOpeningComplete && TechResearchRosterReady &&
-                Enemy.TechStructure is not { IsBusy: true } &&
-                TryAdvanceTechnology(Enemy, out _))
+                Enemy.TechStructure is not { IsBusy: true })
             {
-                return;
+                TryAdvanceTechnology(Enemy, out _);
             }
-
             RunProductionAi();
             return;
         }
@@ -3138,6 +3306,9 @@ public sealed partial class BattleSimulation
         return true;
     }
 
+    internal (double X, double Y) DefaultPlacementCenterForSlot(FactionId faction, int targetSlot) =>
+        DefaultPlacementCenter(faction == FactionId.Player ? Player : Enemy, targetSlot);
+
     private (double X, double Y) DefaultPlacementCenter(FactionState faction, int targetSlot)
     {
         if (_slice.IsProduction)
@@ -3147,7 +3318,8 @@ public sealed partial class BattleSimulation
             var local = targetSlot < 9 ? targetSlot : targetSlot - 9;
             var column = local % 3;
             var row = local / 3;
-            var x = productionZone.X + productionZone.Width * 0.5 + (column - 1) * 220;
+            var columnSpacing = productionZone.Width * (220.0 / 716.0);
+            var x = productionZone.X + productionZone.Width * 0.5 + (column - 1) * columnSpacing;
             var y = plot == PlacementPlot.Upper
                 ? productionZone.Y + productionZone.Height * 0.5 + (row - 1) * 92
                 : productionZone.Y + productionZone.Height * 0.5 + (row == 0 ? -46 : 46);

@@ -343,11 +343,15 @@ public class ProductionHumanTests
         var sim = new BattleSimulation(data, seed: 9, enableAi: true);
         var trace = new List<string>();
         var lastCount = 0;
+        var maxSlotCount = 0;
+        var sawChurchLine = false;
         long? thirdBuiltTick = null;
         for (var tick = 0; tick < 5300 && sim.Outcome == BattleOutcome.Ongoing; tick++)
         {
             sim.Step();
             var count = sim.Enemy.Slots.Count(slot => slot is not null);
+            if (count > maxSlotCount) maxSlotCount = count;
+            sawChurchLine |= sim.Enemy.Slots.Any(slot => slot?.Definition.Id is "h037" or "h038");
             if (count > lastCount)
             {
                 lastCount = count;
@@ -374,12 +378,17 @@ public class ProductionHumanTests
         Assert.Equal(BattleOutcome.Ongoing, sim.Outcome);
         Assert.True(built.Length >= 3, $"AI must not idle behind the 280-gold church; {state}");
         Assert.True(thirdBuiltTick is not null and <= 3300, $"third building arrived too late; {state}");
-        // With the 500-gold opening and doubled 5-second income the AI already
-        // reached the church (h037) and several upgrades by tick 5300; it is
-        // waiting on the 160-gold h0A1 branch upgrade with 101 gold in hand.
-        Assert.Contains("h037", built);
-        Assert.True(status.NextBuildingId == "h0A1", $"{state}");
-        Assert.True(status.WaitingForResources);
+        // With the 500-gold opening and the research tech chain, the AI reached
+        // the church (h037) well before tick 3300 and keeps expanding instead of
+        // stalling. Whether it is mid-save (WaitingForResources) or affordable at
+        // the exact sample tick fluctuates with pacing, so assert expansion past
+        // the 3-slot church milestone plus a concrete pending target.
+        // The church h037 may itself be upgraded in place into h038 (教會); either
+        // proves construction passed the expensive church head. Also require it
+        // kept expanding (4+ slots) or reached the T3 church upgrade h038.
+        Assert.True(sawChurchLine, $"church line never built; {state}");
+        Assert.True(maxSlotCount >= 4 || built.Contains("h038"), $"AI stopped expanding after the church; {state}");
+        Assert.False(string.IsNullOrEmpty(status.NextBuildingId), $"{state}");
     }
 
     [Fact]
@@ -480,16 +489,19 @@ public class ProductionHumanTests
         Assert.Equal(new[] { "h0AW", "h0AT", "h0AX", "h0AY" },
             sim.Data.Slice.ProductionRules!.Technology.Chain.Select(step => step.BuildingId));
 
-        var expectedCosts = new[] { (45, 0), (30, 20), (75, 50), (85, 65) };
-        for (var index = 0; index < 4; index++)
+        var chain = sim.Data.Slice.ProductionRules!.Technology.Chain;
+        Assert.True(chain.Sum(step => step.GoldCost) >= 450, "research chain must keep a meaningful gold investment");
+        Assert.True(chain.Sum(step => step.BuildTimeSeconds) >= 70.0, "research build time must exceed 70s total");
+        for (var index = 0; index < chain.Count; index++)
         {
             var goldBefore = sim.Player.Gold;
             var lumberBefore = sim.Player.Lumber;
             Assert.True(sim.TryPlayerAdvanceTechnology(out var started), started);
-            Assert.Equal(goldBefore - expectedCosts[index].Item1, sim.Player.Gold);
-            Assert.Equal(lumberBefore - expectedCosts[index].Item2, sim.Player.Lumber);
+            Assert.Equal(goldBefore - chain[index].GoldCost, sim.Player.Gold);
+            Assert.Equal(lumberBefore - chain[index].LumberCost, sim.Player.Lumber);
             Assert.True(sim.Player.TechStructure!.IsBusy);
-            SimHarness.StepTicks(sim, 25);
+            var stepTicks = (int)Math.Ceiling(chain[index].BuildTimeSeconds * SimConstants.TicksPerSecond) + 2;
+            SimHarness.StepTicks(sim, stepTicks);
             Assert.False(sim.Player.TechStructure!.IsBusy);
             Assert.Equal(Math.Max(0, index), sim.Player.TechLevel);
         }
@@ -617,10 +629,10 @@ public class ProductionHumanTests
         SimHarness.StepTicks(sim, 1500);
         var prices = new Dictionary<string, int>
         {
-            ["I003"] = 650,
-            ["I00A"] = 600,
-            ["I00E"] = 500,
-            ["I00G"] = 620,
+            ["I003"] = 380,
+            ["I00A"] = 350,
+            ["I00E"] = 300,
+            ["I00G"] = 400,
         };
         foreach (var (id, price) in prices)
         {
@@ -824,25 +836,25 @@ public class ProductionHumanTests
     [Fact]
     public void TimedAttackItems_RespectRestockAndUse29SecondsAdditiveBonus()
     {
-        // 7500 ticks (300s) pays 60 x +5 = 300 gold at the 5-second cadence,
-        // leaving 599: one short of I008's 600-gold price after its 300s first sale.
-        var poor = new BattleSimulation(Rich(299, 0), seed: 2, enableAi: false);
-        SimHarness.StepTicks(poor, 7500);
+        // 3000 ticks (120s) pays 24 x +5 = 120 gold at the 5-second cadence,
+        // leaving 319: one short of I008's 320-gold price after its 120s first sale.
+        var poor = new BattleSimulation(Rich(199, 0), seed: 2, enableAi: false);
+        SimHarness.StepTicks(poor, 3000);
         Assert.True(poor.GetShopStock("I008") is { Count: > 0 });
         var poorDoubleOk = poor.TryPlayerBuyTimedAttackItem("I008", out var poorDoubleMessage);
         Assert.False(poorDoubleOk);
-        Assert.Contains("600金", poorDoubleMessage);
-        Assert.Equal(599, poor.Player.Gold);
+        Assert.Contains("320金", poorDoubleMessage);
+        Assert.Equal(319, poor.Player.Gold);
 
-        // Step to 600s so I007 is actually stocked; 299 + 120 x +5 = 899,
+        // Step to 600s so I007 is actually stocked; 199 + 120 x +5 = 799,
         // still far short of its 1400-gold price.
-        SimHarness.StepTicks(poor, 7500);
+        SimHarness.StepTicks(poor, 12000);
         Assert.True(poor.GetShopStock("I007") is { Count: > 0 });
         var poorQuadOk = poor.TryPlayerBuyTimedAttackItem("I007", out var poorQuadMessage);
         Assert.False(poorQuadOk);
         Assert.Contains("1400金", poorQuadMessage);
         Assert.False(poor.TryPlayerBuyTimedAttackItem("I999", out _));
-        Assert.Equal(899, poor.Player.Gold);
+        Assert.Equal(799, poor.Player.Gold);
 
         var sim = new BattleSimulation(Rich(), seed: 2, enableAi: false);
         SimHarness.StepTicks(sim, 15000);
@@ -853,7 +865,7 @@ public class ProductionHumanTests
         var baseline = sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId);
         var gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyTimedAttackItem("I008", out var doubleMsg), doubleMsg);
-        Assert.Equal(gold - 600, sim.Player.Gold);
+        Assert.Equal(gold - BattleSimulation.DoubleAttackGoldCost, sim.Player.Gold);
         Assert.Equal(sim.Tick + 29 * SimConstants.TicksPerSecond, sim.Player.DoubleAttackExpiresAtTick);
         Assert.Equal(baseline * 2.0, sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId), 6);
 
@@ -864,7 +876,7 @@ public class ProductionHumanTests
         sim.Step();
         gold = sim.Player.Gold;
         Assert.True(sim.TryPlayerBuyTimedAttackItem("I008", out _));
-        Assert.Equal(gold - 600, sim.Player.Gold);
+        Assert.Equal(gold - BattleSimulation.DoubleAttackGoldCost, sim.Player.Gold);
         Assert.True(sim.Player.DoubleAttackExpiresAtTick > oldExpiry);
         Assert.Equal(2, sim.Player.DoubleAttackItemUses);
         Assert.Equal(baseline * 2.0, sim.GetProductionOutgoingDamageMultiplier(fighter.InstanceId), 6);

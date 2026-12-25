@@ -19,6 +19,9 @@ public sealed partial class BattleSimulation
     private string ProductionAiFallbackRootId => _enemySlice.AiPlan?.FallbackRootId ?? "h000";
 
     private const int TechOpeningProducerTarget = 2;
+    private long _aiAuraSaveCooldownUntilTick;
+    private long _aiAuraSaveStartTick;
+    private string? _aiAuraSaveTargetId;
 
     private int ProductionAiProducerCount() =>
         Enemy.Slots.Count(slot => slot?.Definition.SpawnUnitId is not null);
@@ -139,7 +142,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (onlyAffordable && !CanAfford(Enemy, upgrade))
+            if (onlyAffordable && !CanAffordProductionAi(upgrade, respectTechReserve: true))
             {
                 continue;
             }
@@ -278,33 +281,150 @@ public sealed partial class BattleSimulation
     /// after the age-2 producer finished, and cheap first-step research let the
     /// AI build an optional tier-0 root during the research gap.
     /// </summary>
-    private bool SavingForTechnology()
+    /// <summary>
+    /// Before researching Tech2/Tech3 the AI needs a completed producer from
+    /// the previous tier. When that roster piece is missing, bank for and
+    /// build the cheapest such producer instead of spending the gold on
+    /// unrelated roots (which used to starve AI tech progression).
+    /// </summary>
+    private ProductionAiDecision? ChooseMissingTechRosterDecision(bool onlyAffordable)
     {
-        if (!IsTechModeEnabled)
+        if (!IsTechModeEnabled || !TechOpeningComplete || TechResearchRosterReady)
         {
-            return false;
-        }
-
-        if (Enemy.TechStructure is { IsBusy: true })
-        {
-            return true;
-        }
-
-        if (!TechOpeningComplete || !TechResearchRosterReady)
-        {
-            return false;
+            return null;
         }
 
         var next = GetNextTechUpgrade(Enemy);
-        return next is not null &&
-               (Enemy.Gold < next.GoldCost || Enemy.Lumber < next.LumberCost);
+        if (next is null || next.GrantsTechLevel < 2)
+        {
+            return null;
+        }
+
+        var requiredTier = next.GrantsTechLevel - 1;
+        ProductionAiDecision? best = null;
+        foreach (var buildingId in _enemySlice.Buildings)
+        {
+            var candidate = _data.GetBuilding(buildingId);
+            if (candidate.SpawnUnitId is null || candidate.PreviousBuildingId is not null ||
+                candidate.RequiredTechLevel != requiredTier || IsTechLocked(candidate) ||
+                IsTechModeBlockedBasicRoot(candidate) || FirstEmptyProductionAiSlot() is not int slot)
+            {
+                continue;
+            }
+
+            if (onlyAffordable && !CanAffordProductionAi(candidate, respectTechReserve: false))
+            {
+                continue;
+            }
+
+            var planIndex = _productionAiRemainingRoots.IndexOf(buildingId);
+            var decision = new ProductionAiDecision(
+                candidate,
+                slot,
+                IsUpgrade: false,
+                NeedsFoodPurchase: candidate.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap,
+                PlanIndex: planIndex >= 0 ? planIndex : null);
+            if (onlyAffordable)
+            {
+                return decision;
+            }
+
+            if (best is null || candidate.GoldCost < best.Definition.GoldCost)
+            {
+                best = decision;
+            }
+        }
+
+        foreach (var upgradeId in ProductionAiUpgradeOrder())
+        {
+            if (upgradeId is null)
+            {
+                continue;
+            }
+
+            var upgrade = _data.GetBuilding(upgradeId);
+            if (upgrade.RequiredTechLevel != requiredTier ||
+                upgrade.SpawnUnitId is null || IsTechLocked(upgrade) || upgrade.PreviousBuildingId is not { } sourceId)
+            {
+                continue;
+            }
+
+            var source = Enemy.Slots
+                .Select((slot, index) => (Slot: slot, Index: index))
+                .FirstOrDefault(item => item.Slot is { IsUnderConstruction: false } &&
+                                        item.Slot.Definition.Id == sourceId);
+            if (source.Slot is null || (onlyAffordable && !CanAffordProductionAi(upgrade, respectTechReserve: false)))
+            {
+                continue;
+            }
+
+            var decision = new ProductionAiDecision(
+                upgrade, source.Index, IsUpgrade: true, NeedsFoodPurchase: false);
+            if (onlyAffordable)
+            {
+                return decision;
+            }
+
+            if (best is null || upgrade.GoldCost < best.Definition.GoldCost)
+            {
+                best = decision;
+            }
+        }
+
+        return best;
+    }
+
+    private bool CanAffordProductionAi(BuildingDefinition definition, bool respectTechReserve)
+    {
+        if (!CanAfford(Enemy, definition))
+        {
+            return false;
+        }
+
+        if (respectTechReserve && IsTechModeEnabled && Enemy.TechStructure is not { IsBusy: true })
+        {
+            var next = GetNextTechUpgrade(Enemy);
+            if (next is not null && TechOpeningComplete && TechResearchRosterReady)
+            {
+                var goldReserve = (int)Math.Ceiling(next.GoldCost * 0.5);
+                if (Enemy.Gold - definition.GoldCost < goldReserve)
+                {
+                    return false;
+                }
+
+                if (definition.LumberCost > 0 && Enemy.Lumber - definition.LumberCost < next.LumberCost)
+                {
+                    return false;
+                }
+            }
+        }
+
+        // In tech mode, outdated (below-current-tech-tier) purchases hold a gold
+        // floor so income pools for shop items instead of being swept on old-tier
+        // buildings. Current-tech-tier buildings/upgrades, new tech-roster
+        // prerequisites (respectTechReserve: false), technology research and
+        // non-tech-mode construction never wait on this shop floor.
+        if (respectTechReserve && IsTechModeEnabled && definition.RequiredTechLevel < Enemy.TechLevel)
+        {
+            var shop = SliceOf(Enemy.Id).ProductionRules?.AiShop;
+            if (shop is { Enabled: true, OptionalProductionGoldFloor: > 0 } &&
+                ElapsedSeconds >= shop.MinElapsedSeconds &&
+                (!IsTechModeEnabled || Enemy.TechLevel >= 1) &&
+                Enemy.Gold - definition.GoldCost < shop.OptionalProductionGoldFloor)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private ProductionAiDecision? ChooseProductionAiAction(bool onlyAffordable = false)
     {
-        if (SavingForTechnology())
+
+        if (ChooseMissingTechRosterDecision(onlyAffordable) is { } rosterDecision)
         {
-            return null;
+            return rosterDecision;
         }
 
         if (IsTechModeEnabled && Enemy.TechLevel >= 2 && !HasCurrentTechTierProducer())
@@ -366,7 +486,7 @@ public sealed partial class BattleSimulation
                 {
                     var candidate = _data.GetBuilding(_productionAiRemainingRoots[index]);
                     var needsFood = candidate.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-                    if (needsFood || !CanAfford(Enemy, candidate) || IsTechLocked(candidate) ||
+                    if (needsFood || !CanAffordProductionAi(candidate, respectTechReserve: true) || IsTechLocked(candidate) ||
                         IsTechModeBlockedBasicRoot(candidate))
                     {
                         continue;
@@ -382,7 +502,7 @@ public sealed partial class BattleSimulation
                 if (_productionAiRemainingRoots.Count == 0)
                 {
                     var fallback = _data.GetBuilding(ProductionAiFallbackRootId);
-                    if (CanAfford(Enemy, fallback) && !IsTechLocked(fallback) &&
+                    if (CanAffordProductionAi(fallback, respectTechReserve: true) && !IsTechLocked(fallback) &&
                         !IsTechModeBlockedBasicRoot(fallback))
                     {
                         var affordable = CreateProductionAiRootDecision(fallback, null);
@@ -411,7 +531,7 @@ public sealed partial class BattleSimulation
             if (completed.Slot is not null)
             {
                 var needsFood = upgrade.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
-                if (onlyAffordable && (!CanAfford(Enemy, upgrade) || needsFood || IsTechLocked(upgrade)))
+                if (onlyAffordable && (!CanAffordProductionAi(upgrade, respectTechReserve: true) || needsFood || IsTechLocked(upgrade)))
                 {
                     continue;
                 }
@@ -517,7 +637,7 @@ public sealed partial class BattleSimulation
 
     private bool IsProductionAiDecisionReady(ProductionAiDecision decision)
     {
-        if (!CanAfford(Enemy, decision.Definition) || IsTechLocked(decision.Definition))
+        if (!CanAffordProductionAi(decision.Definition, respectTechReserve: true) || IsTechLocked(decision.Definition))
         {
             return false;
         }
@@ -547,8 +667,75 @@ public sealed partial class BattleSimulation
         return null;
     }
 
+    private bool ShouldSaveGoldForAiAura()
+    {
+        var rules = SliceOf(Enemy.Id).ProductionRules?.AiShop;
+        if (rules is not { Enabled: true } || ElapsedSeconds < rules.MinElapsedSeconds ||
+            ProductionAiProducerCount() < 3 || Tick < _aiAuraSaveCooldownUntilTick)
+        {
+            return false;
+        }
+
+        // Start only after T2 so saving never competes with the early tech
+        // opening. Tech roster and current-tier producer upgrades still run
+        // during the hold (see RunProductionAi), so research prerequisites and
+        // T3 unit supply never stall; only extra root expansion is deferred.
+        if (IsTechModeEnabled && Enemy.TechLevel < 2)
+        {
+            return false;
+        }
+
+        // Budget at most one saved permanent aura per game; later items are bought
+        // directly from surplus above PostTechGoldReserve in RunAiShop.
+        if (rules.PassivePriority.Any(itemId => Enemy.HasItemAura(itemId)))
+        {
+            return false;
+        }
+
+        string? targetId = null;
+        foreach (var itemId in rules.PassivePriority)
+        {
+            if (GetShopStock(FactionId.Enemy, itemId) is not { Count: > 0 }) continue;
+            var price = GetShopPriceFor(FactionId.Enemy, itemId);
+            if (price is null) continue;
+            targetId = itemId;
+            break;
+        }
+
+        if (targetId is null)
+        {
+            _aiAuraSaveTargetId = null;
+            return false;
+        }
+
+        if (_aiAuraSaveTargetId != targetId)
+        {
+            _aiAuraSaveTargetId = targetId;
+            _aiAuraSaveStartTick = Tick;
+        }
+
+        // Hold construction until the aura is actually bought (or the bounded
+        // save window expires), not merely until gold crosses the price on a
+        // non-shop tick, so the accumulated gold cannot be spent before the
+        // next shop evaluation.
+        if (Tick - _aiAuraSaveStartTick >= ToTicks(100.0))
+        {
+            _aiAuraSaveTargetId = null;
+            _aiAuraSaveCooldownUntilTick = Tick + ToTicks(20.0);
+            return false;
+        }
+
+        return true;
+    }
+
     private void RunProductionAi()
     {
+        if (ShouldSaveGoldForAiAura())
+        {
+            RunAuraSaveProducerUpkeep();
+            return;
+        }
+
         if (TryPurchaseWood(Enemy, out _))
         {
             return;
@@ -612,6 +799,33 @@ public sealed partial class BattleSimulation
                 // never touch this list; otherwise an upgraded h000 would
                 // look "missing" and the fallback could buy infinite legend
                 // upgrades in the remaining empty slots.
+                _productionAiRemainingRoots.RemoveAt(planIndex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// During a one-time aura save only tech-critical producers are maintained:
+    /// missing tech roster producers and current-age unit upgrades. Root spam
+    /// and non-tier luxury upgrades are deferred so the saved gold reaches the
+    /// shop, while research prerequisites and unit supply never stop.
+    /// </summary>
+    private void RunAuraSaveProducerUpkeep()
+    {
+        var decision = ChooseMissingTechRosterDecision(onlyAffordable: true) ??
+                       ChooseTechTierUpgrade(onlyAffordable: true);
+        if (decision is null || IsTechLocked(decision.Definition))
+        {
+            return;
+        }
+
+        if (decision.PreferredSlot is int slot)
+        {
+            if (TryStartBuilding(Enemy, decision.Definition, out _, preferredSlot: slot, strictSlot: decision.IsUpgrade) &&
+                !decision.IsUpgrade &&
+                decision.PlanIndex is int planIndex &&
+                planIndex >= 0 && planIndex < _productionAiRemainingRoots.Count)
+            {
                 _productionAiRemainingRoots.RemoveAt(planIndex);
             }
         }

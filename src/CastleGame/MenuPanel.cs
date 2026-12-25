@@ -29,10 +29,10 @@ public partial class MenuPanel : Control
     public Button SettingsButton { get; private set; } = null!;
     public Button QuitButton { get; private set; } = null!;
     public Button TechModeButton { get; private set; } = null!;
-    public bool TechModeEnabled { get; private set; }
+    public bool TechModeEnabled { get; private set; } = true;
     public Button NuclearModeButton { get; private set; } = null!;
     public bool NuclearModeEnabled { get; private set; }
-    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方", "精靈" };
+    public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方", "精靈", "納迦", "混亂", "不死", "墮落" };
     public string PlayerRace { get; private set; } = "人類";
     public string EnemyRace { get; private set; } = "人類";
     public Button PlayerRaceButton { get; private set; } = null!;
@@ -122,7 +122,7 @@ public partial class MenuPanel : Control
         content.AddChild(UiKit.CreateLabel(
             "Title", "BASTION DUEL", 64, UiPalette.BrightText, center: true));
         content.AddChild(UiKit.CreateLabel(
-            "Subtitle", "堡垒对决 · 人族 / 夜精靈 / 機械 / 獸人 / 北方 / 精靈 六族对战", 25, UiPalette.SoftText, center: true));
+            "Subtitle", "堡垒对决 · 人類 / 夜精靈 / 機械 / 獸人 / 北方 / 精靈 / 納迦 / 混亂 / 不死 / 墮落 十族对战", 25, UiPalette.SoftText, center: true));
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -214,7 +214,7 @@ public partial class MenuPanel : Control
         content.AddChild(_controlsHint);
         content.AddChild(UiKit.CreateLabel(
             "ScopeHint",
-            $"六族：人族 17 项 / 夜精靈 13 项 / 機械 17 项 / 獸人 13 项 / 北方 19 项 / 精靈 16 项建筑升级（13/13/13/13/15/13 条产兵线）· 各 13 或 15 兵种 · 菜单可选我方/敌方种族 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
+            $"十族：人族 17 / 夜精靈 13 / 機械 17 / 獸人 13 / 北方 19 / 精靈 16 / 納迦 16 / 混亂 16 / 不死 16 / 墮落 16 项建筑升级 · 15格自由布防 · {OpeningGold}金{OpeningLumber}木起手 · 可选科技/核战模式",
             14,
             UiPalette.DimText,
             wrap: true,
@@ -404,7 +404,14 @@ public partial class MenuPanel : Control
         var count = _openRaceDropdown.OptionButtons.Count;
         var width = Mathf.Max(trigger.Size.X, 292f);
         var height = padding * 2f + count * optionHeight + Mathf.Max(0, count - 1) * separation;
-        _raceDropdownPanel.Position = new Vector2(origin.X, origin.Y + trigger.Size.Y + 4f);
+        var pos = new Vector2(origin.X, origin.Y + trigger.Size.Y + 4f);
+        var layerHeight = _raceDropdownLayer.Size.Y;
+        if (layerHeight > 0 && pos.Y + height > layerHeight - 8f)
+        {
+            pos.Y = Mathf.Max(8f, origin.Y - height - 4f);
+        }
+
+        _raceDropdownPanel.Position = pos;
         _raceDropdownPanel.Size = new Vector2(width, height);
     }
 
@@ -505,6 +512,14 @@ public partial class MenuPanel : Control
         RefreshModeCells();
     }
 
+    public void SetTechModeEnabled(bool enabled)
+    {
+        if (TechModeEnabled != enabled)
+        {
+            ToggleTechMode();
+        }
+    }
+
     private void ToggleNuclearMode()
     {
         NuclearModeEnabled = !NuclearModeEnabled;
@@ -519,6 +534,10 @@ public partial class MenuPanel : Control
         "獸人" => "race_orc",
         "北方" => "race_north",
         "精靈" => "race_elf",
+        "納迦" => "race_naga",
+        "混亂" => "race_chaos",
+        "不死" => "race_undead",
+        "墮落" => "race_fallen",
         _ => "race_human",
     };
 
@@ -531,6 +550,10 @@ public partial class MenuPanel : Control
         "獸人" => "13 项 / 13 兵种",
         "北方" => "19 项 / 15 兵种",
         "精靈" => "16 项 / 13 兵种",
+        "納迦" => "16 项 / 12 兵种",
+        "混亂" => "16 项 / 13 兵种 · 3 座功能建筑",
+        "不死" => "16 项 / 13 兵种 · 3 条三级链",
+        "墮落" => "16 项 / 13 兵种 · 3 座功能建筑",
         _ => "17 项 / 13 兵种",
     };
 
@@ -539,6 +562,10 @@ public partial class MenuPanel : Control
         "機械" => "17 项 / 13 兵种 · 4 功能建筑",
         "北方" => "19 项 / 15 兵种 · 7 条产兵线",
         "精靈" => "16 项 / 13 兵种 · 3 座功能建筑",
+        "納迦" => "16 项 / 12 兵种 · 4 座功能建筑",
+        "混亂" => "16 项 / 13 兵种 · 诱捕/俘虏/寄生",
+        "不死" => "16 项 / 13 兵种 · 骷髅海/吸血转化",
+        "墮落" => "16 项 / 13 兵种 · 地刺/触手监狱",
         _ => RaceSummary(race),
     };
 
@@ -612,7 +639,7 @@ public partial class MenuPanel : Control
                 {
                     new HudSection("目标", "摧毁敌方主堡即获胜；我方主堡被摧毁则战败。"),
                     new HudSection("操作", $"点击或按 {PlayerHotkeyHint()} 选择建筑，再在己方发光建造区左键落点；悬停底部格子可查看造价、收入、兵种属性、技能与不可下单原因。"),
-                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品）；獸人 13 项建筑/升级（13 产兵线）；北方 19 项建筑/升级（15 产兵线 · 7 条产兵根 + 4 座功能建筑：冷冻蘑菇、冰霜发射器线、零度冻结发射器）；精靈 16 项建筑/升级（13 产兵线 · 7 条产兵根 + 3 座功能建筑：正义的金色神殿、魔法之城、光之塔），六族各 13 或 15 种产兵，均开放科技/核战/通用商店。"),
+                    new HudSection("种族", "人族 17 项建筑/升级（含财宝箱）；夜精靈 13 项建筑/升级；機械 17 项建筑/升级（13 产兵线 + 4 座功能建筑 + 2 项专属商店商品）；獸人 13 项建筑/升级（13 产兵线）；北方 19 项建筑/升级（15 产兵线 · 7 条产兵根 + 4 座功能建筑：冷冻蘑菇、冰霜发射器线、零度冻结发射器）；精靈 16 项建筑/升级（13 产兵线 · 7 条产兵根 + 3 座功能建筑：正义的金色神殿、魔法之城、光之塔）；納迦 16 项建筑/升级（12 产兵线 · 6 条产兵根 + 4 座功能建筑：珊瑚雕像、古代金字塔、潮汐卫士、塞壬神谕）。前六族各 13 或 15 种产兵、納迦 12 种产兵，均开放科技/核战/通用商店。"),
                 },
                 "点击开始；对局内悬停底部格子可随时查看详细数据。",
                 470f,
@@ -645,8 +672,8 @@ public partial class MenuPanel : Control
                 },
                 new[]
                 {
-                    new HudSection("关闭（默认）", "全兵种免研究：开局即拥有科技 1–3 级，本族所有建筑/升级都能直接建造，没有科技门槛。"),
-                    new HudSection("开启", "高级兵需研究：双方从 0 级开始；对局中按 T 或点底栏“科技研究”，依次研究 科技帐篷 → 科技小屋 → 科技馆 → 科技馆，获得科技 1–3 级后才能建造/升级有科技要求的建筑。"),
+                    new HudSection("关闭（可切回）", "全兵种免研究：开局即拥有科技 1–3 级，本族所有建筑/升级都能直接建造，没有科技门槛。"),
+                    new HudSection("开启（默认）", "高级兵需研究：双方从 0 级开始；对局中按 T 或点底栏“科技研究”，依次研究 科技帐篷 → 科技小屋 → 科技馆 → 科技馆，获得科技 1–3 级后才能建造/升级有科技要求的建筑。研究链耗时与造价已拉长，给攀高级兵和买道具留出窗口。"),
                 },
                 "点击切换开关；详细说明随状态更新。",
                 460f,
@@ -689,7 +716,7 @@ public partial class MenuPanel : Control
                 },
                 new[]
                 {
-                    new HudSection("之后会放什么", "六族建筑/升级、13/15 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
+                    new HudSection("之后会放什么", "十族建筑/升级、12–15 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
                     new HudSection("现在怎么看", "底部建筑格鼠标悬停会显示造价、升级线、单位属性与技能；玩法说明已精简为速查卡片。"),
                 },
                 "点击进入占位页查看分类，Esc 或返回按钮回到主菜单。",
@@ -779,16 +806,11 @@ public partial class MenuPanel : Control
             },
             new[]
             {
-                new HudSection("人族", "17 项建筑/升级、13 种产兵与 4 座功能建筑；商店含财宝箱。"),
-                new HudSection("夜精靈", "13 项建筑/升级、13 种产兵；隐身背刺、根须缠绕、毒素减速、多重射击、弹跳攻击与死亡爆破。"),
-                new HudSection("機械", "17 项建筑/升级、13 种产兵与 4 座功能建筑（发电站、核电厂、蓝/红盾发电机）；手雷、防空火箭、燃烧弹、护盾与维修光环。"),
-                new HudSection("獸人", "13 项建筑/升级、13 种产兵；狂暴、天罗地网、心灵之火、妖术、治疗/妖风结界与灵魂收割。"),
-                new HudSection("北方", "19 项建筑/升级、15 种产兵（7 条产兵线）与 4 座功能建筑（冷冻蘑菇、冰霜发射器、强效冰霜发射器、零度冻结发射器）；冰霜装甲、冻结反制、怒吼破甲减伤、动地跺、寒冰爆裂、威压减伤、耀目法光回蓝与寒冰吐息。"),
-                new HudSection("精靈", "16 项建筑/升级、13 种产兵（7 条产兵线）与 3 座功能建筑（正义的金色神殿、魔法之城、光之塔）；治疗波、梦境、连锁闪电、精灵之火、吸血、凤凰之印、日光突击、相移，以及恩典光环、变羊与光束。"),
-                new HudSection("通用系统", "六族均开放科技限制、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。"),
+                new HudSection(RaceName(current), RaceMechanismBrief(current)),
+                new HudSection("通用系统", "十族均开放科技限制、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。展开下拉后悬停单个选项可预览对应种族详情。"),
             },
             "点击展开下拉菜单后点选种族；开局前可反复切换，默认 人族 vs 人族。",
-            470f,
+            400f,
             PlaceRight: true);
     }
 
@@ -810,10 +832,25 @@ public partial class MenuPanel : Control
             },
             new[]
             {
-                new HudSection("说明", "点击选项立即切换种族并收起下拉菜单；开局前可反复展开选择。"),
+                new HudSection(RaceName(race), RaceMechanismBrief(race)),
             },
             "点击选项完成选择。",
-            470f,
+            400f,
             PlaceRight: true);
     }
+
+    private static string RaceMechanismBrief(string race) => race switch
+    {
+        "人類" => "17 项建筑/升级、13 种产兵与 4 座功能建筑；商店含财宝箱。",
+        "夜精靈" => "13 项建筑/升级、13 种产兵；隐身背刺、根须缠绕、毒素减速、多重射击、弹跳攻击与死亡爆破。",
+        "機械" => "17 项建筑/升级、13 种产兵与 4 座功能建筑（发电站、核电厂、蓝/红盾发电机）；手雷、防空火箭、燃烧弹、护盾与维修光环。",
+        "獸人" => "13 项建筑/升级、13 种产兵；狂暴、天罗地网、心灵之火、妖术、治疗/妖风结界与灵魂收割。",
+        "北方" => "19 项建筑/升级、15 种产兵（7 条产兵线）与 4 座功能建筑（冷冻蘑菇、冰霜发射器、强效冰霜发射器、零度冻结发射器）；冰霜装甲、冻结反制、怒吼破甲减伤、动地跺与寒冰吐息等。",
+        "精靈" => "16 项建筑/升级、13 种产兵（7 条产兵线）与 3 座功能建筑（正义的金色神殿、魔法之城、光之塔）；治疗波、梦境、连锁闪电、吸血、凤凰之印、相移与变羊等。",
+        "納迦" => "16 项建筑/升级、12 种产兵（6 条产兵线）与 4 座功能建筑（珊瑚雕像、古代金字塔、潮汐卫士、塞壬神谕）；鱼人双出、诱捕、净化、九头蛇三代分裂与永久夺取控制权。",
+        "混亂" => "16 项建筑/升级、13 种产兵与 3 座功能建筑（噩梦方尖碑、火山、毁灭之塔）；诱捕、寄生、诅咒 miss、永久俘虏、献祭与减甲光环、至尊咆哮与 666 变体。",
+        "不死" => "16 项建筑/升级、13 种产兵（巫师、吸血鬼、僵尸三条三级链）与 3 座功能建筑（骷髅神殿、死亡坑、腐朽之城）；尸体池复活骷髅海、吸血转化、血咒、疾病云雾与巫妖王吸魂凋零。",
+        "墮落" => "16 项建筑/升级、13 种产兵与 3 座功能建筑（痛苦之井、遗忘触手、腐败之眼）；残废削攻、燃灰爆炸、毁灭之球溅射、法术盗取、四向地刺与限时触手。",
+        _ => "详见玩法说明与百科。",
+    };
 }
