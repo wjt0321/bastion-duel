@@ -22,6 +22,12 @@
         "units/hfoo/attack_1.png",
         "units/hfoo/attack_2.png",
         "units/hfoo/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/hfoo/death_0.png",
+        "units/hfoo/death_1.png",
+        "units/hfoo/death_2.png",
+        "units/hfoo/death_3.png"
       ]
     },
     "h03A": {
@@ -38,6 +44,12 @@
         "units/h03A/attack_1.png",
         "units/h03A/attack_2.png",
         "units/h03A/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h03A/death_0.png",
+        "units/h03A/death_1.png",
+        "units/h03A/death_2.png",
+        "units/h03A/death_3.png"
       ]
     },
     "h027": {
@@ -54,6 +66,12 @@
         "units/h027/attack_1.png",
         "units/h027/attack_2.png",
         "units/h027/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h027/death_0.png",
+        "units/h027/death_1.png",
+        "units/h027/death_2.png",
+        "units/h027/death_3.png"
       ]
     },
     "hrif": {
@@ -70,6 +88,12 @@
         "units/hrif/attack_1.png",
         "units/hrif/attack_2.png",
         "units/hrif/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/hrif/death_0.png",
+        "units/hrif/death_1.png",
+        "units/hrif/death_2.png",
+        "units/hrif/death_3.png"
       ]
     },
     "h0A2": {
@@ -86,6 +110,12 @@
         "units/h0A2/attack_1.png",
         "units/h0A2/attack_2.png",
         "units/h0A2/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h0A2/death_0.png",
+        "units/h0A2/death_1.png",
+        "units/h0A2/death_2.png",
+        "units/h0A2/death_3.png"
       ]
     },
     "h05C": {
@@ -102,6 +132,12 @@
         "units/h05C/attack_1.png",
         "units/h05C/attack_2.png",
         "units/h05C/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h05C/death_0.png",
+        "units/h05C/death_1.png",
+        "units/h05C/death_2.png",
+        "units/h05C/death_3.png"
       ]
     },
     "h03B": {
@@ -118,6 +154,18 @@
         "units/h03B/attack_1.png",
         "units/h03B/attack_2.png",
         "units/h03B/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h03B/cast_0.png",
+        "units/h03B/cast_1.png",
+        "units/h03B/cast_2.png",
+        "units/h03B/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h03B/death_0.png",
+        "units/h03B/death_1.png",
+        "units/h03B/death_2.png",
+        "units/h03B/death_3.png"
       ]
     },
     "h03C": {
@@ -134,6 +182,18 @@
         "units/h03C/attack_1.png",
         "units/h03C/attack_2.png",
         "units/h03C/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h03C/cast_0.png",
+        "units/h03C/cast_1.png",
+        "units/h03C/cast_2.png",
+        "units/h03C/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h03C/death_0.png",
+        "units/h03C/death_1.png",
+        "units/h03C/death_2.png",
+        "units/h03C/death_3.png"
       ]
     },
     "h016": {
@@ -182,6 +242,12 @@
         "units/h013/attack_1.png",
         "units/h013/attack_2.png",
         "units/h013/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h013/death_0.png",
+        "units/h013/death_1.png",
+        "units/h013/death_2.png",
+        "units/h013/death_3.png"
       ]
     },
     "hmtm": {
@@ -198,6 +264,12 @@
         "units/hmtm/attack_1.png",
         "units/hmtm/attack_2.png",
         "units/hmtm/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/hmtm/death_0.png",
+        "units/hmtm/death_1.png",
+        "units/hmtm/death_2.png",
+        "units/hmtm/death_3.png"
       ]
     },
     "n005": {
@@ -214,6 +286,12 @@
         "units/n005/attack_1.png",
         "units/n005/attack_2.png",
         "units/n005/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n005/death_0.png",
+        "units/n005/death_1.png",
+        "units/n005/death_2.png",
+        "units/n005/death_3.png"
       ]
     },
     "h07B": {
@@ -230,6 +308,18 @@
         "units/h07B/attack_1.png",
         "units/h07B/attack_2.png",
         "units/h07B/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h07B/cast_0.png",
+        "units/h07B/cast_1.png",
+        "units/h07B/cast_2.png",
+        "units/h07B/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h07B/death_0.png",
+        "units/h07B/death_1.png",
+        "units/h07B/death_2.png",
+        "units/h07B/death_3.png"
       ]
     },
     "h02M": {
@@ -246,6 +336,18 @@
         "units/h02M/attack_1.png",
         "units/h02M/attack_2.png",
         "units/h02M/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h02M/cast_0.png",
+        "units/h02M/cast_1.png",
+        "units/h02M/cast_2.png",
+        "units/h02M/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h02M/death_0.png",
+        "units/h02M/death_1.png",
+        "units/h02M/death_2.png",
+        "units/h02M/death_3.png"
       ]
     },
     "h00W": {
@@ -262,6 +364,18 @@
         "units/h00W/attack_1.png",
         "units/h00W/attack_2.png",
         "units/h00W/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h00W/cast_0.png",
+        "units/h00W/cast_1.png",
+        "units/h00W/cast_2.png",
+        "units/h00W/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h00W/death_0.png",
+        "units/h00W/death_1.png",
+        "units/h00W/death_2.png",
+        "units/h00W/death_3.png"
       ]
     },
     "n022": {
@@ -278,6 +392,12 @@
         "units/n022/attack_1.png",
         "units/n022/attack_2.png",
         "units/n022/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n022/death_0.png",
+        "units/n022/death_1.png",
+        "units/n022/death_2.png",
+        "units/n022/death_3.png"
       ]
     },
     "n023": {
@@ -294,6 +414,12 @@
         "units/n023/attack_1.png",
         "units/n023/attack_2.png",
         "units/n023/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n023/death_0.png",
+        "units/n023/death_1.png",
+        "units/n023/death_2.png",
+        "units/n023/death_3.png"
       ]
     },
     "n02H": {
@@ -310,6 +436,18 @@
         "units/n02H/attack_1.png",
         "units/n02H/attack_2.png",
         "units/n02H/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n02H/cast_0.png",
+        "units/n02H/cast_1.png",
+        "units/n02H/cast_2.png",
+        "units/n02H/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n02H/death_0.png",
+        "units/n02H/death_1.png",
+        "units/n02H/death_2.png",
+        "units/n02H/death_3.png"
       ]
     },
     "n006": {
@@ -326,6 +464,12 @@
         "units/n006/attack_1.png",
         "units/n006/attack_2.png",
         "units/n006/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n006/death_0.png",
+        "units/n006/death_1.png",
+        "units/n006/death_2.png",
+        "units/n006/death_3.png"
       ]
     },
     "n00Y": {
@@ -342,6 +486,12 @@
         "units/n00Y/attack_1.png",
         "units/n00Y/attack_2.png",
         "units/n00Y/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00Y/death_0.png",
+        "units/n00Y/death_1.png",
+        "units/n00Y/death_2.png",
+        "units/n00Y/death_3.png"
       ]
     },
     "n02A": {
@@ -358,6 +508,12 @@
         "units/n02A/attack_1.png",
         "units/n02A/attack_2.png",
         "units/n02A/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02A/death_0.png",
+        "units/n02A/death_1.png",
+        "units/n02A/death_2.png",
+        "units/n02A/death_3.png"
       ]
     },
     "n02U": {
@@ -374,6 +530,18 @@
         "units/n02U/attack_1.png",
         "units/n02U/attack_2.png",
         "units/n02U/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n02U/cast_0.png",
+        "units/n02U/cast_1.png",
+        "units/n02U/cast_2.png",
+        "units/n02U/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n02U/death_0.png",
+        "units/n02U/death_1.png",
+        "units/n02U/death_2.png",
+        "units/n02U/death_3.png"
       ]
     },
     "h00U": {
@@ -390,6 +558,18 @@
         "units/h00U/attack_1.png",
         "units/h00U/attack_2.png",
         "units/h00U/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h00U/cast_0.png",
+        "units/h00U/cast_1.png",
+        "units/h00U/cast_2.png",
+        "units/h00U/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h00U/death_0.png",
+        "units/h00U/death_1.png",
+        "units/h00U/death_2.png",
+        "units/h00U/death_3.png"
       ]
     },
     "e005": {
@@ -422,6 +602,12 @@
         "units/n01Y/attack_1.png",
         "units/n01Y/attack_2.png",
         "units/n01Y/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n01Y/cast_0.png",
+        "units/n01Y/cast_1.png",
+        "units/n01Y/cast_2.png",
+        "units/n01Y/cast_3.png"
       ]
     },
     "e001": {
@@ -1324,6 +1510,12 @@
         "units/n013/death_1.png",
         "units/n013/death_2.png",
         "units/n013/death_3.png"
+      ],
+      "castFrames": [
+        "units/n013/cast_0.png",
+        "units/n013/cast_1.png",
+        "units/n013/cast_2.png",
+        "units/n013/cast_3.png"
       ]
     },
     "n014": {
@@ -2080,6 +2272,12 @@
         "units/n02W/death_1.png",
         "units/n02W/death_2.png",
         "units/n02W/death_3.png"
+      ],
+      "castFrames": [
+        "units/n02W/cast_0.png",
+        "units/n02W/cast_1.png",
+        "units/n02W/cast_2.png",
+        "units/n02W/cast_3.png"
       ]
     },
     "n001": {
@@ -2890,6 +3088,12 @@
         "units/n027/death_1.png",
         "units/n027/death_2.png",
         "units/n027/death_3.png"
+      ],
+      "castFrames": [
+        "units/n027/cast_0.png",
+        "units/n027/cast_1.png",
+        "units/n027/cast_2.png",
+        "units/n027/cast_3.png"
       ]
     },
     "n01F": {
@@ -3086,6 +3290,12 @@
         "units/n02C/cast_1.png",
         "units/n02C/cast_2.png",
         "units/n02C/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n02C/death_0.png",
+        "units/n02C/death_1.png",
+        "units/n02C/death_2.png",
+        "units/n02C/death_3.png"
       ]
     },
     "n01C": {
@@ -4104,6 +4314,38 @@
     "elf": {
       "nameZh": "精靈主堡",
       "image": "castles/elf.png"
+    },
+    "nightelf": {
+      "nameZh": "夜精靈主堡",
+      "image": "castles/nightelf.png"
+    },
+    "mech": {
+      "nameZh": "機械主堡",
+      "image": "castles/mech.png"
+    },
+    "orc": {
+      "nameZh": "獸人主堡",
+      "image": "castles/orc.png"
+    },
+    "north": {
+      "nameZh": "北方主堡",
+      "image": "castles/north.png"
+    },
+    "naga": {
+      "nameZh": "納迦主堡",
+      "image": "castles/naga.png"
+    },
+    "chaos": {
+      "nameZh": "混亂主堡",
+      "image": "castles/chaos.png"
+    },
+    "undead": {
+      "nameZh": "不死主堡",
+      "image": "castles/undead.png"
+    },
+    "fallen": {
+      "nameZh": "墮落主堡",
+      "image": "castles/fallen.png"
     }
   },
   "uiIcons": {

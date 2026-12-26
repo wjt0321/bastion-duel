@@ -634,10 +634,29 @@ public static class PixelArtLibrary
         return GetOrCreateThumb(tex, sizePx, trimBottom: false);
     }
 
+    private static readonly IReadOnlyDictionary<string, string> CastleTextureKeyByRace = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["人類"] = "human",
+        ["精靈"] = "elf",
+        ["夜精靈"] = "nightelf",
+        ["機械"] = "mech",
+        ["獸人"] = "orc",
+        ["北方"] = "north",
+        ["納迦"] = "naga",
+        ["混亂"] = "chaos",
+        ["不死"] = "undead",
+        ["墮落"] = "fallen",
+    };
+
     public static Texture2D? GetCastleTexture(BattleSimulation sim, FactionId owner)
     {
         var race = owner == FactionId.Player ? sim.PlayerSlice.PlayerRace : sim.EnemySlice.PlayerRace;
-        var key = race.Contains("精", StringComparison.Ordinal) ? "elf" : "human";
-        return CastleMap.TryGetValue(key, out var tex) ? tex : null;
+        var key = CastleTextureKeyByRace.TryGetValue(race, out var mappedKey) ? mappedKey : "human";
+        if (CastleMap.TryGetValue(key, out var tex))
+        {
+            return tex;
+        }
+
+        return CastleMap.TryGetValue("human", out var fallbackTex) ? fallbackTex : null;
     }
 }
