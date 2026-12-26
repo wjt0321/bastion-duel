@@ -28,6 +28,7 @@
          regression-tested here without referencing Godot. -->
     <Compile Include="..\..\src\CastleGame\PerfAnalyzer.cs" Link="Tooling\PerfAnalyzer.cs" />
     <Compile Include="..\..\src\CastleGame\BuildingLabelLayout.cs" Link="Tooling\BuildingLabelLayout.cs" />
+    <Compile Include="..\..\src\CastleGame\UnitAnimationTiming.cs" Link="Tooling\UnitAnimationTiming.cs" />
     <Compile Include="..\..\tools\probe\MatrixCatalog.cs" Link="Tooling\MatrixCatalog.cs" />
   </ItemGroup>
 

@@ -24,6 +24,10 @@ public static class PixelArtLibrary
         public Texture2D[] FlippedFrames = Array.Empty<Texture2D>();
         public Texture2D[] AttackFrames = Array.Empty<Texture2D>();
         public Texture2D[] AttackFlippedFrames = Array.Empty<Texture2D>();
+        public Texture2D[] CastFrames = Array.Empty<Texture2D>();
+        public Texture2D[] CastFlippedFrames = Array.Empty<Texture2D>();
+        public Texture2D[] DeathFrames = Array.Empty<Texture2D>();
+        public Texture2D[] DeathFlippedFrames = Array.Empty<Texture2D>();
     }
 
     private static readonly Dictionary<string, UnitEntry> UnitMap = new(StringComparer.Ordinal);
@@ -132,6 +136,22 @@ public static class PixelArtLibrary
                         attackNormal = LoadTextureArray(rootDir, atkEl, out attackFlipped);
                     }
 
+                    Texture2D[] castNormal = Array.Empty<Texture2D>();
+                    Texture2D[] castFlipped = Array.Empty<Texture2D>();
+                    if (prop.Value.TryGetProperty("castFrames", out var castEl) &&
+                        castEl.ValueKind == JsonValueKind.Array)
+                    {
+                        castNormal = LoadTextureArray(rootDir, castEl, out castFlipped);
+                    }
+
+                    Texture2D[] deathNormal = Array.Empty<Texture2D>();
+                    Texture2D[] deathFlipped = Array.Empty<Texture2D>();
+                    if (prop.Value.TryGetProperty("deathFrames", out var deathEl) &&
+                        deathEl.ValueKind == JsonValueKind.Array)
+                    {
+                        deathNormal = LoadTextureArray(rootDir, deathEl, out deathFlipped);
+                    }
+
                     if (normal.Length > 0)
                     {
                         UnitMap[prop.Name] = new UnitEntry
@@ -140,6 +160,10 @@ public static class PixelArtLibrary
                             FlippedFrames = flipped,
                             AttackFrames = attackNormal,
                             AttackFlippedFrames = attackFlipped,
+                            CastFrames = castNormal,
+                            CastFlippedFrames = castFlipped,
+                            DeathFrames = deathNormal,
+                            DeathFlippedFrames = deathFlipped,
                         };
                         loadedUnits++;
                     }
@@ -390,6 +414,11 @@ public static class PixelArtLibrary
         return frames[idx];
     }
 
+    public static int GetUnitWalkFrameCount(string? unitId) =>
+        unitId is not null && UnitMap.TryGetValue(unitId, out var entry) && entry.Frames.Length > 0
+            ? entry.Frames.Length
+            : 4;
+
     public static bool HasUnitAttack(string? unitId) =>
         unitId is not null &&
         UnitMap.TryGetValue(unitId, out var entry) &&
@@ -404,6 +433,42 @@ public static class PixelArtLibrary
 
         var entry = UnitMap[unitId!];
         var frames = flipX ? entry.AttackFlippedFrames : entry.AttackFrames;
+        var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
+        return frames[idx];
+    }
+
+    public static bool HasUnitCast(string? unitId) =>
+        unitId is not null &&
+        UnitMap.TryGetValue(unitId, out var entry) &&
+        entry.CastFrames.Length > 0;
+
+    public static Texture2D? GetUnitCastFrame(string? unitId, int frameIndex, bool flipX = false)
+    {
+        if (!HasUnitCast(unitId))
+        {
+            return null;
+        }
+
+        var entry = UnitMap[unitId!];
+        var frames = flipX ? entry.CastFlippedFrames : entry.CastFrames;
+        var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
+        return frames[idx];
+    }
+
+    public static bool HasUnitDeath(string? unitId) =>
+        unitId is not null &&
+        UnitMap.TryGetValue(unitId, out var entry) &&
+        entry.DeathFrames.Length > 0;
+
+    public static Texture2D? GetUnitDeathFrame(string? unitId, int frameIndex, bool flipX = false)
+    {
+        if (!HasUnitDeath(unitId))
+        {
+            return null;
+        }
+
+        var entry = UnitMap[unitId!];
+        var frames = flipX ? entry.DeathFlippedFrames : entry.DeathFrames;
         var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
         return frames[idx];
     }

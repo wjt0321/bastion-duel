@@ -1841,8 +1841,168 @@ public partial class BattleView : Control
         }
     }
 
-    private readonly Dictionary<long, (int Cooldown, long StartTick)> _attackAnimTicks = new();
-    private long _lastAttackAnimPruneTick = -1;
+    private sealed record UnitGhostSnap(
+        long InstanceId,
+        string UnitId,
+        FactionId Owner,
+        double X,
+        double Y,
+        bool IsFlying,
+        float Radius,
+        bool IsStealthed,
+        long StartTick);
+
+    private BattleSimulation? _animStateSim;
+    private long _animClockTick = -1;
+    private long _lastDeathScanTick = -1;
+    private readonly Dictionary<long, (double X, double Y)> _unitLastPos = new();
+    private readonly Dictionary<long, int> _walkAccum = new();
+    private readonly Dictionary<long, int> _walkIndexById = new();
+    private readonly Dictionary<long, long> _firstSeenTick = new();
+    private readonly Dictionary<long, long> _lastAttackFxTick = new();
+    private readonly Dictionary<long, long> _lastCastFxTick = new();
+    private readonly Dictionary<long, UnitGhostSnap> _aliveSnapshot = new();
+    private readonly List<UnitGhostSnap> _deathGhosts = new();
+
+    private void ResetUnitAnimationState(BattleSimulation sim)
+    {
+        _animStateSim = sim;
+        _animClockTick = -1;
+        _lastDeathScanTick = -1;
+        _unitLastPos.Clear();
+        _walkAccum.Clear();
+        _walkIndexById.Clear();
+        _firstSeenTick.Clear();
+        _lastAttackFxTick.Clear();
+        _lastCastFxTick.Clear();
+        _aliveSnapshot.Clear();
+        _deathGhosts.Clear();
+    }
+
+    private void UpdateUnitAnimationState(BattleSimulation sim)
+    {
+        if (!ReferenceEquals(sim, _animStateSim) ||
+            (_animClockTick >= 0 && (sim.Tick < _animClockTick || sim.Tick < _lastDeathScanTick)))
+        {
+            ResetUnitAnimationState(sim);
+        }
+
+        if (sim.Tick == _animClockTick)
+        {
+            return;
+        }
+
+        _animClockTick = sim.Tick;
+        var aliveIds = new HashSet<long>();
+        foreach (var unit in sim.Units)
+        {
+            if (!unit.IsAlive)
+            {
+                continue;
+            }
+
+            var id = unit.InstanceId;
+            aliveIds.Add(id);
+            if (!_firstSeenTick.ContainsKey(id))
+            {
+                // Only units appearing under spawn protection get the sky-drop
+                // entrance; pre-existing battle units count as already landed.
+                _firstSeenTick[id] = unit.IsSpawnProtected ? sim.Tick : -1L;
+            }
+
+            var hasPrev = _unitLastPos.TryGetValue(id, out var prevPos);
+            var moved = hasPrev &&
+                Math.Abs(unit.X - prevPos.X) + Math.Abs(unit.Y - prevPos.Y) > 1e-4 &&
+                !unit.IsSpawnProtected &&
+                !unit.IsRooted &&
+                unit.StunTicksRemaining <= 0;
+            var accum = moved ? _walkAccum.GetValueOrDefault(id) + 1 : 0;
+            _walkAccum[id] = accum;
+            _walkIndexById[id] = UnitAnimationTiming.WalkFrameIndex(
+                accum,
+                PixelArtLibrary.GetUnitWalkFrameCount(unit.Definition.Id));
+            _unitLastPos[id] = (unit.X, unit.Y);
+        }
+
+        // Turn vanished living units into short-lived death ghosts (presentation
+        // layer only; core removes dead units immediately). Units without
+        // deathFrames keep the instant-removal behaviour.
+        var departed = new List<UnitGhostSnap>();
+        foreach (var kv in _aliveSnapshot)
+        {
+            if (!aliveIds.Contains(kv.Key))
+            {
+                departed.Add(kv.Value);
+            }
+        }
+
+        foreach (var snap in departed)
+        {
+            if (!snap.IsStealthed && PixelArtLibrary.HasUnitDeath(snap.UnitId))
+            {
+                _deathGhosts.Add(snap with { StartTick = sim.Tick });
+            }
+        }
+
+        _deathGhosts.RemoveAll(g => sim.Tick - g.StartTick >= UnitAnimationTiming.DeathLifetimeTicks || sim.Tick - g.StartTick < 0);
+        _aliveSnapshot.Clear();
+        foreach (var unit in sim.Units)
+        {
+            if (unit.IsAlive)
+            {
+                var (_, r) = BadgeFor(unit.Definition.Id);
+                _aliveSnapshot[unit.InstanceId] = new UnitGhostSnap(
+                    unit.InstanceId, unit.Definition.Id, unit.Owner, unit.X, unit.Y,
+                    unit.Definition.IsFlying, r, unit.IsStealthed, sim.Tick);
+            }
+        }
+
+        _lastDeathScanTick = sim.Tick;
+        RemoveStaleAnimKeys(_unitLastPos, aliveIds);
+        RemoveStaleAnimKeys(_walkAccum, aliveIds);
+        RemoveStaleAnimKeys(_walkIndexById, aliveIds);
+        RemoveStaleAnimKeys(_firstSeenTick, aliveIds);
+
+        _lastAttackFxTick.Clear();
+        foreach (var fx in sim.RecentAttackFx)
+        {
+            if (!_lastAttackFxTick.TryGetValue(fx.AttackerInstanceId, out var prev) || fx.Tick > prev)
+            {
+                _lastAttackFxTick[fx.AttackerInstanceId] = fx.Tick;
+            }
+        }
+
+        _lastCastFxTick.Clear();
+        foreach (var fx in sim.RecentAbilityFx)
+        {
+            if (!_lastCastFxTick.TryGetValue(fx.SourceInstanceId, out var prev) || fx.Tick > prev)
+            {
+                _lastCastFxTick[fx.SourceInstanceId] = fx.Tick;
+            }
+        }
+    }
+
+    private static void RemoveStaleAnimKeys<T>(Dictionary<long, T> map, HashSet<long> aliveIds)
+    {
+        if (map.Count == 0)
+        {
+            return;
+        }
+
+        var stale = new List<long>();
+        foreach (var key in map.Keys)
+        {
+            if (!aliveIds.Contains(key))
+            {
+                stale.Add(key);
+            }
+        }
+
+        foreach (var key in stale)
+        {
+            map.Remove(key);
+        }
+    }
 
     private Texture2D? SelectUnitSpriteFrame(UnitState unit, long simTick, bool flipX, int walkIndex)
     {
@@ -1851,61 +2011,61 @@ public partial class BattleView : Control
             return null;
         }
 
-        // Presentation-only attack animation: whenever AttackCooldownTicksRemaining
-        // jumps back up, the unit just performed an attack; play its 4-frame attack
-        // swing for ~0.52s (13 ticks at 25Hz) instead of the walk cycle.
-        _attackAnimTicks.TryGetValue(unit.InstanceId, out var prev);
-        var cooldown = unit.AttackCooldownTicksRemaining;
-        var startTick = prev.StartTick;
-        if (cooldown > prev.Cooldown && PixelArtLibrary.HasUnitAttack(unit.Definition.Id))
-        {
-            startTick = simTick;
-        }
+        var id = unit.Definition.Id;
+        var hasAttackEvent = _lastAttackFxTick.TryGetValue(unit.InstanceId, out var lastAttackTick);
+        var hasCastEvent = _lastCastFxTick.TryGetValue(unit.InstanceId, out var lastCastTick);
+        var kind = UnitAnimationTiming.SelectActionFrame(
+            simTick,
+            PixelArtLibrary.HasUnitCast(id), hasCastEvent, lastCastTick,
+            PixelArtLibrary.HasUnitAttack(id), hasAttackEvent, lastAttackTick,
+            out var frameIndex);
 
-        if (cooldown != prev.Cooldown || startTick != prev.StartTick)
+        if (kind == UnitActionFrameKind.Cast)
         {
-            _attackAnimTicks[unit.InstanceId] = (cooldown, startTick);
+            var cast = PixelArtLibrary.GetUnitCastFrame(id, frameIndex, flipX);
+            if (cast is not null)
+            {
+                return cast;
+            }
         }
-
-        var elapsed = simTick - startTick;
-        if (startTick > 0 && elapsed >= 0 && elapsed < 13)
+        else if (kind == UnitActionFrameKind.Attack)
         {
-            var attackFrame = (int)(elapsed / 3);
-            if (attackFrame > 3) attackFrame = 3;
-            var atk = PixelArtLibrary.GetUnitAttackFrame(unit.Definition.Id, attackFrame, flipX);
+            var atk = PixelArtLibrary.GetUnitAttackFrame(id, frameIndex, flipX);
             if (atk is not null)
             {
                 return atk;
             }
         }
 
-        return PixelArtLibrary.GetUnitFrame(unit.Definition.Id, walkIndex, flipX);
+        return PixelArtLibrary.GetUnitFrame(id, walkIndex, flipX);
     }
 
-    private void PruneAttackAnimState(BattleSimulation sim)
+    private static Vector2 UnitGhostScreenCenter(UnitGhostSnap snap)
     {
-        if (sim.Tick == _lastAttackAnimPruneTick || _attackAnimTicks.Count == 0)
+        var center = UiLayout.WorldPoint(snap.X, snap.Y);
+        center.Y += ((int)(snap.InstanceId % 7) - 3) * 6f;
+        return center;
+    }
+
+    private void DrawDeathGhost(UnitGhostSnap ghost, long simTick)
+    {
+        if (!UnitAnimationTiming.TrySelectDeathFrame(simTick - ghost.StartTick, out var frame, out var alpha))
         {
             return;
         }
 
-        _lastAttackAnimPruneTick = sim.Tick;
-        var alive = new HashSet<long>();
-        foreach (var u in sim.Units)
+        var tex = PixelArtLibrary.GetUnitDeathFrame(ghost.UnitId, frame, ghost.Owner != FactionId.Player);
+        if (tex is null)
         {
-            if (u.IsAlive) alive.Add(u.InstanceId);
+            return;
         }
 
-        var stale = new List<long>();
-        foreach (var key in _attackAnimTicks.Keys)
-        {
-            if (!alive.Contains(key)) stale.Add(key);
-        }
-
-        foreach (var key in stale)
-        {
-            _attackAnimTicks.Remove(key);
-        }
+        var center = UnitGhostScreenCenter(ghost);
+        var spriteFootY = center.Y + ghost.Radius * 0.72f - (ghost.IsFlying ? 18f : 0f);
+        const float drawSize = 96f;
+        var left = MathF.Round(center.X - drawSize * 0.5f);
+        var top = MathF.Round(spriteFootY - drawSize * PixelArtLibrary.FootAnchorRatio);
+        DrawTextureRect(tex, new Rect2(left, top, drawSize, drawSize), false, new Color(1f, 1f, 1f, alpha));
     }
 
     private static Rect2 BuildingRect(BattleSimulation sim, BuildingState building)
@@ -1920,7 +2080,7 @@ public partial class BattleView : Control
 
     private void DrawUnits(BattleSimulation sim, Font font)
     {
-        PruneAttackAnimState(sim);
+        UpdateUnitAnimationState(sim);
         var visible = new List<(UnitState Unit, Vector2 WorldCenter, Vector2 Center, string Glyph, float Radius)>();
         foreach (var unit in sim.Units)
         {
@@ -1956,8 +2116,42 @@ public partial class BattleView : Control
             return byY != 0 ? byY : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
         });
 
-        foreach (var (unit, worldCenter, center, glyph, radius) in visible)
+        // Merge living units and death ghosts into one painter order so lying
+        // bodies sort naturally with standing sprites on screen Y.
+        var drawOrder = new List<(float SortY, long TieId, bool IsGhost, int Index)>(visible.Count + _deathGhosts.Count);
+        for (var i = 0; i < visible.Count; i++)
         {
+            drawOrder.Add((visible[i].Center.Y, visible[i].Unit.InstanceId, false, i));
+        }
+
+        for (var i = 0; i < _deathGhosts.Count; i++)
+        {
+            var g = _deathGhosts[i];
+            if (!UnitAnimationTiming.TrySelectDeathFrame(sim.Tick - g.StartTick, out _, out _))
+            {
+                continue;
+            }
+
+            drawOrder.Add((UnitGhostScreenCenter(g).Y, g.InstanceId, true, i));
+        }
+
+        drawOrder.Sort((left, right) =>
+        {
+            var byY = left.SortY.CompareTo(right.SortY);
+            if (byY != 0) return byY;
+            var byId = left.TieId.CompareTo(right.TieId);
+            return byId != 0 ? byId : left.IsGhost.CompareTo(right.IsGhost);
+        });
+
+        foreach (var entry in drawOrder)
+        {
+            if (entry.IsGhost)
+            {
+                DrawDeathGhost(_deathGhosts[entry.Index], sim.Tick);
+                continue;
+            }
+
+            var (unit, worldCenter, center, glyph, radius) = visible[entry.Index];
             var isPlayer = unit.Owner == FactionId.Player;
             var fill = isPlayer ? PlayerUnitFill : EnemyUnitFill;
             var rim = isPlayer ? PlayerUnitRim : EnemyUnitRim;
@@ -1969,7 +2163,7 @@ public partial class BattleView : Control
 
             DrawAuraPlaceholders(unit, worldCenter, radius);
             var flipSprite = !isPlayer;
-            var walkIndex = (int)((sim.Tick / 4 + (int)(unit.InstanceId % 4)) % 4);
+            var walkIndex = _walkIndexById.TryGetValue(unit.InstanceId, out var wIdx) ? wIdx : 0;
             var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, flipSprite, walkIndex);
             var spriteMode = unitTex is not null && !sim.IsSheeped(unit);
             var spriteFootY = center.Y + radius * 0.72f - (unit.Definition.IsFlying ? 18f : 0f);
@@ -2002,14 +2196,38 @@ public partial class BattleView : Control
             {
                 const float drawSize = 96f;
                 var left = MathF.Round(center.X - drawSize * 0.5f);
-                var top = MathF.Round(spriteFootY - drawSize * PixelArtLibrary.FootAnchorRatio);
-                spriteBarY = top - 7f;
-                DrawEllipseDisc(new Vector2(MathF.Round(center.X), spriteFootY - 1f), 24f, 6f, new Color(0f, 0f, 0f, 0.24f));
-                DrawTextureRect(
-                    unitTex!,
-                    new Rect2(left, top, drawSize, drawSize),
-                    false,
-                    unit.IsStealthed ? new Color(1f, 1f, 1f, 0.45f) : Colors.White);
+                var anchorY = drawSize * PixelArtLibrary.FootAnchorRatio;
+                var firstSeen = _firstSeenTick.TryGetValue(unit.InstanceId, out var fs) ? fs : -1L;
+                var spawnAge = firstSeen >= 0 ? sim.Tick - firstSeen : long.MaxValue;
+                if (spawnAge >= 0 && spawnAge < UnitAnimationTiming.SpawnLandingRingEndTick)
+                {
+                    UnitAnimationTiming.ComputeSpawnDrop(
+                        spawnAge, out var yOff, out var scaleY, out var dropAlpha,
+                        out var showRing, out var ringRadius, out var ringAlpha);
+                    var rectY = spriteFootY - anchorY * scaleY + yOff;
+                    spriteBarY = rectY - 7f;
+                    DrawEllipseDisc(new Vector2(MathF.Round(center.X), spriteFootY - 1f), 24f, 6f, new Color(0f, 0f, 0f, 0.24f * dropAlpha));
+                    DrawTextureRect(
+                        unitTex!,
+                        new Rect2(left, rectY, drawSize, drawSize * scaleY),
+                        false,
+                        new Color(1f, 1f, 1f, dropAlpha * (unit.IsStealthed ? 0.45f : 1f)));
+                    if (showRing)
+                    {
+                        DrawEllipseArc(new Vector2(center.X, spriteFootY - 1f), ringRadius, ringRadius * 0.28f, Fade(SpawnShieldRing, ringAlpha), 2f, 48);
+                    }
+                }
+                else
+                {
+                    var top = MathF.Round(spriteFootY - anchorY);
+                    spriteBarY = top - 7f;
+                    DrawEllipseDisc(new Vector2(MathF.Round(center.X), spriteFootY - 1f), 24f, 6f, new Color(0f, 0f, 0f, 0.24f));
+                    DrawTextureRect(
+                        unitTex!,
+                        new Rect2(left, top, drawSize, drawSize),
+                        false,
+                        unit.IsStealthed ? new Color(1f, 1f, 1f, 0.45f) : Colors.White);
+                }
             }
             else
             {

@@ -3208,7 +3208,9 @@ public partial class Main : Control
                     action.GoldCost,
                     action.LumberCost,
                     lacksResource: action.GoldCost > _sim.Player.Gold || action.LumberCost > _sim.Player.Lumber);
-                cardFace.SetUnitAnimFrame((int)(_sim.Tick / 3 % 4));
+                // Static card portrait (plan 2 anti-jitter): card thumbnails no
+                // longer run on a global clock so the shop HUD stays readable.
+                cardFace.SetUnitAnimFrame(0);
                 button.TooltipText = string.Empty;
             }
             else if (_sim.IsProduction && _actionCells[index] is { } cell)

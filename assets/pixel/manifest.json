@@ -423,6 +423,2686 @@
         "units/n01Y/attack_2.png",
         "units/n01Y/attack_3.png"
       ]
+    },
+    "e001": {
+      "nameZh": "女獵手",
+      "side": "nightelf",
+      "frames": [
+        "units/e001/walk_0.png",
+        "units/e001/walk_1.png",
+        "units/e001/walk_2.png",
+        "units/e001/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e001/attack_0.png",
+        "units/e001/attack_1.png",
+        "units/e001/attack_2.png",
+        "units/e001/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e001/death_0.png",
+        "units/e001/death_1.png",
+        "units/e001/death_2.png",
+        "units/e001/death_3.png"
+      ]
+    },
+    "e003": {
+      "nameZh": "遊俠",
+      "side": "nightelf",
+      "frames": [
+        "units/e003/walk_0.png",
+        "units/e003/walk_1.png",
+        "units/e003/walk_2.png",
+        "units/e003/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e003/attack_0.png",
+        "units/e003/attack_1.png",
+        "units/e003/attack_2.png",
+        "units/e003/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e003/death_0.png",
+        "units/e003/death_1.png",
+        "units/e003/death_2.png",
+        "units/e003/death_3.png"
+      ]
+    },
+    "e004": {
+      "nameZh": "亞馬遜女王",
+      "side": "nightelf",
+      "frames": [
+        "units/e004/walk_0.png",
+        "units/e004/walk_1.png",
+        "units/e004/walk_2.png",
+        "units/e004/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e004/attack_0.png",
+        "units/e004/attack_1.png",
+        "units/e004/attack_2.png",
+        "units/e004/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e004/death_0.png",
+        "units/e004/death_1.png",
+        "units/e004/death_2.png",
+        "units/e004/death_3.png"
+      ]
+    },
+    "n01Z": {
+      "nameZh": "刺客",
+      "side": "nightelf",
+      "frames": [
+        "units/n01Z/walk_0.png",
+        "units/n01Z/walk_1.png",
+        "units/n01Z/walk_2.png",
+        "units/n01Z/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01Z/attack_0.png",
+        "units/n01Z/attack_1.png",
+        "units/n01Z/attack_2.png",
+        "units/n01Z/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01Z/death_0.png",
+        "units/n01Z/death_1.png",
+        "units/n01Z/death_2.png",
+        "units/n01Z/death_3.png"
+      ]
+    },
+    "n020": {
+      "nameZh": "暗殺者",
+      "side": "nightelf",
+      "frames": [
+        "units/n020/walk_0.png",
+        "units/n020/walk_1.png",
+        "units/n020/walk_2.png",
+        "units/n020/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n020/attack_0.png",
+        "units/n020/attack_1.png",
+        "units/n020/attack_2.png",
+        "units/n020/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n020/death_0.png",
+        "units/n020/death_1.png",
+        "units/n020/death_2.png",
+        "units/n020/death_3.png"
+      ]
+    },
+    "n02G": {
+      "nameZh": "阿爾法",
+      "side": "nightelf",
+      "frames": [
+        "units/n02G/walk_0.png",
+        "units/n02G/walk_1.png",
+        "units/n02G/walk_2.png",
+        "units/n02G/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02G/attack_0.png",
+        "units/n02G/attack_1.png",
+        "units/n02G/attack_2.png",
+        "units/n02G/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n02G/cast_0.png",
+        "units/n02G/cast_1.png",
+        "units/n02G/cast_2.png",
+        "units/n02G/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n02G/death_0.png",
+        "units/n02G/death_1.png",
+        "units/n02G/death_2.png",
+        "units/n02G/death_3.png"
+      ]
+    },
+    "e007": {
+      "nameZh": "德魯伊",
+      "side": "nightelf",
+      "frames": [
+        "units/e007/walk_0.png",
+        "units/e007/walk_1.png",
+        "units/e007/walk_2.png",
+        "units/e007/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e007/attack_0.png",
+        "units/e007/attack_1.png",
+        "units/e007/attack_2.png",
+        "units/e007/attack_3.png"
+      ],
+      "castFrames": [
+        "units/e007/cast_0.png",
+        "units/e007/cast_1.png",
+        "units/e007/cast_2.png",
+        "units/e007/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/e007/death_0.png",
+        "units/e007/death_1.png",
+        "units/e007/death_2.png",
+        "units/e007/death_3.png"
+      ]
+    },
+    "e00J": {
+      "nameZh": "大德魯伊長老",
+      "side": "nightelf",
+      "frames": [
+        "units/e00J/walk_0.png",
+        "units/e00J/walk_1.png",
+        "units/e00J/walk_2.png",
+        "units/e00J/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e00J/attack_0.png",
+        "units/e00J/attack_1.png",
+        "units/e00J/attack_2.png",
+        "units/e00J/attack_3.png"
+      ],
+      "castFrames": [
+        "units/e00J/cast_0.png",
+        "units/e00J/cast_1.png",
+        "units/e00J/cast_2.png",
+        "units/e00J/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/e00J/death_0.png",
+        "units/e00J/death_1.png",
+        "units/e00J/death_2.png",
+        "units/e00J/death_3.png"
+      ]
+    },
+    "e00B": {
+      "nameZh": "石巨人",
+      "side": "nightelf",
+      "frames": [
+        "units/e00B/walk_0.png",
+        "units/e00B/walk_1.png",
+        "units/e00B/walk_2.png",
+        "units/e00B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e00B/attack_0.png",
+        "units/e00B/attack_1.png",
+        "units/e00B/attack_2.png",
+        "units/e00B/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e00B/death_0.png",
+        "units/e00B/death_1.png",
+        "units/e00B/death_2.png",
+        "units/e00B/death_3.png"
+      ]
+    },
+    "e00A": {
+      "nameZh": "山地巨人",
+      "side": "nightelf",
+      "frames": [
+        "units/e00A/walk_0.png",
+        "units/e00A/walk_1.png",
+        "units/e00A/walk_2.png",
+        "units/e00A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e00A/attack_0.png",
+        "units/e00A/attack_1.png",
+        "units/e00A/attack_2.png",
+        "units/e00A/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e00A/death_0.png",
+        "units/e00A/death_1.png",
+        "units/e00A/death_2.png",
+        "units/e00A/death_3.png"
+      ]
+    },
+    "e000": {
+      "nameZh": "精靈龍",
+      "side": "nightelf",
+      "frames": [
+        "units/e000/walk_0.png",
+        "units/e000/walk_1.png",
+        "units/e000/walk_2.png",
+        "units/e000/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e000/attack_0.png",
+        "units/e000/attack_1.png",
+        "units/e000/attack_2.png",
+        "units/e000/attack_3.png"
+      ]
+    },
+    "e00I": {
+      "nameZh": "树妖",
+      "side": "nightelf",
+      "frames": [
+        "units/e00I/walk_0.png",
+        "units/e00I/walk_1.png",
+        "units/e00I/walk_2.png",
+        "units/e00I/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e00I/attack_0.png",
+        "units/e00I/attack_1.png",
+        "units/e00I/attack_2.png",
+        "units/e00I/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/e00I/death_0.png",
+        "units/e00I/death_1.png",
+        "units/e00I/death_2.png",
+        "units/e00I/death_3.png"
+      ]
+    },
+    "e002": {
+      "nameZh": "擲刃者",
+      "side": "nightelf",
+      "frames": [
+        "units/e002/walk_0.png",
+        "units/e002/walk_1.png",
+        "units/e002/walk_2.png",
+        "units/e002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/e002/attack_0.png",
+        "units/e002/attack_1.png",
+        "units/e002/attack_2.png",
+        "units/e002/attack_3.png"
+      ]
+    },
+    "z002": {
+      "nameZh": "火槍手",
+      "side": "mech",
+      "frames": [
+        "units/z002/walk_0.png",
+        "units/z002/walk_1.png",
+        "units/z002/walk_2.png",
+        "units/z002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/z002/attack_0.png",
+        "units/z002/attack_1.png",
+        "units/z002/attack_2.png",
+        "units/z002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/z002/death_0.png",
+        "units/z002/death_1.png",
+        "units/z002/death_2.png",
+        "units/z002/death_3.png"
+      ]
+    },
+    "z003": {
+      "nameZh": "榴彈火槍手",
+      "side": "mech",
+      "frames": [
+        "units/z003/walk_0.png",
+        "units/z003/walk_1.png",
+        "units/z003/walk_2.png",
+        "units/z003/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/z003/attack_0.png",
+        "units/z003/attack_1.png",
+        "units/z003/attack_2.png",
+        "units/z003/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/z003/death_0.png",
+        "units/z003/death_1.png",
+        "units/z003/death_2.png",
+        "units/z003/death_3.png"
+      ]
+    },
+    "n01T": {
+      "nameZh": "掠奪者鋼彈",
+      "side": "mech",
+      "frames": [
+        "units/n01T/walk_0.png",
+        "units/n01T/walk_1.png",
+        "units/n01T/walk_2.png",
+        "units/n01T/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01T/attack_0.png",
+        "units/n01T/attack_1.png",
+        "units/n01T/attack_2.png",
+        "units/n01T/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01T/death_0.png",
+        "units/n01T/death_1.png",
+        "units/n01T/death_2.png",
+        "units/n01T/death_3.png"
+      ]
+    },
+    "n01V": {
+      "nameZh": "自爆機甲",
+      "side": "mech",
+      "frames": [
+        "units/n01V/walk_0.png",
+        "units/n01V/walk_1.png",
+        "units/n01V/walk_2.png",
+        "units/n01V/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01V/attack_0.png",
+        "units/n01V/attack_1.png",
+        "units/n01V/attack_2.png",
+        "units/n01V/attack_3.png"
+      ]
+    },
+    "h06Q": {
+      "nameZh": "黑鷹直升機",
+      "side": "mech",
+      "frames": [
+        "units/h06Q/walk_0.png",
+        "units/h06Q/walk_1.png",
+        "units/h06Q/walk_2.png",
+        "units/h06Q/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h06Q/attack_0.png",
+        "units/h06Q/attack_1.png",
+        "units/h06Q/attack_2.png",
+        "units/h06Q/attack_3.png"
+      ]
+    },
+    "h06R": {
+      "nameZh": "阿帕契直升機",
+      "side": "mech",
+      "frames": [
+        "units/h06R/walk_0.png",
+        "units/h06R/walk_1.png",
+        "units/h06R/walk_2.png",
+        "units/h06R/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h06R/attack_0.png",
+        "units/h06R/attack_1.png",
+        "units/h06R/attack_2.png",
+        "units/h06R/attack_3.png"
+      ]
+    },
+    "n01X": {
+      "nameZh": "鐵巨人",
+      "side": "mech",
+      "frames": [
+        "units/n01X/walk_0.png",
+        "units/n01X/walk_1.png",
+        "units/n01X/walk_2.png",
+        "units/n01X/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01X/attack_0.png",
+        "units/n01X/attack_1.png",
+        "units/n01X/attack_2.png",
+        "units/n01X/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01X/death_0.png",
+        "units/n01X/death_1.png",
+        "units/n01X/death_2.png",
+        "units/n01X/death_3.png"
+      ]
+    },
+    "n024": {
+      "nameZh": "金剛魔像",
+      "side": "mech",
+      "frames": [
+        "units/n024/walk_0.png",
+        "units/n024/walk_1.png",
+        "units/n024/walk_2.png",
+        "units/n024/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n024/attack_0.png",
+        "units/n024/attack_1.png",
+        "units/n024/attack_2.png",
+        "units/n024/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n024/death_0.png",
+        "units/n024/death_1.png",
+        "units/n024/death_2.png",
+        "units/n024/death_3.png"
+      ]
+    },
+    "h06T": {
+      "nameZh": "輕型坦克",
+      "side": "mech",
+      "frames": [
+        "units/h06T/walk_0.png",
+        "units/h06T/walk_1.png",
+        "units/h06T/walk_2.png",
+        "units/h06T/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h06T/attack_0.png",
+        "units/h06T/attack_1.png",
+        "units/h06T/attack_2.png",
+        "units/h06T/attack_3.png"
+      ]
+    },
+    "h099": {
+      "nameZh": "突擊坦克",
+      "side": "mech",
+      "frames": [
+        "units/h099/walk_0.png",
+        "units/h099/walk_1.png",
+        "units/h099/walk_2.png",
+        "units/h099/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h099/attack_0.png",
+        "units/h099/attack_1.png",
+        "units/h099/attack_2.png",
+        "units/h099/attack_3.png"
+      ]
+    },
+    "h06S": {
+      "nameZh": "重型坦克",
+      "side": "mech",
+      "frames": [
+        "units/h06S/walk_0.png",
+        "units/h06S/walk_1.png",
+        "units/h06S/walk_2.png",
+        "units/h06S/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h06S/attack_0.png",
+        "units/h06S/attack_1.png",
+        "units/h06S/attack_2.png",
+        "units/h06S/attack_3.png"
+      ]
+    },
+    "h002": {
+      "nameZh": "M1A2戰車",
+      "side": "mech",
+      "frames": [
+        "units/h002/walk_0.png",
+        "units/h002/walk_1.png",
+        "units/h002/walk_2.png",
+        "units/h002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h002/attack_0.png",
+        "units/h002/attack_1.png",
+        "units/h002/attack_2.png",
+        "units/h002/attack_3.png"
+      ]
+    },
+    "h01H": {
+      "nameZh": "電磁坦克",
+      "side": "mech",
+      "frames": [
+        "units/h01H/walk_0.png",
+        "units/h01H/walk_1.png",
+        "units/h01H/walk_2.png",
+        "units/h01H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h01H/attack_0.png",
+        "units/h01H/attack_1.png",
+        "units/h01H/attack_2.png",
+        "units/h01H/attack_3.png"
+      ]
+    },
+    "o002": {
+      "nameZh": "戰士",
+      "side": "orc",
+      "frames": [
+        "units/o002/walk_0.png",
+        "units/o002/walk_1.png",
+        "units/o002/walk_2.png",
+        "units/o002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o002/attack_0.png",
+        "units/o002/attack_1.png",
+        "units/o002/attack_2.png",
+        "units/o002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/o002/death_0.png",
+        "units/o002/death_1.png",
+        "units/o002/death_2.png",
+        "units/o002/death_3.png"
+      ]
+    },
+    "o004": {
+      "nameZh": "進階戰士",
+      "side": "orc",
+      "frames": [
+        "units/o004/walk_0.png",
+        "units/o004/walk_1.png",
+        "units/o004/walk_2.png",
+        "units/o004/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o004/attack_0.png",
+        "units/o004/attack_1.png",
+        "units/o004/attack_2.png",
+        "units/o004/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/o004/death_0.png",
+        "units/o004/death_1.png",
+        "units/o004/death_2.png",
+        "units/o004/death_3.png"
+      ]
+    },
+    "o005": {
+      "nameZh": "斧王",
+      "side": "orc",
+      "frames": [
+        "units/o005/walk_0.png",
+        "units/o005/walk_1.png",
+        "units/o005/walk_2.png",
+        "units/o005/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o005/attack_0.png",
+        "units/o005/attack_1.png",
+        "units/o005/attack_2.png",
+        "units/o005/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/o005/death_0.png",
+        "units/o005/death_1.png",
+        "units/o005/death_2.png",
+        "units/o005/death_3.png"
+      ]
+    },
+    "o007": {
+      "nameZh": "科多",
+      "side": "orc",
+      "frames": [
+        "units/o007/walk_0.png",
+        "units/o007/walk_1.png",
+        "units/o007/walk_2.png",
+        "units/o007/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o007/attack_0.png",
+        "units/o007/attack_1.png",
+        "units/o007/attack_2.png",
+        "units/o007/attack_3.png"
+      ]
+    },
+    "o00B": {
+      "nameZh": "抗魔科多騎士",
+      "side": "orc",
+      "frames": [
+        "units/o00B/walk_0.png",
+        "units/o00B/walk_1.png",
+        "units/o00B/walk_2.png",
+        "units/o00B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o00B/attack_0.png",
+        "units/o00B/attack_1.png",
+        "units/o00B/attack_2.png",
+        "units/o00B/attack_3.png"
+      ]
+    },
+    "o008": {
+      "nameZh": "攻防科多騎士",
+      "side": "orc",
+      "frames": [
+        "units/o008/walk_0.png",
+        "units/o008/walk_1.png",
+        "units/o008/walk_2.png",
+        "units/o008/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o008/attack_0.png",
+        "units/o008/attack_1.png",
+        "units/o008/attack_2.png",
+        "units/o008/attack_3.png"
+      ]
+    },
+    "o003": {
+      "nameZh": "薩滿",
+      "side": "orc",
+      "frames": [
+        "units/o003/walk_0.png",
+        "units/o003/walk_1.png",
+        "units/o003/walk_2.png",
+        "units/o003/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o003/attack_0.png",
+        "units/o003/attack_1.png",
+        "units/o003/attack_2.png",
+        "units/o003/attack_3.png"
+      ],
+      "castFrames": [
+        "units/o003/cast_0.png",
+        "units/o003/cast_1.png",
+        "units/o003/cast_2.png",
+        "units/o003/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/o003/death_0.png",
+        "units/o003/death_1.png",
+        "units/o003/death_2.png",
+        "units/o003/death_3.png"
+      ]
+    },
+    "h06U": {
+      "nameZh": "古爾丹",
+      "side": "orc",
+      "frames": [
+        "units/h06U/walk_0.png",
+        "units/h06U/walk_1.png",
+        "units/h06U/walk_2.png",
+        "units/h06U/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h06U/attack_0.png",
+        "units/h06U/attack_1.png",
+        "units/h06U/attack_2.png",
+        "units/h06U/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h06U/cast_0.png",
+        "units/h06U/cast_1.png",
+        "units/h06U/cast_2.png",
+        "units/h06U/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h06U/death_0.png",
+        "units/h06U/death_1.png",
+        "units/h06U/death_2.png",
+        "units/h06U/death_3.png"
+      ]
+    },
+    "n00V": {
+      "nameZh": "巨魔獵人",
+      "side": "orc",
+      "frames": [
+        "units/n00V/walk_0.png",
+        "units/n00V/walk_1.png",
+        "units/n00V/walk_2.png",
+        "units/n00V/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00V/attack_0.png",
+        "units/n00V/attack_1.png",
+        "units/n00V/attack_2.png",
+        "units/n00V/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00V/death_0.png",
+        "units/n00V/death_1.png",
+        "units/n00V/death_2.png",
+        "units/n00V/death_3.png"
+      ]
+    },
+    "n01O": {
+      "nameZh": "森林巨魔領主",
+      "side": "orc",
+      "frames": [
+        "units/n01O/walk_0.png",
+        "units/n01O/walk_1.png",
+        "units/n01O/walk_2.png",
+        "units/n01O/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01O/attack_0.png",
+        "units/n01O/attack_1.png",
+        "units/n01O/attack_2.png",
+        "units/n01O/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01O/death_0.png",
+        "units/n01O/death_1.png",
+        "units/n01O/death_2.png",
+        "units/n01O/death_3.png"
+      ]
+    },
+    "o009": {
+      "nameZh": "獵鷹狙擊手騎士",
+      "side": "orc",
+      "frames": [
+        "units/o009/walk_0.png",
+        "units/o009/walk_1.png",
+        "units/o009/walk_2.png",
+        "units/o009/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o009/attack_0.png",
+        "units/o009/attack_1.png",
+        "units/o009/attack_2.png",
+        "units/o009/attack_3.png"
+      ]
+    },
+    "o001": {
+      "nameZh": "獸人攻城車",
+      "side": "orc",
+      "frames": [
+        "units/o001/walk_0.png",
+        "units/o001/walk_1.png",
+        "units/o001/walk_2.png",
+        "units/o001/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o001/attack_0.png",
+        "units/o001/attack_1.png",
+        "units/o001/attack_2.png",
+        "units/o001/attack_3.png"
+      ]
+    },
+    "o00E": {
+      "nameZh": "灵魂行者",
+      "side": "orc",
+      "frames": [
+        "units/o00E/walk_0.png",
+        "units/o00E/walk_1.png",
+        "units/o00E/walk_2.png",
+        "units/o00E/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o00E/attack_0.png",
+        "units/o00E/attack_1.png",
+        "units/o00E/attack_2.png",
+        "units/o00E/attack_3.png"
+      ],
+      "castFrames": [
+        "units/o00E/cast_0.png",
+        "units/o00E/cast_1.png",
+        "units/o00E/cast_2.png",
+        "units/o00E/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/o00E/death_0.png",
+        "units/o00E/death_1.png",
+        "units/o00E/death_2.png",
+        "units/o00E/death_3.png"
+      ]
+    },
+    "n017": {
+      "nameZh": "霜狼",
+      "side": "north",
+      "frames": [
+        "units/n017/walk_0.png",
+        "units/n017/walk_1.png",
+        "units/n017/walk_2.png",
+        "units/n017/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n017/attack_0.png",
+        "units/n017/attack_1.png",
+        "units/n017/attack_2.png",
+        "units/n017/attack_3.png"
+      ]
+    },
+    "n018": {
+      "nameZh": "北极熊",
+      "side": "north",
+      "frames": [
+        "units/n018/walk_0.png",
+        "units/n018/walk_1.png",
+        "units/n018/walk_2.png",
+        "units/n018/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n018/attack_0.png",
+        "units/n018/attack_1.png",
+        "units/n018/attack_2.png",
+        "units/n018/attack_3.png"
+      ]
+    },
+    "n016": {
+      "nameZh": "狼人騎士",
+      "side": "north",
+      "frames": [
+        "units/n016/walk_0.png",
+        "units/n016/walk_1.png",
+        "units/n016/walk_2.png",
+        "units/n016/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n016/attack_0.png",
+        "units/n016/attack_1.png",
+        "units/n016/attack_2.png",
+        "units/n016/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n016/death_0.png",
+        "units/n016/death_1.png",
+        "units/n016/death_2.png",
+        "units/n016/death_3.png"
+      ]
+    },
+    "n012": {
+      "nameZh": "冰霜雪人",
+      "side": "north",
+      "frames": [
+        "units/n012/walk_0.png",
+        "units/n012/walk_1.png",
+        "units/n012/walk_2.png",
+        "units/n012/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n012/attack_0.png",
+        "units/n012/attack_1.png",
+        "units/n012/attack_2.png",
+        "units/n012/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n012/death_0.png",
+        "units/n012/death_1.png",
+        "units/n012/death_2.png",
+        "units/n012/death_3.png"
+      ]
+    },
+    "n013": {
+      "nameZh": "古代雪人",
+      "side": "north",
+      "frames": [
+        "units/n013/walk_0.png",
+        "units/n013/walk_1.png",
+        "units/n013/walk_2.png",
+        "units/n013/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n013/attack_0.png",
+        "units/n013/attack_1.png",
+        "units/n013/attack_2.png",
+        "units/n013/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n013/death_0.png",
+        "units/n013/death_1.png",
+        "units/n013/death_2.png",
+        "units/n013/death_3.png"
+      ]
+    },
+    "n014": {
+      "nameZh": "寒冬騎士",
+      "side": "north",
+      "frames": [
+        "units/n014/walk_0.png",
+        "units/n014/walk_1.png",
+        "units/n014/walk_2.png",
+        "units/n014/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n014/attack_0.png",
+        "units/n014/attack_1.png",
+        "units/n014/attack_2.png",
+        "units/n014/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n014/death_0.png",
+        "units/n014/death_1.png",
+        "units/n014/death_2.png",
+        "units/n014/death_3.png"
+      ]
+    },
+    "n015": {
+      "nameZh": "冰霜法師學徒",
+      "side": "north",
+      "frames": [
+        "units/n015/walk_0.png",
+        "units/n015/walk_1.png",
+        "units/n015/walk_2.png",
+        "units/n015/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n015/attack_0.png",
+        "units/n015/attack_1.png",
+        "units/n015/attack_2.png",
+        "units/n015/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n015/cast_0.png",
+        "units/n015/cast_1.png",
+        "units/n015/cast_2.png",
+        "units/n015/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n015/death_0.png",
+        "units/n015/death_1.png",
+        "units/n015/death_2.png",
+        "units/n015/death_3.png"
+      ]
+    },
+    "o00A": {
+      "nameZh": "冰霜法師",
+      "side": "north",
+      "frames": [
+        "units/o00A/walk_0.png",
+        "units/o00A/walk_1.png",
+        "units/o00A/walk_2.png",
+        "units/o00A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o00A/attack_0.png",
+        "units/o00A/attack_1.png",
+        "units/o00A/attack_2.png",
+        "units/o00A/attack_3.png"
+      ],
+      "castFrames": [
+        "units/o00A/cast_0.png",
+        "units/o00A/cast_1.png",
+        "units/o00A/cast_2.png",
+        "units/o00A/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/o00A/death_0.png",
+        "units/o00A/death_1.png",
+        "units/o00A/death_2.png",
+        "units/o00A/death_3.png"
+      ]
+    },
+    "o00D": {
+      "nameZh": "冰雪女王",
+      "side": "north",
+      "frames": [
+        "units/o00D/walk_0.png",
+        "units/o00D/walk_1.png",
+        "units/o00D/walk_2.png",
+        "units/o00D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o00D/attack_0.png",
+        "units/o00D/attack_1.png",
+        "units/o00D/attack_2.png",
+        "units/o00D/attack_3.png"
+      ],
+      "castFrames": [
+        "units/o00D/cast_0.png",
+        "units/o00D/cast_1.png",
+        "units/o00D/cast_2.png",
+        "units/o00D/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/o00D/death_0.png",
+        "units/o00D/death_1.png",
+        "units/o00D/death_2.png",
+        "units/o00D/death_3.png"
+      ]
+    },
+    "n02J": {
+      "nameZh": "冰巨人",
+      "side": "north",
+      "frames": [
+        "units/n02J/walk_0.png",
+        "units/n02J/walk_1.png",
+        "units/n02J/walk_2.png",
+        "units/n02J/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02J/attack_0.png",
+        "units/n02J/attack_1.png",
+        "units/n02J/attack_2.png",
+        "units/n02J/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02J/death_0.png",
+        "units/n02J/death_1.png",
+        "units/n02J/death_2.png",
+        "units/n02J/death_3.png"
+      ]
+    },
+    "o00C": {
+      "nameZh": "弒空法師",
+      "side": "north",
+      "frames": [
+        "units/o00C/walk_0.png",
+        "units/o00C/walk_1.png",
+        "units/o00C/walk_2.png",
+        "units/o00C/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/o00C/attack_0.png",
+        "units/o00C/attack_1.png",
+        "units/o00C/attack_2.png",
+        "units/o00C/attack_3.png"
+      ],
+      "castFrames": [
+        "units/o00C/cast_0.png",
+        "units/o00C/cast_1.png",
+        "units/o00C/cast_2.png",
+        "units/o00C/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/o00C/death_0.png",
+        "units/o00C/death_1.png",
+        "units/o00C/death_2.png",
+        "units/o00C/death_3.png"
+      ]
+    },
+    "n02L": {
+      "nameZh": "憤怒的冰巨人",
+      "side": "north",
+      "frames": [
+        "units/n02L/walk_0.png",
+        "units/n02L/walk_1.png",
+        "units/n02L/walk_2.png",
+        "units/n02L/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02L/attack_0.png",
+        "units/n02L/attack_1.png",
+        "units/n02L/attack_2.png",
+        "units/n02L/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02L/death_0.png",
+        "units/n02L/death_1.png",
+        "units/n02L/death_2.png",
+        "units/n02L/death_3.png"
+      ]
+    },
+    "n010": {
+      "nameZh": "藍霜之龍",
+      "side": "north",
+      "frames": [
+        "units/n010/walk_0.png",
+        "units/n010/walk_1.png",
+        "units/n010/walk_2.png",
+        "units/n010/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n010/attack_0.png",
+        "units/n010/attack_1.png",
+        "units/n010/attack_2.png",
+        "units/n010/attack_3.png"
+      ]
+    },
+    "n02M": {
+      "nameZh": "寒冰咒龍",
+      "side": "north",
+      "frames": [
+        "units/n02M/walk_0.png",
+        "units/n02M/walk_1.png",
+        "units/n02M/walk_2.png",
+        "units/n02M/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02M/attack_0.png",
+        "units/n02M/attack_1.png",
+        "units/n02M/attack_2.png",
+        "units/n02M/attack_3.png"
+      ]
+    },
+    "n02B": {
+      "nameZh": "猛瑪象",
+      "side": "north",
+      "frames": [
+        "units/n02B/walk_0.png",
+        "units/n02B/walk_1.png",
+        "units/n02B/walk_2.png",
+        "units/n02B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02B/attack_0.png",
+        "units/n02B/attack_1.png",
+        "units/n02B/attack_2.png",
+        "units/n02B/attack_3.png"
+      ]
+    },
+    "n028": {
+      "nameZh": "鳳凰",
+      "side": "elf",
+      "frames": [
+        "units/n028/walk_0.png",
+        "units/n028/walk_1.png",
+        "units/n028/walk_2.png",
+        "units/n028/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n028/attack_0.png",
+        "units/n028/attack_1.png",
+        "units/n028/attack_2.png",
+        "units/n028/attack_3.png"
+      ]
+    },
+    "n003": {
+      "nameZh": "魚人",
+      "side": "naga",
+      "frames": [
+        "units/n003/walk_0.png",
+        "units/n003/walk_1.png",
+        "units/n003/walk_2.png",
+        "units/n003/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n003/attack_0.png",
+        "units/n003/attack_1.png",
+        "units/n003/attack_2.png",
+        "units/n003/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n003/death_0.png",
+        "units/n003/death_1.png",
+        "units/n003/death_2.png",
+        "units/n003/death_3.png"
+      ]
+    },
+    "n00I": {
+      "nameZh": "魚人戰士",
+      "side": "naga",
+      "frames": [
+        "units/n00I/walk_0.png",
+        "units/n00I/walk_1.png",
+        "units/n00I/walk_2.png",
+        "units/n00I/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00I/attack_0.png",
+        "units/n00I/attack_1.png",
+        "units/n00I/attack_2.png",
+        "units/n00I/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00I/death_0.png",
+        "units/n00I/death_1.png",
+        "units/n00I/death_2.png",
+        "units/n00I/death_3.png"
+      ]
+    },
+    "n00K": {
+      "nameZh": "魚人泰坦",
+      "side": "naga",
+      "frames": [
+        "units/n00K/walk_0.png",
+        "units/n00K/walk_1.png",
+        "units/n00K/walk_2.png",
+        "units/n00K/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00K/attack_0.png",
+        "units/n00K/attack_1.png",
+        "units/n00K/attack_2.png",
+        "units/n00K/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00K/death_0.png",
+        "units/n00K/death_1.png",
+        "units/n00K/death_2.png",
+        "units/n00K/death_3.png"
+      ]
+    },
+    "n004": {
+      "nameZh": "毒蜥蜴",
+      "side": "naga",
+      "frames": [
+        "units/n004/walk_0.png",
+        "units/n004/walk_1.png",
+        "units/n004/walk_2.png",
+        "units/n004/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n004/attack_0.png",
+        "units/n004/attack_1.png",
+        "units/n004/attack_2.png",
+        "units/n004/attack_3.png"
+      ]
+    },
+    "n02Y": {
+      "nameZh": "赤蛇",
+      "side": "naga",
+      "frames": [
+        "units/n02Y/walk_0.png",
+        "units/n02Y/walk_1.png",
+        "units/n02Y/walk_2.png",
+        "units/n02Y/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02Y/attack_0.png",
+        "units/n02Y/attack_1.png",
+        "units/n02Y/attack_2.png",
+        "units/n02Y/attack_3.png"
+      ]
+    },
+    "n01P": {
+      "nameZh": "遠古九頭蛇",
+      "side": "naga",
+      "frames": [
+        "units/n01P/walk_0.png",
+        "units/n01P/walk_1.png",
+        "units/n01P/walk_2.png",
+        "units/n01P/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01P/attack_0.png",
+        "units/n01P/attack_1.png",
+        "units/n01P/attack_2.png",
+        "units/n01P/attack_3.png"
+      ]
+    },
+    "n007": {
+      "nameZh": "龍龜",
+      "side": "naga",
+      "frames": [
+        "units/n007/walk_0.png",
+        "units/n007/walk_1.png",
+        "units/n007/walk_2.png",
+        "units/n007/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n007/attack_0.png",
+        "units/n007/attack_1.png",
+        "units/n007/attack_2.png",
+        "units/n007/attack_3.png"
+      ]
+    },
+    "n02X": {
+      "nameZh": "深海巨龜",
+      "side": "naga",
+      "frames": [
+        "units/n02X/walk_0.png",
+        "units/n02X/walk_1.png",
+        "units/n02X/walk_2.png",
+        "units/n02X/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02X/attack_0.png",
+        "units/n02X/attack_1.png",
+        "units/n02X/attack_2.png",
+        "units/n02X/attack_3.png"
+      ]
+    },
+    "n002": {
+      "nameZh": "娜迦守護者",
+      "side": "naga",
+      "frames": [
+        "units/n002/walk_0.png",
+        "units/n002/walk_1.png",
+        "units/n002/walk_2.png",
+        "units/n002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n002/attack_0.png",
+        "units/n002/attack_1.png",
+        "units/n002/attack_2.png",
+        "units/n002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n002/death_0.png",
+        "units/n002/death_1.png",
+        "units/n002/death_2.png",
+        "units/n002/death_3.png"
+      ]
+    },
+    "n00X": {
+      "nameZh": "娜迦皇家衛隊",
+      "side": "naga",
+      "frames": [
+        "units/n00X/walk_0.png",
+        "units/n00X/walk_1.png",
+        "units/n00X/walk_2.png",
+        "units/n00X/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00X/attack_0.png",
+        "units/n00X/attack_1.png",
+        "units/n00X/attack_2.png",
+        "units/n00X/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00X/death_0.png",
+        "units/n00X/death_1.png",
+        "units/n00X/death_2.png",
+        "units/n00X/death_3.png"
+      ]
+    },
+    "n00S": {
+      "nameZh": "娜迦皇后",
+      "side": "naga",
+      "frames": [
+        "units/n00S/walk_0.png",
+        "units/n00S/walk_1.png",
+        "units/n00S/walk_2.png",
+        "units/n00S/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00S/attack_0.png",
+        "units/n00S/attack_1.png",
+        "units/n00S/attack_2.png",
+        "units/n00S/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n00S/cast_0.png",
+        "units/n00S/cast_1.png",
+        "units/n00S/cast_2.png",
+        "units/n00S/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n00S/death_0.png",
+        "units/n00S/death_1.png",
+        "units/n00S/death_2.png",
+        "units/n00S/death_3.png"
+      ]
+    },
+    "n00H": {
+      "nameZh": "翼蛇",
+      "side": "naga",
+      "frames": [
+        "units/n00H/walk_0.png",
+        "units/n00H/walk_1.png",
+        "units/n00H/walk_2.png",
+        "units/n00H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00H/attack_0.png",
+        "units/n00H/attack_1.png",
+        "units/n00H/attack_2.png",
+        "units/n00H/attack_3.png"
+      ]
+    },
+    "n00W": {
+      "nameZh": "召喚龍蝦",
+      "side": "naga",
+      "frames": [
+        "units/n00W/walk_0.png",
+        "units/n00W/walk_1.png",
+        "units/n00W/walk_2.png",
+        "units/n00W/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00W/attack_0.png",
+        "units/n00W/attack_1.png",
+        "units/n00W/attack_2.png",
+        "units/n00W/attack_3.png"
+      ]
+    },
+    "n01Q": {
+      "nameZh": "遠古九頭蛇",
+      "side": "naga",
+      "frames": [
+        "units/n01P/walk_0.png",
+        "units/n01P/walk_1.png",
+        "units/n01P/walk_2.png",
+        "units/n01P/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01P/attack_0.png",
+        "units/n01P/attack_1.png",
+        "units/n01P/attack_2.png",
+        "units/n01P/attack_3.png"
+      ]
+    },
+    "n01R": {
+      "nameZh": "遠古九頭蛇",
+      "side": "naga",
+      "frames": [
+        "units/n01P/walk_0.png",
+        "units/n01P/walk_1.png",
+        "units/n01P/walk_2.png",
+        "units/n01P/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01P/attack_0.png",
+        "units/n01P/attack_1.png",
+        "units/n01P/attack_2.png",
+        "units/n01P/attack_3.png"
+      ]
+    },
+    "n00A": {
+      "nameZh": "小惡魔",
+      "side": "chaos",
+      "frames": [
+        "units/n00A/walk_0.png",
+        "units/n00A/walk_1.png",
+        "units/n00A/walk_2.png",
+        "units/n00A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00A/attack_0.png",
+        "units/n00A/attack_1.png",
+        "units/n00A/attack_2.png",
+        "units/n00A/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00A/death_0.png",
+        "units/n00A/death_1.png",
+        "units/n00A/death_2.png",
+        "units/n00A/death_3.png"
+      ]
+    },
+    "z000": {
+      "nameZh": "惡魔獵人",
+      "side": "chaos",
+      "frames": [
+        "units/z000/walk_0.png",
+        "units/z000/walk_1.png",
+        "units/z000/walk_2.png",
+        "units/z000/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/z000/attack_0.png",
+        "units/z000/attack_1.png",
+        "units/z000/attack_2.png",
+        "units/z000/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/z000/death_0.png",
+        "units/z000/death_1.png",
+        "units/z000/death_2.png",
+        "units/z000/death_3.png"
+      ]
+    },
+    "z001": {
+      "nameZh": "異型變異體",
+      "side": "chaos",
+      "frames": [
+        "units/z001/walk_0.png",
+        "units/z001/walk_1.png",
+        "units/z001/walk_2.png",
+        "units/z001/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/z001/attack_0.png",
+        "units/z001/attack_1.png",
+        "units/z001/attack_2.png",
+        "units/z001/attack_3.png"
+      ],
+      "castFrames": [
+        "units/z001/cast_0.png",
+        "units/z001/cast_1.png",
+        "units/z001/cast_2.png",
+        "units/z001/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/z001/death_0.png",
+        "units/z001/death_1.png",
+        "units/z001/death_2.png",
+        "units/z001/death_3.png"
+      ]
+    },
+    "n009": {
+      "nameZh": "混沌戰士",
+      "side": "chaos",
+      "frames": [
+        "units/n009/walk_0.png",
+        "units/n009/walk_1.png",
+        "units/n009/walk_2.png",
+        "units/n009/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n009/attack_0.png",
+        "units/n009/attack_1.png",
+        "units/n009/attack_2.png",
+        "units/n009/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n009/death_0.png",
+        "units/n009/death_1.png",
+        "units/n009/death_2.png",
+        "units/n009/death_3.png"
+      ]
+    },
+    "n00Z": {
+      "nameZh": "混沌冠軍",
+      "side": "chaos",
+      "frames": [
+        "units/n00Z/walk_0.png",
+        "units/n00Z/walk_1.png",
+        "units/n00Z/walk_2.png",
+        "units/n00Z/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00Z/attack_0.png",
+        "units/n00Z/attack_1.png",
+        "units/n00Z/attack_2.png",
+        "units/n00Z/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00Z/death_0.png",
+        "units/n00Z/death_1.png",
+        "units/n00Z/death_2.png",
+        "units/n00Z/death_3.png"
+      ]
+    },
+    "n011": {
+      "nameZh": "混沌至尊",
+      "side": "chaos",
+      "frames": [
+        "units/n011/walk_0.png",
+        "units/n011/walk_1.png",
+        "units/n011/walk_2.png",
+        "units/n011/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n011/attack_0.png",
+        "units/n011/attack_1.png",
+        "units/n011/attack_2.png",
+        "units/n011/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n011/death_0.png",
+        "units/n011/death_1.png",
+        "units/n011/death_2.png",
+        "units/n011/death_3.png"
+      ]
+    },
+    "n008": {
+      "nameZh": "魅魔",
+      "side": "chaos",
+      "frames": [
+        "units/n008/walk_0.png",
+        "units/n008/walk_1.png",
+        "units/n008/walk_2.png",
+        "units/n008/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n008/attack_0.png",
+        "units/n008/attack_1.png",
+        "units/n008/attack_2.png",
+        "units/n008/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n008/cast_0.png",
+        "units/n008/cast_1.png",
+        "units/n008/cast_2.png",
+        "units/n008/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n008/death_0.png",
+        "units/n008/death_1.png",
+        "units/n008/death_2.png",
+        "units/n008/death_3.png"
+      ]
+    },
+    "n02D": {
+      "nameZh": "幻惑女帝",
+      "side": "chaos",
+      "frames": [
+        "units/n02D/walk_0.png",
+        "units/n02D/walk_1.png",
+        "units/n02D/walk_2.png",
+        "units/n02D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02D/attack_0.png",
+        "units/n02D/attack_1.png",
+        "units/n02D/attack_2.png",
+        "units/n02D/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n02D/cast_0.png",
+        "units/n02D/cast_1.png",
+        "units/n02D/cast_2.png",
+        "units/n02D/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/n02D/death_0.png",
+        "units/n02D/death_1.png",
+        "units/n02D/death_2.png",
+        "units/n02D/death_3.png"
+      ]
+    },
+    "n029": {
+      "nameZh": "混沌地獄犬",
+      "side": "chaos",
+      "frames": [
+        "units/n029/walk_0.png",
+        "units/n029/walk_1.png",
+        "units/n029/walk_2.png",
+        "units/n029/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n029/attack_0.png",
+        "units/n029/attack_1.png",
+        "units/n029/attack_2.png",
+        "units/n029/attack_3.png"
+      ]
+    },
+    "n02W": {
+      "nameZh": "混沌狂人",
+      "side": "chaos",
+      "frames": [
+        "units/n02W/walk_0.png",
+        "units/n02W/walk_1.png",
+        "units/n02W/walk_2.png",
+        "units/n02W/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02W/attack_0.png",
+        "units/n02W/attack_1.png",
+        "units/n02W/attack_2.png",
+        "units/n02W/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02W/death_0.png",
+        "units/n02W/death_1.png",
+        "units/n02W/death_2.png",
+        "units/n02W/death_3.png"
+      ]
+    },
+    "n001": {
+      "nameZh": "紅焱之龍",
+      "side": "chaos",
+      "frames": [
+        "units/n001/walk_0.png",
+        "units/n001/walk_1.png",
+        "units/n001/walk_2.png",
+        "units/n001/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n001/attack_0.png",
+        "units/n001/attack_1.png",
+        "units/n001/attack_2.png",
+        "units/n001/attack_3.png"
+      ]
+    },
+    "n02F": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n000": {
+      "nameZh": "炎魔領主",
+      "side": "chaos",
+      "frames": [
+        "units/n000/walk_0.png",
+        "units/n000/walk_1.png",
+        "units/n000/walk_2.png",
+        "units/n000/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n000/attack_0.png",
+        "units/n000/attack_1.png",
+        "units/n000/attack_2.png",
+        "units/n000/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n000/death_0.png",
+        "units/n000/death_1.png",
+        "units/n000/death_2.png",
+        "units/n000/death_3.png"
+      ]
+    },
+    "n02V": {
+      "nameZh": "变异体",
+      "side": "chaos",
+      "frames": [
+        "units/n02V/walk_0.png",
+        "units/n02V/walk_1.png",
+        "units/n02V/walk_2.png",
+        "units/n02V/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02V/attack_0.png",
+        "units/n02V/attack_1.png",
+        "units/n02V/attack_2.png",
+        "units/n02V/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02V/death_0.png",
+        "units/n02V/death_1.png",
+        "units/n02V/death_2.png",
+        "units/n02V/death_3.png"
+      ]
+    },
+    "n01S": {
+      "nameZh": "噩梦",
+      "side": "chaos",
+      "frames": [
+        "units/n01S/walk_0.png",
+        "units/n01S/walk_1.png",
+        "units/n01S/walk_2.png",
+        "units/n01S/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01S/attack_0.png",
+        "units/n01S/attack_1.png",
+        "units/n01S/attack_2.png",
+        "units/n01S/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01S/death_0.png",
+        "units/n01S/death_1.png",
+        "units/n01S/death_2.png",
+        "units/n01S/death_3.png"
+      ]
+    },
+    "n00M": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n00N": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n00O": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n00P": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n00Q": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "n00R": {
+      "nameZh": "惡魔666",
+      "side": "chaos",
+      "frames": [
+        "units/n02F/walk_0.png",
+        "units/n02F/walk_1.png",
+        "units/n02F/walk_2.png",
+        "units/n02F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02F/attack_0.png",
+        "units/n02F/attack_1.png",
+        "units/n02F/attack_2.png",
+        "units/n02F/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02F/death_0.png",
+        "units/n02F/death_1.png",
+        "units/n02F/death_2.png",
+        "units/n02F/death_3.png"
+      ]
+    },
+    "u005": {
+      "nameZh": "不死族巫师",
+      "side": "undead",
+      "frames": [
+        "units/u005/walk_0.png",
+        "units/u005/walk_1.png",
+        "units/u005/walk_2.png",
+        "units/u005/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u005/attack_0.png",
+        "units/u005/attack_1.png",
+        "units/u005/attack_2.png",
+        "units/u005/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u005/cast_0.png",
+        "units/u005/cast_1.png",
+        "units/u005/cast_2.png",
+        "units/u005/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/u005/death_0.png",
+        "units/u005/death_1.png",
+        "units/u005/death_2.png",
+        "units/u005/death_3.png"
+      ]
+    },
+    "u009": {
+      "nameZh": "暗黑術士",
+      "side": "undead",
+      "frames": [
+        "units/u009/walk_0.png",
+        "units/u009/walk_1.png",
+        "units/u009/walk_2.png",
+        "units/u009/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u009/attack_0.png",
+        "units/u009/attack_1.png",
+        "units/u009/attack_2.png",
+        "units/u009/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u009/cast_0.png",
+        "units/u009/cast_1.png",
+        "units/u009/cast_2.png",
+        "units/u009/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/u009/death_0.png",
+        "units/u009/death_1.png",
+        "units/u009/death_2.png",
+        "units/u009/death_3.png"
+      ]
+    },
+    "u00D": {
+      "nameZh": "巫妖王",
+      "side": "undead",
+      "frames": [
+        "units/u00D/walk_0.png",
+        "units/u00D/walk_1.png",
+        "units/u00D/walk_2.png",
+        "units/u00D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u00D/attack_0.png",
+        "units/u00D/attack_1.png",
+        "units/u00D/attack_2.png",
+        "units/u00D/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u00D/cast_0.png",
+        "units/u00D/cast_1.png",
+        "units/u00D/cast_2.png",
+        "units/u00D/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/u00D/death_0.png",
+        "units/u00D/death_1.png",
+        "units/u00D/death_2.png",
+        "units/u00D/death_3.png"
+      ]
+    },
+    "h01U": {
+      "nameZh": "吸血鬼",
+      "side": "undead",
+      "frames": [
+        "units/h01U/walk_0.png",
+        "units/h01U/walk_1.png",
+        "units/h01U/walk_2.png",
+        "units/h01U/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h01U/attack_0.png",
+        "units/h01U/attack_1.png",
+        "units/h01U/attack_2.png",
+        "units/h01U/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h01U/death_0.png",
+        "units/h01U/death_1.png",
+        "units/h01U/death_2.png",
+        "units/h01U/death_3.png"
+      ]
+    },
+    "h05H": {
+      "nameZh": "吸血鬼武士",
+      "side": "undead",
+      "frames": [
+        "units/h05H/walk_0.png",
+        "units/h05H/walk_1.png",
+        "units/h05H/walk_2.png",
+        "units/h05H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h05H/attack_0.png",
+        "units/h05H/attack_1.png",
+        "units/h05H/attack_2.png",
+        "units/h05H/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h05H/death_0.png",
+        "units/h05H/death_1.png",
+        "units/h05H/death_2.png",
+        "units/h05H/death_3.png"
+      ]
+    },
+    "h02A": {
+      "nameZh": "德古拉",
+      "side": "undead",
+      "frames": [
+        "units/h02A/walk_0.png",
+        "units/h02A/walk_1.png",
+        "units/h02A/walk_2.png",
+        "units/h02A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h02A/attack_0.png",
+        "units/h02A/attack_1.png",
+        "units/h02A/attack_2.png",
+        "units/h02A/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h02A/death_0.png",
+        "units/h02A/death_1.png",
+        "units/h02A/death_2.png",
+        "units/h02A/death_3.png"
+      ]
+    },
+    "n00B": {
+      "nameZh": "僵尸",
+      "side": "undead",
+      "frames": [
+        "units/n00B/walk_0.png",
+        "units/n00B/walk_1.png",
+        "units/n00B/walk_2.png",
+        "units/n00B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00B/attack_0.png",
+        "units/n00B/attack_1.png",
+        "units/n00B/attack_2.png",
+        "units/n00B/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00B/death_0.png",
+        "units/n00B/death_1.png",
+        "units/n00B/death_2.png",
+        "units/n00B/death_3.png"
+      ]
+    },
+    "n01K": {
+      "nameZh": "窒息殭屍",
+      "side": "undead",
+      "frames": [
+        "units/n01K/walk_0.png",
+        "units/n01K/walk_1.png",
+        "units/n01K/walk_2.png",
+        "units/n01K/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01K/attack_0.png",
+        "units/n01K/attack_1.png",
+        "units/n01K/attack_2.png",
+        "units/n01K/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01K/death_0.png",
+        "units/n01K/death_1.png",
+        "units/n01K/death_2.png",
+        "units/n01K/death_3.png"
+      ]
+    },
+    "u007": {
+      "nameZh": "瘟疫攜帶者",
+      "side": "undead",
+      "frames": [
+        "units/u007/walk_0.png",
+        "units/u007/walk_1.png",
+        "units/u007/walk_2.png",
+        "units/u007/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u007/attack_0.png",
+        "units/u007/attack_1.png",
+        "units/u007/attack_2.png",
+        "units/u007/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u007/death_0.png",
+        "units/u007/death_1.png",
+        "units/u007/death_2.png",
+        "units/u007/death_3.png"
+      ]
+    },
+    "n00E": {
+      "nameZh": "血肉傀儡",
+      "side": "undead",
+      "frames": [
+        "units/n00E/walk_0.png",
+        "units/n00E/walk_1.png",
+        "units/n00E/walk_2.png",
+        "units/n00E/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00E/attack_0.png",
+        "units/n00E/attack_1.png",
+        "units/n00E/attack_2.png",
+        "units/n00E/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00E/death_0.png",
+        "units/n00E/death_1.png",
+        "units/n00E/death_2.png",
+        "units/n00E/death_3.png"
+      ]
+    },
+    "u001": {
+      "nameZh": "女妖",
+      "side": "undead",
+      "frames": [
+        "units/u001/walk_0.png",
+        "units/u001/walk_1.png",
+        "units/u001/walk_2.png",
+        "units/u001/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u001/attack_0.png",
+        "units/u001/attack_1.png",
+        "units/u001/attack_2.png",
+        "units/u001/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u001/cast_0.png",
+        "units/u001/cast_1.png",
+        "units/u001/cast_2.png",
+        "units/u001/cast_3.png"
+      ]
+    },
+    "u000": {
+      "nameZh": "冰霜巨龍",
+      "side": "undead",
+      "frames": [
+        "units/u000/walk_0.png",
+        "units/u000/walk_1.png",
+        "units/u000/walk_2.png",
+        "units/u000/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u000/attack_0.png",
+        "units/u000/attack_1.png",
+        "units/u000/attack_2.png",
+        "units/u000/attack_3.png"
+      ]
+    },
+    "u00H": {
+      "nameZh": "地獄射手",
+      "side": "undead",
+      "frames": [
+        "units/u00H/walk_0.png",
+        "units/u00H/walk_1.png",
+        "units/u00H/walk_2.png",
+        "units/u00H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u00H/attack_0.png",
+        "units/u00H/attack_1.png",
+        "units/u00H/attack_2.png",
+        "units/u00H/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u00H/death_0.png",
+        "units/u00H/death_1.png",
+        "units/u00H/death_2.png",
+        "units/u00H/death_3.png"
+      ]
+    },
+    "u002": {
+      "nameZh": "骨骼战士",
+      "side": "undead",
+      "frames": [
+        "units/u002/walk_0.png",
+        "units/u002/walk_1.png",
+        "units/u002/walk_2.png",
+        "units/u002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u002/attack_0.png",
+        "units/u002/attack_1.png",
+        "units/u002/attack_2.png",
+        "units/u002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u002/death_0.png",
+        "units/u002/death_1.png",
+        "units/u002/death_2.png",
+        "units/u002/death_3.png"
+      ]
+    },
+    "n00D": {
+      "nameZh": "骨骼射手",
+      "side": "undead",
+      "frames": [
+        "units/n00D/walk_0.png",
+        "units/n00D/walk_1.png",
+        "units/n00D/walk_2.png",
+        "units/n00D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00D/attack_0.png",
+        "units/n00D/attack_1.png",
+        "units/n00D/attack_2.png",
+        "units/n00D/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00D/death_0.png",
+        "units/n00D/death_1.png",
+        "units/n00D/death_2.png",
+        "units/n00D/death_3.png"
+      ]
+    },
+    "u00A": {
+      "nameZh": "骷髅魔法师",
+      "side": "undead",
+      "frames": [
+        "units/u00A/walk_0.png",
+        "units/u00A/walk_1.png",
+        "units/u00A/walk_2.png",
+        "units/u00A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u00A/attack_0.png",
+        "units/u00A/attack_1.png",
+        "units/u00A/attack_2.png",
+        "units/u00A/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u00A/cast_0.png",
+        "units/u00A/cast_1.png",
+        "units/u00A/cast_2.png",
+        "units/u00A/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/u00A/death_0.png",
+        "units/u00A/death_1.png",
+        "units/u00A/death_2.png",
+        "units/u00A/death_3.png"
+      ]
+    },
+    "h01V": {
+      "nameZh": "小吸血鬼",
+      "side": "undead",
+      "frames": [
+        "units/h01V/walk_0.png",
+        "units/h01V/walk_1.png",
+        "units/h01V/walk_2.png",
+        "units/h01V/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h01V/attack_0.png",
+        "units/h01V/attack_1.png",
+        "units/h01V/attack_2.png",
+        "units/h01V/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/h01V/death_0.png",
+        "units/h01V/death_1.png",
+        "units/h01V/death_2.png",
+        "units/h01V/death_3.png"
+      ]
+    },
+    "u00B": {
+      "nameZh": "骨骼战士",
+      "side": "undead",
+      "frames": [
+        "units/u002/walk_0.png",
+        "units/u002/walk_1.png",
+        "units/u002/walk_2.png",
+        "units/u002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u002/attack_0.png",
+        "units/u002/attack_1.png",
+        "units/u002/attack_2.png",
+        "units/u002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u002/death_0.png",
+        "units/u002/death_1.png",
+        "units/u002/death_2.png",
+        "units/u002/death_3.png"
+      ]
+    },
+    "n00C": {
+      "nameZh": "骨骼战士",
+      "side": "undead",
+      "frames": [
+        "units/u002/walk_0.png",
+        "units/u002/walk_1.png",
+        "units/u002/walk_2.png",
+        "units/u002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u002/attack_0.png",
+        "units/u002/attack_1.png",
+        "units/u002/attack_2.png",
+        "units/u002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u002/death_0.png",
+        "units/u002/death_1.png",
+        "units/u002/death_2.png",
+        "units/u002/death_3.png"
+      ]
+    },
+    "n01M": {
+      "nameZh": "骨骼战士",
+      "side": "undead",
+      "frames": [
+        "units/u002/walk_0.png",
+        "units/u002/walk_1.png",
+        "units/u002/walk_2.png",
+        "units/u002/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u002/attack_0.png",
+        "units/u002/attack_1.png",
+        "units/u002/attack_2.png",
+        "units/u002/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/u002/death_0.png",
+        "units/u002/death_1.png",
+        "units/u002/death_2.png",
+        "units/u002/death_3.png"
+      ]
+    },
+    "n01L": {
+      "nameZh": "骨骼射手",
+      "side": "undead",
+      "frames": [
+        "units/n00D/walk_0.png",
+        "units/n00D/walk_1.png",
+        "units/n00D/walk_2.png",
+        "units/n00D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n00D/attack_0.png",
+        "units/n00D/attack_1.png",
+        "units/n00D/attack_2.png",
+        "units/n00D/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n00D/death_0.png",
+        "units/n00D/death_1.png",
+        "units/n00D/death_2.png",
+        "units/n00D/death_3.png"
+      ]
+    },
+    "u003": {
+      "nameZh": "骷髅魔法师",
+      "side": "undead",
+      "frames": [
+        "units/u00A/walk_0.png",
+        "units/u00A/walk_1.png",
+        "units/u00A/walk_2.png",
+        "units/u00A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/u00A/attack_0.png",
+        "units/u00A/attack_1.png",
+        "units/u00A/attack_2.png",
+        "units/u00A/attack_3.png"
+      ],
+      "castFrames": [
+        "units/u00A/cast_0.png",
+        "units/u00A/cast_1.png",
+        "units/u00A/cast_2.png",
+        "units/u00A/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/u00A/death_0.png",
+        "units/u00A/death_1.png",
+        "units/u00A/death_2.png",
+        "units/u00A/death_3.png"
+      ]
+    },
+    "n01I": {
+      "nameZh": "墮落樹民",
+      "side": "fallen",
+      "frames": [
+        "units/n01I/walk_0.png",
+        "units/n01I/walk_1.png",
+        "units/n01I/walk_2.png",
+        "units/n01I/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01I/attack_0.png",
+        "units/n01I/attack_1.png",
+        "units/n01I/attack_2.png",
+        "units/n01I/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01I/death_0.png",
+        "units/n01I/death_1.png",
+        "units/n01I/death_2.png",
+        "units/n01I/death_3.png"
+      ]
+    },
+    "n01H": {
+      "nameZh": "墮落樹人",
+      "side": "fallen",
+      "frames": [
+        "units/n01H/walk_0.png",
+        "units/n01H/walk_1.png",
+        "units/n01H/walk_2.png",
+        "units/n01H/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01H/attack_0.png",
+        "units/n01H/attack_1.png",
+        "units/n01H/attack_2.png",
+        "units/n01H/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n01H/death_0.png",
+        "units/n01H/death_1.png",
+        "units/n01H/death_2.png",
+        "units/n01H/death_3.png"
+      ]
+    },
+    "n027": {
+      "nameZh": "墮落殲滅者",
+      "side": "fallen",
+      "frames": [
+        "units/n027/walk_0.png",
+        "units/n027/walk_1.png",
+        "units/n027/walk_2.png",
+        "units/n027/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n027/attack_0.png",
+        "units/n027/attack_1.png",
+        "units/n027/attack_2.png",
+        "units/n027/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n027/death_0.png",
+        "units/n027/death_1.png",
+        "units/n027/death_2.png",
+        "units/n027/death_3.png"
+      ]
+    },
+    "n01F": {
+      "nameZh": "地獄火戰車",
+      "side": "fallen",
+      "frames": [
+        "units/n01F/walk_0.png",
+        "units/n01F/walk_1.png",
+        "units/n01F/walk_2.png",
+        "units/n01F/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01F/attack_0.png",
+        "units/n01F/attack_1.png",
+        "units/n01F/attack_2.png",
+        "units/n01F/attack_3.png"
+      ]
+    },
+    "n01E": {
+      "nameZh": "地獄火坦克",
+      "side": "fallen",
+      "frames": [
+        "units/n01E/walk_0.png",
+        "units/n01E/walk_1.png",
+        "units/n01E/walk_2.png",
+        "units/n01E/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01E/attack_0.png",
+        "units/n01E/attack_1.png",
+        "units/n01E/attack_2.png",
+        "units/n01E/attack_3.png"
+      ]
+    },
+    "n02E": {
+      "nameZh": "紫焱地獄火",
+      "side": "fallen",
+      "frames": [
+        "units/n02E/walk_0.png",
+        "units/n02E/walk_1.png",
+        "units/n02E/walk_2.png",
+        "units/n02E/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02E/attack_0.png",
+        "units/n02E/attack_1.png",
+        "units/n02E/attack_2.png",
+        "units/n02E/attack_3.png"
+      ],
+      "deathFrames": [
+        "units/n02E/death_0.png",
+        "units/n02E/death_1.png",
+        "units/n02E/death_2.png",
+        "units/n02E/death_3.png"
+      ]
+    },
+    "n01D": {
+      "nameZh": "虛空影龍",
+      "side": "fallen",
+      "frames": [
+        "units/n01D/walk_0.png",
+        "units/n01D/walk_1.png",
+        "units/n01D/walk_2.png",
+        "units/n01D/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01D/attack_0.png",
+        "units/n01D/attack_1.png",
+        "units/n01D/attack_2.png",
+        "units/n01D/attack_3.png"
+      ]
+    },
+    "n01B": {
+      "nameZh": "暗影飛龍",
+      "side": "fallen",
+      "frames": [
+        "units/n01B/walk_0.png",
+        "units/n01B/walk_1.png",
+        "units/n01B/walk_2.png",
+        "units/n01B/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01B/attack_0.png",
+        "units/n01B/attack_1.png",
+        "units/n01B/attack_2.png",
+        "units/n01B/attack_3.png"
+      ]
+    },
+    "n019": {
+      "nameZh": "虛空行者",
+      "side": "fallen",
+      "frames": [
+        "units/n019/walk_0.png",
+        "units/n019/walk_1.png",
+        "units/n019/walk_2.png",
+        "units/n019/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n019/attack_0.png",
+        "units/n019/attack_1.png",
+        "units/n019/attack_2.png",
+        "units/n019/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n019/cast_0.png",
+        "units/n019/cast_1.png",
+        "units/n019/cast_2.png",
+        "units/n019/cast_3.png"
+      ]
+    },
+    "n01A": {
+      "nameZh": "虛空守護者",
+      "side": "fallen",
+      "frames": [
+        "units/n01A/walk_0.png",
+        "units/n01A/walk_1.png",
+        "units/n01A/walk_2.png",
+        "units/n01A/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01A/attack_0.png",
+        "units/n01A/attack_1.png",
+        "units/n01A/attack_2.png",
+        "units/n01A/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n01A/cast_0.png",
+        "units/n01A/cast_1.png",
+        "units/n01A/cast_2.png",
+        "units/n01A/cast_3.png"
+      ]
+    },
+    "n01G": {
+      "nameZh": "地獄犬",
+      "side": "fallen",
+      "frames": [
+        "units/n01G/walk_0.png",
+        "units/n01G/walk_1.png",
+        "units/n01G/walk_2.png",
+        "units/n01G/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01G/attack_0.png",
+        "units/n01G/attack_1.png",
+        "units/n01G/attack_2.png",
+        "units/n01G/attack_3.png"
+      ]
+    },
+    "h04I": {
+      "nameZh": "暗影領主",
+      "side": "fallen",
+      "frames": [
+        "units/h04I/walk_0.png",
+        "units/h04I/walk_1.png",
+        "units/h04I/walk_2.png",
+        "units/h04I/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/h04I/attack_0.png",
+        "units/h04I/attack_1.png",
+        "units/h04I/attack_2.png",
+        "units/h04I/attack_3.png"
+      ],
+      "castFrames": [
+        "units/h04I/cast_0.png",
+        "units/h04I/cast_1.png",
+        "units/h04I/cast_2.png",
+        "units/h04I/cast_3.png"
+      ],
+      "deathFrames": [
+        "units/h04I/death_0.png",
+        "units/h04I/death_1.png",
+        "units/h04I/death_2.png",
+        "units/h04I/death_3.png"
+      ]
+    },
+    "n02C": {
+      "nameZh": "虛空大法師",
+      "side": "fallen",
+      "frames": [
+        "units/n02C/walk_0.png",
+        "units/n02C/walk_1.png",
+        "units/n02C/walk_2.png",
+        "units/n02C/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n02C/attack_0.png",
+        "units/n02C/attack_1.png",
+        "units/n02C/attack_2.png",
+        "units/n02C/attack_3.png"
+      ],
+      "castFrames": [
+        "units/n02C/cast_0.png",
+        "units/n02C/cast_1.png",
+        "units/n02C/cast_2.png",
+        "units/n02C/cast_3.png"
+      ]
+    },
+    "n01C": {
+      "nameZh": "深渊的触手",
+      "side": "fallen",
+      "frames": [
+        "units/n01C/walk_0.png",
+        "units/n01C/walk_1.png",
+        "units/n01C/walk_2.png",
+        "units/n01C/walk_3.png"
+      ],
+      "attackFrames": [
+        "units/n01C/attack_0.png",
+        "units/n01C/attack_1.png",
+        "units/n01C/attack_2.png",
+        "units/n01C/attack_3.png"
+      ]
     }
   },
   "buildings": {
@@ -637,6 +3317,783 @@
       "image": "buildings/h005.png",
       "isFunctional": true,
       "iconImage": "icons/h005.png"
+    },
+    "h00S": {
+      "nameZh": "獵人大廳",
+      "side": "nightelf",
+      "image": "buildings/h00S.png",
+      "unitId": "e001"
+    },
+    "h03D": {
+      "nameZh": "遊俠大廳",
+      "side": "nightelf",
+      "image": "buildings/h03D.png",
+      "unitId": "e003"
+    },
+    "h03E": {
+      "nameZh": "亞馬遜大廳",
+      "side": "nightelf",
+      "image": "buildings/h03E.png",
+      "unitId": "e004"
+    },
+    "h07M": {
+      "nameZh": "陰影之屋",
+      "side": "nightelf",
+      "image": "buildings/h07M.png",
+      "unitId": "n01Z"
+    },
+    "h07L": {
+      "nameZh": "影之公會",
+      "side": "nightelf",
+      "image": "buildings/h07L.png",
+      "unitId": "n020"
+    },
+    "h028": {
+      "nameZh": "暗影庭園",
+      "side": "nightelf",
+      "image": "buildings/h028.png",
+      "unitId": "n02G"
+    },
+    "h088": {
+      "nameZh": "月亮神殿",
+      "side": "nightelf",
+      "image": "buildings/h088.png",
+      "unitId": "e007"
+    },
+    "h07D": {
+      "nameZh": "月亮祭壇",
+      "side": "nightelf",
+      "image": "buildings/h07D.png",
+      "unitId": "e00J"
+    },
+    "h07O": {
+      "nameZh": "石頭人營",
+      "side": "nightelf",
+      "image": "buildings/h07O.png",
+      "unitId": "e00B"
+    },
+    "h07N": {
+      "nameZh": "山之古",
+      "side": "nightelf",
+      "image": "buildings/h07N.png",
+      "unitId": "e00A"
+    },
+    "h00B": {
+      "nameZh": "奇蹟之泉",
+      "side": "nightelf",
+      "image": "buildings/h00B.png",
+      "unitId": "e000"
+    },
+    "h073": {
+      "nameZh": "林精之屋",
+      "side": "nightelf",
+      "image": "buildings/h073.png",
+      "unitId": "e00I"
+    },
+    "h011": {
+      "nameZh": "暗夜精靈攻城工廠",
+      "side": "nightelf",
+      "image": "buildings/h011.png",
+      "unitId": "e002"
+    },
+    "h05T": {
+      "nameZh": "火槍駐地",
+      "side": "mech",
+      "image": "buildings/h05T.png",
+      "unitId": "z002"
+    },
+    "h09P": {
+      "nameZh": "兵工廠",
+      "side": "mech",
+      "image": "buildings/h09P.png",
+      "unitId": "z003"
+    },
+    "h05U": {
+      "nameZh": "鋼彈製造廠",
+      "side": "mech",
+      "image": "buildings/h05U.png",
+      "unitId": "n01T"
+    },
+    "h05M": {
+      "nameZh": "自爆機甲工廠",
+      "side": "mech",
+      "image": "buildings/h05M.png",
+      "unitId": "n01V"
+    },
+    "h05J": {
+      "nameZh": "戰鬥機工廠",
+      "side": "mech",
+      "image": "buildings/h05J.png",
+      "unitId": "h06Q"
+    },
+    "h09L": {
+      "nameZh": "阿帕契直升機工廠",
+      "side": "mech",
+      "image": "buildings/h09L.png",
+      "unitId": "h06R"
+    },
+    "h05V": {
+      "nameZh": "魔像工廠",
+      "side": "mech",
+      "image": "buildings/h05V.png",
+      "unitId": "n01X"
+    },
+    "h097": {
+      "nameZh": "珍貴魔像工廠",
+      "side": "mech",
+      "image": "buildings/h097.png",
+      "unitId": "n024"
+    },
+    "h05X": {
+      "nameZh": "坦克工廠",
+      "side": "mech",
+      "image": "buildings/h05X.png",
+      "unitId": "h06T"
+    },
+    "h09I": {
+      "nameZh": "突擊坦克工廠",
+      "side": "mech",
+      "image": "buildings/h09I.png",
+      "unitId": "h099"
+    },
+    "h09B": {
+      "nameZh": "重型坦克工廠",
+      "side": "mech",
+      "image": "buildings/h09B.png",
+      "unitId": "h06S"
+    },
+    "h09H": {
+      "nameZh": "M1A2戰車工廠",
+      "side": "mech",
+      "image": "buildings/h09H.png",
+      "unitId": "h002"
+    },
+    "h05L": {
+      "nameZh": "電磁坦克工廠",
+      "side": "mech",
+      "image": "buildings/h05L.png",
+      "unitId": "h01H"
+    },
+    "h09T": {
+      "nameZh": "發電站",
+      "side": "mech",
+      "image": "buildings/h09T.png",
+      "iconImage": "icons/h09T.png",
+      "isFunctional": true
+    },
+    "h069": {
+      "nameZh": "核電廠",
+      "side": "mech",
+      "image": "buildings/h069.png",
+      "iconImage": "icons/h069.png",
+      "isFunctional": true
+    },
+    "h06J": {
+      "nameZh": "藍盾發電機",
+      "side": "mech",
+      "image": "buildings/h06J.png",
+      "iconImage": "icons/h06J.png",
+      "isFunctional": true
+    },
+    "h05R": {
+      "nameZh": "紅盾發電機",
+      "side": "mech",
+      "image": "buildings/h05R.png",
+      "iconImage": "icons/h05R.png",
+      "isFunctional": true
+    },
+    "h029": {
+      "nameZh": "戰士大廳",
+      "side": "orc",
+      "image": "buildings/h029.png",
+      "unitId": "o002"
+    },
+    "h02U": {
+      "nameZh": "進階戰士大廳",
+      "side": "orc",
+      "image": "buildings/h02U.png",
+      "unitId": "o004"
+    },
+    "h031": {
+      "nameZh": "超級戰士大廳",
+      "side": "orc",
+      "image": "buildings/h031.png",
+      "unitId": "o005"
+    },
+    "h02K": {
+      "nameZh": "科多農場",
+      "side": "orc",
+      "image": "buildings/h02K.png",
+      "unitId": "o007"
+    },
+    "h092": {
+      "nameZh": "破法者科多農場",
+      "side": "orc",
+      "image": "buildings/h092.png",
+      "unitId": "o00B"
+    },
+    "h035": {
+      "nameZh": "攻防科多農場",
+      "side": "orc",
+      "image": "buildings/h035.png",
+      "unitId": "o008"
+    },
+    "h02B": {
+      "nameZh": "薩滿帳篷",
+      "side": "orc",
+      "image": "buildings/h02B.png",
+      "unitId": "o003"
+    },
+    "h02J": {
+      "nameZh": "降神殿",
+      "side": "orc",
+      "image": "buildings/h02J.png",
+      "unitId": "h06U"
+    },
+    "h02H": {
+      "nameZh": "巨魔小屋",
+      "side": "orc",
+      "image": "buildings/h02H.png",
+      "unitId": "n00V"
+    },
+    "h05E": {
+      "nameZh": "巨魔領地",
+      "side": "orc",
+      "image": "buildings/h05E.png",
+      "unitId": "n01O"
+    },
+    "h02P": {
+      "nameZh": "獵鷹族營地",
+      "side": "orc",
+      "image": "buildings/h02P.png",
+      "unitId": "o009"
+    },
+    "h02I": {
+      "nameZh": "獸人攻城工廠",
+      "side": "orc",
+      "image": "buildings/h02I.png",
+      "unitId": "o001"
+    },
+    "o000": {
+      "nameZh": "獸之魂殿",
+      "side": "orc",
+      "image": "buildings/o000.png",
+      "unitId": "o00E"
+    },
+    "h049": {
+      "nameZh": "雪狼巖",
+      "side": "north",
+      "image": "buildings/h049.png",
+      "unitId": "n017"
+    },
+    "h04F": {
+      "nameZh": "冰岩",
+      "side": "north",
+      "image": "buildings/h04F.png",
+      "unitId": "n018"
+    },
+    "h03W": {
+      "nameZh": "冰川",
+      "side": "north",
+      "image": "buildings/h03W.png",
+      "unitId": "n016"
+    },
+    "h03T": {
+      "nameZh": "霜爪之岩",
+      "side": "north",
+      "image": "buildings/h03T.png",
+      "unitId": "n012"
+    },
+    "h043": {
+      "nameZh": "冰霜之爪",
+      "side": "north",
+      "image": "buildings/h043.png",
+      "unitId": "n013"
+    },
+    "h03S": {
+      "nameZh": "冬宮",
+      "side": "north",
+      "image": "buildings/h03S.png",
+      "unitId": "n014"
+    },
+    "h03K": {
+      "nameZh": "冰之聖殿",
+      "side": "north",
+      "image": "buildings/h03K.png",
+      "unitId": "n015"
+    },
+    "h03J": {
+      "nameZh": "冰霜聖殿",
+      "side": "north",
+      "image": "buildings/h03J.png",
+      "unitId": "o00A"
+    },
+    "h021": {
+      "nameZh": "冰雪之旅店",
+      "side": "north",
+      "image": "buildings/h021.png",
+      "unitId": "o00D"
+    },
+    "h02E": {
+      "nameZh": "圓頂冰屋",
+      "side": "north",
+      "image": "buildings/h02E.png",
+      "unitId": "n02J"
+    },
+    "h03U": {
+      "nameZh": "弒空堡壘",
+      "side": "north",
+      "image": "buildings/h03U.png",
+      "unitId": "o00C"
+    },
+    "h02F": {
+      "nameZh": "尖錐冰屋",
+      "side": "north",
+      "image": "buildings/h02F.png",
+      "unitId": "n02L"
+    },
+    "h03I": {
+      "nameZh": "藍龍巢穴",
+      "side": "north",
+      "image": "buildings/h03I.png",
+      "unitId": "n010"
+    },
+    "h02G": {
+      "nameZh": "寒冰龍殿",
+      "side": "north",
+      "image": "buildings/h02G.png",
+      "unitId": "n02M"
+    },
+    "h03Q": {
+      "nameZh": "猛瑪山穴",
+      "side": "north",
+      "image": "buildings/h03Q.png",
+      "unitId": "n02B"
+    },
+    "h047": {
+      "nameZh": "冷凍蘑菇",
+      "side": "north",
+      "image": "buildings/h047.png",
+      "iconImage": "icons/h047.png",
+      "isFunctional": true
+    },
+    "h048": {
+      "nameZh": "冰霜發射器",
+      "side": "north",
+      "image": "buildings/h048.png",
+      "iconImage": "icons/h048.png",
+      "isFunctional": true
+    },
+    "h03L": {
+      "nameZh": "強效冰霜發射器",
+      "side": "north",
+      "image": "buildings/h03L.png",
+      "iconImage": "icons/h03L.png",
+      "isFunctional": true
+    },
+    "h03O": {
+      "nameZh": "零度凍結發射器",
+      "side": "north",
+      "image": "buildings/h03O.png",
+      "iconImage": "icons/h03O.png",
+      "isFunctional": true
+    },
+    "h00H": {
+      "nameZh": "魚人小屋",
+      "side": "naga",
+      "image": "buildings/h00H.png",
+      "unitId": "n003"
+    },
+    "h020": {
+      "nameZh": "魚人營地",
+      "side": "naga",
+      "image": "buildings/h020.png",
+      "unitId": "n00I"
+    },
+    "h022": {
+      "nameZh": "魚人要塞",
+      "side": "naga",
+      "image": "buildings/h022.png",
+      "unitId": "n00K"
+    },
+    "h00J": {
+      "nameZh": "沼澤塘",
+      "side": "naga",
+      "image": "buildings/h00J.png",
+      "unitId": "n004"
+    },
+    "h02X": {
+      "nameZh": "沼澤潭",
+      "side": "naga",
+      "image": "buildings/h02X.png",
+      "unitId": "n02Y"
+    },
+    "h05F": {
+      "nameZh": "勒奈噴泉",
+      "side": "naga",
+      "image": "buildings/h05F.png",
+      "unitId": "n01P"
+    },
+    "h01B": {
+      "nameZh": "龍龜池",
+      "side": "naga",
+      "image": "buildings/h01B.png",
+      "unitId": "n007"
+    },
+    "h02W": {
+      "nameZh": "海龜神殿",
+      "side": "naga",
+      "image": "buildings/h02W.png",
+      "unitId": "n02X"
+    },
+    "h00F": {
+      "nameZh": "產卵場",
+      "side": "naga",
+      "image": "buildings/h00F.png",
+      "unitId": "n002"
+    },
+    "h032": {
+      "nameZh": "皇家產卵場",
+      "side": "naga",
+      "image": "buildings/h032.png",
+      "unitId": "n00X"
+    },
+    "h01Z": {
+      "nameZh": "娜迦之泉",
+      "side": "naga",
+      "image": "buildings/h01Z.png",
+      "unitId": "n00S"
+    },
+    "h01Y": {
+      "nameZh": "翼蛇廟",
+      "side": "naga",
+      "image": "buildings/h01Y.png",
+      "unitId": "n00H"
+    },
+    "h00G": {
+      "nameZh": "珊瑚雕像",
+      "side": "naga",
+      "image": "buildings/h00G.png",
+      "iconImage": "icons/h00G.png",
+      "isFunctional": true
+    },
+    "h00I": {
+      "nameZh": "古代金字塔",
+      "side": "naga",
+      "image": "buildings/h00I.png",
+      "iconImage": "icons/h00I.png",
+      "isFunctional": true
+    },
+    "h00N": {
+      "nameZh": "潮汐衛士",
+      "side": "naga",
+      "image": "buildings/h00N.png",
+      "iconImage": "icons/h00N.png",
+      "isFunctional": true
+    },
+    "h00M": {
+      "nameZh": "塞壬神諭",
+      "side": "naga",
+      "image": "buildings/h00M.png",
+      "iconImage": "icons/h00M.png",
+      "isFunctional": true
+    },
+    "h01I": {
+      "nameZh": "小惡魔牢籠",
+      "side": "chaos",
+      "image": "buildings/h01I.png",
+      "unitId": "n00A"
+    },
+    "h026": {
+      "nameZh": "惡魔獵人牢籠",
+      "side": "chaos",
+      "image": "buildings/h026.png",
+      "unitId": "z000"
+    },
+    "h02T": {
+      "nameZh": "異型深淵",
+      "side": "chaos",
+      "image": "buildings/h02T.png",
+      "unitId": "z001"
+    },
+    "h01D": {
+      "nameZh": "混沌堡壘",
+      "side": "chaos",
+      "image": "buildings/h01D.png",
+      "unitId": "n009"
+    },
+    "h03G": {
+      "nameZh": "混沌大堡壘",
+      "side": "chaos",
+      "image": "buildings/h03G.png",
+      "unitId": "n00Z"
+    },
+    "h01X": {
+      "nameZh": "混沌至尊堡壘",
+      "side": "chaos",
+      "image": "buildings/h01X.png",
+      "unitId": "n011"
+    },
+    "h01C": {
+      "nameZh": "貪婪祭壇",
+      "side": "chaos",
+      "image": "buildings/h01C.png",
+      "unitId": "n008"
+    },
+    "h01P": {
+      "nameZh": "幻惑深淵",
+      "side": "chaos",
+      "image": "buildings/h01P.png",
+      "unitId": "n02D"
+    },
+    "h009": {
+      "nameZh": "混沌地獄犬祭壇",
+      "side": "chaos",
+      "image": "buildings/h009.png",
+      "unitId": "n029"
+    },
+    "h02V": {
+      "nameZh": "混沌狂人祭壇",
+      "side": "chaos",
+      "image": "buildings/h02V.png",
+      "unitId": "n02W"
+    },
+    "h025": {
+      "nameZh": "紅龍巢穴",
+      "side": "chaos",
+      "image": "buildings/h025.png",
+      "unitId": "n001"
+    },
+    "h05I": {
+      "nameZh": "惡魔之地",
+      "side": "chaos",
+      "image": "buildings/h05I.png",
+      "unitId": "n02F"
+    },
+    "h007": {
+      "nameZh": "魔門",
+      "side": "chaos",
+      "image": "buildings/h007.png",
+      "unitId": "n000"
+    },
+    "h01M": {
+      "nameZh": "噩夢方尖碑",
+      "side": "chaos",
+      "image": "buildings/h01M.png",
+      "iconImage": "icons/h01M.png",
+      "isFunctional": true
+    },
+    "h01F": {
+      "nameZh": "火山",
+      "side": "chaos",
+      "image": "buildings/h01F.png",
+      "iconImage": "icons/h01F.png",
+      "isFunctional": true
+    },
+    "h01E": {
+      "nameZh": "毀滅之塔",
+      "side": "chaos",
+      "image": "buildings/h01E.png",
+      "iconImage": "icons/h01E.png",
+      "isFunctional": true
+    },
+    "h01K": {
+      "nameZh": "骨廟",
+      "side": "undead",
+      "image": "buildings/h01K.png",
+      "unitId": "u005"
+    },
+    "h04B": {
+      "nameZh": "亡靈神殿",
+      "side": "undead",
+      "image": "buildings/h04B.png",
+      "unitId": "u009"
+    },
+    "h055": {
+      "nameZh": "亡靈高塔",
+      "side": "undead",
+      "image": "buildings/h055.png",
+      "unitId": "u00D"
+    },
+    "h01N": {
+      "nameZh": "地底洞穴",
+      "side": "undead",
+      "image": "buildings/h01N.png",
+      "unitId": "h01U"
+    },
+    "h054": {
+      "nameZh": "墓地",
+      "side": "undead",
+      "image": "buildings/h054.png",
+      "unitId": "h05H"
+    },
+    "h02C": {
+      "nameZh": "墓地之巔",
+      "side": "undead",
+      "image": "buildings/h02C.png",
+      "unitId": "h02A"
+    },
+    "h01R": {
+      "nameZh": "腐爛的乾草車",
+      "side": "undead",
+      "image": "buildings/h01R.png",
+      "unitId": "n00B"
+    },
+    "h04Z": {
+      "nameZh": "被污染的農場",
+      "side": "undead",
+      "image": "buildings/h04Z.png",
+      "unitId": "n01K"
+    },
+    "h03M": {
+      "nameZh": "骯髒的糧倉",
+      "side": "undead",
+      "image": "buildings/h03M.png",
+      "unitId": "u007"
+    },
+    "h01T": {
+      "nameZh": "屠宰場",
+      "side": "undead",
+      "image": "buildings/h01T.png",
+      "unitId": "n00E"
+    },
+    "h01L": {
+      "nameZh": "鬧鬼礦坑",
+      "side": "undead",
+      "image": "buildings/h01L.png",
+      "unitId": "u001"
+    },
+    "h01S": {
+      "nameZh": "龍之墓",
+      "side": "undead",
+      "image": "buildings/h01S.png",
+      "unitId": "u000"
+    },
+    "h01O": {
+      "nameZh": "地獄之塔",
+      "side": "undead",
+      "image": "buildings/h01O.png",
+      "unitId": "u00H"
+    },
+    "h056": {
+      "nameZh": "骷髏神殿",
+      "side": "undead",
+      "image": "buildings/h056.png",
+      "iconImage": "icons/h056.png",
+      "isFunctional": true
+    },
+    "h00A": {
+      "nameZh": "死亡坑",
+      "side": "undead",
+      "image": "buildings/h00A.png",
+      "iconImage": "icons/h00A.png",
+      "isFunctional": true
+    },
+    "h01Q": {
+      "nameZh": "腐朽之城",
+      "side": "undead",
+      "image": "buildings/h01Q.png",
+      "iconImage": "icons/h01Q.png",
+      "isFunctional": true
+    },
+    "h04V": {
+      "nameZh": "墮落古樹",
+      "side": "fallen",
+      "image": "buildings/h04V.png",
+      "unitId": "n01I"
+    },
+    "h04W": {
+      "nameZh": "戰爭墮落古樹",
+      "side": "fallen",
+      "image": "buildings/h04W.png",
+      "unitId": "n01H"
+    },
+    "h09Y": {
+      "nameZh": "殲滅墮落古樹",
+      "side": "fallen",
+      "image": "buildings/h09Y.png",
+      "unitId": "n027"
+    },
+    "h04Q": {
+      "nameZh": "地獄之門",
+      "side": "fallen",
+      "image": "buildings/h04Q.png",
+      "unitId": "n01F"
+    },
+    "h04P": {
+      "nameZh": "地獄之門",
+      "side": "fallen",
+      "image": "buildings/h04P.png",
+      "unitId": "n01E"
+    },
+    "h01W": {
+      "nameZh": "地獄之堡壘",
+      "side": "fallen",
+      "image": "buildings/h01W.png",
+      "unitId": "n02E"
+    },
+    "h04O": {
+      "nameZh": "虛空之谷",
+      "side": "fallen",
+      "image": "buildings/h04O.png",
+      "unitId": "n01D"
+    },
+    "h04M": {
+      "nameZh": "暗影之谷",
+      "side": "fallen",
+      "image": "buildings/h04M.png",
+      "unitId": "n01B"
+    },
+    "h04L": {
+      "nameZh": "虛空傳送門",
+      "side": "fallen",
+      "image": "buildings/h04L.png",
+      "unitId": "n019"
+    },
+    "h04N": {
+      "nameZh": "深淵傳送門",
+      "side": "fallen",
+      "image": "buildings/h04N.png",
+      "unitId": "n01A"
+    },
+    "h04S": {
+      "nameZh": "地獄犬神殿",
+      "side": "fallen",
+      "image": "buildings/h04S.png",
+      "unitId": "n01G"
+    },
+    "h04U": {
+      "nameZh": "惡魔雕像",
+      "side": "fallen",
+      "image": "buildings/h04U.png",
+      "unitId": "h04I"
+    },
+    "n01J": {
+      "nameZh": "虛空神木",
+      "side": "fallen",
+      "image": "buildings/n01J.png",
+      "unitId": "n02C"
+    },
+    "h04K": {
+      "nameZh": "痛苦之井",
+      "side": "fallen",
+      "image": "buildings/h04K.png",
+      "iconImage": "icons/h04K.png",
+      "isFunctional": true
+    },
+    "h04R": {
+      "nameZh": "遺忘觸手",
+      "side": "fallen",
+      "image": "buildings/h04R.png",
+      "iconImage": "icons/h04R.png",
+      "isFunctional": true
+    },
+    "h04T": {
+      "nameZh": "腐敗之眼",
+      "side": "fallen",
+      "image": "buildings/h04T.png",
+      "iconImage": "icons/h04T.png",
+      "isFunctional": true
     }
   },
   "castles": {
@@ -676,6 +4133,10 @@
     "icon_population": "ui_icons/icon_population.png",
     "icon_swords": "ui_icons/icon_swords.png",
     "icon_crown": "ui_icons/icon_crown.png",
-    "icon_gem": "ui_icons/icon_gem.png"
+    "icon_gem": "ui_icons/icon_gem.png",
+    "race_naga": "ui_icons/race_naga.png",
+    "race_chaos": "ui_icons/race_chaos.png",
+    "race_undead": "ui_icons/race_undead.png",
+    "race_fallen": "ui_icons/race_fallen.png"
   }
 }
