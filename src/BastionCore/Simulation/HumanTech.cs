@@ -82,14 +82,15 @@ public sealed partial class BattleSimulation
             return false;
         }
 
-        if (faction.Gold < next.GoldCost || faction.Lumber < next.LumberCost)
+        var (goldCost, lumberCost) = GetEffectiveTechCost(faction, next);
+        if (faction.Gold < goldCost || faction.Lumber < lumberCost)
         {
-            message = $"科技「{next.Name}」需要{next.GoldCost}金+{next.LumberCost}木。";
+            message = $"科技「{next.Name}」需要{goldCost}金+{lumberCost}木。";
             return false;
         }
 
-        faction.Gold -= next.GoldCost;
-        faction.Lumber -= next.LumberCost;
+        faction.Gold -= goldCost;
+        faction.Lumber -= lumberCost;
         if (faction.TechStructure is null)
         {
             faction.TechStructure = new TechStructureState(next);
@@ -102,6 +103,18 @@ public sealed partial class BattleSimulation
         faction.TechStructure.RemainingTicks = ToTicks(next.BuildTimeSeconds);
         message = $"开始科技「{next.Name}」，需{next.BuildTimeSeconds:0.0}秒；完成后提升至科技{next.GrantsTechLevel}级。";
         return true;
+    }
+
+    public (int GoldCost, int LumberCost) GetEffectiveTechCost(FactionState faction, TechChainStep step)
+    {
+        if (faction.Id == FactionId.Player && _expedition is { PlayerTechCostFactor: < 0.9999 })
+        {
+            return (
+                Math.Max(0, (int)Math.Floor(step.GoldCost * _expedition.PlayerTechCostFactor)),
+                Math.Max(0, (int)Math.Floor(step.LumberCost * _expedition.PlayerTechCostFactor)));
+        }
+
+        return (step.GoldCost, step.LumberCost);
     }
 
     private void UpdateTechnologyStructures()

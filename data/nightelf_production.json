@@ -412,16 +412,16 @@
         "gold_cost": 170
       },
       "h03D": {
-        "gold_cost": 90
+        "gold_cost": 135
       },
       "h07L": {
-        "gold_cost": 90
+        "gold_cost": 135
       },
       "h07D": {
-        "gold_cost": 110
+        "gold_cost": 165
       },
       "h07N": {
-        "gold_cost": 120
+        "gold_cost": 180
       },
       "h03E": {
         "gold_cost": 300,
@@ -433,12 +433,12 @@
       }
     },
     "spawn_interval_seconds_by_building_id": {
-      "h03D": 9,
-      "h07L": 9,
-      "h03E": 10,
-      "h07D": 10,
-      "h028": 10,
-      "h07N": 10
+      "h03D": 13,
+      "h07L": 13,
+      "h03E": 15,
+      "h07D": 14,
+      "h028": 15,
+      "h07N": 15
     }
   },
   "unit_overrides": {

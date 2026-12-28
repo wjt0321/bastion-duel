@@ -416,6 +416,7 @@ public partial class BattleView : Control
     public ScrollTargetPreview? ScrollPreview { get; set; }
     public string? PendingScrollName { get; set; }
     public float? TacticalStrikePreviewX { get; set; }
+    public string? ExpeditionBannerText { get; set; }
 
     public override void _Ready()
     {
@@ -540,9 +541,51 @@ public partial class BattleView : Control
 
         DrawAttackEffects(sim);
         DrawAbilityEffects(sim, font);
+        DrawDeathBursts(sim);
         DrawProjectiles(sim);
         DrawTacticalStrikes(sim, font);
         DrawNuclearEffects(sim, font);
+    }
+
+    private void DrawDeathBursts(BattleSimulation sim)
+    {
+        foreach (var burst in _deathBursts)
+        {
+            var elapsed = sim.Tick - burst.StartTick;
+            if (elapsed < 0 || elapsed >= DeathBurstLifetimeTicks)
+            {
+                continue;
+            }
+
+            var p = elapsed / (float)DeathBurstLifetimeTicks;
+            var alpha = 1f - p * p;
+            var center = UiLayout.WorldPoint(burst.X, burst.Y);
+            center.Y += ((int)(burst.InstanceId % 7) - 3) * 6f - (burst.IsFlying ? 18f : 0f);
+            var primary = burst.IsMechanical
+                ? Color.FromHtml("#ff9d3b")
+                : burst.IsFlying
+                    ? Color.FromHtml("#aee8ff")
+                    : Color.FromHtml("#c84d4d");
+            var secondary = burst.IsMechanical
+                ? Color.FromHtml("#5a5a60")
+                : burst.IsFlying
+                    ? Colors.White
+                    : Color.FromHtml("#7a685c");
+
+            var ringR = 10f + (burst.IsMechanical ? 32f : 22f) * p;
+            DrawArc(center, ringR, 0f, Mathf.Tau, 24, Fade(primary, 0.72f * alpha), burst.IsMechanical ? 3f : 2f, true);
+            const int particleCount = 10;
+            for (var i = 0; i < particleCount; i++)
+            {
+                var angle = (i * MathF.Tau / particleCount) + ((burst.InstanceId % 5) * 0.25f);
+                var speed = (i % 2 == 0 ? 1.0f : 0.65f) * (burst.IsMechanical ? 38f : 26f);
+                var px = center.X + MathF.Cos(angle) * speed * p;
+                var py = center.Y + MathF.Sin(angle) * speed * p * 0.65f - 10f * p + 18f * p * p;
+                var sz = (i % 2 == 0 ? 6f : 4f) * (1f - p * 0.45f);
+                var col = i % 2 == 0 ? primary : secondary;
+                DrawRect(new Rect2(MathF.Round(px - sz * 0.5f), MathF.Round(py - sz * 0.5f), sz, sz), Fade(col, alpha));
+            }
+        }
     }
 
     private void DrawTacticalStrikes(BattleSimulation sim, Font font)
@@ -1957,9 +2000,21 @@ public partial class BattleView : Control
         double X,
         double Y,
         bool IsFlying,
+        bool IsMechanical,
         float Radius,
         bool IsStealthed,
         long StartTick);
+
+    private sealed record DeathBurstSnap(
+        long InstanceId,
+        double X,
+        double Y,
+        bool IsMechanical,
+        bool IsFlying,
+        float Radius,
+        long StartTick);
+
+    private const int DeathBurstLifetimeTicks = 16;
 
     private BattleSimulation? _animStateSim;
     private long _animClockTick = -1;
@@ -1981,6 +2036,7 @@ public partial class BattleView : Control
     private readonly Dictionary<long, long> _lastCastFxTick = new();
     private readonly Dictionary<long, UnitGhostSnap> _aliveSnapshot = new();
     private readonly List<UnitGhostSnap> _deathGhosts = new();
+    private readonly List<DeathBurstSnap> _deathBursts = new();
     private readonly double[] _castlePrevHp = { -1.0, -1.0 };
     private readonly long[] _castleLastHitTick = { -100, -100 };
     private readonly Dictionary<BuildingState, double> _buildingLastSpawnFrac = new();
@@ -2008,6 +2064,7 @@ public partial class BattleView : Control
         _lastCastFxTick.Clear();
         _aliveSnapshot.Clear();
         _deathGhosts.Clear();
+        _deathBursts.Clear();
         _castlePrevHp[0] = -1.0;
         _castlePrevHp[1] = -1.0;
         _castleLastHitTick[0] = -100;
@@ -2239,13 +2296,24 @@ public partial class BattleView : Control
 
         foreach (var snap in departed)
         {
-            if (!snap.IsStealthed && PixelArtLibrary.HasUnitDeath(snap.UnitId))
+            if (snap.IsStealthed)
+            {
+                continue;
+            }
+
+            if (PixelArtLibrary.HasUnitDeath(snap.UnitId))
             {
                 _deathGhosts.Add(snap with { StartTick = sim.Tick });
+            }
+            else
+            {
+                _deathBursts.Add(new DeathBurstSnap(
+                    snap.InstanceId, snap.X, snap.Y, snap.IsMechanical, snap.IsFlying, snap.Radius, sim.Tick));
             }
         }
 
         _deathGhosts.RemoveAll(g => sim.Tick - g.StartTick >= UnitAnimationTiming.DeathLifetimeTicks || sim.Tick - g.StartTick < 0);
+        _deathBursts.RemoveAll(b => sim.Tick - b.StartTick >= DeathBurstLifetimeTicks || sim.Tick - b.StartTick < 0);
         _aliveSnapshot.Clear();
         foreach (var unit in sim.Units)
         {
@@ -2254,7 +2322,7 @@ public partial class BattleView : Control
                 var (_, r) = BadgeFor(unit.Definition.Id);
                 _aliveSnapshot[unit.InstanceId] = new UnitGhostSnap(
                     unit.InstanceId, unit.Definition.Id, unit.Owner, unit.X, unit.Y,
-                    unit.Definition.IsFlying, r, unit.IsStealthed, sim.Tick);
+                    unit.Definition.IsFlying, unit.Definition.IsMechanical, r, unit.IsStealthed, sim.Tick);
             }
         }
 
@@ -2923,9 +2991,11 @@ public partial class BattleView : Control
         // and nuclear lines never run into each other.
         const float centerX = 648f;
         const float centerWidth = 624f;
-        var titleText = Simulation?.IsProduction == true
-            ? ProductionTitle(sim)
-            : "堡垒对决 · 精简人族机制 MVP";
+        var titleText = !string.IsNullOrWhiteSpace(ExpeditionBannerText)
+            ? ExpeditionBannerText
+            : Simulation?.IsProduction == true
+                ? ProductionTitle(sim)
+                : "堡垒对决 · 精简人族机制 MVP";
         if (sim.IsNuclearModeEnabled)
         {
             titleText += " · 核战模式";

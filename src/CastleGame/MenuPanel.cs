@@ -13,6 +13,9 @@ public partial class MenuPanel : Control
     public delegate void StartRequestedEventHandler();
 
     [Signal]
+    public delegate void ExpeditionRequestedEventHandler();
+
+    [Signal]
     public delegate void HelpRequestedEventHandler();
 
     [Signal]
@@ -35,6 +38,7 @@ public partial class MenuPanel : Control
     public bool NuclearModeEnabled { get; private set; }
     public Button AiDifficultyButton { get; private set; } = null!;
     public Button RandomRaceButton { get; private set; } = null!;
+    public Button ExpeditionButton { get; private set; } = null!;
     public AiDifficulty SelectedAiDifficulty { get; private set; } = AiDifficulty.Standard;
     public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方", "精靈", "納迦", "混亂", "不死", "墮落" };
     public string PlayerRace { get; private set; } = "人類";
@@ -59,6 +63,7 @@ public partial class MenuPanel : Control
     private PanelContainer _menuCard = null!;
     private Label _eyebrow = null!;
     private Label _controlsHint = null!;
+    private Label _profileLabel = null!;
     private Control _raceDropdownLayer = null!;
     private ColorRect _raceDropdownBackdrop = null!;
     private PanelContainer _raceDropdownPanel = null!;
@@ -186,6 +191,13 @@ public partial class MenuPanel : Control
         _hoverButtons.Add(RandomRaceButton);
         optionBar.AddChild(RandomRaceButton);
 
+        ExpeditionButton = UiKit.CreateButton("ExpeditionButton", "十族远征（5关闯关）", 16, accent: true);
+        ExpeditionButton.CustomMinimumSize = new Vector2(0, 38);
+        ExpeditionButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        ExpeditionButton.Pressed += () => EmitSignal(SignalName.ExpeditionRequested);
+        _hoverButtons.Add(ExpeditionButton);
+        optionBar.AddChild(ExpeditionButton);
+
         var grid = new GridContainer
         {
             Name = "MenuGrid",
@@ -241,6 +253,14 @@ public partial class MenuPanel : Control
             UiPalette.DimText,
             wrap: true,
             center: true));
+        _profileLabel = UiKit.CreateLabel(
+            "ProfileHint",
+            PlayerProfileStore.FormatSummary(),
+            14,
+            UiPalette.Accent,
+            wrap: true,
+            center: true);
+        content.AddChild(_profileLabel);
 
         BuildRaceDropdownLayer();
         RefreshModeCells();
@@ -591,6 +611,14 @@ public partial class MenuPanel : Control
         _ => RaceSummary(race),
     };
 
+    public void SetProfileSummary(string text)
+    {
+        if (_profileLabel is not null)
+        {
+            _profileLabel.Text = text;
+        }
+    }
+
     public void SelectRaces(string playerRace, string enemyRace)
     {
         PlayerRace = PlayableRaceIds.Contains(playerRace) ? playerRace : PlayableRaceIds[0];
@@ -714,6 +742,25 @@ public partial class MenuPanel : Control
                 "点击循环切换：标准 → 困难 → 休闲。",
                 430f,
                 PlaceLeft: true);
+        }
+
+        if (control == ExpeditionButton)
+        {
+            return new HoverHudContent(
+                "十族远征（5关闯关）",
+                $"使用当前「{RaceName(PlayerRace)}」连续挑战 5 个不同种族",
+                "征",
+                UiPalette.Accent,
+                new[]
+                {
+                    new HudRow("关卡梯度", "休闲 → 标准 → 精英(1.15×) → 困难 → 终极决战(1.25×)"),
+                    new HudRow("肉鸽祝福", "每突破 1 关可从 3 项随机祝福中任选 1 项叠加强化"),
+                    new HudRow("规则模式", "默认开启科技限制；通关自动计入本地生涯战绩"),
+                },
+                Array.Empty<HudSection>(),
+                "点击立即启程！",
+                450f,
+                PlaceRight: true);
         }
 
         if (control == RandomRaceButton)

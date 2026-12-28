@@ -10,6 +10,9 @@ public partial class ResultPanel : Control
     public delegate void RestartRequestedEventHandler();
 
     [Signal]
+    public delegate void ContinueExpeditionRequestedEventHandler();
+
+    [Signal]
     public delegate void MenuRequestedEventHandler();
 
     public Button PlayAgainButton { get; private set; } = null!;
@@ -22,6 +25,7 @@ public partial class ResultPanel : Control
     private Label _detailLabel = null!;
     private Label _analysisLabel = null!;
     private Label _tierBreakdownLabel = null!;
+    private bool _expeditionContinueMode;
 
     public override void _Ready()
     {
@@ -30,7 +34,7 @@ public partial class ResultPanel : Control
         BuildInterface();
     }
 
-    public void ShowResult(BattleSimulation sim)
+    public void ShowResult(BattleSimulation sim, ExpeditionRunState? expedition = null)
     {
         if (_card is null)
         {
@@ -42,9 +46,41 @@ public partial class ResultPanel : Control
         _card.AddThemeStyleboxOverride(
             "panel",
             UiKit.MakePanelBox(won ? "#72d48a" : "#ff806a", 3, 46));
-        _titleLabel.Text = won ? "胜利！" : "战败";
+        _expeditionContinueMode = false;
+        if (expedition is not null)
+        {
+            var stage = expedition.GetCurrentStage();
+            if (won && !expedition.IsFinalStage)
+            {
+                _expeditionContinueMode = true;
+                _titleLabel.Text = $"第 {stage.StageNumber}/{stage.TotalStages} 关胜利！";
+                _subtitleLabel.Text = $"击败 {ZhHans.Simplify(stage.EnemyRace)}，点击下方领取祝福并进入下一关。";
+                PlayAgainButton.Text = "领取祝福 · 进入下一关";
+            }
+            else if (won && expedition.IsFinalStage)
+            {
+                _titleLabel.Text = "十族远征通关！";
+                var blessings = expedition.ActiveBlessings.Count > 0
+                    ? string.Join(" / ", expedition.ActiveBlessings.Select(b => b.Title))
+                    : "无";
+                _subtitleLabel.Text = $"使用 {ZhHans.Simplify(expedition.PlayerRace)} 完成 5 关征服！祝福：{blessings}";
+                PlayAgainButton.Text = "开启新远征";
+            }
+            else
+            {
+                _titleLabel.Text = $"止步第 {stage.StageNumber}/{stage.TotalStages} 关";
+                _subtitleLabel.Text = $"你的主堡被 {ZhHans.Simplify(stage.EnemyRace)} 摧毁，再接再厉！";
+                PlayAgainButton.Text = "重新开启远征";
+            }
+        }
+        else
+        {
+            _titleLabel.Text = won ? "胜利！" : "战败";
+            _subtitleLabel.Text = won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。";
+            PlayAgainButton.Text = "再来一局";
+        }
+
         _titleLabel.AddThemeColorOverride("font_color", accent);
-        _subtitleLabel.Text = won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。";
         _statsLabel.Text =
             $"用时 {FormatClock(sim.ElapsedSeconds)} · 你的击杀 {sim.Player.Kills} · 你的损失 {sim.Player.UnitsLost} · " +
             $"击杀赏金 {sim.Player.BountyGoldEarned} 金 · 累计出兵 {sim.Player.UnitsSpawned}";
@@ -116,7 +152,17 @@ public partial class ResultPanel : Control
         content.AddChild(actions);
 
         PlayAgainButton = CreateActionButton("PlayAgainButton", "再来一局", 28, accent: true);
-        PlayAgainButton.Pressed += () => EmitSignal(SignalName.RestartRequested);
+        PlayAgainButton.Pressed += () =>
+        {
+            if (_expeditionContinueMode)
+            {
+                EmitSignal(SignalName.ContinueExpeditionRequested);
+            }
+            else
+            {
+                EmitSignal(SignalName.RestartRequested);
+            }
+        };
         actions.AddChild(PlayAgainButton);
 
         MenuButton = CreateActionButton("MenuButton", "返回主菜单", 26, accent: false);

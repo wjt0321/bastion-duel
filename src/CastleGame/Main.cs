@@ -97,6 +97,8 @@ public partial class Main : Control
     private DisplaySettingsPanel _settingsPanel = null!;
     private PausePanel _pausePanel = null!;
     private ResultPanel _resultPanel = null!;
+    private BlessingSelectPanel _blessingPanel = null!;
+    private ExpeditionRunState? _expeditionRun;
     private ItemShopPanel _itemShopPanel = null!;
     private string _targetItemId = "I005";
     private string TargetItemName => _targetItemId switch
@@ -1257,6 +1259,7 @@ public partial class Main : Control
 
         _pausePanel = AddPanel(new PausePanel { Name = "PausePanel" });
         _resultPanel = AddPanel(new ResultPanel { Name = "ResultPanel" });
+        _blessingPanel = AddPanel(new BlessingSelectPanel { Name = "BlessingSelectPanel" });
         _helpPanel = AddPanel(new HelpPanel
         {
             Name = "HelpPanel",
@@ -1273,6 +1276,7 @@ public partial class Main : Control
             Name = "AudioEngine",
             IsSuppressed = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null,
         };
+        PlayerProfileStore.WritesDisabled = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null;
         AddChild(_audio);
         _settingsPanel.AudioSettingsChanged += () =>
         {
@@ -1295,7 +1299,12 @@ public partial class Main : Control
         _hoverHud = new HoverHud { Name = "HoverHud", Visible = false };
         AddChild(_hoverHud);
 
-        _menuPanel.StartRequested += StartMatch;
+        _menuPanel.StartRequested += () =>
+        {
+            _expeditionRun = null;
+            StartMatch();
+        };
+        _menuPanel.ExpeditionRequested += StartNewExpedition;
         _itemShopPanel.BuyRequested += OnItemShopBuyRequested;
         _itemShopPanel.CloseRequested += CloseItemShop;
         _menuPanel.HelpRequested += ShowHelp;
@@ -1308,8 +1317,29 @@ public partial class Main : Control
         _pausePanel.ResumeRequested += OnResumeRequested;
         _pausePanel.RestartRequested += Restart;
         _pausePanel.MenuRequested += ShowMenu;
-        _resultPanel.RestartRequested += Restart;
-        _resultPanel.MenuRequested += ShowMenu;
+        _resultPanel.RestartRequested += () =>
+        {
+            if (_expeditionRun is not null)
+            {
+                StartNewExpedition();
+            }
+            else
+            {
+                Restart();
+            }
+        };
+        _resultPanel.ContinueExpeditionRequested += OnContinueExpedition;
+        _resultPanel.MenuRequested += () =>
+        {
+            _expeditionRun = null;
+            ShowMenu();
+        };
+        _blessingPanel.BlessingChosen += OnExpeditionBlessingChosen;
+        _blessingPanel.AbandonRequested += () =>
+        {
+            _expeditionRun = null;
+            ShowMenu();
+        };
 
         // Compact independent speed toggle button in the top-center HUD corner
         // (deliberately kept outside _toolCells so the 6 bottom tool icons stay unchanged).
@@ -1492,13 +1522,73 @@ public partial class Main : Control
         ResetBattle();
         _screen = AppScreen.Menu;
         _hoverHud?.Dismiss();
+        _blessingPanel.Visible = false;
         _helpPanel.Visible = false;
         _encyclopediaPanel.Visible = false;
         _settingsPanel.Visible = false;
+        _menuPanel.SetProfileSummary(PlayerProfileStore.FormatSummary());
         _menuPanel.Visible = true;
         _battleLayer.Visible = false;
+        _view.ExpeditionBannerText = null;
         _view.Paused = false;
         _view.QueueRedraw();
+    }
+
+    private void StartNewExpedition()
+    {
+        _expeditionRun = ExpeditionRunState.CreateNew(
+            _menuPanel.PlayerRace,
+            _nextSeed++,
+            MenuPanel.PlayableRaceIds);
+        StartExpeditionCurrentStage();
+    }
+
+    private void StartExpeditionCurrentStage()
+    {
+        if (_expeditionRun is null)
+        {
+            return;
+        }
+
+        var stage = _expeditionRun.GetCurrentStage();
+        _enableTechMode = true;
+        _enableNuclearMode = false;
+        ApplySelectedRaces(_expeditionRun.PlayerRace, stage.EnemyRace);
+        ResetBattle();
+        BuildActionBar();
+        UpdateButtons();
+        _screen = AppScreen.Battle;
+        _hoverHud?.Dismiss();
+        _blessingPanel.Visible = false;
+        _menuPanel.Visible = false;
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _battleLayer.Visible = true;
+        _view.Paused = false;
+        _view.QueueRedraw();
+    }
+
+    private void OnContinueExpedition()
+    {
+        if (_expeditionRun is null || _expeditionRun.IsFinalStage)
+        {
+            return;
+        }
+
+        _resultPanel.Visible = false;
+        _blessingPanel.ShowChoices(_expeditionRun);
+    }
+
+    private void OnExpeditionBlessingChosen(string blessingId)
+    {
+        if (_expeditionRun is null)
+        {
+            return;
+        }
+
+        _expeditionRun.SelectBlessingAndAdvance(blessingId);
+        StartExpeditionCurrentStage();
     }
 
     /// <summary>Starts a fresh match with a new explicit seed and shows the battle screen.</summary>
@@ -1515,6 +1605,7 @@ public partial class Main : Control
         UpdateButtons();
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
+        _blessingPanel.Visible = false;
         _menuPanel.Visible = false;
         _helpPanel.Visible = false;
         _encyclopediaPanel.Visible = false;
@@ -1688,6 +1779,9 @@ public partial class Main : Control
     /// <summary>Creates a fresh BattleSimulation and clears all per-battle host state.</summary>
     private void ResetBattle()
     {
+        var activeStage = _expeditionRun?.GetCurrentStage();
+        var activeDifficulty = activeStage?.Difficulty ?? (_menuPanel?.SelectedAiDifficulty ?? AiDifficulty.Standard);
+        var activeModifiers = _expeditionRun?.BuildModifiers();
         _sim = new BattleSimulation(
             _gameData,
             _nextSeed,
@@ -1696,7 +1790,11 @@ public partial class Main : Control
             enableNuclearMode: _enableNuclearMode,
             playerRace: _playerRace,
             enemyRace: _enemyRace,
-            aiDifficulty: _menuPanel?.SelectedAiDifficulty ?? AiDifficulty.Standard);
+            aiDifficulty: activeDifficulty,
+            expeditionModifiers: activeModifiers);
+        _view.ExpeditionBannerText = activeStage is not null
+            ? ZhHans.Simplify($"十族远征 {activeStage.StageNumber}/{activeStage.TotalStages} · {activeStage.StageLabel} · {_playerRace} vs {activeStage.EnemyRace} · 祝福 {_expeditionRun!.ActiveBlessings.Count}")
+            : null;
         _audioPrevGold = _sim.Player.Gold;
         _audioPrevCastleHp = _sim.Player.CastleHp;
         _audioLastAttackFxId = 0;
@@ -3144,7 +3242,11 @@ public partial class Main : Control
         CancelMapInteraction(clearSelection: true, status: null);
         _view.Paused = false;
         _pausePanel.Visible = false;
-        _resultPanel.ShowResult(_sim);
+        _blessingPanel.Visible = false;
+        var won = _sim.Outcome == BattleOutcome.PlayerWin;
+        var isExpeditionClear = won && _expeditionRun is { IsFinalStage: true };
+        PlayerProfileStore.RecordMatch(won, isExpeditionClear, _playerRace);
+        _resultPanel.ShowResult(_sim, _expeditionRun);
         _resultPanel.Visible = true;
         if (_sim.Outcome == BattleOutcome.PlayerWin)
         {
@@ -3604,12 +3706,13 @@ public partial class Main : Control
             else
             {
                 var next = _sim.GetNextTechUpgrade(_sim.Player);
+                var (effGold, effLumber) = next is not null ? _sim.GetEffectiveTechCost(_sim.Player, next) : (0, 0);
                 var canTech = !locked && next is not null &&
-                              _sim.Player.Gold >= next.GoldCost && _sim.Player.Lumber >= next.LumberCost;
+                              _sim.Player.Gold >= effGold && _sim.Player.Lumber >= effLumber;
                 techDisabled = !canTech;
                 techSubtitle = next is null
                     ? "3/3 已完成"
-                    : ZhHans.Simplify($"{_sim.Player.TechLevel}/3 · {next.GoldCost}金{next.LumberCost}木");
+                    : ZhHans.Simplify($"{_sim.Player.TechLevel}/3 · {effGold}金{effLumber}木");
             }
 
             _techButton.Disabled = techDisabled;

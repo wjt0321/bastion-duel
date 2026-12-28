@@ -479,6 +479,8 @@ public sealed partial class BattleSimulation
     private readonly FactionId?[] _laneOwners = new FactionId?[BattleGeometry.LaneCount];
     private readonly int _incomeIntervalTicks;
     private readonly int _invulnerabilityTicks;
+    private readonly int _playerInvulnerabilityTicks;
+    private readonly ExpeditionModifiers? _expedition;
     private readonly int _aiDelayTicks;
     private readonly int _aiIntervalTicks;
     private DeterministicRng _rng;
@@ -508,7 +510,8 @@ public sealed partial class BattleSimulation
         bool enableNuclearMode = false,
         string? playerRace = null,
         string? enemyRace = null,
-        AiDifficulty aiDifficulty = AiDifficulty.Standard)
+        AiDifficulty aiDifficulty = AiDifficulty.Standard,
+        ExpeditionModifiers? expeditionModifiers = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         _data = enableTechMode ? data.WithTechMode() : data;
@@ -522,6 +525,7 @@ public sealed partial class BattleSimulation
         _slice = _playerSlice;
         _aiEnabled = enableAi;
         Difficulty = aiDifficulty;
+        _expedition = expeditionModifiers;
         _incomeIntervalTicks = Math.Max(1, ToTicks(_slice.IncomeIntervalSeconds));
         var baseAiInterval = _slice.AiDecisionIntervalSeconds;
         var scaledAiInterval = aiDifficulty switch
@@ -545,21 +549,33 @@ public sealed partial class BattleSimulation
             0,
             (int)Math.Ceiling(
                 _slice.Castle.InvulnerableSeconds * SimConstants.TicksPerSecond - 1e-9));
+        _playerInvulnerabilityTicks = _expedition is { PlayerCastleInvulnerableSeconds: > 0.0 }
+            ? Math.Max(_invulnerabilityTicks, ToTicks(_expedition.PlayerCastleInvulnerableSeconds))
+            : _invulnerabilityTicks;
         _rng = new DeterministicRng(seed);
+        var playerGold = _playerSlice.StartingGold + (_expedition?.BonusPlayerGold ?? 0);
+        var playerLumber = _playerSlice.StartingLumber + (_expedition?.BonusPlayerLumber ?? 0);
+        var playerCastleHp = _playerSlice.Castle.MaxHp + (_expedition?.BonusPlayerCastleHp ?? 0);
+        var enemyCastleHp = Math.Max(
+            1,
+            (int)Math.Round(_enemySlice.Castle.MaxHp * (_expedition?.EnemyCastleHpMultiplier ?? 1.0)));
         Player = new FactionState(
             FactionId.Player,
             "你",
-            _playerSlice.StartingGold,
-            _playerSlice.StartingLumber,
-            _playerSlice.Castle.MaxHp,
+            playerGold,
+            playerLumber,
+            playerCastleHp,
             _playerSlice.BuildingSlots,
-            _playerSlice.PlayerRace);
+            _playerSlice.PlayerRace)
+        {
+            TacticalStrikeCharges = 1 + Math.Max(0, _expedition?.ExtraPlayerTacticalStrikes ?? 0),
+        };
         Enemy = new FactionState(
             FactionId.Enemy,
             "AI",
             _enemySlice.StartingGold,
             _enemySlice.StartingLumber,
-            _enemySlice.Castle.MaxHp,
+            enemyCastleHp,
             _enemySlice.BuildingSlots,
             _enemySlice.PlayerRace);
         _productionAiRemainingRoots = new List<string>(
@@ -723,7 +739,7 @@ public sealed partial class BattleSimulation
     }
 
     public bool IsCastleInvulnerable(FactionId faction) =>
-        Tick < _invulnerabilityTicks;
+        Tick < (faction == FactionId.Player ? _playerInvulnerabilityTicks : _invulnerabilityTicks);
 
     public IReadOnlyList<StatusSnapshot> GetStatuses(long unitInstanceId) =>
         _statuses.GetStatuses(unitInstanceId);
@@ -818,7 +834,13 @@ public sealed partial class BattleSimulation
         // The chest bonus is truncated before marginal tax.
         // Keep fractional tax bands until after the final lane multiplier.
         var taxable = (int)(baseGold * (decimal)GetTreasuryVaultIncomeMultiplier(faction.Id));
-        return (int)(IncomeAfterTax(taxable) * (decimal)control);
+        var payout = (int)(IncomeAfterTax(taxable) * (decimal)control);
+        if (faction.Id == FactionId.Player && _expedition is { PlayerIncomeMultiplier: > 1.0001 })
+        {
+            payout = (int)Math.Round(payout * _expedition.PlayerIncomeMultiplier, MidpointRounding.AwayFromZero);
+        }
+
+        return payout;
     }
 
     internal static decimal IncomeAfterTax(int gold)
@@ -1599,7 +1621,7 @@ public sealed partial class BattleSimulation
             building.ProductionIncomeRateContribution += incomeFactor * definition.GoldCost / 100.0;
         }
 
-        building.SpawnIntervalTicks = IntervalTicksFor(definition);
+        building.SpawnIntervalTicks = IntervalTicksFor(definition, faction.Id);
         building.SpawnRemainingTicks = building.SpawnIntervalTicks;
         building.IsAutoSpawnEnabled = true;
         OnMechanicalBuildingCompleted(building);
@@ -1609,7 +1631,7 @@ public sealed partial class BattleSimulation
         }
     }
 
-    private int IntervalTicksFor(BuildingDefinition definition)
+    private int IntervalTicksFor(BuildingDefinition definition, FactionId owner = FactionId.Enemy)
     {
         if (_slice.IsProduction && definition.SpawnUnitId is null)
         {
@@ -1620,13 +1642,16 @@ public sealed partial class BattleSimulation
             definition.SpawnUnitId
             ?? throw new InvalidOperationException($"Building '{definition.Id}' has no spawn unit."));
         var slice = _data.TryGetRaceSlice(definition.Race, out var raceSlice) ? raceSlice : _slice;
-        if (slice.ProductionRules?.SpawnIntervalSecondsByBuildingId.TryGetValue(definition.Id, out var overrideSeconds) == true &&
-            overrideSeconds > 0)
+        var baseTicks = slice.ProductionRules?.SpawnIntervalSecondsByBuildingId.TryGetValue(definition.Id, out var overrideSeconds) == true &&
+            overrideSeconds > 0
+            ? ToTicks(overrideSeconds)
+            : ToTicks(unit.SpawnIntervalSeconds);
+        if (owner == FactionId.Player && _expedition is { PlayerSpawnIntervalFactor: < 0.9999 })
         {
-            return ToTicks(overrideSeconds);
+            return Math.Max(SimConstants.TicksPerSecond, (int)Math.Round(baseTicks * _expedition.PlayerSpawnIntervalFactor));
         }
 
-        return ToTicks(unit.SpawnIntervalSeconds);
+        return baseTicks;
     }
 
     private void SpawnUnitFromBuilding(BuildingState building, FactionState faction)
@@ -1701,6 +1726,19 @@ public sealed partial class BattleSimulation
         {
             TechTierOverride = inheritedTechTier,
         };
+        if (faction.Id == FactionId.Player && _expedition is not null)
+        {
+            if (Math.Abs(_expedition.PlayerUnitHpMultiplier - 1.0) > 1e-4)
+            {
+                unit.TuningMaxHpScale *= _expedition.PlayerUnitHpMultiplier;
+                unit.Hp = unit.MaxHp;
+            }
+
+            if (Math.Abs(_expedition.PlayerUnitDamageMultiplier - 1.0) > 1e-4)
+            {
+                unit.TuningWeaponDamageScale *= _expedition.PlayerUnitDamageMultiplier;
+            }
+        }
         var protectionSeconds = SliceOf(faction.Id).ProductionRules?.SpawnProtectionSeconds ?? 0.0;
         if (protectionSeconds > 0)
         {
@@ -3382,7 +3420,7 @@ public sealed partial class BattleSimulation
         faction.Gold -= definition.GoldCost;
         faction.Lumber -= definition.LumberCost;
         var totalTicks = ToTicks(definition.BuildTimeSeconds);
-        var spawnIntervalTicks = IntervalTicksFor(definition);
+        var spawnIntervalTicks = IntervalTicksFor(definition, faction.Id);
 
         if (isUpgrade)
         {
@@ -3452,8 +3490,11 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>Seconds left before the free once-per-match tactical strike unlocks.</summary>
-    public double GetTacticalStrikeUnlockRemainingSeconds() =>
-        Math.Max(0.0, TacticalStrikeUnlockSeconds - ElapsedSeconds);
+    public double GetTacticalStrikeUnlockRemainingSeconds()
+    {
+        var unlockAt = _expedition?.PlayerTacticalStrikeUnlockSeconds ?? TacticalStrikeUnlockSeconds;
+        return Math.Max(0.0, unlockAt - ElapsedSeconds);
+    }
 
     public bool CanPlayerUseTacticalStrike(out string reason)
     {
