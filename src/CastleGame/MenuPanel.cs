@@ -1,3 +1,4 @@
+using BastionDuel.Core.Simulation;
 using Godot;
 
 namespace BastionDuel.Game;
@@ -32,6 +33,9 @@ public partial class MenuPanel : Control
     public bool TechModeEnabled { get; private set; } = true;
     public Button NuclearModeButton { get; private set; } = null!;
     public bool NuclearModeEnabled { get; private set; }
+    public Button AiDifficultyButton { get; private set; } = null!;
+    public Button RandomRaceButton { get; private set; } = null!;
+    public AiDifficulty SelectedAiDifficulty { get; private set; } = AiDifficulty.Standard;
     public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方", "精靈", "納迦", "混亂", "不死", "墮落" };
     public string PlayerRace { get; private set; } = "人類";
     public string EnemyRace { get; private set; } = "人類";
@@ -164,6 +168,24 @@ public partial class MenuPanel : Control
         EnemyRaceButton.Pressed += () => ToggleRaceDropdown(playerSide: false);
         raceColumn.AddChild(EnemyRaceButton);
 
+        var optionBar = new HBoxContainer { Name = "QuickOptionBar" };
+        optionBar.AddThemeConstantOverride("separation", 12);
+        content.AddChild(optionBar);
+
+        AiDifficultyButton = UiKit.CreateButton("AiDifficultyButton", "AI 难度：标准", 16, accent: false);
+        AiDifficultyButton.CustomMinimumSize = new Vector2(0, 38);
+        AiDifficultyButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AiDifficultyButton.Pressed += CycleAiDifficulty;
+        _hoverButtons.Add(AiDifficultyButton);
+        optionBar.AddChild(AiDifficultyButton);
+
+        RandomRaceButton = UiKit.CreateButton("RandomRaceButton", "随机双方种族", 16, accent: false);
+        RandomRaceButton.CustomMinimumSize = new Vector2(0, 38);
+        RandomRaceButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        RandomRaceButton.Pressed += RandomizeBothRaces;
+        _hoverButtons.Add(RandomRaceButton);
+        optionBar.AddChild(RandomRaceButton);
+
         var grid = new GridContainer
         {
             Name = "MenuGrid",
@@ -184,7 +206,7 @@ public partial class MenuPanel : Control
         grid.AddChild(NuclearModeButton);
 
         EncyclopediaButton = CreateMenuCell(
-            "EncyclopediaButton", "鉴", UiPalette.Green, "图鉴（占位）", "建筑 / 兵种 / 道具 / 机制", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_encyclopedia");
+            "EncyclopediaButton", "鉴", UiPalette.Green, "十族图鉴", "建筑 / 兵种 / 技能 / 克制表", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_encyclopedia");
         EncyclopediaButton.Pressed += () => EmitSignal(SignalName.EncyclopediaRequested);
         grid.AddChild(EncyclopediaButton);
 
@@ -194,7 +216,7 @@ public partial class MenuPanel : Control
         grid.AddChild(HelpButton);
 
         SettingsButton = CreateMenuCell(
-            "SettingsButton", "显", Color.FromHtml("#93adc0"), "显示设置", "窗口 / 全屏 / 分辨率", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_settings");
+            "SettingsButton", "音", Color.FromHtml("#93adc0"), "画面与音频", "窗口 / 分辨率 / 音效与音乐", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_settings");
         SettingsButton.Pressed += () => EmitSignal(SignalName.SettingsRequested);
         grid.AddChild(SettingsButton);
 
@@ -581,6 +603,35 @@ public partial class MenuPanel : Control
         }
     }
 
+    private void CycleAiDifficulty()
+    {
+        SelectedAiDifficulty = SelectedAiDifficulty switch
+        {
+            AiDifficulty.Standard => AiDifficulty.Hard,
+            AiDifficulty.Hard => AiDifficulty.Casual,
+            _ => AiDifficulty.Standard,
+        };
+        if (AiDifficultyButton is not null)
+        {
+            AiDifficultyButton.Text = $"AI 难度：{DifficultyLabel(SelectedAiDifficulty)}";
+        }
+    }
+
+    private void RandomizeBothRaces()
+    {
+        var rng = System.Random.Shared;
+        var p = PlayableRaceIds[rng.Next(PlayableRaceIds.Length)];
+        var e = PlayableRaceIds[rng.Next(PlayableRaceIds.Length)];
+        SelectRaces(p, e);
+    }
+
+    private static string DifficultyLabel(AiDifficulty difficulty) => difficulty switch
+    {
+        AiDifficulty.Casual => "休闲",
+        AiDifficulty.Hard => "困难",
+        _ => "标准",
+    };
+
     private void RefreshRaceCells()
     {
         _eyebrow.Text = ZhHans.Simplify(
@@ -633,7 +684,7 @@ public partial class MenuPanel : Control
                     new HudRow("敌方种族", $"{RaceName(EnemyRace)} · {RaceSummary(EnemyRace)}"),
                     new HudRow("开局经济", $"{OpeningGold} 金 / {OpeningLumber} 木；基础收入每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金"),
                     new HudRow("地图规则", "单路中央战线 · 主堡开局 10 秒保护 · 15 个建筑位"),
-                    new HudRow("当前开关", $"科技限制 {(TechModeEnabled ? "开（高级兵需研究）" : "关（全兵种免研究）")} · 核战模式 {(NuclearModeEnabled ? "开" : "关")}"),
+                    new HudRow("当前开关", $"科技限制 {(TechModeEnabled ? "开（高级兵需研究）" : "关（全兵种免研究）")} · 核战模式 {(NuclearModeEnabled ? "开" : "关")} · AI {DifficultyLabel(SelectedAiDifficulty)}"),
                 },
                 new[]
                 {
@@ -643,6 +694,39 @@ public partial class MenuPanel : Control
                 },
                 "点击开始；对局内悬停底部格子可随时查看详细数据。",
                 470f,
+                PlaceRight: true);
+        }
+
+        if (control == AiDifficultyButton)
+        {
+            return new HoverHudContent(
+                "AI 难度",
+                $"当前：{DifficultyLabel(SelectedAiDifficulty)}",
+                "难",
+                UiPalette.Accent,
+                new[]
+                {
+                    new HudRow("休闲", "决策间隔放宽，不使用主动商店道具与战术打击"),
+                    new HudRow("标准", "默认平衡节奏与常规商店购买"),
+                    new HudRow("困难", "决策更快，面对空军集群会优先提权对空升级并释放战术打击"),
+                },
+                Array.Empty<HudSection>(),
+                "点击循环切换：标准 → 困难 → 休闲。",
+                430f,
+                PlaceLeft: true);
+        }
+
+        if (control == RandomRaceButton)
+        {
+            return new HoverHudContent(
+                "随机双方种族",
+                "一键抽取新的十族对阵组合",
+                "随",
+                UiPalette.Blue,
+                Array.Empty<HudRow>(),
+                Array.Empty<HudSection>(),
+                "点击立即随机更换我方与敌方种族。",
+                360f,
                 PlaceRight: true);
         }
 

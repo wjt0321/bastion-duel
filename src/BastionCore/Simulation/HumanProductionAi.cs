@@ -589,6 +589,58 @@ public sealed partial class BattleSimulation
 
     private IEnumerable<string?> ProductionAiUpgradeOrder()
     {
+        var raw = ProductionAiUpgradeOrderRaw();
+        if (Difficulty != AiDifficulty.Hard)
+        {
+            foreach (var id in raw)
+            {
+                yield return id;
+            }
+
+            yield break;
+        }
+
+        // On Hard difficulty, prioritize anti-air capable upgrades whenever the
+        // player fields 3 or more flying units.
+        var playerFlyers = _units.Count(u => u.IsAlive && u.Owner == FactionId.Player && u.Definition.IsFlying);
+        if (playerFlyers < 3)
+        {
+            foreach (var id in raw)
+            {
+                yield return id;
+            }
+
+            yield break;
+        }
+
+        var list = raw.ToList();
+        list.Sort((a, b) => AntiAirScore(b).CompareTo(AntiAirScore(a)));
+        foreach (var id in list)
+        {
+            yield return id;
+        }
+    }
+
+    private int AntiAirScore(string? buildingId)
+    {
+        if (buildingId is null || !_data.Buildings.TryGetValue(buildingId, out var b) ||
+            b.SpawnUnitId is not { Length: > 0 } uId ||
+            !_data.Units.TryGetValue(uId, out var unit))
+        {
+            return 0;
+        }
+
+        var atk = unit.PrimaryAttack;
+        if (atk.Range <= 150.0)
+        {
+            return 0;
+        }
+
+        return atk.Targets.Contains("air", StringComparer.OrdinalIgnoreCase) ? 2 : 1;
+    }
+
+    private IEnumerable<string?> ProductionAiUpgradeOrderRaw()
+    {
         if (_enemySlice.AiPlan is not null)
         {
             foreach (var id in _enemySlice.AiEconomy.GrowthUpgradeIds)

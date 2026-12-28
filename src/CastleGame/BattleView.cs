@@ -415,6 +415,7 @@ public partial class BattleView : Control
     public bool PlacementDragActive { get; set; }
     public ScrollTargetPreview? ScrollPreview { get; set; }
     public string? PendingScrollName { get; set; }
+    public float? TacticalStrikePreviewX { get; set; }
 
     public override void _Ready()
     {
@@ -540,7 +541,42 @@ public partial class BattleView : Control
         DrawAttackEffects(sim);
         DrawAbilityEffects(sim, font);
         DrawProjectiles(sim);
+        DrawTacticalStrikes(sim, font);
         DrawNuclearEffects(sim, font);
+    }
+
+    private void DrawTacticalStrikes(BattleSimulation sim, Font font)
+    {
+        if (TacticalStrikePreviewX is float previewWorldX)
+        {
+            var clampedX = Math.Clamp(previewWorldX, BattleGeometry.PlayerCastleFrontX + 40.0, BattleGeometry.EnemyCastleFrontX - 40.0);
+            var center = UiLayout.WorldPoint(clampedX, BattleGeometry.SingleLaneCenterY);
+            var rx = (float)(BattleSimulation.TacticalStrikeRadius * UiLayout.WorldScaleX);
+            var ry = Math.Clamp(rx * 0.42f, 24f, 84f);
+            DrawEllipseDisc(center, rx, ry, new Color(1f, 0.85f, 0.30f, 0.14f));
+            DrawEllipseArc(center, rx, ry, new Color(1f, 0.88f, 0.42f, 0.92f), 2.5f, 56);
+            DrawLine(center + new Vector2(-14, 0), center + new Vector2(14, 0), new Color(1f, 0.92f, 0.55f), 2f);
+            DrawLine(center + new Vector2(0, -14), center + new Vector2(0, 14), new Color(1f, 0.92f, 0.55f), 2f);
+            DrawAbilityLabel(font, "左键释放战术打击 · 右键取消", center + new Vector2(0, -ry - 24f), new Color(1f, 0.92f, 0.55f));
+        }
+
+        foreach (var strike in sim.TacticalStrikes)
+        {
+            var center = UiLayout.WorldPoint(strike.TargetX, strike.TargetY);
+            var progress = 1f - Math.Clamp(strike.TicksUntilImpact / (float)BattleSimulation.TacticalStrikeDelayTicks, 0f, 1f);
+            var rx = (float)(strike.Radius * UiLayout.WorldScaleX);
+            var ry = Math.Clamp(rx * 0.42f, 24f, 84f);
+            var color = strike.Owner == FactionId.Player ? Color.FromHtml("#ffd95c") : Color.FromHtml("#ff7854");
+
+            // Falling golden/crimson targeting pillar & pulsing ground ring.
+            var beamWidth = 10f + 56f * progress;
+            DrawRect(new Rect2(center.X - beamWidth * 0.5f, UiLayout.TopHudHeight, beamWidth, center.Y - UiLayout.TopHudHeight), Fade(color, 0.12f + 0.24f * progress));
+            DrawRect(new Rect2(center.X - 4f, UiLayout.TopHudHeight, 8f, center.Y - UiLayout.TopHudHeight), Fade(Colors.White, 0.25f + 0.45f * progress));
+            DrawEllipseDisc(center, rx, ry, Fade(color, 0.12f + 0.14f * progress));
+            DrawEllipseArc(center, rx, ry, Fade(color, 0.95f), 3f, 64);
+            DrawEllipseArc(center, rx * Math.Max(0.15f, 1f - progress), ry * Math.Max(0.15f, 1f - progress), Fade(Colors.White, 0.85f), 2f, 48);
+            DrawAbilityLabel(font, $"战术打击 {strike.TicksUntilImpact * SimConstants.SecondsPerTick:0.0}s", center + new Vector2(0, -ry - 20f), color);
+        }
     }
 
     /// <summary>
@@ -719,6 +755,9 @@ public partial class BattleView : Control
         AttackFxKind.MortarShell => (Color.FromHtml("#ffe1a0"), Color.FromHtml("#b29368"), 4.2f, 5.6f, 0.19f),
         AttackFxKind.Rocket => (Color.FromHtml("#fff5d7"), Color.FromHtml("#ff5646"), 4.8f, 4.4f, 0.30f),
         AttackFxKind.RifleShot => (Color.FromHtml("#fffbd7"), Color.FromHtml("#ffd45f"), 2.4f, 2.4f, 0.20f),
+        AttackFxKind.FrostBolt => (Color.FromHtml("#ecfbff"), Color.FromHtml("#56c8ff"), 3.8f, 4.4f, 0.22f),
+        AttackFxKind.ShadowOrb => (Color.FromHtml("#e6b8ff"), Color.FromHtml("#7c3aed"), 4.6f, 5.2f, 0.24f),
+        AttackFxKind.EnergyBeam => (Color.FromHtml("#fffce0"), Color.FromHtml("#38e8d8"), 3.6f, 3.2f, 0.38f),
         _ => (BrightText, SoftText, 2.4f, 3f, 0.16f),
     };
 
@@ -819,6 +858,9 @@ public partial class BattleView : Control
         AttackFxKind.Rocket => Color.FromHtml("#ff9b73"),
         AttackFxKind.GryphonBolt => Color.FromHtml("#c2f2ff"),
         AttackFxKind.MortarShell => Color.FromHtml("#ffe2a1"),
+        AttackFxKind.FrostBolt => Color.FromHtml("#b8efff"),
+        AttackFxKind.ShadowOrb => Color.FromHtml("#d8a6ff"),
+        AttackFxKind.EnergyBeam => Color.FromHtml("#a8fff6"),
         _ => Color.FromHtml("#fff8d9"),
     };
 
@@ -834,6 +876,9 @@ public partial class BattleView : Control
             AttackFxKind.MortarShell => Color.FromHtml("#ffd88c"),
             AttackFxKind.Arrow => Color.FromHtml("#9cebc5"),
             AttackFxKind.RifleShot => Color.FromHtml("#ffe08a"),
+            AttackFxKind.FrostBolt => Color.FromHtml("#6fd6ff"),
+            AttackFxKind.ShadowOrb => Color.FromHtml("#9d4edd"),
+            AttackFxKind.EnergyBeam => Color.FromHtml("#4ef2e0"),
             _ => Color.FromHtml("#fff4ca"),
         };
         var ring = (big ? 15f : 7f) + (big ? 27f : 12f) * progress;

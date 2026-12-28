@@ -167,6 +167,7 @@ public sealed class FactionState
     public int ShopItemGoldSpent { get; internal set; }
     public int FoodCap { get; internal set; }
     public int TechLevel { get; internal set; }
+    public int TacticalStrikeCharges { get; internal set; } = 1;
     public long MechOverclockExpiresAtTick { get; internal set; }
     public double MechOverclockBonus { get; internal set; }
     public int FoodUsed => Slots.Count(slot => slot?.Definition.IsLegendary == true);
@@ -446,8 +447,28 @@ public sealed record StepDamageEvent(
 /// Deterministic fixed-tick simulation for the small human-mirror slice.
 /// All rules live here; the Godot layer only reads state and forwards intent.
 /// </summary>
+public enum AiDifficulty
+{
+    Casual = 0,
+    Standard = 1,
+    Hard = 2,
+}
+
+public sealed record TacticalStrikeState(
+    long StrikeId,
+    FactionId Owner,
+    double TargetX,
+    double TargetY,
+    int TicksUntilImpact,
+    double Radius);
+
 public sealed partial class BattleSimulation
 {
+    public const double TacticalStrikeUnlockSeconds = 90.0;
+    public const int TacticalStrikeDelayTicks = 30;
+    public const double TacticalStrikeRadius = 420.0;
+    public const double TacticalStrikeDamage = 450.0;
+
     private readonly GameData _data;
     private readonly SliceConfig _slice;
     private readonly SliceConfig _playerSlice;
@@ -466,6 +487,10 @@ public sealed partial class BattleSimulation
     private readonly UnitArmorAuraBoard _armorAuras = new();
     private readonly List<AttackFxEvent> _attackFx = new();
     private readonly List<StepDamageEvent> _stepDamageEvents = new();
+    private readonly List<TacticalStrikeState> _tacticalStrikes = new();
+    private long _nextTacticalStrikeId;
+    public AiDifficulty Difficulty { get; }
+    public IReadOnlyList<TacticalStrikeState> TacticalStrikes => _tacticalStrikes;
     private readonly double[] _totalUnitDamageDealt = new double[2];
     private readonly double[] _totalCastleDamageDealt = new double[2];
     private readonly double[,] _tierUnitDamageDealt = new double[2, 4];
@@ -482,7 +507,8 @@ public sealed partial class BattleSimulation
         bool enableTechMode = false,
         bool enableNuclearMode = false,
         string? playerRace = null,
-        string? enemyRace = null)
+        string? enemyRace = null,
+        AiDifficulty aiDifficulty = AiDifficulty.Standard)
     {
         ArgumentNullException.ThrowIfNull(data);
         _data = enableTechMode ? data.WithTechMode() : data;
@@ -495,12 +521,26 @@ public sealed partial class BattleSimulation
 
         _slice = _playerSlice;
         _aiEnabled = enableAi;
+        Difficulty = aiDifficulty;
         _incomeIntervalTicks = Math.Max(1, ToTicks(_slice.IncomeIntervalSeconds));
-        _aiIntervalTicks = Math.Max(1, ToTicks(_slice.AiDecisionIntervalSeconds));
+        var baseAiInterval = _slice.AiDecisionIntervalSeconds;
+        var scaledAiInterval = aiDifficulty switch
+        {
+            AiDifficulty.Casual => baseAiInterval * 1.6,
+            AiDifficulty.Hard => baseAiInterval * 0.75,
+            _ => baseAiInterval,
+        };
+        _aiIntervalTicks = Math.Max(1, ToTicks(scaledAiInterval));
+        var scaledDelay = aiDifficulty switch
+        {
+            AiDifficulty.Casual => _slice.FirstAiActionDelaySeconds + 6.0,
+            AiDifficulty.Hard => Math.Max(2.0, _slice.FirstAiActionDelaySeconds - 2.0),
+            _ => _slice.FirstAiActionDelaySeconds,
+        };
         _aiDelayTicks = Math.Max(
             0,
             (int)Math.Ceiling(
-                _slice.FirstAiActionDelaySeconds * SimConstants.TicksPerSecond - 1e-9));
+                scaledDelay * SimConstants.TicksPerSecond - 1e-9));
         _invulnerabilityTicks = Math.Max(
             0,
             (int)Math.Ceiling(
@@ -1201,6 +1241,7 @@ public sealed partial class BattleSimulation
         if (Outcome == BattleOutcome.Ongoing)
         {
             UpdateNuclearStrikes();
+            UpdateTacticalStrikes();
         }
 
         // UpdateUnits or a resolved nuclear blast may destroy the enemy
@@ -3408,6 +3449,136 @@ public sealed partial class BattleSimulation
         Player.SlotsMutable[slotIndex] = null;
         message = $"已拆除 {name}，返还 {refundGold} 金。";
         return true;
+    }
+
+    /// <summary>Seconds left before the free once-per-match tactical strike unlocks.</summary>
+    public double GetTacticalStrikeUnlockRemainingSeconds() =>
+        Math.Max(0.0, TacticalStrikeUnlockSeconds - ElapsedSeconds);
+
+    public bool CanPlayerUseTacticalStrike(out string reason)
+    {
+        if (Outcome != BattleOutcome.Ongoing)
+        {
+            reason = "对局已结束。";
+            return false;
+        }
+
+        if (!_slice.IsProduction)
+        {
+            reason = "当前模式不支持战术打击。";
+            return false;
+        }
+
+        if (Player.TacticalStrikeCharges <= 0)
+        {
+            reason = "本局战术打击已使用。";
+            return false;
+        }
+
+        var remain = GetTacticalStrikeUnlockRemainingSeconds();
+        if (remain > 0.05)
+        {
+            reason = $"战术打击 {remain:0} 秒后解锁。";
+            return false;
+        }
+
+        reason = string.Empty;
+        return true;
+    }
+
+    public bool TryPlayerTacticalStrike(double worldX, out string message)
+    {
+        if (!CanPlayerUseTacticalStrike(out message))
+        {
+            return false;
+        }
+
+        var clampedX = Math.Clamp(
+            worldX,
+            BattleGeometry.PlayerCastleFrontX + 40.0,
+            BattleGeometry.EnemyCastleFrontX - 40.0);
+        Player.TacticalStrikeCharges--;
+        _nextTacticalStrikeId++;
+        _tacticalStrikes.Add(new TacticalStrikeState(
+            _nextTacticalStrikeId,
+            FactionId.Player,
+            clampedX,
+            BattleGeometry.SingleLaneCenterY,
+            TacticalStrikeDelayTicks,
+            TacticalStrikeRadius));
+        message = "战术打击已锁定，1.2 秒后落下！";
+        return true;
+    }
+
+    private void UpdateTacticalStrikes()
+    {
+        if (_aiEnabled &&
+            Difficulty == AiDifficulty.Hard &&
+            _slice.IsProduction &&
+            Enemy.TacticalStrikeCharges > 0 &&
+            ElapsedSeconds >= TacticalStrikeUnlockSeconds)
+        {
+            var threats = _units
+                .Where(u => u.IsAlive && u.Owner == FactionId.Player &&
+                            !u.IsSpawnProtected && !IsPhaseShifted(u) &&
+                            u.X >= BattleGeometry.EnemyCastleFrontX - 680.0)
+                .ToList();
+            if (threats.Count >= 3)
+            {
+                var targetX = threats.Average(u => u.X);
+                Enemy.TacticalStrikeCharges--;
+                _nextTacticalStrikeId++;
+                _tacticalStrikes.Add(new TacticalStrikeState(
+                    _nextTacticalStrikeId,
+                    FactionId.Enemy,
+                    targetX,
+                    BattleGeometry.SingleLaneCenterY,
+                    TacticalStrikeDelayTicks,
+                    TacticalStrikeRadius));
+            }
+        }
+
+        if (_tacticalStrikes.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = _tacticalStrikes.Count - 1; i >= 0; i--)
+        {
+            var strike = _tacticalStrikes[i];
+            var nextTicks = strike.TicksUntilImpact - 1;
+            if (nextTicks > 0)
+            {
+                _tacticalStrikes[i] = strike with { TicksUntilImpact = nextTicks };
+                continue;
+            }
+
+            _tacticalStrikes.RemoveAt(i);
+            foreach (var unit in _units.ToArray())
+            {
+                if (!unit.IsAlive || unit.Owner == strike.Owner ||
+                    unit.IsSpawnProtected || IsPhaseShifted(unit))
+                {
+                    continue;
+                }
+
+                if (Math.Abs(unit.X - strike.TargetX) <= strike.Radius + 1e-6)
+                {
+                    DamageUnit(unit, ResolveSpellDamage(unit, TacticalStrikeDamage), strike.Owner);
+                }
+            }
+
+            RecordStructureAbilityFx(
+                AbilityFxKind.SunStrike,
+                strike.Owner,
+                "tactical",
+                null,
+                strike.TargetX,
+                strike.TargetY,
+                strike.TargetX,
+                strike.TargetY,
+                strike.Radius);
+        }
     }
 
     internal (double X, double Y) DefaultPlacementCenterForSlot(FactionId faction, int targetSlot) =>

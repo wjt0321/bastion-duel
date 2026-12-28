@@ -464,7 +464,7 @@ public sealed partial class BattleSimulation
     /// </summary>
     private void RunAiShop()
     {
-        if (Outcome != BattleOutcome.Ongoing)
+        if (Outcome != BattleOutcome.Ongoing || Difficulty == AiDifficulty.Casual)
         {
             return;
         }

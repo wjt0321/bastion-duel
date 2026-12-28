@@ -24,6 +24,7 @@ public partial class Main : Control
         PlaceNew,
         PickUpgradeSource,
         PickScrollTarget,
+        PickTacticalStrike,
     }
 
     private const ulong FirstSeed = 1;
@@ -63,6 +64,13 @@ public partial class Main : Control
     private bool _adviceCacheValid;
     private Button _restartButton = null!;
     private Button? _speedButton;
+    private Button? _strikeButton;
+    private AudioEngine _audio = null!;
+    private int _audioPrevGold = -1;
+    private double _audioPrevCastleHp = -1.0;
+    private long _audioLastAttackFxId;
+    private long _audioLastAbilityFxId;
+    private bool _audioEndgamePlayed;
     private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
     private int _speedIndex;
     private Button? _autoSpawnButton;
@@ -882,6 +890,11 @@ public partial class Main : Control
             RefreshScrollPreview();
         }
 
+        if (steps > 0)
+        {
+            PumpBattleAudio();
+        }
+
         _lastAdvanceSteps = steps;
         _lastAdvanceCapHit = steps == maxSteps && _sim.Outcome == BattleOutcome.Ongoing;
         if (steps == maxSteps && _accumulator > SimConstants.SecondsPerTick)
@@ -1024,6 +1037,10 @@ public partial class Main : Control
             case Key.Tab:
             case Key.Equal:
                 ToggleGameSpeed();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.Q when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing:
+                BeginTacticalStrikeSelection();
                 GetViewport().SetInputAsHandled();
                 return;
             case Key.Delete when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
@@ -1251,6 +1268,17 @@ public partial class Main : Control
         });
         _encyclopediaPanel = AddPanel(new EncyclopediaPanel { Name = "EncyclopediaPanel" });
         _settingsPanel = AddPanel(new DisplaySettingsPanel { Name = "DisplaySettingsPanel" });
+        _audio = new AudioEngine
+        {
+            Name = "AudioEngine",
+            IsSuppressed = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null,
+        };
+        AddChild(_audio);
+        _settingsPanel.AudioSettingsChanged += () =>
+        {
+            _audio.ApplySettings(_settingsPanel.CurrentAudioSettings);
+            _audio.PlaySfx(SoundCue.UiClick);
+        };
         _menuPanel = AddPanel(new MenuPanel
         {
             Name = "MenuPanel",
@@ -1294,6 +1322,18 @@ public partial class Main : Control
             accent: false);
         _speedButton.FocusMode = Control.FocusModeEnum.None;
         _speedButton.Pressed += ToggleGameSpeed;
+
+        // Symmetric compact tactical strike button on the left side of the top-center
+        // HUD (kept outside _toolCells so the 6 bottom tool icons stay unchanged).
+        _strikeButton = CreateButton(
+            "TacticalStrikeButton",
+            "Q 打击 90s",
+            new Vector2(656, 40),
+            new Vector2(108, 26),
+            13,
+            accent: false);
+        _strikeButton.FocusMode = Control.FocusModeEnum.None;
+        _strikeButton.Pressed += BeginTacticalStrikeSelection;
 
         // Top-most overlay inside _battleLayer so cursor-carry ghosts and
         // purchase confirmation rings render above the card buttons, while
@@ -1510,6 +1550,7 @@ public partial class Main : Control
         }
 
         _hoverHud?.Dismiss();
+        _encyclopediaPanel.Configure(_gameData);
         _helpPanel.Visible = false;
         _settingsPanel.Visible = false;
         _menuPanel.Visible = false;
@@ -1654,7 +1695,14 @@ public partial class Main : Control
             enableTechMode: _enableTechMode,
             enableNuclearMode: _enableNuclearMode,
             playerRace: _playerRace,
-            enemyRace: _enemyRace);
+            enemyRace: _enemyRace,
+            aiDifficulty: _menuPanel?.SelectedAiDifficulty ?? AiDifficulty.Standard);
+        _audioPrevGold = _sim.Player.Gold;
+        _audioPrevCastleHp = _sim.Player.CastleHp;
+        _audioLastAttackFxId = 0;
+        _audioLastAbilityFxId = 0;
+        _audioEndgamePlayed = false;
+        _audio?.SetBgmPlaying(!_captureMode && !_smokeRequested);
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -1742,6 +1790,7 @@ public partial class Main : Control
             _dragSlot = null;
             _leftHeldOnMap = false;
             _dragMoved = false;
+            _audio?.PlaySfx(SoundCue.Demolish);
             SetStatus(message, isError: false);
             UpdateButtons();
             _view.QueueRedraw();
@@ -1750,6 +1799,26 @@ public partial class Main : Control
         {
             SetStatus(message, isError: true);
         }
+    }
+
+    private void BeginTacticalStrikeSelection()
+    {
+        if (_screen != AppScreen.Battle || _sim is null || _paused || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        if (!_sim.CanPlayerUseTacticalStrike(out var reason))
+        {
+            SetStatus(reason, isError: true);
+            return;
+        }
+
+        CancelMapInteraction(clearSelection: false, status: null);
+        _mapInputMode = MapInputMode.PickTacticalStrike;
+        _view.TacticalStrikePreviewX = UiLayout.ScreenToWorld(_pointerPosition).X;
+        SetStatus("战术打击已就绪：点击战场任意位置释放（右键或 Esc 取消）。", isError: false);
+        _view.QueueRedraw();
     }
 
     private void OnActionPressed(int index)
@@ -1827,6 +1896,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerAdvanceTechnology(out var message);
+        if (ok) _audio?.PlaySfx(SoundCue.TechComplete);
         SetStatus(message + $" 当前科技 {_sim.Player.TechLevel}/3。", isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2475,6 +2545,7 @@ public partial class Main : Control
         var ok = _sim!.TryPlayerUpgrade(upgradeId, sourceSlot, out var message);
         if (ok && sourceSlot >= 0 && sourceSlot < _sim.Player.Slots.Count && _sim.Player.Slots[sourceSlot] is { } upgraded)
         {
+            _audio?.PlaySfx(SoundCue.Upgrade);
             var upName = ZhHans.Simplify(upgraded.Definition.Name);
             _placementOverlay?.SpawnConfirm(upgraded.CenterX, upgraded.CenterY, $"已升级 {upName} · -{cost}金");
             message = $"购买升级成功：“{upName}”（-{cost} 金）。{message}";
@@ -2515,6 +2586,19 @@ public partial class Main : Control
         if (_mapInputMode == MapInputMode.PickScrollTarget)
         {
             ConfirmScrollTarget(position);
+            return;
+        }
+
+        if (_mapInputMode == MapInputMode.PickTacticalStrike)
+        {
+            var worldX = (double)UiLayout.ScreenToWorld(position).X;
+            var ok = _sim.TryPlayerTacticalStrike(worldX, out var strikeMsg);
+            if (ok) _audio?.PlaySfx(SoundCue.SpellCast);
+            _mapInputMode = MapInputMode.None;
+            _view.TacticalStrikePreviewX = null;
+            SetStatus(strikeMsg, isError: !ok);
+            UpdateButtons();
+            _view.QueueRedraw();
             return;
         }
 
@@ -2563,6 +2647,11 @@ public partial class Main : Control
         else if (_mapInputMode == MapInputMode.PickScrollTarget)
         {
             RefreshScrollPreview();
+        }
+        else if (_mapInputMode == MapInputMode.PickTacticalStrike)
+        {
+            _view.TacticalStrikePreviewX = UiLayout.ScreenToWorld(position).X;
+            _view.QueueRedraw();
         }
         else if (_leftHeldOnMap && _pressedSlot is int slot)
         {
@@ -2873,6 +2962,7 @@ public partial class Main : Control
         var placedName = ZhHans.Simplify(_gameData.GetBuilding(buildingId).Name);
         _placementOverlay?.SpawnConfirm(targetX, targetY, $"已购买建造 {placedName} · -{cost}金");
         SetStatus($"已购买并建造成功：“{placedName}”（-{cost} 金币），位置：{UiLayout.PlotName(plot)}建造区。", isError: false);
+        _audio?.PlaySfx(SoundCue.Build);
         _mapInputMode = MapInputMode.None;
         _pendingBuildingId = null;
         _cardDragActive = false;
@@ -2969,6 +3059,7 @@ public partial class Main : Control
         _view.ScrollPreview = null;
         _view.DraggingSlot = null;
         _view.UpgradeSourceBuildingId = null;
+        _view.TacticalStrikePreviewX = null;
         if (clearSelection)
         {
             _selectedSlot = null;
@@ -3003,6 +3094,7 @@ public partial class Main : Control
         _view.ScrollPreview = null;
         _view.DraggingSlot = null;
         _view.UpgradeSourceBuildingId = null;
+        _view.TacticalStrikePreviewX = null;
         _view.SelectedSlot = null;
     }
 
@@ -3283,8 +3375,85 @@ public partial class Main : Control
         return false;
     }
 
+    private void PumpBattleAudio()
+    {
+        if (_sim is null || _audio is null)
+        {
+            return;
+        }
+
+        if (_sim.Outcome != BattleOutcome.Ongoing)
+        {
+            _audio.SetBgmPlaying(false);
+            _audio.PlaySfx(_sim.Outcome == BattleOutcome.PlayerWin ? SoundCue.Victory : SoundCue.Defeat);
+            return;
+        }
+
+        if (!_audioEndgamePlayed && _sim.IsEndgameAccelerationActive)
+        {
+            _audioEndgamePlayed = true;
+            _audio.PlaySfx(SoundCue.EndgameHorn);
+        }
+
+        if (_audioPrevGold >= 0 && _sim.Player.Gold > _audioPrevGold)
+        {
+            _audio.PlaySfx(SoundCue.GoldPayout);
+        }
+
+        _audioPrevGold = _sim.Player.Gold;
+
+        if (_audioPrevCastleHp >= 0.0 && _sim.Player.CastleHp < _audioPrevCastleHp - 1.0)
+        {
+            _audio.PlaySfx(SoundCue.CastleAlert);
+        }
+
+        _audioPrevCastleHp = _sim.Player.CastleHp;
+
+        foreach (var fx in _sim.RecentAttackFx)
+        {
+            if (fx.EventId > _audioLastAttackFxId)
+            {
+                _audioLastAttackFxId = fx.EventId;
+                var cue = fx.Profile.IsMelee
+                    ? SoundCue.MeleeHit
+                    : fx.Profile.Kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball
+                        ? SoundCue.Explosion
+                        : SoundCue.RangedShot;
+                _audio.PlaySfx(cue);
+            }
+        }
+
+        foreach (var afx in _sim.RecentAbilityFx)
+        {
+            if (afx.EventId > _audioLastAbilityFxId)
+            {
+                _audioLastAbilityFxId = afx.EventId;
+                _audio.PlaySfx(afx.Kind == AbilityFxKind.SunStrike ? SoundCue.Explosion : SoundCue.SpellCast);
+            }
+        }
+    }
+
     private void UpdateButtons()
     {
+        if (_strikeButton is not null && _sim is not null)
+        {
+            if (!_sim.IsProduction || _sim.Player.TacticalStrikeCharges <= 0)
+            {
+                _strikeButton.Text = "打击已用";
+                _strikeButton.Disabled = true;
+            }
+            else if (_sim.GetTacticalStrikeUnlockRemainingSeconds() is double rem && rem > 0.05)
+            {
+                _strikeButton.Text = $"Q 打击 {rem:0}s";
+                _strikeButton.Disabled = true;
+            }
+            else
+            {
+                _strikeButton.Text = "Q 战术打击";
+                _strikeButton.Disabled = _paused || _sim.Outcome != BattleOutcome.Ongoing;
+            }
+        }
+
         if (_sim is null || _actionButtons.Length == 0)
         {
             return;

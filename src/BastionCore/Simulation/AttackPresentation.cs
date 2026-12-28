@@ -38,6 +38,9 @@ public enum AttackFxKind
     MortarShell,
     Rocket,
     RifleShot,
+    FrostBolt,
+    ShadowOrb,
+    EnergyBeam,
 }
 
 /// <summary>
@@ -57,10 +60,14 @@ public static class AttackFxCatalog
     private static readonly AttackFxProfile MortarShell = new(AttackFxKind.MortarShell, 900.0, 0.35, false);
     private static readonly AttackFxProfile Rocket = new(AttackFxKind.Rocket, 1800.0, 0.0, false);
     private static readonly AttackFxProfile RifleShot = new(AttackFxKind.RifleShot, 1900.0, 0.20, false);
+    private static readonly AttackFxProfile FrostBolt = new(AttackFxKind.FrostBolt, 1150.0, 0.14, false);
+    private static readonly AttackFxProfile ShadowOrb = new(AttackFxKind.ShadowOrb, 1100.0, 0.16, false);
+    private static readonly AttackFxProfile EnergyBeam = new(AttackFxKind.EnergyBeam, 1750.0, 0.04, false);
 
     /// <summary>
-    /// Slice units use their authored projectile metadata. Unknown units fall
-    /// back by range so future content still gets readable basic attack cues.
+    /// Named starter units keep their explicit profiles. All other units are
+    /// routed by range, attack type, race and mechanical flag so artillery,
+    /// tanks, frost mages and shadow casters no longer fall back to arrows.
     /// </summary>
     public static AttackFxProfile Resolve(UnitDefinition unit) => unit.Id switch
     {
@@ -71,8 +78,48 @@ public static class AttackFxCatalog
         "hmtm" => MortarShell,
         "h0A2" => Rocket,
         "h05C" => RifleShot,
-        _ => unit.PrimaryAttack.Range <= 150.0 ? Slash : Arrow,
+        _ => ResolveByTrait(unit),
     };
+
+    private static AttackFxProfile ResolveByTrait(UnitDefinition unit)
+    {
+        var atk = unit.PrimaryAttack;
+        if (atk.Range <= 150.0)
+        {
+            return Slash;
+        }
+
+        if (atk.Type == AttackType.Siege)
+        {
+            return MortarShell;
+        }
+
+        if (unit.IsMechanical)
+        {
+            if (atk.Type == AttackType.Magic)
+            {
+                return EnergyBeam;
+            }
+
+            return string.Equals(atk.WeaponKind, "instant", StringComparison.OrdinalIgnoreCase)
+                ? RifleShot
+                : Rocket;
+        }
+
+        if (atk.Type == AttackType.Magic)
+        {
+            return unit.Race switch
+            {
+                "北方" => FrostBolt,
+                "不死" or "混亂" or "墮落" => ShadowOrb,
+                "精靈" => EnergyBeam,
+                "納迦" => GryphonBolt,
+                _ => Fireball,
+            };
+        }
+
+        return Arrow;
+    }
 }
 
 /// <summary>

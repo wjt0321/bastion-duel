@@ -1093,7 +1093,7 @@ public static class ProductionHudCatalog
         return $"攻击：{AttackLabel(attack.Type)} · 射程 {range} · 目标 {targets} · 平均 {average:0.#} / {attack.CooldownSeconds:0.##} 秒（约 {dps:0.#} DPS）";
     }
 
-    private static string UnitSkillsLine(UnitDefinition unit)
+    internal static string UnitSkillsLine(UnitDefinition unit)
     {
         var skills = unit.Id switch
         {
@@ -1577,7 +1577,7 @@ public static class ProductionHudCatalog
             400f);
     }
 
-    private static string ArmorLabel(ArmorType armorType) => armorType switch
+    internal static string ArmorLabel(ArmorType armorType) => armorType switch
     {
         ArmorType.Small => "轻甲",
         ArmorType.Medium => "中甲",
@@ -1590,7 +1590,7 @@ public static class ProductionHudCatalog
         _ => armorType.ToString(),
     };
 
-    private static string AttackLabel(AttackType attackType) => attackType switch
+    internal static string AttackLabel(AttackType attackType) => attackType switch
     {
         AttackType.Normal => "普通",
         AttackType.Pierce => "穿刺",

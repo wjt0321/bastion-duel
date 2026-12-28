@@ -63,6 +63,8 @@ public static class DisplaySettingsStore
     public static Error Save(DisplaySettings settings)
     {
         var config = new ConfigFile();
+        // Preserve any existing [audio] settings stored in the same file.
+        _ = config.Load(SettingsPath);
         config.SetValue(Section, "fullscreen", settings.Fullscreen);
         config.SetValue(Section, "width", settings.Width);
         config.SetValue(Section, "height", settings.Height);
@@ -104,6 +106,9 @@ public partial class DisplaySettingsPanel : Control
     [Signal]
     public delegate void BackRequestedEventHandler();
 
+    [Signal]
+    public delegate void AudioSettingsChangedEventHandler();
+
     public Button WindowedButton { get; private set; } = null!;
     public Button FullscreenButton { get; private set; } = null!;
     public Button Resolution1280Button { get; private set; } = null!;
@@ -111,6 +116,7 @@ public partial class DisplaySettingsPanel : Control
     public Button Resolution1920Button { get; private set; } = null!;
     public Button ApplyButton { get; private set; } = null!;
     public Button BackButton { get; private set; } = null!;
+    public AudioSettings CurrentAudioSettings => new(_pendingMuted, _pendingSfxVolume, _pendingBgmVolume);
 
     /// <summary>The "已保存" state shown by the panel; advances only after a successful Save.</summary>
     public DisplaySettings SavedSettings => _saved;
@@ -123,6 +129,12 @@ public partial class DisplaySettingsPanel : Control
     private bool _pendingFullscreen;
     private int _pendingWidth = DisplaySettingsStore.DefaultWidth;
     private int _pendingHeight = DisplaySettingsStore.DefaultHeight;
+    private bool _pendingMuted;
+    private float _pendingSfxVolume = 0.70f;
+    private float _pendingBgmVolume = 0.35f;
+    private readonly List<(Button Btn, float Volume)> _sfxButtons = new();
+    private readonly List<(Button Btn, float Volume)> _bgmButtons = new();
+    private Button? _previewSfxButton;
 
     public override void _Ready()
     {
@@ -136,10 +148,14 @@ public partial class DisplaySettingsPanel : Control
     public void ReloadFromDisk()
     {
         _saved = DisplaySettingsStore.Load();
+        var audio = AudioSettingsStore.Load();
         LastApplySucceeded = false;
         _pendingFullscreen = _saved.Fullscreen;
         _pendingWidth = _saved.Width;
         _pendingHeight = _saved.Height;
+        _pendingMuted = audio.Muted;
+        _pendingSfxVolume = audio.SfxVolume;
+        _pendingBgmVolume = audio.BgmVolume;
         RefreshToggles();
         if (_statusLabel is not null)
         {
@@ -169,10 +185,10 @@ public partial class DisplaySettingsPanel : Control
         root.AddThemeConstantOverride("separation", 12);
         margin.AddChild(root);
 
-        root.AddChild(UiKit.CreateLabel("Title", "显示设置", 44, UiPalette.BrightText));
+        root.AddChild(UiKit.CreateLabel("Title", "画面与音频设置", 44, UiPalette.BrightText));
         root.AddChild(UiKit.CreateLabel(
             "Subtitle",
-            $"窗口模式与分辨率会保存到 {DisplaySettingsStore.DefaultSettingsPath}，下次启动继续生效；这里不保存战斗进度（本作没有局中存档）。",
+            $"窗口模式、分辨率与音效/背景音乐偏好会保存到 {DisplaySettingsStore.DefaultSettingsPath}，下次启动继续生效；本作没有局中存档。",
             20,
             UiPalette.DimText,
             wrap: true));
@@ -246,6 +262,62 @@ public partial class DisplaySettingsPanel : Control
             19,
             UiPalette.DimText,
             wrap: true));
+
+        content.AddChild(UiKit.CreateLabel("AudioHeading", "音频设置（复古程序化音效 & 柔和背景音乐）", 26, UiPalette.Blue));
+        var sfxRow = new HBoxContainer { Name = "SfxRow" };
+        sfxRow.AddThemeConstantOverride("separation", 12);
+        content.AddChild(sfxRow);
+        var sfxLabel = UiKit.CreateLabel("SfxLabel", "音效音量", 21, UiPalette.SoftText);
+        sfxLabel.CustomMinimumSize = new Vector2(120, 0);
+        sfxLabel.VerticalAlignment = VerticalAlignment.Center;
+        sfxRow.AddChild(sfxLabel);
+        var sfxGroup = new ButtonGroup();
+        foreach (var (text, vol) in new[] { ("静音", 0f), ("30%", 0.30f), ("70%", 0.70f), ("100%", 1.0f) })
+        {
+            var btn = CreateToggleButton($"Sfx_{text}", text, UiPalette.Accent, sfxGroup);
+            btn.CustomMinimumSize = new Vector2(0, 48);
+            var captured = vol;
+            btn.Pressed += () =>
+            {
+                _pendingSfxVolume = captured;
+                _pendingMuted = captured <= 0.001f && _pendingBgmVolume <= 0.001f;
+                RefreshToggles();
+                EmitSignal(SignalName.AudioSettingsChanged);
+                ShowPendingStatus();
+            };
+            sfxRow.AddChild(btn);
+            _sfxButtons.Add((btn, captured));
+        }
+
+        _previewSfxButton = UiKit.CreateButton("PreviewSfxButton", "试听音效", 20, accent: false);
+        _previewSfxButton.CustomMinimumSize = new Vector2(140, 48);
+        _previewSfxButton.Pressed += () => EmitSignal(SignalName.AudioSettingsChanged);
+        sfxRow.AddChild(_previewSfxButton);
+
+        var bgmRow = new HBoxContainer { Name = "BgmRow" };
+        bgmRow.AddThemeConstantOverride("separation", 12);
+        content.AddChild(bgmRow);
+        var bgmLabel = UiKit.CreateLabel("BgmLabel", "背景音乐", 21, UiPalette.SoftText);
+        bgmLabel.CustomMinimumSize = new Vector2(120, 0);
+        bgmLabel.VerticalAlignment = VerticalAlignment.Center;
+        bgmRow.AddChild(bgmLabel);
+        var bgmGroup = new ButtonGroup();
+        foreach (var (text, vol) in new[] { ("关闭", 0f), ("柔和", 0.35f), ("标准", 0.65f) })
+        {
+            var btn = CreateToggleButton($"Bgm_{text}", text, UiPalette.Blue, bgmGroup);
+            btn.CustomMinimumSize = new Vector2(0, 48);
+            var captured = vol;
+            btn.Pressed += () =>
+            {
+                _pendingBgmVolume = captured;
+                _pendingMuted = captured <= 0.001f && _pendingSfxVolume <= 0.001f;
+                RefreshToggles();
+                EmitSignal(SignalName.AudioSettingsChanged);
+                ShowPendingStatus();
+            };
+            bgmRow.AddChild(btn);
+            _bgmButtons.Add((btn, captured));
+        }
 
         _statusLabel = UiKit.CreateLabel("Status", string.Empty, 20, UiPalette.SoftText, wrap: true);
         content.AddChild(_statusLabel);
@@ -321,6 +393,15 @@ public partial class DisplaySettingsPanel : Control
         Resolution1280Button.ButtonPressed = _pendingWidth == 1280 && _pendingHeight == 720;
         Resolution1600Button.ButtonPressed = _pendingWidth == 1600 && _pendingHeight == 900;
         Resolution1920Button.ButtonPressed = _pendingWidth == 1920 && _pendingHeight == 1080;
+        foreach (var (btn, vol) in _sfxButtons)
+        {
+            btn.ButtonPressed = MathF.Abs(_pendingSfxVolume - vol) < 0.06f;
+        }
+
+        foreach (var (btn, vol) in _bgmButtons)
+        {
+            btn.ButtonPressed = MathF.Abs(_pendingBgmVolume - vol) < 0.06f;
+        }
     }
 
     private void ShowPendingStatus()
@@ -335,13 +416,16 @@ public partial class DisplaySettingsPanel : Control
     {
         var settings = new DisplaySettings(_pendingFullscreen, _pendingWidth, _pendingHeight);
         var error = DisplaySettingsStore.Save(settings);
+        var audioSettings = CurrentAudioSettings;
+        var audioError = error == Error.Ok ? AudioSettingsStore.Save(audioSettings) : error;
         DisplaySettingsStore.Apply(settings, GetWindow());
-        LastApplySucceeded = error == Error.Ok;
-        if (error == Error.Ok)
+        LastApplySucceeded = error == Error.Ok && audioError == Error.Ok;
+        EmitSignal(SignalName.AudioSettingsChanged);
+        if (LastApplySucceeded)
         {
             _saved = settings;
             _statusLabel.AddThemeColorOverride("font_color", UiPalette.Green);
-            _statusLabel.Text = $"已应用并保存：{DisplaySettingsStore.Describe(settings)} · {DisplaySettingsStore.DefaultSettingsPath}";
+            _statusLabel.Text = $"已应用并保存：{DisplaySettingsStore.Describe(settings)} · 音效 {audioSettings.SfxVolume * 100:0}% · 音乐 {audioSettings.BgmVolume * 100:0}%";
         }
         else
         {
