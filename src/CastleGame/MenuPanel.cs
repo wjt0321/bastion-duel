@@ -16,6 +16,9 @@ public partial class MenuPanel : Control
     public delegate void ExpeditionRequestedEventHandler();
 
     [Signal]
+    public delegate void DailyChallengeRequestedEventHandler();
+
+    [Signal]
     public delegate void HelpRequestedEventHandler();
 
     [Signal]
@@ -39,6 +42,9 @@ public partial class MenuPanel : Control
     public Button AiDifficultyButton { get; private set; } = null!;
     public Button RandomRaceButton { get; private set; } = null!;
     public Button ExpeditionButton { get; private set; } = null!;
+    public Button DailyChallengeButton { get; private set; } = null!;
+    public Button MutatorButton { get; private set; } = null!;
+    public MatchMutators SelectedMutators { get; private set; } = MatchMutators.None;
     public AiDifficulty SelectedAiDifficulty { get; private set; } = AiDifficulty.Standard;
     public static readonly string[] PlayableRaceIds = { "人類", "夜精靈", "機械", "獸人", "北方", "精靈", "納迦", "混亂", "不死", "墮落" };
     public string PlayerRace { get; private set; } = "人類";
@@ -68,6 +74,11 @@ public partial class MenuPanel : Control
     private ColorRect _raceDropdownBackdrop = null!;
     private PanelContainer _raceDropdownPanel = null!;
     private VBoxContainer _raceDropdownList = null!;
+    private Control _mutatorOverlay = null!;
+    private Button _mutDoubleEcoBtn = null!;
+    private Button _mutHighPopBtn = null!;
+    private Button _mutBlitzBtn = null!;
+    private Button _mutBarrageBtn = null!;
     private RaceDropdownState? _openRaceDropdown;
 
     private sealed class RaceDropdownState
@@ -198,6 +209,28 @@ public partial class MenuPanel : Control
         _hoverButtons.Add(ExpeditionButton);
         optionBar.AddChild(ExpeditionButton);
 
+        var challengeBar = new HBoxContainer { Name = "ChallengeBar" };
+        challengeBar.AddThemeConstantOverride("separation", 12);
+        content.AddChild(challengeBar);
+
+        var daily = DailyChallengeSpec.ForToday();
+        DailyChallengeButton = UiKit.CreateButton(
+            "DailyChallengeButton",
+            ZhHans.Simplify($"每日挑战 · {daily.PlayerRace} vs {daily.EnemyRace} · {daily.Mutators.FormatShortTags()}"),
+            15,
+            accent: false);
+        DailyChallengeButton.CustomMinimumSize = new Vector2(0, 36);
+        DailyChallengeButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        DailyChallengeButton.Pressed += () => EmitSignal(SignalName.DailyChallengeRequested);
+        _hoverButtons.Add(DailyChallengeButton);
+        challengeBar.AddChild(DailyChallengeButton);
+
+        MutatorButton = UiKit.CreateButton("MutatorButton", "对局词条：标准", 15, accent: false);
+        MutatorButton.CustomMinimumSize = new Vector2(220, 36);
+        MutatorButton.Pressed += OpenMutatorOverlay;
+        _hoverButtons.Add(MutatorButton);
+        challengeBar.AddChild(MutatorButton);
+
         var grid = new GridContainer
         {
             Name = "MenuGrid",
@@ -263,8 +296,142 @@ public partial class MenuPanel : Control
         content.AddChild(_profileLabel);
 
         BuildRaceDropdownLayer();
+        BuildMutatorOverlay();
         RefreshModeCells();
         RefreshRaceCells();
+        RefreshMutatorUi();
+    }
+
+    private void BuildMutatorOverlay()
+    {
+        _mutatorOverlay = new Control
+        {
+            Name = "MutatorOverlay",
+            MouseFilter = MouseFilterEnum.Stop,
+            Visible = false,
+        };
+        UiKit.AddFullRect(this, _mutatorOverlay);
+
+        var backdrop = new ColorRect
+        {
+            Name = "MutatorBackdrop",
+            Color = new Color(0.02f, 0.05f, 0.08f, 0.72f),
+            MouseFilter = MouseFilterEnum.Stop,
+        };
+        UiKit.AddFullRect(_mutatorOverlay, backdrop);
+        backdrop.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                _mutatorOverlay.Visible = false;
+                AcceptEvent();
+            }
+        };
+
+        var center = new CenterContainer { Name = "MutatorCenter" };
+        UiKit.AddFullRect(_mutatorOverlay, center);
+
+        var card = new PanelContainer
+        {
+            Name = "MutatorCard",
+            CustomMinimumSize = new Vector2(620, 0),
+            MouseFilter = MouseFilterEnum.Stop,
+        };
+        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 2, 26, "#0d1a27"));
+        center.AddChild(card);
+
+        var body = new VBoxContainer { Name = "MutatorBody" };
+        body.AddThemeConstantOverride("separation", 10);
+        card.AddChild(body);
+
+        body.AddChild(UiKit.CreateLabel("MutatorTitle", "自由对局词条（双方对称生效）", 24, UiPalette.BrightText, center: true));
+        body.AddChild(UiKit.CreateLabel(
+            "MutatorSub",
+            "仅作用于「开始对局」自由遭遇战；每日挑战使用当日固定词条，十族远征保持纯祝福平衡。",
+            14,
+            UiPalette.SoftText,
+            wrap: true,
+            center: true));
+
+        _mutDoubleEcoBtn = CreateMutatorToggle("MutDoubleEco", () =>
+        {
+            SelectedMutators = SelectedMutators with { DoubleEconomy = !SelectedMutators.DoubleEconomy };
+            RefreshMutatorUi();
+        });
+        body.AddChild(_mutDoubleEcoBtn);
+
+        _mutHighPopBtn = CreateMutatorToggle("MutHighPop", () =>
+        {
+            SelectedMutators = SelectedMutators with { HighPopulation = !SelectedMutators.HighPopulation };
+            RefreshMutatorUi();
+        });
+        body.AddChild(_mutHighPopBtn);
+
+        _mutBlitzBtn = CreateMutatorToggle("MutBlitz", () =>
+        {
+            SelectedMutators = SelectedMutators with { BlitzEndgame = !SelectedMutators.BlitzEndgame };
+            RefreshMutatorUi();
+        });
+        body.AddChild(_mutBlitzBtn);
+
+        _mutBarrageBtn = CreateMutatorToggle("MutBarrage", () =>
+        {
+            SelectedMutators = SelectedMutators with { TacticalBarrage = !SelectedMutators.TacticalBarrage };
+            RefreshMutatorUi();
+        });
+        body.AddChild(_mutBarrageBtn);
+
+        var actions = new HBoxContainer { Name = "MutatorActions" };
+        actions.AddThemeConstantOverride("separation", 12);
+        body.AddChild(actions);
+
+        var clearBtn = UiKit.CreateButton("MutatorClear", "清空全部", 16, accent: false);
+        clearBtn.CustomMinimumSize = new Vector2(0, 40);
+        clearBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        clearBtn.Pressed += () =>
+        {
+            SelectedMutators = MatchMutators.None;
+            RefreshMutatorUi();
+        };
+        actions.AddChild(clearBtn);
+
+        var doneBtn = UiKit.CreateButton("MutatorDone", "完成", 16, accent: true);
+        doneBtn.CustomMinimumSize = new Vector2(0, 40);
+        doneBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        doneBtn.Pressed += () => _mutatorOverlay.Visible = false;
+        actions.AddChild(doneBtn);
+    }
+
+    private static Button CreateMutatorToggle(string name, Action onToggle)
+    {
+        var btn = UiKit.CreateButton(name, string.Empty, 16, accent: false);
+        btn.CustomMinimumSize = new Vector2(0, 44);
+        btn.Alignment = HorizontalAlignment.Left;
+        btn.Pressed += onToggle;
+        return btn;
+    }
+
+    private void OpenMutatorOverlay()
+    {
+        CloseRaceDropdown();
+        RefreshMutatorUi();
+        _mutatorOverlay.Visible = true;
+    }
+
+    private void RefreshMutatorUi()
+    {
+        if (MutatorButton is null)
+        {
+            return;
+        }
+
+        MutatorButton.Text = SelectedMutators.HasAny
+            ? $"对局词条：已启 {SelectedMutators.ActiveCount} 项"
+            : "对局词条：标准";
+        _mutDoubleEcoBtn.Text = $"{(SelectedMutators.DoubleEconomy ? "✓" : "○")}  双倍财政  —  开局金币 ×2、木材 +200，定时收入 ×1.5";
+        _mutHighPopBtn.Text = $"{(SelectedMutators.HighPopulation ? "✓" : "○")}  大军压境  —  双方场上人口上限提升至 24";
+        _mutBlitzBtn.Text = $"{(SelectedMutators.BlitzEndgame ? "✓" : "○")}  极速终盘  —  终盘加速提前至 180 秒且步长 ×1.25";
+        _mutBarrageBtn.Text = $"{(SelectedMutators.TacticalBarrage ? "✓" : "○")}  战术齐射  —  双方初始战术打击 3 发且 45 秒解锁";
     }
 
     private void BuildRaceDropdownLayer()
@@ -304,15 +471,20 @@ public partial class MenuPanel : Control
 
     public override void _Input(InputEvent @event)
     {
-        if (_openRaceDropdown is null)
-        {
-            return;
-        }
-
         if (@event is InputEventKey { Pressed: true, Keycode: Key.Escape })
         {
-            CloseRaceDropdown();
-            GetViewport().SetInputAsHandled();
+            if (_mutatorOverlay is { Visible: true })
+            {
+                _mutatorOverlay.Visible = false;
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (_openRaceDropdown is not null)
+            {
+                CloseRaceDropdown();
+                GetViewport().SetInputAsHandled();
+            }
         }
     }
 
@@ -763,6 +935,46 @@ public partial class MenuPanel : Control
                 PlaceRight: true);
         }
 
+        if (control == DailyChallengeButton)
+        {
+            var daily = DailyChallengeSpec.ForToday();
+            return new HoverHudContent(
+                "每日种子挑战",
+                ZhHans.Simplify($"{daily.DateKey} · {daily.PlayerRace} vs {daily.EnemyRace}"),
+                "日",
+                UiPalette.Blue,
+                new[]
+                {
+                    new HudRow("固定规则", "困难 AI · 科技限制开启 · 当日固定随机种子"),
+                    new HudRow("今日词条", daily.Mutators.FormatShortTags()),
+                    new HudRow("本地纪录", "胜利后自动记录胜场与每日最快通关用时"),
+                },
+                Array.Empty<HudSection>(),
+                "点击直接开战今日挑战。",
+                440f,
+                PlaceRight: true);
+        }
+
+        if (control == MutatorButton)
+        {
+            return new HoverHudContent(
+                "对局词条",
+                $"当前：{SelectedMutators.FormatShortTags()}",
+                "词",
+                UiPalette.Accent,
+                new[]
+                {
+                    new HudRow("双倍财政", "开局金币 ×2、木材 +200，定时收入 ×1.5"),
+                    new HudRow("大军压境", "双方人口上限提升至 24"),
+                    new HudRow("极速终盘", "终盘加速提前至 180 秒且增幅步长 ×1.25"),
+                    new HudRow("战术齐射", "双方初始 3 发战术打击且 45 秒解锁"),
+                },
+                Array.Empty<HudSection>(),
+                "点击打开词条勾选面板；所有词条均对双方完全对称。",
+                450f,
+                PlaceLeft: true);
+        }
+
         if (control == RandomRaceButton)
         {
             return new HoverHudContent(
@@ -836,22 +1048,18 @@ public partial class MenuPanel : Control
         if (control == EncyclopediaButton)
         {
             return new HoverHudContent(
-                "图鉴（占位）",
-                "资料查阅入口 · 当前为占位页",
+                "十族图鉴",
+                "互动资料库 · 建筑 / 兵种 / 克制表",
                 "鉴",
                 UiPalette.Green,
                 new[]
                 {
-                    new HudRow("当前状态", "占位：尚未接入完整建筑/兵种/道具/机制资料"),
-                    new HudRow("规划分类", "建筑 · 兵种 · 道具 · 机制"),
+                    new HudRow("包含内容", "十族全部建筑与升级、兵种属性与 7×8 攻防克制矩阵"),
+                    new HudRow("用途", "随时查阅兵种克制与升级链，辅助排兵布阵"),
                 },
-                new[]
-                {
-                    new HudSection("之后会放什么", "十族建筑/升级、12–15 种产兵、商店条目与核心机制的统一查阅页，替代把所有长文塞进玩法说明。"),
-                    new HudSection("现在怎么看", "底部建筑格鼠标悬停会显示造价、升级线、单位属性与技能；玩法说明已精简为速查卡片。"),
-                },
-                "点击进入占位页查看分类，Esc 或返回按钮回到主菜单。",
-                460f,
+                Array.Empty<HudSection>(),
+                "点击打开互动图鉴；Esc 或返回按钮回到主菜单。",
+                440f,
                 PlaceRight: true);
         }
 
@@ -880,21 +1088,21 @@ public partial class MenuPanel : Control
         if (control == SettingsButton)
         {
             return new HoverHudContent(
-                "显示设置",
-                "窗口 / 全屏 / 分辨率",
-                "显",
+                "画面与音频",
+                "窗口 / 全屏 / 分辨率 / 音效与音乐",
+                "音",
                 Color.FromHtml("#93adc0"),
                 new[]
                 {
-                    new HudRow("可选项", "窗口或全屏；1280×720 / 1600×900 / 1920×1080"),
-                    new HudRow("保存", "点击应用后保存到本机并立即生效"),
+                    new HudRow("画面选项", "窗口或全屏；1280×720 / 1600×900 / 1920×1080"),
+                    new HudRow("音频选项", "主音量、音效与背景音乐开关"),
                 },
                 new[]
                 {
-                    new HudSection("说明", "设置只影响窗口显示；不会改变对局规则或存档。"),
+                    new HudSection("说明", "设置只影响窗口显示与音量；不会改变对局规则或存档。"),
                 },
-                "点击进入显示设置面板。",
-                460f,
+                "点击进入画面与音频设置面板。",
+                440f,
                 PlaceRight: true);
         }
 

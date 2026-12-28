@@ -481,6 +481,7 @@ public sealed partial class BattleSimulation
     private readonly int _invulnerabilityTicks;
     private readonly int _playerInvulnerabilityTicks;
     private readonly ExpeditionModifiers? _expedition;
+    private readonly MatchMutators _mutators;
     private readonly int _aiDelayTicks;
     private readonly int _aiIntervalTicks;
     private DeterministicRng _rng;
@@ -492,6 +493,7 @@ public sealed partial class BattleSimulation
     private readonly List<TacticalStrikeState> _tacticalStrikes = new();
     private long _nextTacticalStrikeId;
     public AiDifficulty Difficulty { get; }
+    public MatchMutators ActiveMutators => _mutators;
     public IReadOnlyList<TacticalStrikeState> TacticalStrikes => _tacticalStrikes;
     private readonly double[] _totalUnitDamageDealt = new double[2];
     private readonly double[] _totalCastleDamageDealt = new double[2];
@@ -511,7 +513,8 @@ public sealed partial class BattleSimulation
         string? playerRace = null,
         string? enemyRace = null,
         AiDifficulty aiDifficulty = AiDifficulty.Standard,
-        ExpeditionModifiers? expeditionModifiers = null)
+        ExpeditionModifiers? expeditionModifiers = null,
+        MatchMutators? matchMutators = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         _data = enableTechMode ? data.WithTechMode() : data;
@@ -526,6 +529,7 @@ public sealed partial class BattleSimulation
         _aiEnabled = enableAi;
         Difficulty = aiDifficulty;
         _expedition = expeditionModifiers;
+        _mutators = matchMutators ?? MatchMutators.None;
         _incomeIntervalTicks = Math.Max(1, ToTicks(_slice.IncomeIntervalSeconds));
         var baseAiInterval = _slice.AiDecisionIntervalSeconds;
         var scaledAiInterval = aiDifficulty switch
@@ -553,8 +557,15 @@ public sealed partial class BattleSimulation
             ? Math.Max(_invulnerabilityTicks, ToTicks(_expedition.PlayerCastleInvulnerableSeconds))
             : _invulnerabilityTicks;
         _rng = new DeterministicRng(seed);
-        var playerGold = _playerSlice.StartingGold + (_expedition?.BonusPlayerGold ?? 0);
-        var playerLumber = _playerSlice.StartingLumber + (_expedition?.BonusPlayerLumber ?? 0);
+        var mutatorDoubleEco = _playerSlice.IsProduction && _mutators.DoubleEconomy;
+        var playerGoldBase = mutatorDoubleEco ? _playerSlice.StartingGold * 2 : _playerSlice.StartingGold;
+        var playerLumberBase = mutatorDoubleEco ? _playerSlice.StartingLumber + 200 : _playerSlice.StartingLumber;
+        var enemyGoldBase = mutatorDoubleEco ? _enemySlice.StartingGold * 2 : _enemySlice.StartingGold;
+        var enemyLumberBase = mutatorDoubleEco ? _enemySlice.StartingLumber + 200 : _enemySlice.StartingLumber;
+        var extraStrikeCharges = _mutators.TacticalBarrage ? MatchMutators.TacticalBarrageExtraCharges : 0;
+
+        var playerGold = playerGoldBase + (_expedition?.BonusPlayerGold ?? 0);
+        var playerLumber = playerLumberBase + (_expedition?.BonusPlayerLumber ?? 0);
         var playerCastleHp = _playerSlice.Castle.MaxHp + (_expedition?.BonusPlayerCastleHp ?? 0);
         var enemyCastleHp = Math.Max(
             1,
@@ -568,16 +579,19 @@ public sealed partial class BattleSimulation
             _playerSlice.BuildingSlots,
             _playerSlice.PlayerRace)
         {
-            TacticalStrikeCharges = 1 + Math.Max(0, _expedition?.ExtraPlayerTacticalStrikes ?? 0),
+            TacticalStrikeCharges = 1 + extraStrikeCharges + Math.Max(0, _expedition?.ExtraPlayerTacticalStrikes ?? 0),
         };
         Enemy = new FactionState(
             FactionId.Enemy,
             "AI",
-            _enemySlice.StartingGold,
-            _enemySlice.StartingLumber,
+            enemyGoldBase,
+            enemyLumberBase,
             enemyCastleHp,
             _enemySlice.BuildingSlots,
-            _enemySlice.PlayerRace);
+            _enemySlice.PlayerRace)
+        {
+            TacticalStrikeCharges = 1 + extraStrikeCharges,
+        };
         _productionAiRemainingRoots = new List<string>(
             _enemySlice.AiPlan?.RootPlan ?? ProductionAiRootPlan);
         if (_playerSlice.ProductionRules is { } playerProduction)
@@ -835,6 +849,11 @@ public sealed partial class BattleSimulation
         // Keep fractional tax bands until after the final lane multiplier.
         var taxable = (int)(baseGold * (decimal)GetTreasuryVaultIncomeMultiplier(faction.Id));
         var payout = (int)(IncomeAfterTax(taxable) * (decimal)control);
+        if (_mutators.DoubleEconomy)
+        {
+            payout = Math.Max(payout + 1, (int)Math.Floor(payout * 1.5 + 1e-9));
+        }
+
         if (faction.Id == FactionId.Player && _expedition is { PlayerIncomeMultiplier: > 1.0001 })
         {
             payout = (int)Math.Round(payout * _expedition.PlayerIncomeMultiplier, MidpointRounding.AwayFromZero);
@@ -1357,7 +1376,7 @@ public sealed partial class BattleSimulation
     private void UpdateBuildings(FactionState faction)
     {
         var rules = SliceOf(faction.Id).ProductionRules;
-        var maxAliveUnits = rules?.MaxAliveUnits ?? 0;
+        var maxAliveUnits = GetMaxAliveUnits(faction.Id);
         var gateWave = rules?.GateWave;
         var gatePressure = gateWave is { Enabled: true } && IsGateUnderPressure(faction.Id, gateWave.Radius);
         if (!gatePressure)
@@ -1571,8 +1590,16 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>Configured living-unit cap for the faction; zero disables the cap.</summary>
-    public int GetMaxAliveUnits(FactionId owner) =>
-        SliceOf(owner).ProductionRules?.MaxAliveUnits ?? 0;
+    public int GetMaxAliveUnits(FactionId owner)
+    {
+        var baseCap = SliceOf(owner).ProductionRules?.MaxAliveUnits ?? 0;
+        if (baseCap > 0 && _mutators.HighPopulation)
+        {
+            return Math.Max(baseCap, MatchMutators.HighPopulationMinCap);
+        }
+
+        return baseCap;
+    }
 
     /// <summary>True while the faction is at its living-unit cap and production timers are held.</summary>
     public bool IsUnitPopulationFull(FactionId owner)
@@ -1663,7 +1690,7 @@ public sealed partial class BattleSimulation
 
         var lane = building.Lane;
         var production = SliceOf(faction.Id).ProductionRules;
-        var cap = production?.MaxAliveUnits ?? 0;
+        var cap = GetMaxAliveUnits(faction.Id);
         if (cap > 0 && GetAliveUnitCount(faction.Id) >= cap)
         {
             // Immediate construction spawns and temple duplicates must obey
@@ -2883,9 +2910,12 @@ public sealed partial class BattleSimulation
         return tiers is not null && tiers.TryGetValue(TechTierOf(attacker), out var scale) ? scale : 1.0;
     }
 
+    private double GetEndgameStartSeconds(EndgameAccelerationRule rule) =>
+        _mutators.BlitzEndgame ? Math.Min(rule.StartSeconds, MatchMutators.BlitzEndgameStartSeconds) : rule.StartSeconds;
+
     public bool IsEndgameAccelerationActive =>
         SliceOf(FactionId.Player).ProductionRules?.EndgameAcceleration is { Enabled: true } endgame &&
-        ElapsedSeconds >= endgame.StartSeconds;
+        ElapsedSeconds >= GetEndgameStartSeconds(endgame);
 
     public double EndgameDamageFactor => EndgameAccelerationFactor(isMoveSpeed: false);
     public double EndgameMoveSpeedFactor => EndgameAccelerationFactor(isMoveSpeed: true);
@@ -2893,15 +2923,22 @@ public sealed partial class BattleSimulation
     private double EndgameAccelerationFactor(bool isMoveSpeed)
     {
         var rule = SliceOf(FactionId.Player).ProductionRules?.EndgameAcceleration;
-        if (rule is null || !rule.Enabled || ElapsedSeconds <= rule.StartSeconds)
+        if (rule is null || !rule.Enabled)
         {
             return 1.0;
         }
 
-        var minutes = (ElapsedSeconds - rule.StartSeconds) / 60.0;
+        var startSeconds = GetEndgameStartSeconds(rule);
+        if (ElapsedSeconds <= startSeconds)
+        {
+            return 1.0;
+        }
+
+        var stepScale = _mutators.BlitzEndgame ? MatchMutators.BlitzEndgameStepMultiplier : 1.0;
+        var minutes = (ElapsedSeconds - startSeconds) / 60.0;
         return isMoveSpeed
-            ? 1.0 + Math.Min(rule.MaxMoveSpeedBonus, rule.MoveSpeedBonusPerMinute * minutes)
-            : 1.0 + Math.Min(rule.MaxDamageBonus, rule.DamageBonusPerMinute * minutes);
+            ? 1.0 + Math.Min(rule.MaxMoveSpeedBonus * stepScale, rule.MoveSpeedBonusPerMinute * stepScale * minutes)
+            : 1.0 + Math.Min(rule.MaxDamageBonus * stepScale, rule.DamageBonusPerMinute * stepScale * minutes);
     }
 
     private double RollDamage(AttackProfile attack)
@@ -3489,10 +3526,16 @@ public sealed partial class BattleSimulation
         return true;
     }
 
+    private double GetBaseTacticalStrikeUnlockSeconds() =>
+        _mutators.TacticalBarrage ? MatchMutators.TacticalBarrageUnlockSeconds : TacticalStrikeUnlockSeconds;
+
     /// <summary>Seconds left before the free once-per-match tactical strike unlocks.</summary>
     public double GetTacticalStrikeUnlockRemainingSeconds()
     {
-        var unlockAt = _expedition?.PlayerTacticalStrikeUnlockSeconds ?? TacticalStrikeUnlockSeconds;
+        var baseUnlock = GetBaseTacticalStrikeUnlockSeconds();
+        var unlockAt = _expedition is not null
+            ? Math.Min(baseUnlock, _expedition.PlayerTacticalStrikeUnlockSeconds)
+            : baseUnlock;
         return Math.Max(0.0, unlockAt - ElapsedSeconds);
     }
 
@@ -3557,7 +3600,7 @@ public sealed partial class BattleSimulation
             Difficulty == AiDifficulty.Hard &&
             _slice.IsProduction &&
             Enemy.TacticalStrikeCharges > 0 &&
-            ElapsedSeconds >= TacticalStrikeUnlockSeconds)
+            ElapsedSeconds >= GetBaseTacticalStrikeUnlockSeconds())
         {
             var threats = _units
                 .Where(u => u.IsAlive && u.Owner == FactionId.Player &&

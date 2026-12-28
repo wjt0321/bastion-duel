@@ -417,6 +417,7 @@ public partial class BattleView : Control
     public string? PendingScrollName { get; set; }
     public float? TacticalStrikePreviewX { get; set; }
     public string? ExpeditionBannerText { get; set; }
+    public string? DailyChallengeBannerText { get; set; }
 
     public override void _Ready()
     {
@@ -496,6 +497,9 @@ public partial class BattleView : Control
             }
         }
 
+        DrawAmbientAtmosphere(sim);
+        DrawGroundScorches(sim);
+
         DrawCastle(sim, FactionId.Player, font);
         DrawCastle(sim, FactionId.Enemy, font);
 
@@ -503,6 +507,7 @@ public partial class BattleView : Control
         // large 650–700 range ellipses never paint over UI chrome.
         DrawActiveWards(sim, font);
         DrawBuildZones(sim, font);
+        DrawBuildingRangePreview(sim, font);
         _buildingBadges.Clear();
         for (var index = 0; index < sim.Player.Slots.Count; index++)
         {
@@ -545,6 +550,229 @@ public partial class BattleView : Control
         DrawProjectiles(sim);
         DrawTacticalStrikes(sim, font);
         DrawNuclearEffects(sim, font);
+    }
+
+    private void DrawAmbientAtmosphere(BattleSimulation sim)
+    {
+        var t = (float)sim.ElapsedSeconds;
+        var fieldTop = UiLayout.TopHudHeight;
+        var fieldHeight = EffectiveBottomPanelTop - fieldTop;
+        if (fieldHeight <= 40f)
+        {
+            return;
+        }
+
+        // Soft drifting cloud shadows across the painted battlefield.
+        var cloudSpecs = new (float Width, float Height, float Speed, float YRatio, float Offset, float Alpha)[]
+        {
+            (460f, 175f, 14f, 0.24f, 120f, 0.055f),
+            (540f, 210f, 10f, 0.56f, 860f, 0.048f),
+            (380f, 145f, 18f, 0.80f, 1480f, 0.050f),
+        };
+        var span = UiLayout.Width + 680f;
+        foreach (var c in cloudSpecs)
+        {
+            var cx = ((c.Offset + t * c.Speed) % span) - 340f;
+            var cy = fieldTop + fieldHeight * c.YRatio;
+            var shadow = new Color(0.03f, 0.06f, 0.09f, c.Alpha);
+            DrawEllipseDisc(new Vector2(cx, cy), c.Width * 0.5f, c.Height * 0.5f, shadow);
+            DrawEllipseDisc(new Vector2(cx + c.Width * 0.16f, cy - c.Height * 0.10f), c.Width * 0.34f, c.Height * 0.34f, shadow);
+        }
+
+        // Gentle floating sunlight motes/pollen for living atmosphere.
+        for (var i = 0; i < 18; i++)
+        {
+            var seedX = (i * 197.3f + 53f) % UiLayout.Width;
+            var seedY = (i * 131.7f + 29f) % fieldHeight;
+            var driftX = 8f + (i % 4) * 3.5f;
+            var mx = (seedX + t * driftX) % UiLayout.Width;
+            var my = fieldTop + seedY + MathF.Sin(t * (0.75f + (i % 5) * 0.14f) + i * 1.9f) * 9f;
+            var pulse = 0.45f + 0.55f * (0.5f + 0.5f * MathF.Sin(t * 1.4f + i * 2.3f));
+            var sz = i % 3 == 0 ? 3f : 2f;
+            var col = i % 2 == 0
+                ? new Color(1f, 0.96f, 0.72f, 0.30f * pulse)
+                : new Color(0.76f, 0.96f, 0.90f, 0.24f * pulse);
+            DrawRect(new Rect2(MathF.Round(mx), MathF.Round(my), sz, sz), col);
+        }
+    }
+
+    private void DrawGroundScorches(BattleSimulation sim)
+    {
+        foreach (var scorch in _groundScorches)
+        {
+            var elapsed = sim.Tick - scorch.StartTick;
+            if (elapsed < 0 || elapsed >= GroundScorchLifetimeTicks)
+            {
+                continue;
+            }
+
+            var progress = elapsed / (float)GroundScorchLifetimeTicks;
+            var alpha = MathF.Pow(1f - progress, 1.35f);
+            var center = UiLayout.WorldPoint(scorch.X, scorch.Y);
+            var rx = scorch.RadiusPx;
+            var ry = MathF.Max(6f, rx * 0.42f);
+            DrawEllipseDisc(center, rx, ry, new Color(0.08f, 0.06f, 0.05f, (scorch.IsSevere ? 0.50f : 0.34f) * alpha));
+            DrawEllipseDisc(center, rx * 0.62f, ry * 0.62f, new Color(0.04f, 0.03f, 0.03f, (scorch.IsSevere ? 0.48f : 0.28f) * alpha));
+            if (scorch.IsSevere)
+            {
+                var emberAlpha = MathF.Max(0f, 1f - progress * 2.2f) * 0.42f;
+                if (emberAlpha > 0.01f)
+                {
+                    DrawEllipseArc(center, rx * 0.86f, ry * 0.86f, new Color(1f, 0.46f, 0.18f, emberAlpha), 2f, 36);
+                }
+            }
+        }
+    }
+
+    private void DrawBuildingRangePreview(BattleSimulation sim, Font font)
+    {
+        if (!sim.IsProduction)
+        {
+            return;
+        }
+
+        string? buildingId = null;
+        double worldX = 0;
+        double worldY = 0;
+        if (Preview is { } preview)
+        {
+            buildingId = preview.BuildingId;
+            worldX = preview.CenterX;
+            worldY = preview.CenterY;
+        }
+        else if (SelectedSlot is int slot &&
+                 slot >= 0 &&
+                 slot < sim.Player.Slots.Count &&
+                 sim.Player.Slots[slot] is { IsDestroyed: false } selected)
+        {
+            buildingId = selected.Definition.Id;
+            worldX = selected.CenterX;
+            worldY = selected.CenterY;
+        }
+
+        if (buildingId is null ||
+            !TryGetBuildingTacticalRange(sim, buildingId, out var worldRadius, out var caption, out var tint, out var isGlobal))
+        {
+            return;
+        }
+
+        var center = UiLayout.WorldPoint(worldX, worldY);
+        if (isGlobal)
+        {
+            var pulse = 0.5f + 0.5f * MathF.Sin((float)sim.ElapsedSeconds * 3.8f);
+            var rx = 74f + 12f * pulse;
+            var ry = rx * 0.42f;
+            DrawEllipseDisc(center, rx, ry, Fade(tint, 0.10f));
+            DrawEllipseArc(center, rx, ry, Fade(tint, 0.78f), 2.2f, 48);
+            DrawAbilityLabel(font, caption, center + new Vector2(0, -ry - 26f), tint);
+            return;
+        }
+
+        var radiusX = (float)(worldRadius * UiLayout.WorldScaleX);
+        var radiusY = Math.Clamp(radiusX * 0.52f, 36f, 320f);
+        DrawEllipseDisc(center, radiusX, radiusY, Fade(tint, 0.10f));
+        DrawEllipseArc(center, radiusX, radiusY, Fade(tint, 0.85f), 2.4f, 72);
+        var labelY = Math.Clamp(center.Y - radiusY - 18f, UiLayout.TopHudHeight + 22f, EffectiveBottomPanelTop - 24f);
+        DrawAbilityLabel(font, caption, new Vector2(center.X, labelY), tint);
+    }
+
+    private static bool TryGetBuildingTacticalRange(
+        BattleSimulation sim,
+        string buildingId,
+        out double worldRadius,
+        out string caption,
+        out Color tint,
+        out bool isGlobal)
+    {
+        worldRadius = 0;
+        caption = string.Empty;
+        tint = Color.FromHtml("#7de2ff");
+        isGlobal = false;
+
+        var rules = sim.PlayerSlice.ProductionRules;
+        switch (buildingId)
+        {
+            case "h010":
+                worldRadius = BattleSimulation.HornPulseRadius;
+                caption = "加速光环范围";
+                tint = Color.FromHtml("#ffd95c");
+                return true;
+            case "h008":
+                worldRadius = rules?.GuardTowerRange ?? 600.0;
+                caption = "守护塔射程";
+                tint = Color.FromHtml("#7de2ff");
+                return true;
+            case "h09T":
+                worldRadius = rules?.MechanicalRules?.PowerPlant.AuraRadius ?? 180.0;
+                caption = "发电光环范围";
+                tint = Color.FromHtml("#7ef7b8");
+                return true;
+            case "h069":
+                worldRadius = rules?.MechanicalRules?.NuclearPlant.AuraRadius ?? 180.0;
+                caption = "核电光环范围";
+                tint = Color.FromHtml("#7ef7b8");
+                return true;
+            case "h03L":
+                worldRadius = rules?.NorthRules?.GreaterFrostLauncher.SplashRadius ?? 250.0;
+                caption = "冰霜溅射范围";
+                tint = Color.FromHtml("#9ce6ff");
+                return true;
+            case "h00I":
+                worldRadius = rules?.NagaRules?.Pyramid.Radius ?? 375.0;
+                caption = "金字塔减速范围";
+                tint = Color.FromHtml("#5ce1e6");
+                return true;
+            case "h00N":
+                worldRadius = rules?.NagaRules?.TidalGuard.SplashRadius ?? 200.0;
+                caption = "潮汐溅射范围";
+                tint = Color.FromHtml("#5ce1e6");
+                return true;
+            case "h01F":
+                worldRadius = rules?.ChaosRules?.Volcano.Radius ?? 325.0;
+                caption = "火山喷发范围";
+                tint = Color.FromHtml("#ff8f5c");
+                return true;
+            case "h001":
+                caption = "全图随机炮击";
+                tint = Color.FromHtml("#ffb36b");
+                isGlobal = true;
+                return true;
+            case "h05G":
+            case "h059":
+            case "h056":
+                caption = "全场光环生效";
+                tint = Color.FromHtml("#ffe88a");
+                isGlobal = true;
+                return true;
+            case "h012":
+                caption = "全局收入倍率";
+                tint = Color.FromHtml("#ffd95c");
+                isGlobal = true;
+                return true;
+            case "h06K":
+                caption = "全图核弹打击";
+                tint = Color.FromHtml("#ff7866");
+                isGlobal = true;
+                return true;
+            case "h06J":
+            case "h05R":
+                caption = "全场护盾支援";
+                tint = Color.FromHtml("#7de2ff");
+                isGlobal = true;
+                return true;
+            case "h00G":
+            case "h00M":
+            case "h01E":
+            case "h04T":
+            case "h01Q":
+            case "h00A":
+                caption = "全场技能生效";
+                tint = Color.FromHtml("#c79dff");
+                isGlobal = true;
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void DrawDeathBursts(BattleSimulation sim)
@@ -2015,10 +2243,20 @@ public partial class BattleView : Control
         long StartTick);
 
     private const int DeathBurstLifetimeTicks = 16;
+    private const int GroundScorchLifetimeTicks = 210;
+    private const int MaxGroundScorches = 24;
+
+    private sealed record GroundScorchSnap(
+        double X,
+        double Y,
+        float RadiusPx,
+        long StartTick,
+        bool IsSevere);
 
     private BattleSimulation? _animStateSim;
     private long _animClockTick = -1;
     private long _lastDeathScanTick = -1;
+    private long _lastScorchAttackFxId;
     private double _animVisualSeconds;
     private readonly Dictionary<long, (double X, double Y)> _unitLastPos = new();
     private readonly Dictionary<long, (double X, double Y)> _unitPrevTickPos = new();
@@ -2037,6 +2275,9 @@ public partial class BattleView : Control
     private readonly Dictionary<long, UnitGhostSnap> _aliveSnapshot = new();
     private readonly List<UnitGhostSnap> _deathGhosts = new();
     private readonly List<DeathBurstSnap> _deathBursts = new();
+    private readonly List<GroundScorchSnap> _groundScorches = new();
+    private readonly HashSet<long> _scorchTacticalIds = new();
+    private readonly HashSet<long> _scorchNuclearIds = new();
     private readonly double[] _castlePrevHp = { -1.0, -1.0 };
     private readonly long[] _castleLastHitTick = { -100, -100 };
     private readonly Dictionary<BuildingState, double> _buildingLastSpawnFrac = new();
@@ -2047,6 +2288,7 @@ public partial class BattleView : Control
         _animStateSim = sim;
         _animClockTick = -1;
         _lastDeathScanTick = -1;
+        _lastScorchAttackFxId = 0;
         _animVisualSeconds = 0.0;
         _unitLastPos.Clear();
         _unitPrevTickPos.Clear();
@@ -2065,12 +2307,61 @@ public partial class BattleView : Control
         _aliveSnapshot.Clear();
         _deathGhosts.Clear();
         _deathBursts.Clear();
+        _groundScorches.Clear();
+        _scorchTacticalIds.Clear();
+        _scorchNuclearIds.Clear();
         _castlePrevHp[0] = -1.0;
         _castlePrevHp[1] = -1.0;
         _castleLastHitTick[0] = -100;
         _castleLastHitTick[1] = -100;
         _buildingLastSpawnFrac.Clear();
         _buildingPulseStartTick.Clear();
+    }
+
+    private void UpdateGroundScorches(BattleSimulation sim)
+    {
+        foreach (var attack in sim.RecentAttackFx)
+        {
+            if (attack.EventId <= _lastScorchAttackFxId)
+            {
+                continue;
+            }
+
+            _lastScorchAttackFxId = attack.EventId;
+            if (attack.Profile.Kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball)
+            {
+                var radius = attack.Profile.Kind == AttackFxKind.MortarShell ? 24f : 18f;
+                AddGroundScorch(attack.ToX, attack.ToY, radius, sim.Tick, isSevere: false);
+            }
+        }
+
+        foreach (var strike in sim.TacticalStrikes)
+        {
+            if (strike.TicksUntilImpact <= 1 && _scorchTacticalIds.Add(strike.StrikeId))
+            {
+                AddGroundScorch(strike.TargetX, strike.TargetY, 56f, sim.Tick, isSevere: true);
+            }
+        }
+
+        foreach (var nuke in sim.NuclearStrikes)
+        {
+            if (nuke.TicksUntilImpact <= 1 && _scorchNuclearIds.Add(nuke.StrikeId))
+            {
+                AddGroundScorch(nuke.TargetX, nuke.TargetY, 88f, sim.Tick, isSevere: true);
+            }
+        }
+
+        _groundScorches.RemoveAll(s => sim.Tick - s.StartTick >= GroundScorchLifetimeTicks || sim.Tick - s.StartTick < 0);
+    }
+
+    private void AddGroundScorch(double x, double y, float radiusPx, long tick, bool isSevere)
+    {
+        if (_groundScorches.Count >= MaxGroundScorches)
+        {
+            _groundScorches.RemoveAt(0);
+        }
+
+        _groundScorches.Add(new GroundScorchSnap(x, y, radiusPx, tick, isSevere));
     }
 
     private static float VariantScaleFor(string unitId) => unitId switch
@@ -2314,6 +2605,7 @@ public partial class BattleView : Control
 
         _deathGhosts.RemoveAll(g => sim.Tick - g.StartTick >= UnitAnimationTiming.DeathLifetimeTicks || sim.Tick - g.StartTick < 0);
         _deathBursts.RemoveAll(b => sim.Tick - b.StartTick >= DeathBurstLifetimeTicks || sim.Tick - b.StartTick < 0);
+        UpdateGroundScorches(sim);
         _aliveSnapshot.Clear();
         foreach (var unit in sim.Units)
         {
@@ -2991,11 +3283,19 @@ public partial class BattleView : Control
         // and nuclear lines never run into each other.
         const float centerX = 648f;
         const float centerWidth = 624f;
-        var titleText = !string.IsNullOrWhiteSpace(ExpeditionBannerText)
-            ? ExpeditionBannerText
-            : Simulation?.IsProduction == true
-                ? ProductionTitle(sim)
-                : "堡垒对决 · 精简人族机制 MVP";
+        var titleText = !string.IsNullOrWhiteSpace(DailyChallengeBannerText)
+            ? DailyChallengeBannerText
+            : !string.IsNullOrWhiteSpace(ExpeditionBannerText)
+                ? ExpeditionBannerText
+                : Simulation?.IsProduction == true
+                    ? ProductionTitle(sim)
+                    : "堡垒对决 · 精简人族机制 MVP";
+        if (string.IsNullOrWhiteSpace(DailyChallengeBannerText) &&
+            string.IsNullOrWhiteSpace(ExpeditionBannerText) &&
+            sim.ActiveMutators.HasAny)
+        {
+            titleText += $" · {sim.ActiveMutators.FormatShortTags()}";
+        }
         if (sim.IsNuclearModeEnabled)
         {
             titleText += " · 核战模式";

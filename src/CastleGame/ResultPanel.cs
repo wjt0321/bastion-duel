@@ -34,7 +34,7 @@ public partial class ResultPanel : Control
         BuildInterface();
     }
 
-    public void ShowResult(BattleSimulation sim, ExpeditionRunState? expedition = null)
+    public void ShowResult(BattleSimulation sim, ExpeditionRunState? expedition = null, string? dailyChallengeDateKey = null)
     {
         if (_card is null)
         {
@@ -47,7 +47,16 @@ public partial class ResultPanel : Control
             "panel",
             UiKit.MakePanelBox(won ? "#72d48a" : "#ff806a", 3, 46));
         _expeditionContinueMode = false;
-        if (expedition is not null)
+        if (dailyChallengeDateKey is not null)
+        {
+            _titleLabel.Text = won ? "每日挑战胜利！" : "每日挑战失利";
+            var mutatorTag = sim.ActiveMutators.FormatShortTags();
+            _subtitleLabel.Text = won
+                ? $"{dailyChallengeDateKey} · 词条「{mutatorTag}」 · 用时 {FormatClock(sim.ElapsedSeconds)}，已写入本地纪录。"
+                : $"{dailyChallengeDateKey} · 词条「{mutatorTag}」 · 点击下方再战今日种子。";
+            PlayAgainButton.Text = "再战今日挑战";
+        }
+        else if (expedition is not null)
         {
             var stage = expedition.GetCurrentStage();
             if (won && !expedition.IsFinalStage)
@@ -76,7 +85,8 @@ public partial class ResultPanel : Control
         else
         {
             _titleLabel.Text = won ? "胜利！" : "战败";
-            _subtitleLabel.Text = won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。";
+            var mutText = sim.ActiveMutators.HasAny ? $" · 词条：{sim.ActiveMutators.FormatShortTags()}" : string.Empty;
+            _subtitleLabel.Text = (won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。") + mutText;
             PlayAgainButton.Text = "再来一局";
         }
 

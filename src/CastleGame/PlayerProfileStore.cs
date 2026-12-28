@@ -8,6 +8,9 @@ public sealed class PlayerProfile
     public int TotalWins { get; set; }
     public int TotalLosses { get; set; }
     public int ExpeditionClears { get; set; }
+    public int DailyChallengeClears { get; set; }
+    public double BestDailySeconds { get; set; }
+    public string LastDailyDateCleared { get; set; } = string.Empty;
     public HashSet<string> ClearedRaces { get; } = new(StringComparer.Ordinal);
 }
 
@@ -30,6 +33,9 @@ public static class PlayerProfileStore
         profile.TotalWins = Math.Max(0, config.GetValue(Section, "total_wins", 0).AsInt32());
         profile.TotalLosses = Math.Max(0, config.GetValue(Section, "total_losses", 0).AsInt32());
         profile.ExpeditionClears = Math.Max(0, config.GetValue(Section, "expedition_clears", 0).AsInt32());
+        profile.DailyChallengeClears = Math.Max(0, config.GetValue(Section, "daily_clears", 0).AsInt32());
+        profile.BestDailySeconds = Math.Max(0.0, config.GetValue(Section, "best_daily_seconds", 0.0).AsDouble());
+        profile.LastDailyDateCleared = config.GetValue(Section, "last_daily_date_cleared", string.Empty).AsString();
         var racesCsv = config.GetValue(Section, "cleared_races", string.Empty).AsString();
         if (!string.IsNullOrWhiteSpace(racesCsv))
         {
@@ -42,7 +48,13 @@ public static class PlayerProfileStore
         return profile;
     }
 
-    public static void RecordMatch(bool playerWon, bool isExpeditionClear, string playerRace)
+    public static void RecordMatch(
+        bool playerWon,
+        bool isExpeditionClear,
+        string playerRace,
+        bool isDailyChallenge = false,
+        string? dailyDateKey = null,
+        double elapsedSeconds = 0.0)
     {
         if (WritesDisabled)
         {
@@ -68,10 +80,28 @@ public static class PlayerProfileStore
             }
         }
 
+        if (playerWon && isDailyChallenge)
+        {
+            profile.DailyChallengeClears++;
+            if (!string.IsNullOrWhiteSpace(dailyDateKey))
+            {
+                profile.LastDailyDateCleared = dailyDateKey;
+            }
+
+            if (elapsedSeconds > 0.0 &&
+                (profile.BestDailySeconds <= 0.0 || elapsedSeconds < profile.BestDailySeconds))
+            {
+                profile.BestDailySeconds = elapsedSeconds;
+            }
+        }
+
         var config = new ConfigFile();
         config.SetValue(Section, "total_wins", profile.TotalWins);
         config.SetValue(Section, "total_losses", profile.TotalLosses);
         config.SetValue(Section, "expedition_clears", profile.ExpeditionClears);
+        config.SetValue(Section, "daily_clears", profile.DailyChallengeClears);
+        config.SetValue(Section, "best_daily_seconds", profile.BestDailySeconds);
+        config.SetValue(Section, "last_daily_date_cleared", profile.LastDailyDateCleared);
         config.SetValue(Section, "cleared_races", string.Join(",", profile.ClearedRaces.OrderBy(r => r, StringComparer.Ordinal)));
         _ = config.Save(DefaultProfilePath);
     }
@@ -81,9 +111,17 @@ public static class PlayerProfileStore
         var p = Load();
         if (p.TotalWins == 0 && p.TotalLosses == 0)
         {
-            return "生涯战绩：尚未开局 · 支持自由遭遇战与 5 关十族远征";
+            return "生涯战绩：尚未开局 · 支持自由遭遇战、每日挑战与 5 关十族远征";
         }
 
-        return $"生涯战绩：胜 {p.TotalWins} 负 {p.TotalLosses} · 远征通关 {p.ExpeditionClears} 次（{p.ClearedRaces.Count}/10 族）";
+        var summary = $"生涯战绩：胜 {p.TotalWins} 负 {p.TotalLosses} · 远征通关 {p.ExpeditionClears} 次（{p.ClearedRaces.Count}/10 族）";
+        if (p.DailyChallengeClears > 0)
+        {
+            var whole = Math.Max(0, (int)Math.Floor(p.BestDailySeconds));
+            var bestText = whole > 0 ? $"，最快 {whole / 60:00}:{whole % 60:00}" : string.Empty;
+            summary += $" · 每日挑战 {p.DailyChallengeClears} 胜{bestText}";
+        }
+
+        return summary;
     }
 }

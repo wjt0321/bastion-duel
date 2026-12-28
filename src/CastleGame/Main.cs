@@ -99,6 +99,7 @@ public partial class Main : Control
     private ResultPanel _resultPanel = null!;
     private BlessingSelectPanel _blessingPanel = null!;
     private ExpeditionRunState? _expeditionRun;
+    private DailyChallengeSpec? _activeDailyChallenge;
     private ItemShopPanel _itemShopPanel = null!;
     private string _targetItemId = "I005";
     private string TargetItemName => _targetItemId switch
@@ -1302,9 +1303,11 @@ public partial class Main : Control
         _menuPanel.StartRequested += () =>
         {
             _expeditionRun = null;
+            _activeDailyChallenge = null;
             StartMatch();
         };
         _menuPanel.ExpeditionRequested += StartNewExpedition;
+        _menuPanel.DailyChallengeRequested += StartDailyChallenge;
         _itemShopPanel.BuyRequested += OnItemShopBuyRequested;
         _itemShopPanel.CloseRequested += CloseItemShop;
         _menuPanel.HelpRequested += ShowHelp;
@@ -1319,7 +1322,11 @@ public partial class Main : Control
         _pausePanel.MenuRequested += ShowMenu;
         _resultPanel.RestartRequested += () =>
         {
-            if (_expeditionRun is not null)
+            if (_activeDailyChallenge is not null)
+            {
+                StartDailyChallenge();
+            }
+            else if (_expeditionRun is not null)
             {
                 StartNewExpedition();
             }
@@ -1332,12 +1339,14 @@ public partial class Main : Control
         _resultPanel.MenuRequested += () =>
         {
             _expeditionRun = null;
+            _activeDailyChallenge = null;
             ShowMenu();
         };
         _blessingPanel.BlessingChosen += OnExpeditionBlessingChosen;
         _blessingPanel.AbandonRequested += () =>
         {
             _expeditionRun = null;
+            _activeDailyChallenge = null;
             ShowMenu();
         };
 
@@ -1530,12 +1539,38 @@ public partial class Main : Control
         _menuPanel.Visible = true;
         _battleLayer.Visible = false;
         _view.ExpeditionBannerText = null;
+        _view.DailyChallengeBannerText = null;
+        _view.Paused = false;
+        _view.QueueRedraw();
+    }
+
+    private void StartDailyChallenge()
+    {
+        _expeditionRun = null;
+        var daily = DailyChallengeSpec.ForToday();
+        _activeDailyChallenge = daily;
+        _enableTechMode = true;
+        _enableNuclearMode = false;
+        _nextSeed = (ulong)daily.Seed;
+        ApplySelectedRaces(daily.PlayerRace, daily.EnemyRace);
+        ResetBattle();
+        BuildActionBar();
+        UpdateButtons();
+        _screen = AppScreen.Battle;
+        _hoverHud?.Dismiss();
+        _blessingPanel.Visible = false;
+        _menuPanel.Visible = false;
+        _helpPanel.Visible = false;
+        _encyclopediaPanel.Visible = false;
+        _settingsPanel.Visible = false;
+        _battleLayer.Visible = true;
         _view.Paused = false;
         _view.QueueRedraw();
     }
 
     private void StartNewExpedition()
     {
+        _activeDailyChallenge = null;
         _expeditionRun = ExpeditionRunState.CreateNew(
             _menuPanel.PlayerRace,
             _nextSeed++,
@@ -1780,8 +1815,14 @@ public partial class Main : Control
     private void ResetBattle()
     {
         var activeStage = _expeditionRun?.GetCurrentStage();
-        var activeDifficulty = activeStage?.Difficulty ?? (_menuPanel?.SelectedAiDifficulty ?? AiDifficulty.Standard);
+        var activeDaily = _activeDailyChallenge;
+        var activeDifficulty = activeDaily?.Difficulty
+            ?? activeStage?.Difficulty
+            ?? (_menuPanel?.SelectedAiDifficulty ?? AiDifficulty.Standard);
         var activeModifiers = _expeditionRun?.BuildModifiers();
+        var activeMutators = activeDaily?.Mutators
+            ?? (_expeditionRun is null ? _menuPanel?.SelectedMutators : null)
+            ?? MatchMutators.None;
         _sim = new BattleSimulation(
             _gameData,
             _nextSeed,
@@ -1791,7 +1832,11 @@ public partial class Main : Control
             playerRace: _playerRace,
             enemyRace: _enemyRace,
             aiDifficulty: activeDifficulty,
-            expeditionModifiers: activeModifiers);
+            expeditionModifiers: activeModifiers,
+            matchMutators: activeMutators);
+        _view.DailyChallengeBannerText = activeDaily is not null
+            ? ZhHans.Simplify($"每日挑战 {activeDaily.DateKey} · {activeDaily.PlayerRace} vs {activeDaily.EnemyRace} · {activeDaily.Mutators.FormatShortTags()}")
+            : null;
         _view.ExpeditionBannerText = activeStage is not null
             ? ZhHans.Simplify($"十族远征 {activeStage.StageNumber}/{activeStage.TotalStages} · {activeStage.StageLabel} · {_playerRace} vs {activeStage.EnemyRace} · 祝福 {_expeditionRun!.ActiveBlessings.Count}")
             : null;
@@ -3245,8 +3290,15 @@ public partial class Main : Control
         _blessingPanel.Visible = false;
         var won = _sim.Outcome == BattleOutcome.PlayerWin;
         var isExpeditionClear = won && _expeditionRun is { IsFinalStage: true };
-        PlayerProfileStore.RecordMatch(won, isExpeditionClear, _playerRace);
-        _resultPanel.ShowResult(_sim, _expeditionRun);
+        var isDaily = _activeDailyChallenge is not null;
+        PlayerProfileStore.RecordMatch(
+            won,
+            isExpeditionClear,
+            _playerRace,
+            isDailyChallenge: isDaily,
+            dailyDateKey: _activeDailyChallenge?.DateKey,
+            elapsedSeconds: _sim.ElapsedSeconds);
+        _resultPanel.ShowResult(_sim, _expeditionRun, _activeDailyChallenge?.DateKey);
         _resultPanel.Visible = true;
         if (_sim.Outcome == BattleOutcome.PlayerWin)
         {
