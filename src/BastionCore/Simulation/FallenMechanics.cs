@@ -805,7 +805,8 @@ public sealed partial class BattleSimulation
                 x,
                 y,
                 lifetimeSeconds: rule.LifetimeSeconds,
-                grantSpawnProtection: false);
+                grantSpawnProtection: false,
+                inheritedTechTier: building.Definition.RequiredTechLevel);
         }
 
         RecordStructureAbilityFx(

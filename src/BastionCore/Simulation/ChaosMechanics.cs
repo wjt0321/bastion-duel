@@ -24,14 +24,16 @@ public sealed partial class BattleSimulation
         string UnitId,
         int Count,
         double X,
-        double Y);
+        double Y,
+        int? InheritedTechTier = null);
 
     private readonly record struct ChaosCurseState(double MissChance, long ExpiresAtTick);
     private readonly record struct ChaosParasiteState(
         FactionId CasterOwner,
         long ExpiresAtTick,
         string SummonUnitId,
-        int SummonCount);
+        int SummonCount,
+        int? InheritedTechTier = null);
     private readonly record struct ChaosTimedSlow(long ExpiresAtTick, double MoveFactor, double AttackFactor);
     private readonly record struct ChaosBloodlustState(long ExpiresAtTick, double AttackSpeedBonus, double MoveSpeedBonus);
     private readonly record struct ChaosRoarState(long ExpiresAtTick, double WeaponDamageBonus, double ArmorBonus);
@@ -52,6 +54,7 @@ public sealed partial class BattleSimulation
         public double Dps { get; init; }
         public string SummonUnitId { get; init; } = string.Empty;
         public int SummonCount { get; init; }
+        public int? InheritedTechTier { get; init; }
         public double Accumulator { get; set; }
     }
 
@@ -189,7 +192,12 @@ public sealed partial class BattleSimulation
                     break;
                 }
 
-                var child = SpawnSummonedUnitAt(entry.Owner, definition, entry.X, entry.Y);
+                var child = SpawnSummonedUnitAt(
+                    entry.Owner,
+                    definition,
+                    entry.X,
+                    entry.Y,
+                    inheritedTechTier: entry.InheritedTechTier);
                 RecordAbilityFx(
                     AbilityFxKind.ChaosSummon,
                     child,
@@ -683,7 +691,7 @@ public sealed partial class BattleSimulation
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         ArmChaosCooldown(caster.InstanceId, rule.AbilityId, rule.CooldownSeconds);
         _chaosParasites[best.InstanceId] = new ChaosParasiteState(
-            caster.Owner, Tick + ToTicks(seconds), rule.SummonUnitId, rule.SummonCount);
+            caster.Owner, Tick + ToTicks(seconds), rule.SummonUnitId, rule.SummonCount, TechTierOf(caster));
         RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
     }
 
@@ -954,6 +962,7 @@ public sealed partial class BattleSimulation
             Dps = rule.Dps,
             SummonUnitId = rule.SummonUnitId,
             SummonCount = rule.SummonCount,
+            InheritedTechTier = building.Definition.RequiredTechLevel,
         };
         RecordStructureAbilityFx(
             AbilityFxKind.ChaosSpell,
@@ -1273,13 +1282,13 @@ public sealed partial class BattleSimulation
         if (_chaosParasites.Remove(target.InstanceId, out var parasite) && Tick < parasite.ExpiresAtTick)
         {
             _pendingChaosSummons.Enqueue(new PendingChaosSummon(
-                parasite.CasterOwner, parasite.SummonUnitId, parasite.SummonCount, target.X, target.Y));
+                parasite.CasterOwner, parasite.SummonUnitId, parasite.SummonCount, target.X, target.Y, parasite.InheritedTechTier));
         }
 
         if (_chaosNightmareParasites.Remove(target.InstanceId, out var nightmare) && Tick < nightmare.ExpiresAtTick)
         {
             _pendingChaosSummons.Enqueue(new PendingChaosSummon(
-                nightmare.SourceOwner, nightmare.SummonUnitId, nightmare.SummonCount, target.X, target.Y));
+                nightmare.SourceOwner, nightmare.SummonUnitId, nightmare.SummonCount, target.X, target.Y, nightmare.InheritedTechTier));
         }
     }
 }

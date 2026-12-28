@@ -15,7 +15,7 @@ namespace BastionDuel.Core.Simulation;
 /// </summary>
 public sealed partial class BattleSimulation
 {
-    private sealed record PendingElfSummon(FactionId Owner, string UnitId, UnitState At);
+    private sealed record PendingElfSummon(FactionId Owner, string UnitId, UnitState At, int? InheritedTechTier = null);
 
     private sealed record PendingGraceRevive(
         FactionId Owner,
@@ -23,7 +23,8 @@ public sealed partial class BattleSimulation
         BattleLane Lane,
         double X,
         double Y,
-        long ResolveAtTick);
+        long ResolveAtTick,
+        int? InheritedTechTier = null);
 
     private readonly List<PendingElfSummon> _pendingElfSummons = new();
     private readonly List<PendingGraceRevive> _pendingGraceRevives = new();
@@ -113,7 +114,7 @@ public sealed partial class BattleSimulation
                 }
 
                 // The dead unit is only a position anchor for the summon.
-                SpawnUnitInstance(GetFaction(summon.Owner), definition, summon.At.Lane, summon.At);
+                SpawnUnitInstance(GetFaction(summon.Owner), definition, summon.At.Lane, summon.At, summon.InheritedTechTier);
             }
         }
 
@@ -178,6 +179,7 @@ public sealed partial class BattleSimulation
                 production?.CombatTuning)
             {
                 Mana = Math.Min(entry.Definition.ManaMax, entry.Definition.ManaStart),
+                TechTierOverride = entry.InheritedTechTier,
             };
             _units.Add(revived);
             GetFaction(entry.Owner).UnitsRevived++;
@@ -221,7 +223,7 @@ public sealed partial class BattleSimulation
             for (var index = 0; index < target.PhoenixMarkSummonCount; index++)
             {
                 _pendingElfSummons.Add(
-                    new PendingElfSummon(target.PhoenixMarkOwner, target.PhoenixMarkSummonUnitId, target));
+                    new PendingElfSummon(target.PhoenixMarkOwner, target.PhoenixMarkSummonUnitId, target, TechTierOf(target)));
             }
         }
 
@@ -245,7 +247,8 @@ public sealed partial class BattleSimulation
             target.Lane,
             target.X,
             target.Y,
-            Tick + ToTicks(grace.DelaySeconds)));
+            Tick + ToTicks(grace.DelaySeconds),
+            target.TechTierOverride));
     }
 
     // ------------------------------------------------------------------

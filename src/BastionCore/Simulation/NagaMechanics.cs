@@ -20,7 +20,7 @@ public sealed partial class BattleSimulation
     // field of ANms is the buff range 128, not a useful enemy-detection radius).
     private const double NagaManaShieldEnemyTriggerRange = 600.0;
 
-    private sealed record PendingNagaSplit(FactionId Owner, string ChildUnitId, UnitState Anchor);
+    private sealed record PendingNagaSplit(FactionId Owner, string ChildUnitId, UnitState Anchor, int? InheritedTechTier = null);
 
     private readonly List<PendingNagaSplit> _pendingNagaSplits = new();
 
@@ -110,8 +110,8 @@ public sealed partial class BattleSimulation
             }
 
             // SpawnUnitInstance anchors X/Y on the dead parent reference without
-            // mutating it. Children are non-legendary normal units with lifetime.
-            SpawnUnitInstance(GetFaction(entry.Owner), definition, entry.Anchor.Lane, entry.Anchor);
+            // mutating it. Children inherit the parent's effective tech tier.
+            SpawnUnitInstance(GetFaction(entry.Owner), definition, entry.Anchor.Lane, entry.Anchor, entry.InheritedTechTier);
         }
     }
 
@@ -201,7 +201,7 @@ public sealed partial class BattleSimulation
         var expiresAt = Tick + ToTicks(rule.DurationSeconds);
         for (var index = 0; index < count; index++)
         {
-            var child = SpawnUnitInstance(GetFaction(caster.Owner), definition, caster.Lane, caster);
+            var child = SpawnUnitInstance(GetFaction(caster.Owner), definition, caster.Lane, caster, TechTierOf(caster));
             child.ExpiresAtTick = expiresAt;
             lastSpawned = child;
         }
@@ -327,9 +327,10 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        var parentTier = TechTierOf(target);
         for (var index = 0; index < split.Count; index++)
         {
-            _pendingNagaSplits.Add(new PendingNagaSplit(target.Owner, split.ChildUnitId, target));
+            _pendingNagaSplits.Add(new PendingNagaSplit(target.Owner, split.ChildUnitId, target, parentTier));
         }
     }
 

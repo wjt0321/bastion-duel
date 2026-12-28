@@ -62,6 +62,9 @@ public partial class Main : Control
     private int _adviceSignature;
     private bool _adviceCacheValid;
     private Button _restartButton = null!;
+    private Button? _speedButton;
+    private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
+    private int _speedIndex;
     private Button? _autoSpawnButton;
     private Button? _buyFoodButton;
     private Button? _techButton;
@@ -834,6 +837,10 @@ public partial class Main : Control
 
         _view.Paused = _paused || _itemShopOpen;
         _view.Simulation = _sim;
+        _view.GameSpeedMultiplier = (float)(_captureMode ? 1.0 : SpeedSteps[_speedIndex]);
+        _view.RenderAlpha = _paused || _itemShopOpen || _captureMode || _sim.Outcome != BattleOutcome.Ongoing
+            ? 1f
+            : (float)Math.Clamp(_accumulator / SimConstants.SecondsPerTick, 0.0, 1.0);
         UpdateButtons();
         SyncPlacementOverlay();
         _view.QueueRedraw();
@@ -856,10 +863,12 @@ public partial class Main : Control
             return;
         }
 
-        _accumulator += Math.Min(delta, 0.25);
+        var speed = _captureMode ? 1.0 : SpeedSteps[_speedIndex];
+        var maxSteps = speed > 1.0 ? 16 : 8;
+        _accumulator += Math.Min(delta, 0.25) * speed;
         var steps = 0;
         while (_accumulator >= SimConstants.SecondsPerTick &&
-               steps < 8 &&
+               steps < maxSteps &&
                _sim.Outcome == BattleOutcome.Ongoing)
         {
             _sim.Step();
@@ -874,8 +883,8 @@ public partial class Main : Control
         }
 
         _lastAdvanceSteps = steps;
-        _lastAdvanceCapHit = steps == 8 && _sim.Outcome == BattleOutcome.Ongoing;
-        if (steps == 8 && _accumulator > SimConstants.SecondsPerTick)
+        _lastAdvanceCapHit = steps == maxSteps && _sim.Outcome == BattleOutcome.Ongoing;
+        if (steps == maxSteps && _accumulator > SimConstants.SecondsPerTick)
         {
             _accumulator = 0;
         }
@@ -1010,6 +1019,16 @@ public partial class Main : Control
                 return;
             case Key.T when _sim is not null && _sim.IsProduction && _sim.IsTechModeEnabled:
                 OnTechPressed();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.Tab:
+            case Key.Equal:
+                ToggleGameSpeed();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.Delete when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
+            case Key.Backspace when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
+                OnDemolishSelected(_selectedSlot!.Value);
                 GetViewport().SetInputAsHandled();
                 return;
         }
@@ -1263,6 +1282,18 @@ public partial class Main : Control
         _pausePanel.MenuRequested += ShowMenu;
         _resultPanel.RestartRequested += Restart;
         _resultPanel.MenuRequested += ShowMenu;
+
+        // Compact independent speed toggle button in the top-center HUD corner
+        // (deliberately kept outside _toolCells so the 6 bottom tool icons stay unchanged).
+        _speedButton = CreateButton(
+            "SpeedButton",
+            "1x 倍速",
+            new Vector2(1186, 40),
+            new Vector2(82, 26),
+            13,
+            accent: false);
+        _speedButton.FocusMode = Control.FocusModeEnum.None;
+        _speedButton.Pressed += ToggleGameSpeed;
 
         // Top-most overlay inside _battleLayer so cursor-carry ghosts and
         // purchase confirmation rings render above the card buttons, while
@@ -1676,6 +1707,49 @@ public partial class Main : Control
         }
 
         StartMatch();
+    }
+
+    private void ToggleGameSpeed()
+    {
+        if (_screen != AppScreen.Battle || _sim is null)
+        {
+            return;
+        }
+
+        _speedIndex = (_speedIndex + 1) % SpeedSteps.Length;
+        var speed = SpeedSteps[_speedIndex];
+        if (_speedButton is not null)
+        {
+            _speedButton.Text = $"{speed:0.#}x 倍速";
+        }
+
+        _view.GameSpeedMultiplier = (float)speed;
+        SetStatus($"对局速度已切换为 {speed:0.#}x（Tab 或 = 切换）。", isError: false);
+        _view.QueueRedraw();
+    }
+
+    private void OnDemolishSelected(int slotIndex)
+    {
+        if (_sim is null || !_sim.IsProduction || _paused || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        if (_sim.TryPlayerDemolish(slotIndex, out var message))
+        {
+            _selectedSlot = null;
+            _pressedSlot = null;
+            _dragSlot = null;
+            _leftHeldOnMap = false;
+            _dragMoved = false;
+            SetStatus(message, isError: false);
+            UpdateButtons();
+            _view.QueueRedraw();
+        }
+        else
+        {
+            SetStatus(message, isError: true);
+        }
     }
 
     private void OnActionPressed(int index)
@@ -3051,6 +3125,24 @@ public partial class Main : Control
 
         if (hovered is null)
         {
+            if (_screen == AppScreen.Battle &&
+                _battleLayer.Visible &&
+                !_itemShopOpen &&
+                !_pausePanel.Visible &&
+                !_resultPanel.Visible &&
+                _sim.Outcome == BattleOutcome.Ongoing &&
+                _mapInputMode == MapInputMode.None &&
+                !_leftHeldOnMap &&
+                _hoverPointer.Y > UiLayout.TopHudHeight &&
+                _hoverPointer.Y < EffectiveBottomPanelTopPx())
+            {
+                if (TryBuildWorldHover(out var worldContent, out var worldAnchor))
+                {
+                    _hoverHud.ShowContent(worldContent, worldAnchor, UiLayout.Width, UiLayout.Height);
+                    return;
+                }
+            }
+
             _hoverHud.Dismiss();
             return;
         }
@@ -3124,6 +3216,71 @@ public partial class Main : Control
             : UiLayout.ProductionButtonY;
         var barAnchor = new Rect2(rect.Position.X, barAnchorY, rect.Size.X, 0);
         _hoverHud.ShowContent(content, barAnchor, UiLayout.Width, UiLayout.Height);
+    }
+
+    private bool TryBuildWorldHover(out HoverHudContent content, out Rect2 anchor)
+    {
+        content = null!;
+        anchor = default;
+        if (_sim is null)
+        {
+            return false;
+        }
+
+        // Hit-test living units first (closest to pointer within 32px).
+        UnitState? bestUnit = null;
+        var bestDistSq = 32f * 32f;
+        Vector2 bestCenter = default;
+        foreach (var unit in _sim.Units)
+        {
+            if (!unit.IsAlive || (unit.IsStealthed && unit.Owner != FactionId.Player))
+            {
+                continue;
+            }
+
+            var center = _view.GetRenderedUnitScreenCenter(_sim, unit);
+            var distSq = center.DistanceSquaredTo(_hoverPointer);
+            if (distSq <= bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestUnit = unit;
+                bestCenter = center;
+            }
+        }
+
+        if (bestUnit is not null)
+        {
+            content = ProductionHudCatalog.BuildWorldUnit(_sim, bestUnit);
+            anchor = new Rect2(bestCenter.X - 18f, bestCenter.Y - 28f, 36f, 56f);
+            return true;
+        }
+
+        // Otherwise check player and enemy building slots.
+        var placement = _sim.Data.Slice.BuildingPlacement;
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            foreach (var building in _sim.GetFaction(owner).Slots)
+            {
+                if (building is null || building.IsDestroyed)
+                {
+                    continue;
+                }
+
+                var bRect = UiLayout.WorldRect(
+                    building.CenterX - placement.Width * 0.5,
+                    building.CenterY - placement.Height * 0.5,
+                    placement.Width,
+                    placement.Height);
+                if (bRect.HasPoint(_hoverPointer))
+                {
+                    content = ProductionHudCatalog.BuildWorldBuilding(_sim, building);
+                    anchor = bRect;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void UpdateButtons()

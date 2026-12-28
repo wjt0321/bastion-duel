@@ -20,6 +20,8 @@ public partial class ResultPanel : Control
     private Label _subtitleLabel = null!;
     private Label _statsLabel = null!;
     private Label _detailLabel = null!;
+    private Label _analysisLabel = null!;
+    private Label _tierBreakdownLabel = null!;
 
     public override void _Ready()
     {
@@ -49,6 +51,22 @@ public partial class ResultPanel : Control
         _detailLabel.Text =
             $"你的主堡剩余 {Math.Ceiling(sim.Player.CastleHp):0} / {sim.Player.CastleMaxHp} · " +
             $"敌方主堡剩余 {Math.Ceiling(sim.Enemy.CastleHp):0} / {sim.Enemy.CastleMaxHp}";
+
+        var pUnitDmg = sim.GetTotalUnitDamageDealt(FactionId.Player);
+        var pCastleDmg = sim.GetTotalCastleDamageDealt(FactionId.Player);
+        var eUnitDmg = sim.GetTotalUnitDamageDealt(FactionId.Enemy);
+        var eCastleDmg = sim.GetTotalCastleDamageDealt(FactionId.Enemy);
+        _analysisLabel.Text =
+            $"总输出（你 vs AI）：对兵 {pUnitDmg:0} vs {eUnitDmg:0} · 拆堡 {pCastleDmg:0} vs {eCastleDmg:0} · " +
+            $"科技 {sim.Player.TechLevel}/{sim.Enemy.TechLevel} · 商店 {sim.Player.ShopPurchaseCount}次({sim.Player.ShopItemGoldSpent}金) vs {sim.Enemy.ShopPurchaseCount}次({sim.Enemy.ShopItemGoldSpent}金)";
+
+        var totalTierDmg = Math.Max(1.0, pUnitDmg);
+        var t0 = sim.GetTierUnitDamageDealt(FactionId.Player, 0) / totalTierDmg * 100.0;
+        var t1 = sim.GetTierUnitDamageDealt(FactionId.Player, 1) / totalTierDmg * 100.0;
+        var t2 = sim.GetTierUnitDamageDealt(FactionId.Player, 2) / totalTierDmg * 100.0;
+        var t3 = sim.GetTierUnitDamageDealt(FactionId.Player, 3) / totalTierDmg * 100.0;
+        _tierBreakdownLabel.Text =
+            $"我方对兵伤害占比：基础 {t0:0.0}% · 1级 {t1:0.0}% · 2级 {t2:0.0}% · 3级 {t3:0.0}%";
     }
 
     private void BuildInterface()
@@ -78,6 +96,10 @@ public partial class ResultPanel : Control
         content.AddChild(_statsLabel);
         _detailLabel = UiKit.CreateLabel("Detail", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_detailLabel);
+        _analysisLabel = UiKit.CreateLabel("Analysis", string.Empty, 19, UiPalette.Accent, wrap: true, center: true);
+        content.AddChild(_analysisLabel);
+        _tierBreakdownLabel = UiKit.CreateLabel("TierBreakdown", string.Empty, 19, UiPalette.SoftText, wrap: true, center: true);
+        content.AddChild(_tierBreakdownLabel);
 
         content.AddChild(UiKit.CreateLabel(
             "RulesNote",

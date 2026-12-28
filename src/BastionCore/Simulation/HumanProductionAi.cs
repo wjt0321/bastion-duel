@@ -119,6 +119,27 @@ public sealed partial class BattleSimulation
             return null;
         }
 
+        // First pass: keep zero-lumber tier upgrades as top priority so we never
+        // delay pending tech research unnecessarily.
+        var decision = FindTechTierUpgrade(onlyAffordable, allowLumberCost: false);
+        if (decision is not null)
+        {
+            return decision;
+        }
+
+        // Second pass: once at top tech tier (or no further tech lumber is needed),
+        // allow lumber-costing upgrades so races whose T3 lines cost lumber can
+        // actually field tier-3 units.
+        if (Enemy.TechLevel >= 3)
+        {
+            return FindTechTierUpgrade(onlyAffordable, allowLumberCost: true);
+        }
+
+        return null;
+    }
+
+    private ProductionAiDecision? FindTechTierUpgrade(bool onlyAffordable, bool allowLumberCost)
+    {
         foreach (var upgradeId in ProductionAiUpgradeOrder())
         {
             if (upgradeId is null)
@@ -127,7 +148,17 @@ public sealed partial class BattleSimulation
             }
 
             var upgrade = _data.GetBuilding(upgradeId);
-            if (upgrade.RequiredTechLevel != Enemy.TechLevel || upgrade.LumberCost > 0)
+            if (upgrade.RequiredTechLevel != Enemy.TechLevel)
+            {
+                continue;
+            }
+
+            if (!allowLumberCost && upgrade.LumberCost > 0)
+            {
+                continue;
+            }
+
+            if (allowLumberCost && upgrade.LumberCost <= 0)
             {
                 continue;
             }
@@ -142,7 +173,8 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            if (onlyAffordable && !CanAffordProductionAi(upgrade, respectTechReserve: true))
+            var needsFood = upgrade.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
+            if (onlyAffordable && (!CanAffordProductionAi(upgrade, respectTechReserve: true) || needsFood))
             {
                 continue;
             }
@@ -151,7 +183,7 @@ public sealed partial class BattleSimulation
                 upgrade,
                 completed.Index,
                 IsUpgrade: true,
-                NeedsFoodPurchase: false);
+                NeedsFoodPurchase: needsFood);
         }
 
         return null;

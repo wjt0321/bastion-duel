@@ -301,6 +301,8 @@ public sealed class UnitState
     internal int[]? AntiAirRocketCooldownTicks { get; set; }
     internal double TuningMaxHpScale { get; set; } = 1.0;
     internal double TuningWeaponDamageScale { get; set; } = 1.0;
+    /// <summary>Inherited tech tier for summoned, split, revived, or variant units not directly listed in building spawns.</summary>
+    public int? TechTierOverride { get; internal set; }
     public double MaxHp => Definition.MaxHp * TuningMaxHpScale + BlessingHpBonus + MechBonusHp;
     internal long InnerFireReadyAt { get; set; }
     internal long ResurrectionReadyAt { get; set; }
@@ -464,6 +466,9 @@ public sealed partial class BattleSimulation
     private readonly UnitArmorAuraBoard _armorAuras = new();
     private readonly List<AttackFxEvent> _attackFx = new();
     private readonly List<StepDamageEvent> _stepDamageEvents = new();
+    private readonly double[] _totalUnitDamageDealt = new double[2];
+    private readonly double[] _totalCastleDamageDealt = new double[2];
+    private readonly double[,] _tierUnitDamageDealt = new double[2, 4];
     private readonly Dictionary<string, int> _unitTechTiers = new(StringComparer.Ordinal);
     private AiEconomyPhase _aiPhase = AiEconomyPhase.Opening;
     private long _nextAttackFxId;
@@ -607,6 +612,22 @@ public sealed partial class BattleSimulation
     /// start of each Step). Telemetry only; never feeds combat or AI.
     /// </summary>
     public IReadOnlyList<StepDamageEvent> StepDamageEvents => _stepDamageEvents;
+
+    /// <summary>Cumulative unit damage dealt by the given faction across the entire match.</summary>
+    public double GetTotalUnitDamageDealt(FactionId owner) => _totalUnitDamageDealt[(int)owner];
+
+    /// <summary>Cumulative castle damage dealt by the given faction across the entire match.</summary>
+    public double GetTotalCastleDamageDealt(FactionId owner) => _totalCastleDamageDealt[(int)owner];
+
+    /// <summary>Cumulative unit damage dealt by units of the specified tech tier (0..3).</summary>
+    public double GetTierUnitDamageDealt(FactionId owner, int tier) =>
+        tier is >= 0 and <= 3 ? _tierUnitDamageDealt[(int)owner, tier] : 0.0;
+
+    /// <summary>True when a defensive gate wave is currently holding ready producers for this faction.</summary>
+    public bool IsGateWaveActive(FactionId owner) => GetFaction(owner).GateWaveHoldStartTick >= 0;
+
+    /// <summary>Public read-only lookup for a unit's effective tech tier (0..3).</summary>
+    public int GetEffectiveTechTier(UnitState unit) => TechTierOf(unit);
     public ulong RngState => _rng.State;
     public int TicksUntilNextIncome =>
         _incomeIntervalTicks - (int)(Tick % _incomeIntervalTicks);
@@ -1281,6 +1302,7 @@ public sealed partial class BattleSimulation
             faction.GateWaveHoldStartTick = -1;
         }
 
+        List<(int SlotIndex, BuildingState Building)>? readyProducers = null;
         for (var index = 0; index < faction.SlotsMutable.Length; index++)
         {
             var building = faction.SlotsMutable[index];
@@ -1328,8 +1350,29 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            SpawnUnitFromBuilding(building, faction);
-            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
+            readyProducers ??= new List<(int, BuildingState)>();
+            readyProducers.Add((index, building));
+        }
+
+        if (readyProducers is not null)
+        {
+            // When multiple producers become ready on the same tick (especially right
+            // as a population slot frees up), let higher-tier producers spawn first.
+            readyProducers.Sort((a, b) =>
+            {
+                var byTier = b.Building.Definition.RequiredTechLevel.CompareTo(a.Building.Definition.RequiredTechLevel);
+                return byTier != 0 ? byTier : a.SlotIndex.CompareTo(b.SlotIndex);
+            });
+            foreach (var item in readyProducers)
+            {
+                if (maxAliveUnits > 0 && GetAliveUnitCount(faction.Id) >= maxAliveUnits)
+                {
+                    break;
+                }
+
+                SpawnUnitFromBuilding(item.Building, faction);
+                item.Building.SpawnRemainingTicks = item.Building.SpawnIntervalTicks;
+            }
         }
 
         if (gateWave is { Enabled: true } && gatePressure &&
@@ -1418,20 +1461,32 @@ public sealed partial class BattleSimulation
 
     private void ReleaseGateWave(FactionState faction, int maxAliveUnits)
     {
-        foreach (var building in faction.SlotsMutable)
+        var ready = new List<(int SlotIndex, BuildingState Building)>();
+        for (var index = 0; index < faction.SlotsMutable.Length; index++)
         {
+            var building = faction.SlotsMutable[index];
             if (building is null || !IsGateWaveProducer(building) || building.SpawnRemainingTicks > 0)
             {
                 continue;
             }
 
+            ready.Add((index, building));
+        }
+
+        ready.Sort((a, b) =>
+        {
+            var byTier = b.Building.Definition.RequiredTechLevel.CompareTo(a.Building.Definition.RequiredTechLevel);
+            return byTier != 0 ? byTier : a.SlotIndex.CompareTo(b.SlotIndex);
+        });
+        foreach (var item in ready)
+        {
             if (maxAliveUnits > 0 && GetAliveUnitCount(faction.Id) >= maxAliveUnits)
             {
                 break;
             }
 
-            SpawnUnitFromBuilding(building, faction);
-            building.SpawnRemainingTicks = building.SpawnIntervalTicks;
+            SpawnUnitFromBuilding(item.Building, faction);
+            item.Building.SpawnRemainingTicks = item.Building.SpawnIntervalTicks;
         }
 
         faction.GateWaveHoldStartTick = -1;
@@ -1551,14 +1606,19 @@ public sealed partial class BattleSimulation
         }
 
         definition = ChaosSpawnDefinitionOverride(building, definition);
-        var spawnedUnit = SpawnUnitInstance(faction, definition, lane);
+        int? variantTier =
+            !string.Equals(definition.Id, building.Definition.SpawnUnitId, StringComparison.Ordinal) &&
+            !_unitTechTiers.ContainsKey(definition.Id)
+                ? building.Definition.RequiredTechLevel
+                : null;
+        var spawnedUnit = SpawnUnitInstance(faction, definition, lane, inheritedTechTier: variantTier);
         ApplyMechanicalSpawnBuffs(spawnedUnit, building);
         if (production?.NagaRules is { } nagaSpawnRules &&
             nagaSpawnRules.FishDoubleSpawnUnitIds.Contains(definition.Id, StringComparer.Ordinal) &&
             (cap <= 0 || GetAliveUnitCount(faction.Id) < cap))
         {
-            // Murloc A07J / script Ic-Rc double spawn (n003/n00I/n00K each train 2).
-            var extraMurloc = SpawnUnitInstance(faction, definition, lane, spawnedUnit);
+            // Murloc double spawn.
+            var extraMurloc = SpawnUnitInstance(faction, definition, lane, spawnedUnit, variantTier);
             ApplyMechanicalSpawnBuffs(extraMurloc, building);
         }
 
@@ -1576,7 +1636,7 @@ public sealed partial class BattleSimulation
 
                 if (RollChance(production.HeroTempleDuplicateChancePercent))
                 {
-                    var duplicate = SpawnUnitInstance(faction, definition, lane, spawnedUnit);
+                    var duplicate = SpawnUnitInstance(faction, definition, lane, spawnedUnit, variantTier);
                     ApplyMechanicalSpawnBuffs(duplicate, building);
                 }
             }
@@ -1587,7 +1647,8 @@ public sealed partial class BattleSimulation
         FactionState faction,
         UnitDefinition definition,
         BattleLane lane,
-        UnitState? spawnedUnit = null)
+        UnitState? spawnedUnit = null,
+        int? inheritedTechTier = null)
     {
         _nextUnitInstanceId++;
         var x = spawnedUnit?.X ?? (faction.Id == FactionId.Player
@@ -1595,7 +1656,10 @@ public sealed partial class BattleSimulation
             : BattleGeometry.EnemySpawnX);
         var y = spawnedUnit?.Y ?? BattleGeometry.SpawnY(lane, _laneSpawnSequence[(int)faction.Id, (int)lane]++);
         var tuning = SliceOf(faction.Id).ProductionRules?.CombatTuning;
-        var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y, tuning);
+        var unit = new UnitState(_nextUnitInstanceId, faction.Id, definition, lane, x, y, tuning)
+        {
+            TechTierOverride = inheritedTechTier,
+        };
         var protectionSeconds = SliceOf(faction.Id).ProductionRules?.SpawnProtectionSeconds ?? 0.0;
         if (protectionSeconds > 0)
         {
@@ -1621,10 +1685,11 @@ public sealed partial class BattleSimulation
         double x,
         double y,
         double? lifetimeSeconds = null,
-        bool grantSpawnProtection = false)
+        bool grantSpawnProtection = false,
+        int? inheritedTechTier = null)
     {
         var lane = BattleGeometry.LaneForY(y);
-        var unit = SpawnUnitInstance(GetFaction(owner), definition, lane);
+        var unit = SpawnUnitInstance(GetFaction(owner), definition, lane, inheritedTechTier: inheritedTechTier);
         unit.X = Math.Clamp(x, BattleGeometry.PlayerCastleFrontX + 1.0, BattleGeometry.EnemyCastleFrontX - 1.0);
         unit.Y = y;
         if (!grantSpawnProtection)
@@ -2628,9 +2693,13 @@ public sealed partial class BattleSimulation
         target.Hp -= damage;
         if (effectiveDamage > 0)
         {
+            var dealerOwner = killer?.Owner ?? attackerOwner;
+            _totalUnitDamageDealt[(int)dealerOwner] += effectiveDamage;
+            var dealerTier = killer is not null ? Math.Clamp(TechTierOf(killer), 0, 3) : 0;
+            _tierUnitDamageDealt[(int)dealerOwner, dealerTier] += effectiveDamage;
             _stepDamageEvents.Add(new StepDamageEvent(
                 Tick,
-                killer?.Owner ?? attackerOwner,
+                dealerOwner,
                 killer?.InstanceId,
                 killer?.Definition.Id,
                 target.Owner,
@@ -2679,6 +2748,7 @@ public sealed partial class BattleSimulation
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - damage);
         if (effectiveDamage > 0)
         {
+            _totalCastleDamageDealt[(int)attacker.Owner] += effectiveDamage;
             _stepDamageEvents.Add(new StepDamageEvent(
                 Tick,
                 attacker.Owner,
@@ -2717,9 +2787,10 @@ public sealed partial class BattleSimulation
     }
 
     private int TechTierOf(UnitState unit) =>
-        _unitTechTiers.TryGetValue(unit.Definition.Id, out var tier)
+        unit.TechTierOverride
+        ?? (_unitTechTiers.TryGetValue(unit.Definition.Id, out var tier)
             ? tier
-            : unit.Definition.IsLegendary ? 3 : 0;
+            : unit.Definition.IsLegendary ? 3 : 0);
 
     private double TierWeaponDamageScale(UnitState attacker)
     {
@@ -3303,6 +3374,39 @@ public sealed partial class BattleSimulation
             message = $"开始建造 {definition.Name}（{CostText(definition)}），完工后从中央战线出兵。";
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Voluntarily demolish a player building slot, refunding 50% of its gold cost,
+    /// clearing its income contribution and legendary food usage automatically, and freeing the slot.
+    /// </summary>
+    public bool TryPlayerDemolish(int slotIndex, out string message)
+    {
+        if (Outcome != BattleOutcome.Ongoing)
+        {
+            message = "对局已结束，无法拆除建筑。";
+            return false;
+        }
+
+        if (slotIndex < 0 || slotIndex >= Player.SlotsMutable.Length)
+        {
+            message = "无效的建筑槽位。";
+            return false;
+        }
+
+        var building = Player.SlotsMutable[slotIndex];
+        if (building is null || building.IsDestroyed)
+        {
+            message = "该槽位没有可拆除的建筑。";
+            return false;
+        }
+
+        var name = building.Definition.Name;
+        var refundGold = Math.Max(0, (int)Math.Floor(building.Definition.GoldCost * 0.5));
+        Player.Gold += refundGold;
+        Player.SlotsMutable[slotIndex] = null;
+        message = $"已拆除 {name}，返还 {refundGold} 金。";
         return true;
     }
 

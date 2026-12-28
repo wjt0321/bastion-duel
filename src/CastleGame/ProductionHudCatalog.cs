@@ -1458,6 +1458,125 @@ public static class ProductionHudCatalog
             : string.Join("；", parts) + "。";
     }
 
+    /// <summary>Hover card for any living unit on the battlefield (ally or enemy).</summary>
+    public static HoverHudContent BuildWorldUnit(BattleSimulation sim, UnitState unit)
+    {
+        var isPlayer = unit.Owner == FactionId.Player;
+        var def = unit.Definition;
+        var tier = sim.GetEffectiveTechTier(unit);
+        var tierLabel = tier switch
+        {
+            0 => "基础",
+            1 => "1 级",
+            2 => "2 级",
+            _ => "3 级",
+        };
+        var accent = isPlayer ? UiPalette.Blue : UiPalette.Red;
+        var rows = new List<HudRow>
+        {
+            new("阵营 / 档位", $"{(isPlayer ? "我方" : "敌方")} · {tierLabel}{(def.IsLegendary ? " · 传奇" : string.Empty)}"),
+            new("生命", $"{Math.Ceiling(unit.Hp):0} / {Math.Ceiling(unit.MaxHp):0}{(def.IsFlying ? " · 飞行" : " · 地面")}"),
+        };
+        if (unit.MaxMana > 0)
+        {
+            rows.Add(new("法力", $"{Math.Floor(unit.Mana):0} / {Math.Floor(unit.MaxMana):0}"));
+        }
+
+        if (def.Attacks.Count > 0)
+        {
+            var atk = def.Attacks[0];
+            var minDmg = atk.Plus + atk.Dice;
+            var maxDmg = atk.Plus + atk.Dice * atk.Sides;
+            var dmgText = minDmg == maxDmg ? $"{minDmg}" : $"{minDmg}-{maxDmg}";
+            rows.Add(new("攻击", $"{AttackLabel(atk.Type)} {dmgText} · {atk.CooldownSeconds:0.##}s · 射程 {atk.Range:0}"));
+        }
+
+        rows.Add(new("护甲 / 移速", $"{ArmorLabel(def.ArmorType)} {def.Armor:0.#} · 移速 {def.MoveSpeed:0}"));
+
+        var flags = new List<string>();
+        if (unit.IsSpawnProtected) flags.Add("出生保护");
+        if (unit.IsStealthed) flags.Add("隐身");
+        if (unit.IsRooted) flags.Add("定身");
+        if (unit.StunTicksRemaining > 0) flags.Add("眩晕");
+        if (sim.IsGrounded(unit)) flags.Add("被诱捕落地");
+        if (sim.IsSheeped(unit)) flags.Add("变羊");
+        if (flags.Count > 0)
+        {
+            rows.Add(new("当前状态", string.Join(" · ", flags)));
+        }
+
+        var sections = new List<HudSection>
+        {
+            new("技能与特性", UnitSkillsLine(def)),
+        };
+
+        var unitName = ZhHans.Simplify(def.Name);
+        var badge = unitName.Length > 0 ? unitName[..1] : "兵";
+        return new HoverHudContent(
+            unitName,
+            isPlayer ? "我方在场单位" : "敌方在场单位",
+            badge,
+            accent,
+            rows,
+            sections,
+            "悬停场上其他单位或建筑可随时查看情报。",
+            390f);
+    }
+
+    /// <summary>Hover card for any building on the battlefield (ally or enemy).</summary>
+    public static HoverHudContent BuildWorldBuilding(BattleSimulation sim, BuildingState building)
+    {
+        var isPlayer = building.Owner == FactionId.Player;
+        var def = building.Definition;
+        var accent = isPlayer ? UiPalette.Blue : UiPalette.Red;
+        var stateText = building.IsDestroyed
+            ? "已摧毁"
+            : building.IsUnderConstruction
+                ? $"施工中 {building.ConstructionFraction * 100:0}%"
+                : building.IsNorthFrozen
+                    ? "被冻结（暂停出兵）"
+                    : def.SpawnUnitId is null
+                        ? "功能建筑（运行中）"
+                        : building.IsAutoSpawnEnabled
+                            ? $"自动出兵（剩余 {building.SpawnRemainingTicks * SimConstants.SecondsPerTick:0.0}s）"
+                            : "已暂停出兵";
+
+        var rows = new List<HudRow>
+        {
+            new("阵营 / 科技", $"{(isPlayer ? "我方" : "敌方")} · 需求科技 {def.RequiredTechLevel} 级"),
+            new("生命", $"{Math.Ceiling(building.Hp):0} / {Math.Ceiling(building.MaxHp):0}"),
+            new("状态", stateText),
+        };
+        if (building.ProductionIncomeRateContribution > 0)
+        {
+            rows.Add(new("收入贡献", $"+{building.ProductionIncomeRateContribution:0.##} 金/跳"));
+        }
+
+        var sections = new List<HudSection>();
+        if (def.SpawnUnitId is { Length: > 0 } unitId && sim.Data.Units.TryGetValue(unitId, out var spawned))
+        {
+            sections.Add(new(
+                $"产出：{ZhHans.Simplify(spawned.Name)}",
+                $"生命 {spawned.MaxHp:0} · 移速 {spawned.MoveSpeed:0} · {UnitSkillsLine(spawned)}"));
+        }
+        else
+        {
+            sections.Add(new("建筑定位", "功能建筑，提供范围光环、防御炮击、冻结或资源增益。"));
+        }
+
+        var buildingName = ZhHans.Simplify(def.Name);
+        var badge = buildingName.Length > 0 ? buildingName[..1] : "建";
+        return new HoverHudContent(
+            buildingName,
+            isPlayer ? "我方建筑" : "敌方建筑",
+            badge,
+            accent,
+            rows,
+            sections,
+            isPlayer ? "选中后按 Delete 可拆除并返还 50% 金币；拖动可调整位置。" : "敌方建筑情报（只读）。",
+            400f);
+    }
+
     private static string ArmorLabel(ArmorType armorType) => armorType switch
     {
         ArmorType.Small => "轻甲",

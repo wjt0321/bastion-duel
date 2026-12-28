@@ -137,4 +137,103 @@ public static class UnitAnimationTiming
             ringAlpha = 0f;
         }
     }
+
+    /// <summary>
+    /// Walk frame selected from accumulated world distance so slow artillery
+    /// and fast cavalry animate at natural stride frequencies without sliding.
+    /// </summary>
+    public static int WalkFrameIndexByDistance(float distanceAccum, float strideWorldUnits, int walkCount)
+    {
+        if (walkCount <= 0) walkCount = 1;
+        if (distanceAccum <= 0f || strideWorldUnits <= 0.001f) return 0;
+        var step = (int)(distanceAccum / strideWorldUnits);
+        return (step + 1) % walkCount;
+    }
+
+    /// <summary>
+    /// Adaptive attack animation duration derived from the unit's weapon cooldown,
+    /// clamped to [8, 22] ticks so fast attackers do not stutter and slow siege
+    /// units retain a steady recoil rhythm.
+    /// </summary>
+    public static int ComputeAdaptiveAttackWindowTicks(double cooldownSeconds)
+    {
+        if (cooldownSeconds <= 0.0 || double.IsNaN(cooldownSeconds) || double.IsInfinity(cooldownSeconds))
+        {
+            return AttackWindowTicks;
+        }
+
+        var ticks = (int)Math.Round(cooldownSeconds * 25.0 * 0.65);
+        return Math.Clamp(ticks, 8, 22);
+    }
+
+    /// <summary>
+    /// Select between active cast and attack windows using an adaptive attack
+    /// duration. Attack still runs 1 -&gt; 2 -&gt; 3 -&gt; 0 so the strike frame lands
+    /// immediately on the firing tick.
+    /// </summary>
+    public static UnitActionFrameKind SelectActionFrameAdaptive(
+        long simTick,
+        bool hasCastFrames,
+        bool hasCastEvent,
+        long lastCastTick,
+        bool hasAttackFrames,
+        bool hasAttackEvent,
+        long lastAttackTick,
+        int attackWindowTicks,
+        out int frameIndex)
+    {
+        var castElapsed = simTick - lastCastTick;
+        var castActive = hasCastFrames && hasCastEvent && castElapsed >= 0 && castElapsed < CastWindowTicks;
+        var effectiveAtkWindow = Math.Clamp(attackWindowTicks, 8, 22);
+        var atkElapsed = simTick - lastAttackTick;
+        var atkActive = hasAttackFrames && hasAttackEvent && atkElapsed >= 0 && atkElapsed < effectiveAtkWindow;
+
+        frameIndex = 0;
+        if (!castActive && !atkActive)
+        {
+            return UnitActionFrameKind.None;
+        }
+
+        var chooseCast = castActive && (!atkActive || lastCastTick >= lastAttackTick);
+        if (chooseCast)
+        {
+            frameIndex = castElapsed < 4 ? 0 : castElapsed < 8 ? 1 : castElapsed < 12 ? 2 : 3;
+            return UnitActionFrameKind.Cast;
+        }
+
+        var ratio = atkElapsed / (float)effectiveAtkWindow;
+        frameIndex = ratio < 0.23f ? 1 : ratio < 0.46f ? 2 : ratio < 0.77f ? 3 : 0;
+        return UnitActionFrameKind.Attack;
+    }
+
+    /// <summary>Subtle phase-offset vertical breathing scale for stationary units.</summary>
+    public static float ComputeIdleBreathScaleY(double timeSeconds, long instanceId)
+    {
+        var phase = (instanceId % 17) * 0.7f;
+        return 1.0f + 0.025f * MathF.Sin((float)timeSeconds * 3.4f + phase);
+    }
+
+    /// <summary>Gentle sinusoidal hover offset in screen pixels for flying units.</summary>
+    public static float ComputeFlyingHoverOffset(double timeSeconds, long instanceId)
+    {
+        var phase = (instanceId % 13) * 0.9f;
+        return MathF.Sin((float)timeSeconds * 4.2f + phase) * 4.0f;
+    }
+
+    /// <summary>Linearly decaying hit-flash intensity in [0, 1] after taking damage.</summary>
+    public static float ComputeHitFlashStrength(long simTick, long lastHitTick, int durationTicks = 3)
+    {
+        if (durationTicks <= 0 || lastHitTick < 0)
+        {
+            return 0f;
+        }
+
+        var elapsed = simTick - lastHitTick;
+        if (elapsed < 0 || elapsed >= durationTicks)
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(1f - elapsed / (float)durationTicks, 0f, 1f);
+    }
 }

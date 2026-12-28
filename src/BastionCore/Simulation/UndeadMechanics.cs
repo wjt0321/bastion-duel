@@ -175,7 +175,8 @@ public sealed partial class BattleSimulation
                 0,
                 0,
                 RespectPopulationCap: vc.RespectMaxAliveUnits,
-                GrantSpawnProtection: false));
+                GrantSpawnProtection: false,
+                InheritedTechTier: TechTierOf(killer)));
             converted = true;
         }
 
@@ -237,7 +238,8 @@ public sealed partial class BattleSimulation
                 item.X,
                 item.Y,
                 lifetimeSeconds: null,
-                grantSpawnProtection: item.GrantSpawnProtection);
+                grantSpawnProtection: item.GrantSpawnProtection,
+                inheritedTechTier: item.InheritedTechTier);
         }
     }
 
@@ -344,7 +346,8 @@ public sealed partial class BattleSimulation
                     chosen[0].X,
                     chosen[0].Y,
                     lifetimeSeconds: life,
-                    grantSpawnProtection: false);
+                    grantSpawnProtection: false,
+                    inheritedTechTier: TechTierOf(unit));
                 RecordAbilityFx(AbilityFxKind.UndeadRaise, unit, spawned, unit.X, unit.Y, spawned.X, spawned.Y);
             }
         }
@@ -431,7 +434,8 @@ public sealed partial class BattleSimulation
                 corpse.X,
                 corpse.Y,
                 lifetimeSeconds: null,
-                grantSpawnProtection: true);
+                grantSpawnProtection: true,
+                inheritedTechTier: building.Definition.RequiredTechLevel);
         }
 
         building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
@@ -1226,7 +1230,8 @@ public sealed partial class BattleSimulation
         int BonusAttack,
         int BonusArmor,
         bool RespectPopulationCap,
-        bool GrantSpawnProtection);
+        bool GrantSpawnProtection,
+        int? InheritedTechTier = null);
 
     private sealed record UndeadSlowDebuffState(long ExpireTick, double MoveFactor, double AttackFactor);
 

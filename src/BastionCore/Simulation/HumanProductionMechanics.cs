@@ -25,7 +25,8 @@ public sealed partial class BattleSimulation
         BattleLane Lane,
         double X,
         double Y,
-        long FallenAtTick);
+        long FallenAtTick,
+        int? InheritedTechTier = null);
 
     private readonly Dictionary<long, InnerFireState> _innerFireBuffs = new();
     private readonly Dictionary<long, ScrollArmorState> _scrollArmorBuffs = new();
@@ -589,6 +590,7 @@ public sealed partial class BattleSimulation
             Mana = fallenUnit.Definition.Id == "h03C"
                 ? 30
                 : Math.Min(fallenUnit.Definition.ManaMax, fallenUnit.Definition.ManaStart),
+            TechTierOverride = fallenUnit.InheritedTechTier,
         };
         _units.Add(revived);
         GetFaction(caster.Owner).UnitsRevived++;
@@ -694,7 +696,8 @@ public sealed partial class BattleSimulation
             target.Lane,
             target.X,
             target.Y,
-            Tick));
+            Tick,
+            target.TechTierOverride));
     }
 
     // Approximate ANbf/ANfl by a widening volume clipped to the spell's reach.

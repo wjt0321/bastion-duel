@@ -28,6 +28,7 @@ public static class PixelArtLibrary
         public Texture2D[] CastFlippedFrames = Array.Empty<Texture2D>();
         public Texture2D[] DeathFrames = Array.Empty<Texture2D>();
         public Texture2D[] DeathFlippedFrames = Array.Empty<Texture2D>();
+        public float ContentTopRatio = 0.08f;
     }
 
     private static readonly Dictionary<string, UnitEntry> UnitMap = new(StringComparer.Ordinal);
@@ -127,21 +128,23 @@ public static class PixelArtLibrary
                         continue;
                     }
 
-                    var normal = LoadTextureArray(rootDir, framesEl, out var flipped);
+                    var normal = LoadTextureArray(rootDir, framesEl, out var flipped, out var walkTop);
                     Texture2D[] attackNormal = Array.Empty<Texture2D>();
                     Texture2D[] attackFlipped = Array.Empty<Texture2D>();
+                    var atkTop = 1f;
                     if (prop.Value.TryGetProperty("attackFrames", out var atkEl) &&
                         atkEl.ValueKind == JsonValueKind.Array)
                     {
-                        attackNormal = LoadTextureArray(rootDir, atkEl, out attackFlipped);
+                        attackNormal = LoadTextureArray(rootDir, atkEl, out attackFlipped, out atkTop);
                     }
 
                     Texture2D[] castNormal = Array.Empty<Texture2D>();
                     Texture2D[] castFlipped = Array.Empty<Texture2D>();
+                    var castTop = 1f;
                     if (prop.Value.TryGetProperty("castFrames", out var castEl) &&
                         castEl.ValueKind == JsonValueKind.Array)
                     {
-                        castNormal = LoadTextureArray(rootDir, castEl, out castFlipped);
+                        castNormal = LoadTextureArray(rootDir, castEl, out castFlipped, out castTop);
                     }
 
                     Texture2D[] deathNormal = Array.Empty<Texture2D>();
@@ -149,11 +152,13 @@ public static class PixelArtLibrary
                     if (prop.Value.TryGetProperty("deathFrames", out var deathEl) &&
                         deathEl.ValueKind == JsonValueKind.Array)
                     {
-                        deathNormal = LoadTextureArray(rootDir, deathEl, out deathFlipped);
+                        deathNormal = LoadTextureArray(rootDir, deathEl, out deathFlipped, out _);
                     }
 
                     if (normal.Length > 0)
                     {
+                        var minTop = Math.Min(walkTop, Math.Min(atkTop, castTop));
+                        var contentTop = minTop < 0.99f ? Math.Clamp(minTop, 0f, 0.85f) : 0.08f;
                         UnitMap[prop.Name] = new UnitEntry
                         {
                             Frames = normal,
@@ -164,6 +169,7 @@ public static class PixelArtLibrary
                             CastFlippedFrames = castFlipped,
                             DeathFrames = deathNormal,
                             DeathFlippedFrames = deathFlipped,
+                            ContentTopRatio = contentTop,
                         };
                         loadedUnits++;
                     }
@@ -308,10 +314,15 @@ public static class PixelArtLibrary
         return bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
     }
 
-    private static Texture2D[] LoadTextureArray(string rootDir, JsonElement arrayEl, out Texture2D[] flipped)
+    private static Texture2D[] LoadTextureArray(
+        string rootDir,
+        JsonElement arrayEl,
+        out Texture2D[] flipped,
+        out float minContentTopRatio)
     {
         var normal = new List<Texture2D>();
         var flip = new List<Texture2D>();
+        minContentTopRatio = 1f;
         foreach (var frameEl in arrayEl.EnumerateArray())
         {
             if (frameEl.ValueKind != JsonValueKind.String)
@@ -326,6 +337,12 @@ public static class PixelArtLibrary
                 continue;
             }
 
+            var topRatio = MeasureOpaqueTopRatio(img);
+            if (topRatio < minContentTopRatio)
+            {
+                minContentTopRatio = topRatio;
+            }
+
             normal.Add(ImageTexture.CreateFromImage(img));
             img.FlipX();
             flip.Add(ImageTexture.CreateFromImage(img));
@@ -335,6 +352,33 @@ public static class PixelArtLibrary
         flipped = flip.ToArray();
         return normal.ToArray();
     }
+
+    private static float MeasureOpaqueTopRatio(Image img)
+    {
+        var w = img.GetWidth();
+        var h = img.GetHeight();
+        if (w <= 0 || h <= 0)
+        {
+            return 0.08f;
+        }
+
+        for (var y = 0; y < h; y++)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                if (img.GetPixel(x, y).A > 0.06f)
+                {
+                    return y / (float)h;
+                }
+            }
+        }
+
+        return 0.08f;
+    }
+
+    /// <summary>Returns the topmost visible pixel row ratio [0, 0.85] for aligning unit HP bars above short sprites.</summary>
+    public static float GetUnitContentTopRatio(string unitId) =>
+        UnitMap.TryGetValue(unitId, out var entry) ? entry.ContentTopRatio : 0.08f;
 
     private static Texture2D? LoadTextureFromFile(string rootDir, string? rel)
     {
