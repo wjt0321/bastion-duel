@@ -16,6 +16,7 @@ public partial class ResultPanel : Control
     public delegate void MenuRequestedEventHandler();
 
     public Button PlayAgainButton { get; private set; } = null!;
+    public Button CopyReportButton { get; private set; } = null!;
     public Button MenuButton { get; private set; } = null!;
 
     private PanelContainer _card = null!;
@@ -26,6 +27,7 @@ public partial class ResultPanel : Control
     private Label _analysisLabel = null!;
     private Label _tierBreakdownLabel = null!;
     private bool _expeditionContinueMode;
+    private string _lastTextReport = string.Empty;
 
     public override void _Ready()
     {
@@ -113,6 +115,40 @@ public partial class ResultPanel : Control
         var t3 = sim.GetTierUnitDamageDealt(FactionId.Player, 3) / totalTierDmg * 100.0;
         _tierBreakdownLabel.Text =
             $"我方对兵伤害占比：基础 {t0:0.0}% · 1级 {t1:0.0}% · 2级 {t2:0.0}% · 3级 {t3:0.0}%";
+        _lastTextReport = BuildTextReport(sim, expedition, dailyChallengeDateKey);
+        if (CopyReportButton is not null)
+        {
+            CopyReportButton.Text = "复制战报";
+        }
+    }
+
+    public static string BuildTextReport(
+        BattleSimulation sim,
+        ExpeditionRunState? expedition = null,
+        string? dailyChallengeDateKey = null)
+    {
+        var won = sim.Outcome == BattleOutcome.PlayerWin;
+        var mode = dailyChallengeDateKey is not null
+            ? $"每日挑战({dailyChallengeDateKey})"
+            : expedition is not null
+                ? $"十族远征 第{expedition.GetCurrentStage().StageNumber}/{expedition.GetCurrentStage().TotalStages}关"
+                : "自由遭遇战";
+        var pUnitDmg = sim.GetTotalUnitDamageDealt(FactionId.Player);
+        var eUnitDmg = sim.GetTotalUnitDamageDealt(FactionId.Enemy);
+        var pCastleDmg = sim.GetTotalCastleDamageDealt(FactionId.Player);
+        var eCastleDmg = sim.GetTotalCastleDamageDealt(FactionId.Enemy);
+        var totalTierDmg = Math.Max(1.0, pUnitDmg);
+        var t0 = sim.GetTierUnitDamageDealt(FactionId.Player, 0) / totalTierDmg * 100.0;
+        var t1 = sim.GetTierUnitDamageDealt(FactionId.Player, 1) / totalTierDmg * 100.0;
+        var t2 = sim.GetTierUnitDamageDealt(FactionId.Player, 2) / totalTierDmg * 100.0;
+        var t3 = sim.GetTierUnitDamageDealt(FactionId.Player, 3) / totalTierDmg * 100.0;
+
+        return ZhHans.Simplify(
+            $"[战报] {mode} · {sim.Player.Race} vs {sim.Enemy.Race} · 词条：{sim.ActiveMutators.FormatShortTags()}\n" +
+            $"结果：{(won ? "胜利" : "战败")} · 用时 {FormatClock(sim.ElapsedSeconds)} · 击杀 {sim.Player.Kills} / 损失 {sim.Player.UnitsLost} / 赏金 {sim.Player.BountyGoldEarned} 金\n" +
+            $"主堡：我方 {Math.Ceiling(sim.Player.CastleHp):0}/{sim.Player.CastleMaxHp} · 敌方 {Math.Ceiling(sim.Enemy.CastleHp):0}/{sim.Enemy.CastleMaxHp}\n" +
+            $"输出（你 vs AI）：对兵 {pUnitDmg:0} vs {eUnitDmg:0} · 拆堡 {pCastleDmg:0} vs {eCastleDmg:0} · 科技 {sim.Player.TechLevel}/{sim.Enemy.TechLevel}\n" +
+            $"我方对兵占比：基础 {t0:0.0}% / 1级 {t1:0.0}% / 2级 {t2:0.0}% / 3级 {t3:0.0}%");
     }
 
     private void BuildInterface()
@@ -174,6 +210,26 @@ public partial class ResultPanel : Control
             }
         };
         actions.AddChild(PlayAgainButton);
+
+        CopyReportButton = CreateActionButton("CopyReportButton", "复制战报", 24, accent: false);
+        CopyReportButton.Pressed += () =>
+        {
+            if (string.IsNullOrEmpty(_lastTextReport))
+            {
+                return;
+            }
+
+            try
+            {
+                DisplayServer.ClipboardSet(_lastTextReport);
+                CopyReportButton.Text = "已复制 ✓";
+            }
+            catch
+            {
+                CopyReportButton.Text = "复制失败";
+            }
+        };
+        actions.AddChild(CopyReportButton);
 
         MenuButton = CreateActionButton("MenuButton", "返回主菜单", 26, accent: false);
         MenuButton.Pressed += () => EmitSignal(SignalName.MenuRequested);

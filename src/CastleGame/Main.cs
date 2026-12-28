@@ -1046,6 +1046,14 @@ public partial class Main : Control
                 BeginTacticalStrikeSelection();
                 GetViewport().SetInputAsHandled();
                 return;
+            case Key.G when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _sim.IsProduction:
+                OnToggleAllAutoSpawn();
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.U when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
+                OnQuickUpgradeSelected(_selectedSlot!.Value);
+                GetViewport().SetInputAsHandled();
+                return;
             case Key.Delete when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
             case Key.Backspace when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
                 OnDemolishSelected(_selectedSlot!.Value);
@@ -1536,6 +1544,7 @@ public partial class Main : Control
         _encyclopediaPanel.Visible = false;
         _settingsPanel.Visible = false;
         _menuPanel.SetProfileSummary(PlayerProfileStore.FormatSummary());
+        _menuPanel.RefreshDailyChallengeButton();
         _menuPanel.Visible = true;
         _battleLayer.Visible = false;
         _view.ExpeditionBannerText = null;
@@ -2002,17 +2011,64 @@ public partial class Main : Control
 
     private void OnAutoSpawnPressed()
     {
-        if (_sim is null || !_sim.IsProduction || _selectedSlot is not int slot ||
-            slot < 0 || slot >= _sim.Player.Slots.Count || _sim.Player.Slots[slot] is not { } building)
+        if (_sim is null || !_sim.IsProduction)
         {
-            SetStatus("先左键点选一座己方已建成的产兵建筑，再切换自动出兵。", isError: true);
-            UpdateButtons();
             return;
         }
 
-        var enabled = !building.IsAutoSpawnEnabled;
-        var ok = _sim.TrySetPlayerAutoSpawn(slot, enabled, out var message);
+        if (_selectedSlot is int slot &&
+            slot >= 0 &&
+            slot < _sim.Player.Slots.Count &&
+            _sim.Player.Slots[slot] is { IsUnderConstruction: false } building &&
+            building.Definition.SpawnUnitId is not null)
+        {
+            var enabled = !building.IsAutoSpawnEnabled;
+            var ok = _sim.TrySetPlayerAutoSpawn(slot, enabled, out var message);
+            SetStatus(message, isError: !ok);
+            UpdateButtons();
+            _view.QueueRedraw();
+            return;
+        }
+
+        if (_sim.HasAnyPlayerSpawner())
+        {
+            OnToggleAllAutoSpawn();
+            return;
+        }
+
+        SetStatus("先左键点选一座己方已建成的产兵建筑，再切换自动出兵。", isError: true);
+        UpdateButtons();
+    }
+
+    private void OnToggleAllAutoSpawn()
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var nextEnabled = !_sim.HasAnyPlayerAutoSpawnEnabled();
+        var ok = _sim.TrySetAllPlayerAutoSpawn(nextEnabled, out var message);
         SetStatus(message, isError: !ok);
+        UpdateButtons();
+        _view.QueueRedraw();
+    }
+
+    private void OnQuickUpgradeSelected(int slot)
+    {
+        if (_sim is null || !_sim.IsProduction)
+        {
+            return;
+        }
+
+        var ok = _sim.TryQuickUpgradePlayerBuilding(slot, out var message);
+        if (ok)
+        {
+            _audio?.PlaySfx(SoundCue.Upgrade);
+            BuildActionBar();
+        }
+
+        SetStatus(ZhHans.Simplify(message), isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
     }
@@ -3717,15 +3773,19 @@ public partial class Main : Control
             var selected = _selectedSlot is int slot && slot >= 0 && slot < _sim.Player.Slots.Count
                 ? _sim.Player.Slots[slot]
                 : null;
-            var canToggle = !locked && selected is { IsUnderConstruction: false } &&
-                            selected.Definition.SpawnUnitId is not null;
+            var canToggleSingle = !locked && selected is { IsUnderConstruction: false } &&
+                                  selected.Definition.SpawnUnitId is not null;
+            var canToggleAll = !locked && !canToggleSingle && _sim.HasAnyPlayerSpawner();
+            var canToggle = canToggleSingle || canToggleAll;
             _autoSpawnButton.Disabled = !canToggle;
             UpdateToolCell(
                 _autoSpawnButton,
                 "自动出兵",
-                canToggle
+                canToggleSingle
                     ? ZhHans.Simplify($"{selected!.Definition.Name} · {(selected.IsAutoSpawnEnabled ? "开" : "关")}")
-                    : "先选产兵建筑",
+                    : canToggleAll
+                        ? (_sim.HasAnyPlayerAutoSpawnEnabled() ? "全军开 · 按G" : "全军停 · 按G")
+                        : "先选产兵建筑",
                 !canToggle);
         }
 

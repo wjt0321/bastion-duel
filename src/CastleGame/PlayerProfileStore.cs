@@ -12,6 +12,8 @@ public sealed class PlayerProfile
     public double BestDailySeconds { get; set; }
     public string LastDailyDateCleared { get; set; } = string.Empty;
     public HashSet<string> ClearedRaces { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> ClearedDailyDates { get; } = new(StringComparer.Ordinal);
+    public bool HasClearedDailyDate(string dateKey) => ClearedDailyDates.Contains(dateKey);
 }
 
 public static class PlayerProfileStore
@@ -42,6 +44,15 @@ public static class PlayerProfileStore
             foreach (var token in racesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 profile.ClearedRaces.Add(token);
+            }
+        }
+
+        var dailyDatesCsv = config.GetValue(Section, "cleared_daily_dates", string.Empty).AsString();
+        if (!string.IsNullOrWhiteSpace(dailyDatesCsv))
+        {
+            foreach (var token in dailyDatesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                profile.ClearedDailyDates.Add(token);
             }
         }
 
@@ -86,6 +97,7 @@ public static class PlayerProfileStore
             if (!string.IsNullOrWhiteSpace(dailyDateKey))
             {
                 profile.LastDailyDateCleared = dailyDateKey;
+                profile.ClearedDailyDates.Add(dailyDateKey);
             }
 
             if (elapsedSeconds > 0.0 &&
@@ -95,6 +107,11 @@ public static class PlayerProfileStore
             }
         }
 
+        var recentDailyDates = profile.ClearedDailyDates
+            .OrderByDescending(d => d, StringComparer.Ordinal)
+            .Take(14)
+            .OrderBy(d => d, StringComparer.Ordinal);
+
         var config = new ConfigFile();
         config.SetValue(Section, "total_wins", profile.TotalWins);
         config.SetValue(Section, "total_losses", profile.TotalLosses);
@@ -102,6 +119,7 @@ public static class PlayerProfileStore
         config.SetValue(Section, "daily_clears", profile.DailyChallengeClears);
         config.SetValue(Section, "best_daily_seconds", profile.BestDailySeconds);
         config.SetValue(Section, "last_daily_date_cleared", profile.LastDailyDateCleared);
+        config.SetValue(Section, "cleared_daily_dates", string.Join(",", recentDailyDates));
         config.SetValue(Section, "cleared_races", string.Join(",", profile.ClearedRaces.OrderBy(r => r, StringComparer.Ordinal)));
         _ = config.Save(DefaultProfilePath);
     }

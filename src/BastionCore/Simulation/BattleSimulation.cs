@@ -490,11 +490,16 @@ public sealed partial class BattleSimulation
     private readonly UnitArmorAuraBoard _armorAuras = new();
     private readonly List<AttackFxEvent> _attackFx = new();
     private readonly List<StepDamageEvent> _stepDamageEvents = new();
+    private readonly List<CombatPopupEvent> _combatPopups = new();
     private readonly List<TacticalStrikeState> _tacticalStrikes = new();
+    private long _nextCombatPopupId;
     private long _nextTacticalStrikeId;
     public AiDifficulty Difficulty { get; }
     public MatchMutators ActiveMutators => _mutators;
     public IReadOnlyList<TacticalStrikeState> TacticalStrikes => _tacticalStrikes;
+    public IReadOnlyList<CombatPopupEvent> RecentCombatPopups => _combatPopups;
+    public const int CombatPopupLifetimeTicks = 30;
+    private const int MaxCombatPopups = 32;
     private readonly double[] _totalUnitDamageDealt = new double[2];
     private readonly double[] _totalCastleDamageDealt = new double[2];
     private readonly double[,] _tierUnitDamageDealt = new double[2, 4];
@@ -1205,6 +1210,125 @@ public sealed partial class BattleSimulation
         return true;
     }
 
+    public bool HasAnyPlayerSpawner() =>
+        _slice.IsProduction &&
+        Player.Slots.Any(b => b is { IsDestroyed: false, IsUnderConstruction: false, SpawnIntervalTicks: > 0 } &&
+                              b.Definition.SpawnUnitId is not null);
+
+    public bool HasAnyPlayerAutoSpawnEnabled() =>
+        _slice.IsProduction &&
+        Player.Slots.Any(b => b is { IsDestroyed: false, IsUnderConstruction: false, SpawnIntervalTicks: > 0, IsAutoSpawnEnabled: true } &&
+                              b.Definition.SpawnUnitId is not null);
+
+    /// <summary>Toggles automatic spawning for all completed player spawner buildings.</summary>
+    public bool TrySetAllPlayerAutoSpawn(bool enabled, out string message)
+    {
+        if (!_slice.IsProduction)
+        {
+            message = "当前规则不支持全局切换自动出兵。";
+            return false;
+        }
+
+        var total = 0;
+        var changed = 0;
+        foreach (var building in Player.Slots)
+        {
+            if (building is null || building.IsDestroyed || building.IsUnderConstruction ||
+                building.SpawnIntervalTicks <= 0 || building.Definition.SpawnUnitId is null)
+            {
+                continue;
+            }
+
+            total++;
+            if (building.IsAutoSpawnEnabled != enabled)
+            {
+                building.IsAutoSpawnEnabled = enabled;
+                changed++;
+            }
+        }
+
+        if (total == 0)
+        {
+            message = "尚无已完工的产兵建筑。";
+            return false;
+        }
+
+        message = enabled
+            ? $"已恢复全部 {total} 座兵营自动出兵（变动 {changed} 座）。"
+            : $"已暂停全部 {total} 座兵营自动出兵（变动 {changed} 座，按 G 恢复）。";
+        return true;
+    }
+
+    /// <summary>
+    /// Upgrades the selected building using its direct upgrade target, or the
+    /// first affordable branch when the building has multiple upgrade branches.
+    /// </summary>
+    public bool TryQuickUpgradePlayerBuilding(int slotIndex, out string message)
+    {
+        if (slotIndex < 0 || slotIndex >= Player.Slots.Count ||
+            Player.Slots[slotIndex] is not { IsDestroyed: false } building)
+        {
+            message = "请先选中一座己方建筑。";
+            return false;
+        }
+
+        if (building.IsUnderConstruction)
+        {
+            message = "当前建筑正在施工中。";
+            return false;
+        }
+
+        var candidates = new List<BuildingDefinition>();
+        foreach (var bid in _playerSlice.Buildings)
+        {
+            var def = _data.GetBuilding(bid);
+            if (string.Equals(def.PreviousBuildingId, building.Definition.Id, StringComparison.Ordinal))
+            {
+                candidates.Add(def);
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            message = "当前建筑已达最高级或无可升级项。";
+            return false;
+        }
+
+        if (candidates.Count == 1)
+        {
+            return TryPlayerUpgrade(candidates[0].Id, slotIndex, out message);
+        }
+
+        string firstReason = string.Empty;
+        foreach (var candidate in candidates)
+        {
+            if (TryPlayerUpgrade(candidate.Id, slotIndex, out message))
+            {
+                return true;
+            }
+
+            if (string.IsNullOrEmpty(firstReason))
+            {
+                firstReason = message;
+            }
+        }
+
+        var branchNames = string.Join(" / ", candidates.Select(c => c.Name));
+        message = $"暂无法升级（可选分支：{branchNames}）· {firstReason}";
+        return false;
+    }
+
+    private void RecordCombatPopup(FactionId owner, CombatPopupKind kind, double x, double y, int value)
+    {
+        if (_combatPopups.Count >= MaxCombatPopups)
+        {
+            _combatPopups.RemoveAt(0);
+        }
+
+        _nextCombatPopupId++;
+        _combatPopups.Add(new CombatPopupEvent(_nextCombatPopupId, Tick, owner, kind, x, y, value));
+    }
+
     /// <summary>
     /// Moves one of the player's buildings to a new free-form position. The
     /// footprint and future spawn lane change immediately; units already in a
@@ -1259,6 +1383,7 @@ public sealed partial class BattleSimulation
         _stepDamageEvents.Clear();
         _attackFx.RemoveAll(attack => Tick - attack.Tick > AttackFxCatalog.MaxEventAgeTicks);
         _abilityFx.RemoveAll(fx => Tick - fx.Tick > AbilityFxCatalog.MaxEventAgeTicks);
+        _combatPopups.RemoveAll(p => Tick - p.Tick > CombatPopupLifetimeTicks);
         RegenerateCastles();
 
         if (Tick % _incomeIntervalTicks == 0)
@@ -2388,6 +2513,7 @@ public sealed partial class BattleSimulation
 
         if (ChaosAttackMisses(attacker, target))
         {
+            RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0);
             return;
         }
 
@@ -2397,6 +2523,7 @@ public sealed partial class BattleSimulation
             if (evasion.AppliesTo(target.EffectiveTargetType) &&
                 AbilityRules.Evades(evasion.EvasionChance * 100.0, ref _rng))
             {
+                RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0);
                 return;
             }
         }
@@ -2411,6 +2538,7 @@ public sealed partial class BattleSimulation
             AbilityRules.IsRangedPierce(attack) &&
             AbilityRules.Reflects(defense.RangedPierceReflectChancePercent, ref _rng))
         {
+            RecordCombatPopup(target.Owner, CombatPopupKind.Reflect, target.X, target.Y, (int)Math.Round(rawDamage));
             DamageUnit(attacker, rawDamage, target);
             return;
         }
@@ -2419,6 +2547,7 @@ public sealed partial class BattleSimulation
         var bashDurationSeconds = 0.0;
         string? bashAbilityId = null;
         string? bashCode = null;
+        var isCrit = false;
 
         // Proc passives roll once per eligible target, in the candidate's
         // canonical ability order. Only supported on-attack primitives are
@@ -2434,6 +2563,7 @@ public sealed partial class BattleSimulation
             if (passive.Code == "AOcr")
             {
                 rawDamage *= passive.Multiplier;
+                isCrit = true;
             }
             else if (passive.Code == "AHbh")
             {
@@ -2457,7 +2587,13 @@ public sealed partial class BattleSimulation
         var armorFactor = ArmorFactorFor(target);
         var hpBeforeHit = target.Hp;
         DamageUnit(target, ApplyWeaponFlatDamageRule(target, rawDamage * defenseFactor * multiplier * armorFactor), attacker);
-        ApplyElfLifesteal(attacker, target, hpBeforeHit - target.Hp);
+        var dealt = hpBeforeHit - target.Hp;
+        if (isCrit && dealt >= 1.0)
+        {
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.Crit, target.X, target.Y, (int)Math.Round(dealt));
+        }
+
+        ApplyElfLifesteal(attacker, target, dealt);
         ApplyProductionCleave(attacker, target, attack, rawDamage);
 
         if ((bashBonus > 0 || bashDurationSeconds > 0) && bashAbilityId is not null && target.IsAlive)
@@ -2834,6 +2970,10 @@ public sealed partial class BattleSimulation
         {
             attackerFaction.BountyGoldEarned += target.Definition.BountyGold;
             attackerFaction.Gold += target.Definition.BountyGold;
+            if (attackerOwner == FactionId.Player && target.Definition.BountyGold > 0)
+            {
+                RecordCombatPopup(FactionId.Player, CombatPopupKind.Bounty, target.X, target.Y, target.Definition.BountyGold);
+            }
         }
 
         victimFaction.UnitsLost++;

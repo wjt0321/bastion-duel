@@ -213,10 +213,9 @@ public partial class MenuPanel : Control
         challengeBar.AddThemeConstantOverride("separation", 12);
         content.AddChild(challengeBar);
 
-        var daily = DailyChallengeSpec.ForToday();
         DailyChallengeButton = UiKit.CreateButton(
             "DailyChallengeButton",
-            ZhHans.Simplify($"每日挑战 · {daily.PlayerRace} vs {daily.EnemyRace} · {daily.Mutators.FormatShortTags()}"),
+            string.Empty,
             15,
             accent: false);
         DailyChallengeButton.CustomMinimumSize = new Vector2(0, 36);
@@ -224,6 +223,7 @@ public partial class MenuPanel : Control
         DailyChallengeButton.Pressed += () => EmitSignal(SignalName.DailyChallengeRequested);
         _hoverButtons.Add(DailyChallengeButton);
         challengeBar.AddChild(DailyChallengeButton);
+        RefreshDailyChallengeButton();
 
         MutatorButton = UiKit.CreateButton("MutatorButton", "对局词条：标准", 15, accent: false);
         MutatorButton.CustomMinimumSize = new Vector2(220, 36);
@@ -416,6 +416,20 @@ public partial class MenuPanel : Control
         CloseRaceDropdown();
         RefreshMutatorUi();
         _mutatorOverlay.Visible = true;
+    }
+
+    public void RefreshDailyChallengeButton()
+    {
+        if (DailyChallengeButton is null)
+        {
+            return;
+        }
+
+        var daily = DailyChallengeSpec.ForToday();
+        var cleared = PlayerProfileStore.Load().HasClearedDailyDate(daily.DateKey);
+        var mark = cleared ? " ✓" : string.Empty;
+        DailyChallengeButton.Text = ZhHans.Simplify(
+            $"每日挑战{mark} · {daily.PlayerRace} vs {daily.EnemyRace} · {daily.Mutators.FormatShortTags()}");
     }
 
     private void RefreshMutatorUi()

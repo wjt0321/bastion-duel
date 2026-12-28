@@ -520,6 +520,7 @@ public partial class BattleView : Control
         }
 
         DrawBuildingBadges(font);
+        DrawBuildingCompletionBursts(sim);
         DrawBuildZoneCaptions(sim, font);
 
         foreach (var item in sim.Player.PlacedItems)
@@ -550,6 +551,72 @@ public partial class BattleView : Control
         DrawProjectiles(sim);
         DrawTacticalStrikes(sim, font);
         DrawNuclearEffects(sim, font);
+        DrawCombatPopups(sim, font);
+    }
+
+    private void DrawBuildingCompletionBursts(BattleSimulation sim)
+    {
+        foreach (var burst in _buildingCompletionBursts)
+        {
+            var elapsed = sim.Tick - burst.StartTick;
+            if (elapsed < 0 || elapsed >= BuildingCompletionLifetimeTicks)
+            {
+                continue;
+            }
+
+            var p = elapsed / (float)BuildingCompletionLifetimeTicks;
+            var alpha = 1f - p * p;
+            var center = UiLayout.WorldPoint(burst.X, burst.Y);
+            var rx = 28f + 56f * p;
+            var ry = rx * 0.42f;
+            var gold = Color.FromHtml("#ffe066");
+            DrawEllipseDisc(center, rx, ry, Fade(gold, 0.16f * alpha));
+            DrawEllipseArc(center, rx, ry, Fade(gold, 0.92f * alpha), 2.8f, 36);
+            for (var i = 0; i < 8; i++)
+            {
+                var angle = i * MathF.Tau / 8f + p * 0.8f;
+                var px = center.X + MathF.Cos(angle) * (24f + 36f * p);
+                var py = center.Y + MathF.Sin(angle) * (10f + 16f * p) - 22f * p;
+                var sz = i % 2 == 0 ? 4f : 3f;
+                DrawRect(new Rect2(MathF.Round(px - sz * 0.5f), MathF.Round(py - sz * 0.5f), sz, sz), Fade(Colors.White, alpha));
+            }
+        }
+    }
+
+    private void DrawCombatPopups(BattleSimulation sim, Font font)
+    {
+        var popups = sim.RecentCombatPopups;
+        if (popups.Count == 0)
+        {
+            return;
+        }
+
+        var start = Math.Max(0, popups.Count - 24);
+        for (var i = start; i < popups.Count; i++)
+        {
+            var popup = popups[i];
+            var age = sim.Tick - popup.Tick;
+            if (age < 0 || age > BattleSimulation.CombatPopupLifetimeTicks)
+            {
+                continue;
+            }
+
+            var p = age / (float)BattleSimulation.CombatPopupLifetimeTicks;
+            var alpha = p < 0.45f ? 1f : Math.Clamp(1f - (p - 0.45f) / 0.55f, 0f, 1f);
+            var pos = UiLayout.WorldPoint(popup.X, popup.Y);
+            var jitterX = ((int)(popup.EventId % 5) - 2) * 5f;
+            var drawY = pos.Y - 30f - 34f * p;
+            var (text, color, fontSize) = popup.Kind switch
+            {
+                CombatPopupKind.Crit => ($"暴击 {popup.Value}!", Color.FromHtml("#ffe055"), 15),
+                CombatPopupKind.Evade => ("闪避", Color.FromHtml("#8ce8ff"), 13),
+                CombatPopupKind.Reflect => ("反弹", Color.FromHtml("#d5b4ff"), 13),
+                _ => ($"+{popup.Value}金", Color.FromHtml("#ffd466"), 13),
+            };
+            var textRectX = pos.X + jitterX - 50f;
+            DrawString(font, new Vector2(textRectX + 1f, drawY + 1f), text, HorizontalAlignment.Center, 100f, fontSize, Fade(Colors.Black, 0.72f * alpha));
+            DrawString(font, new Vector2(textRectX, drawY), text, HorizontalAlignment.Center, 100f, fontSize, Fade(color, alpha));
+        }
     }
 
     private void DrawAmbientAtmosphere(BattleSimulation sim)
@@ -2243,6 +2310,7 @@ public partial class BattleView : Control
         long StartTick);
 
     private const int DeathBurstLifetimeTicks = 16;
+    private const int BuildingCompletionLifetimeTicks = 18;
     private const int GroundScorchLifetimeTicks = 210;
     private const int MaxGroundScorches = 24;
 
@@ -2252,6 +2320,11 @@ public partial class BattleView : Control
         float RadiusPx,
         long StartTick,
         bool IsSevere);
+
+    private sealed record BuildingCompletionBurst(
+        double X,
+        double Y,
+        long StartTick);
 
     private BattleSimulation? _animStateSim;
     private long _animClockTick = -1;
@@ -2276,6 +2349,8 @@ public partial class BattleView : Control
     private readonly List<UnitGhostSnap> _deathGhosts = new();
     private readonly List<DeathBurstSnap> _deathBursts = new();
     private readonly List<GroundScorchSnap> _groundScorches = new();
+    private readonly List<BuildingCompletionBurst> _buildingCompletionBursts = new();
+    private readonly Dictionary<BuildingState, bool> _buildingWasConstructing = new();
     private readonly HashSet<long> _scorchTacticalIds = new();
     private readonly HashSet<long> _scorchNuclearIds = new();
     private readonly double[] _castlePrevHp = { -1.0, -1.0 };
@@ -2308,6 +2383,8 @@ public partial class BattleView : Control
         _deathGhosts.Clear();
         _deathBursts.Clear();
         _groundScorches.Clear();
+        _buildingCompletionBursts.Clear();
+        _buildingWasConstructing.Clear();
         _scorchTacticalIds.Clear();
         _scorchNuclearIds.Clear();
         _castlePrevHp[0] = -1.0;
@@ -2352,6 +2429,39 @@ public partial class BattleView : Control
         }
 
         _groundScorches.RemoveAll(s => sim.Tick - s.StartTick >= GroundScorchLifetimeTicks || sim.Tick - s.StartTick < 0);
+        UpdateBuildingCompletionBursts(sim);
+    }
+
+    private void UpdateBuildingCompletionBursts(BattleSimulation sim)
+    {
+        var seen = new HashSet<BuildingState>();
+        foreach (var building in sim.Player.Slots)
+        {
+            if (building is null || building.IsDestroyed)
+            {
+                continue;
+            }
+
+            seen.Add(building);
+            var isConstructing = building.IsUnderConstruction;
+            if (_buildingWasConstructing.TryGetValue(building, out var wasConstructing) &&
+                wasConstructing && !isConstructing)
+            {
+                _buildingCompletionBursts.Add(new BuildingCompletionBurst(building.CenterX, building.CenterY, sim.Tick));
+            }
+
+            _buildingWasConstructing[building] = isConstructing;
+        }
+
+        if (_buildingWasConstructing.Count > seen.Count)
+        {
+            foreach (var key in _buildingWasConstructing.Keys.Where(k => !seen.Contains(k)).ToArray())
+            {
+                _buildingWasConstructing.Remove(key);
+            }
+        }
+
+        _buildingCompletionBursts.RemoveAll(b => sim.Tick - b.StartTick >= BuildingCompletionLifetimeTicks || sim.Tick - b.StartTick < 0);
     }
 
     private void AddGroundScorch(double x, double y, float radiusPx, long tick, bool isSevere)
@@ -3373,11 +3483,82 @@ public partial class BattleView : Control
             var waveHint = sim.IsGateWaveActive(FactionId.Player)
                 ? " · 守门波集结中"
                 : string.Empty;
-            infoText = $"{hotkeyHint} · Tab 倍速({GameSpeedMultiplier:0.#}x) · Del 拆建筑 · 空格暂停{waveHint}";
+            infoText = $"{hotkeyHint} · Tab 倍速({GameSpeedMultiplier:0.#}x) · G 出兵 · U 升级 · Del 拆{waveHint}";
             infoColor = sim.IsGateWaveActive(FactionId.Player) ? InvulnerableText : DimText;
         }
 
         DrawString(font, new Vector2(centerX, 86f), infoText, HorizontalAlignment.Center, centerWidth, 13, infoColor);
+        DrawFrontlineMomentumBar(sim);
+    }
+
+    private void DrawFrontlineMomentumBar(BattleSimulation sim)
+    {
+        const float barX = 24f;
+        const float barW = UiLayout.Width - 48f;
+        const float barY = UiLayout.TopHudHeight;
+        const float barH = 5f;
+        var span = Math.Max(1.0, BattleGeometry.EnemyCastleFrontX - BattleGeometry.PlayerCastleFrontX);
+
+        double playerFront = BattleGeometry.PlayerSpawnX;
+        double enemyFront = BattleGeometry.EnemySpawnX;
+        var hasPlayer = false;
+        var hasEnemy = false;
+        foreach (var unit in sim.Units)
+        {
+            if (!unit.IsAlive || unit.IsStealthed)
+            {
+                continue;
+            }
+
+            if (unit.Owner == FactionId.Player)
+            {
+                if (!hasPlayer || unit.X > playerFront) playerFront = unit.X;
+                hasPlayer = true;
+            }
+            else
+            {
+                if (!hasEnemy || unit.X < enemyFront) enemyFront = unit.X;
+                hasEnemy = true;
+            }
+        }
+
+        var frontWorld = hasPlayer && hasEnemy
+            ? (playerFront + enemyFront) * 0.5
+            : hasPlayer
+                ? playerFront
+                : hasEnemy
+                    ? enemyFront
+                    : (BattleGeometry.PlayerCastleFrontX + BattleGeometry.EnemyCastleFrontX) * 0.5;
+        var frontRatio = (float)Math.Clamp((frontWorld - BattleGeometry.PlayerCastleFrontX) / span, 0.02, 0.98);
+        var splitX = barX + barW * frontRatio;
+
+        DrawRect(new Rect2(barX, barY, barW, barH), new Color(0.05f, 0.09f, 0.13f, 0.86f));
+        DrawRect(new Rect2(barX, barY, splitX - barX, barH), Fade(PlayerBlue, 0.34f));
+        DrawRect(new Rect2(splitX, barY, barX + barW - splitX, barH), Fade(EnemyRed, 0.34f));
+        DrawRect(new Rect2(barX + barW * 0.5f - 1f, barY, 2f, barH), Fade(Colors.White, 0.45f));
+
+        foreach (var unit in sim.Units)
+        {
+            if (!unit.IsAlive || unit.IsStealthed)
+            {
+                continue;
+            }
+
+            var uRatio = (float)Math.Clamp((unit.X - BattleGeometry.PlayerCastleFrontX) / span, 0.0, 1.0);
+            var ux = barX + barW * uRatio;
+            var uy = unit.Definition.IsFlying ? barY : barY + 1f;
+            var uColor = unit.Owner == FactionId.Player
+                ? (unit.Definition.IsFlying ? Color.FromHtml("#9ce6ff") : Color.FromHtml("#55b8ff"))
+                : (unit.Definition.IsFlying ? Color.FromHtml("#ffb3a6") : Color.FromHtml("#ff6b6b"));
+            DrawRect(new Rect2(MathF.Round(ux - 1f), uy, 3f, 4f), uColor);
+        }
+
+        foreach (var strike in sim.TacticalStrikes)
+        {
+            var sRatio = (float)Math.Clamp((strike.TargetX - BattleGeometry.PlayerCastleFrontX) / span, 0.0, 1.0);
+            var sx = barX + barW * sRatio;
+            DrawRect(new Rect2(sx - 1.5f, barY - 1f, 3f, barH + 2f), Color.FromHtml("#ffd95c"));
+        }
     }
 
     private void DrawFactionHud(BattleSimulation sim, FactionId owner, Font font)
