@@ -889,26 +889,23 @@ public partial class MenuPanel : Control
         {
             return new HoverHudContent(
                 "开始对局",
-                ZhHans.Simplify($"正式生产 · {RaceName(PlayerRace)} vs {RaceName(EnemyRace)} · 1 人 vs AI"),
+                ZhHans.Simplify($"我方 {RaceName(PlayerRace)} vs 敌方 {RaceName(EnemyRace)} · 1 人 vs AI"),
                 "战",
                 UiPalette.Accent,
                 new[]
                 {
-                    new HudRow("我方种族", $"{RaceName(PlayerRace)} · {RaceSummary(PlayerRace)}"),
-                    new HudRow("敌方种族", $"{RaceName(EnemyRace)} · {RaceSummary(EnemyRace)}"),
-                    new HudRow("开局经济", $"{OpeningGold} 金 / {OpeningLumber} 木；基础收入每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金"),
-                    new HudRow("地图规则", "单路中央战线 · 主堡开局 10 秒保护 · 15 个建筑位"),
-                    new HudRow("当前开关", $"科技限制 {(TechModeEnabled ? "开（高级兵需研究）" : "关（全兵种免研究）")} · 核战模式 {(NuclearModeEnabled ? "开" : "关")} · AI {DifficultyLabel(SelectedAiDifficulty)}"),
+                    new HudRow("开局资源", $"{OpeningGold} 金 · {OpeningLumber} 木 · 每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金"),
+                    new HudRow("当前配置", $"科技限制 {(TechModeEnabled ? "开启" : "关闭")} · 核战 {(NuclearModeEnabled ? "开启" : "关闭")} · AI {DifficultyLabel(SelectedAiDifficulty)}"),
+                    new HudRow("对局规则", "单路中央战线 · 主堡保护 10 秒 · 15 建筑位"),
                 },
                 new[]
                 {
-                    new HudSection("目标", "摧毁敌方主堡即获胜；我方主堡被摧毁则战败。"),
-                    new HudSection("操作", $"点击或按 {PlayerHotkeyHint()} 选择建筑，再在己方发光建造区左键落点；悬停底部格子可查看造价、收入、兵种属性、技能与不可下单原因。"),
-                    new HudSection("种族", "共十族可选：人族17项（含财宝箱）、夜精靈13项、機械17项（含4功能建筑与2专属商品）、獸人13项、北方19项（15产兵+4功能建筑）、精靈16项、納迦16项、混亂16项（恶魔变体/寄生/火山）、不死16项（骷髅海/吸血转化/死亡坑）、墮落16项（燃灰/地刺/触手）。均开放科技限制、核战模式与通用道具商店。"),
+                    new HudSection("快捷操作", $"按 {PlayerHotkeyHint()} 或拖拽底部卡片落点；悬停场上单位/建筑可看实时详情。"),
                 },
-                "点击开始；对局内悬停底部格子可随时查看详细数据。",
-                470f,
-                PlaceRight: true);
+                "点击立即开战！",
+                450f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_start", 40));
         }
 
         if (control == AiDifficultyButton)
@@ -920,14 +917,15 @@ public partial class MenuPanel : Control
                 UiPalette.Accent,
                 new[]
                 {
-                    new HudRow("休闲", "决策间隔放宽，不使用主动商店道具与战术打击"),
-                    new HudRow("标准", "默认平衡节奏、常规商店购买，并会在前线聚群时释放战术打击"),
-                    new HudRow("困难", "决策更快，优先针对空军升级并更积极释放战术打击"),
+                    new HudRow("休闲", "节奏宽松，不使用主动商店道具与战术打击"),
+                    new HudRow("标准", "平衡节奏、常规购装，前线聚群时释放战术打击"),
+                    new HudRow("困难", "决策更快，优先针对空军升级并积极释放战术打击"),
                 },
                 Array.Empty<HudSection>(),
                 "点击循环切换：标准 → 困难 → 休闲。",
                 430f,
-                PlaceLeft: true);
+                PlaceLeft: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("icon_swords", 40));
         }
 
         if (control == ExpeditionButton)
@@ -939,14 +937,15 @@ public partial class MenuPanel : Control
                 UiPalette.Accent,
                 new[]
                 {
-                    new HudRow("关卡梯度", "休闲 → 标准 → 精英(1.15×) → 困难 → 终极决战(1.25×)"),
-                    new HudRow("肉鸽祝福", "每突破 1 关可从 3 项随机祝福中任选 1 项叠加强化"),
-                    new HudRow("规则模式", "默认开启科技限制；通关自动计入本地生涯战绩"),
+                    new HudRow("关卡梯度", "休闲 → 标准 → 精英(×1.15) → 困难 → 终极决战(×1.25)"),
+                    new HudRow("肉鸽祝福", "每破 1 关从 3 项祝福中任选 1 项叠加强化"),
+                    new HudRow("规则模式", "默认开启科技限制 · 通关计入生涯战绩"),
                 },
                 Array.Empty<HudSection>(),
                 "点击立即启程！",
                 450f,
-                PlaceRight: true);
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("icon_crown", 40));
         }
 
         if (control == DailyChallengeButton)
@@ -959,14 +958,15 @@ public partial class MenuPanel : Control
                 UiPalette.Blue,
                 new[]
                 {
-                    new HudRow("固定规则", "困难 AI · 科技限制开启 · 当日固定随机种子"),
+                    new HudRow("固定规则", "困难 AI · 科技限制开启 · 当日固定种子"),
                     new HudRow("今日词条", daily.Mutators.FormatShortTags()),
-                    new HudRow("本地纪录", "胜利后自动记录胜场与每日最快通关用时"),
+                    new HudRow("本地纪录", "胜利自动打卡并记录最快通关用时"),
                 },
                 Array.Empty<HudSection>(),
                 "点击直接开战今日挑战。",
                 440f,
-                PlaceRight: true);
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("icon_swords", 40));
         }
 
         if (control == MutatorButton)
@@ -980,13 +980,14 @@ public partial class MenuPanel : Control
                 {
                     new HudRow("双倍财政", "开局金币 ×2、木材 +200，定时收入 ×1.5"),
                     new HudRow("大军压境", "双方人口上限提升至 24"),
-                    new HudRow("极速终盘", "终盘加速提前至 180 秒且增幅步长 ×1.25"),
+                    new HudRow("极速终盘", "终盘加速提前至 180 秒且增幅 ×1.25"),
                     new HudRow("战术齐射", "双方初始 3 发战术打击且 45 秒解锁"),
                 },
                 Array.Empty<HudSection>(),
-                "点击打开词条勾选面板；所有词条均对双方完全对称。",
+                "点击勾选词条；所有词条对双方完全对称。",
                 450f,
-                PlaceLeft: true);
+                PlaceLeft: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("icon_gem", 40));
         }
 
         if (control == RandomRaceButton)
@@ -1000,7 +1001,8 @@ public partial class MenuPanel : Control
                 Array.Empty<HudSection>(),
                 "点击立即随机更换我方与敌方种族。",
                 360f,
-                PlaceRight: true);
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("icon_menu", 40));
         }
 
         if (control == PlayerRaceButton)
@@ -1024,17 +1026,17 @@ public partial class MenuPanel : Control
                 {
                     new HudRow("当前状态", TechModeEnabled
                         ? "开启 · 开局科技 0 级，高级兵需研究解锁"
-                        : "关闭 · 开局科技 1–3 级，全兵种免研究直接建"),
-                    new HudRow("适用", "下一局生效；可在开局前反复切换"),
+                        : "关闭 · 开局科技 3 级，全兵种免研究直接建"),
+                    new HudRow("研究热键", "对局中按 T 依次推进 科技 1–3 级"),
                 },
                 new[]
                 {
-                    new HudSection("关闭（可切回）", "全兵种免研究：开局即拥有科技 1–3 级，本族所有建筑/升级都能直接建造，没有科技门槛。"),
-                    new HudSection("开启（默认）", "高级兵需研究：双方从 0 级开始；对局中按 T 或点底栏“科技研究”，依次研究 科技帐篷 → 科技小屋 → 科技馆 → 科技馆，获得科技 1–3 级后才能建造/升级有科技要求的建筑。研究链耗时与造价已拉长，给攀高级兵和买道具留出窗口。"),
+                    new HudSection("模式差异", "• 开启（默认）：按 T 逐步解锁高阶兵与终极建筑\n• 关闭：开局即享全兵种免研究直接建造"),
                 },
-                "点击切换开关；详细说明随状态更新。",
-                460f,
-                PlaceRight: true);
+                "点击切换开关，下一局生效。",
+                440f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_tech", 40));
         }
 
         if (control == NuclearModeButton)
@@ -1046,17 +1048,17 @@ public partial class MenuPanel : Control
                 UiPalette.Red,
                 new[]
                 {
-                    new HudRow("当前状态", NuclearModeEnabled ? "开启 · 本局可用核弹发射器" : "关闭 · 本局禁用核弹发射器"),
-                    new HudRow("适用", "下一局生效；AI 不购买、不建造核弹发射器"),
+                    new HudRow("当前状态", NuclearModeEnabled ? "开启 · 商店上架核弹发射器" : "关闭 · 禁用核弹发射器"),
+                    new HudRow("规格", "1200金 · 施工 20秒 · 每 5秒发射不可拦截导弹"),
                 },
                 new[]
                 {
-                    new HudSection("关闭（默认）", "道具商店不上架核弹发射器，商店该卡灰显。"),
-                    new HudSection("开启", "商店上架核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒，完工每5秒发射，5秒后导弹出现并飞行10秒落地，不可拦截；落点按400/800/1200三环各结算600英雄/火焰伤害（仅伤敌方）。"),
+                    new HudSection("说明", "落点按三环造成大范围火焰爆发伤害（仅伤敌方）；AI 不购买核弹发射器。"),
                 },
-                "点击切换开关；开启后本局商店上架核弹发射器。",
-                460f,
-                PlaceRight: true);
+                "点击切换开关，下一局生效。",
+                440f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_nuclear", 40));
         }
 
         if (control == EncyclopediaButton)
@@ -1072,31 +1074,29 @@ public partial class MenuPanel : Control
                     new HudRow("用途", "随时查阅兵种克制与升级链，辅助排兵布阵"),
                 },
                 Array.Empty<HudSection>(),
-                "点击打开互动图鉴；Esc 或返回按钮回到主菜单。",
-                440f,
-                PlaceRight: true);
+                "点击打开互动图鉴；Esc 返回主菜单。",
+                430f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_encyclopedia", 40));
         }
 
         if (control == HelpButton)
         {
             return new HoverHudContent(
                 "玩法说明",
-                "精简速查 · 规则与操作",
+                "分标签速查 · 规则与快捷键",
                 "说",
                 UiPalette.BlueRim,
                 new[]
                 {
-                    new HudRow("内容", "分标签速查（快速上手 / 模式与系统 / 快捷键一览）"),
-                    new HudRow("风格", "宽敞分卡排布，清晰易读"),
+                    new HudRow("标签页", "快速上手 · 模式与系统 · 快捷键一览"),
+                    new HudRow("更多资料", "完整兵种数据与克制表见主菜单「十族图鉴」"),
                 },
-                new[]
-                {
-                    new HudSection("建造与升级", "升级可直接下单，取消旧读条并保留场上部队。新建与升级完工后，等待完整训练周期再出兵。"),
-                    new HudSection("更多资料", "完整十族建筑、兵种属性与 7×8 克制矩阵请查看主菜单「十族图鉴」。"),
-                },
-                "点击打开精简玩法说明；Esc 或返回按钮回到主菜单。",
-                460f,
-                PlaceRight: true);
+                Array.Empty<HudSection>(),
+                "点击打开玩法说明；Esc 返回主菜单。",
+                430f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_help", 40));
         }
 
         if (control == SettingsButton)
@@ -1108,16 +1108,14 @@ public partial class MenuPanel : Control
                 Color.FromHtml("#93adc0"),
                 new[]
                 {
-                    new HudRow("画面选项", "窗口或全屏；1280×720 / 1600×900 / 1920×1080"),
-                    new HudRow("音频选项", "主音量、音效与背景音乐开关"),
+                    new HudRow("画面", "窗口或全屏 · 1280×720 / 1600×900 / 1920×1080"),
+                    new HudRow("音频", "主音量、像素音效与背景音乐开关"),
                 },
-                new[]
-                {
-                    new HudSection("说明", "设置只影响窗口显示与音量；不会改变对局规则或存档。"),
-                },
+                Array.Empty<HudSection>(),
                 "点击进入画面与音频设置面板。",
-                440f,
-                PlaceRight: true);
+                420f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_settings", 40));
         }
 
         if (control == QuitButton)
@@ -1129,15 +1127,13 @@ public partial class MenuPanel : Control
                 Color.FromHtml("#ff9d91"),
                 new[]
                 {
-                    new HudRow("动作", "立即退出游戏"),
+                    new HudRow("动作", "立即关闭客户端"),
                 },
-                new[]
-                {
-                    new HudSection("提示", "当前不会保存进行中的对局；如果只是想回主菜单，请在对局内打开暂停面板选择“返回主菜单”。"),
-                },
+                Array.Empty<HudSection>(),
                 "点击退出游戏。",
-                460f,
-                PlaceRight: true);
+                360f,
+                PlaceRight: true,
+                Icon: PixelArtLibrary.GetUiIconThumb("menu_quit", 40));
         }
 
         throw new InvalidOperationException("Unknown menu hover control.");
@@ -1145,7 +1141,6 @@ public partial class MenuPanel : Control
 
     private HoverHudContent RaceHover(string title, string current, string side, Color accent, string emblem)
     {
-        var races = string.Join(" / ", PlayableRaceIds.Select(RaceName));
         return new HoverHudContent(
             title,
             ZhHans.Simplify($"{side}当前：{RaceName(current)} · 点击展开下拉菜单"),
@@ -1154,17 +1149,16 @@ public partial class MenuPanel : Control
             new[]
             {
                 new HudRow("当前选择", $"{RaceName(current)} · {RaceSummary(current)}"),
-                new HudRow("可选种族", races),
                 new HudRow("本局组合", ZhHans.Simplify($"我方 {RaceName(PlayerRace)} vs 敌方 {RaceName(EnemyRace)}")),
             },
             new[]
             {
                 new HudSection(RaceName(current), RaceMechanismBrief(current)),
-                new HudSection("通用系统", "十族均开放科技限制、核战模式与通用道具商店；人族含财宝箱，機械另有 2 项专属商品。展开下拉后悬停单个选项可预览对应种族详情。"),
             },
-            "点击展开下拉菜单后点选种族；开局前可反复切换，默认 人族 vs 人族。",
-            400f,
-            PlaceRight: true);
+            "点击展开十族下拉列表；悬停选项可实时预览。",
+            410f,
+            PlaceRight: true,
+            Icon: PixelArtLibrary.GetUiIconThumb(RaceIconKey(current), 40));
     }
 
     private HoverHudContent RaceOptionHover(bool playerSide, string race)
@@ -1180,8 +1174,7 @@ public partial class MenuPanel : Control
             new[]
             {
                 new HudRow("候选项", $"{RaceName(race)} · {RaceSummary(race)}"),
-                new HudRow("当前状态", isCurrent ? "已是本局选择" : "点击后立即切换并收起菜单"),
-                new HudRow("本局组合", ZhHans.Simplify($"我方 {RaceName(PlayerRace)} vs 敌方 {RaceName(EnemyRace)}")),
+                new HudRow("状态", isCurrent ? "当前已选" : "点击后立即切换"),
             },
             new[]
             {
@@ -1189,7 +1182,8 @@ public partial class MenuPanel : Control
             },
             "点击选项完成选择。",
             400f,
-            PlaceRight: true);
+            PlaceRight: true,
+            Icon: PixelArtLibrary.GetUiIconThumb(RaceIconKey(race), 40));
     }
 
     private static string RaceMechanismBrief(string race) => race switch

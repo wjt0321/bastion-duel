@@ -374,62 +374,60 @@ public static class ProductionHudCatalog
         var production = slice.ProductionRules;
         var rows = new List<HudRow>
         {
-            new("造价", CostText(definition)),
-            new("施工", $"{definition.BuildTimeSeconds:0.#} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
+            new("造价/施工", $"{CostText(definition)} · 施工 {definition.BuildTimeSeconds:0.#} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
         };
 
-        if (production is not null)
-        {
-            rows.Add(new HudRow(
-                "食物",
-                definition.IsLegendary
-                    ? $"占 {production.LegendaryFoodCost}（当前 {player.FoodUsed}/{player.FoodCap}）"
-                    : $"不占（当前 {player.FoodUsed}/{player.FoodCap}）"));
-        }
-
+        var ecoParts = new List<string>();
         if (production is not null &&
-            production.IncomeFactorByBuildingId.TryGetValue(definition.Id, out var incomeFactor))
+            production.IncomeFactorByBuildingId.TryGetValue(definition.Id, out var incomeFactor) &&
+            incomeFactor > 0)
         {
             var interval = slice.IncomeIntervalSeconds;
             var contribution = incomeFactor * definition.GoldCost / 100.0 * interval;
-            rows.Add(new HudRow(
-                "收入",
-                $"税前 +{contribution:0.#} 金/{interval:0}秒（完工计入）"));
+            ecoParts.Add($"税前 +{contribution:0.#} 金/{interval:0}秒");
         }
 
         if (production is not null &&
-            production.LumberRefundFactorByBuildingId.TryGetValue(definition.Id, out var refundFactor))
+            production.LumberRefundFactorByBuildingId.TryGetValue(definition.Id, out var refundFactor) &&
+            refundFactor > 0)
         {
-            rows.Add(new HudRow(
-                "返木",
-                refundFactor > 0
-                    ? $"完工返 {sim.GetLumberRefund(definition)} 木（{refundFactor * 100:0}%）"
-                    : "完工不返木"));
+            ecoParts.Add($"完工返 {sim.GetLumberRefund(definition)} 木（{refundFactor * 100:0}%）");
         }
 
+        if (ecoParts.Count > 0)
+        {
+            rows.Add(new HudRow("经济收益", string.Join(" · ", ecoParts)));
+        }
+
+        var reqParts = new List<string>();
         if (definition.RequiredTechLevel > 0)
         {
-            rows.Add(new HudRow(
-                "科技",
-                sim.IsTechModeEnabled
-                    ? $"需科技 {definition.RequiredTechLevel} 级（当前科技 {player.TechLevel}/3）"
-                    : $"需科技 {definition.RequiredTechLevel} 级（普通模式已解锁）"));
+            reqParts.Add(sim.IsTechModeEnabled
+                ? $"需科技 {definition.RequiredTechLevel} 级（当前 {player.TechLevel}/3）"
+                : $"需科技 {definition.RequiredTechLevel} 级（已免研究解锁）");
         }
 
-        if (action.IsUpgrade)
+        if (production is not null && definition.IsLegendary)
         {
-            rows.Add(new HudRow("槽位", "同槽替换，保留位置与出兵路线"));
-        }
-        else
-        {
-            var freeSlots = player.Slots.Count(slot => slot is null);
-            rows.Add(new HudRow("槽位", $"空闲 {freeSlots}/{player.Slots.Count}"));
+            reqParts.Add($"传说占 {production.LegendaryFoodCost} 食物（{player.FoodUsed}/{player.FoodCap}）");
         }
 
-        rows.Add(new HudRow("升级线", UpgradeLine(data, slice, definition)));
-        rows.Add(new HudRow(
-            "当前",
-            BuildActionStatus(action, locked, paused, recommended, pending)));
+        if (reqParts.Count > 0)
+        {
+            rows.Add(new HudRow("前置条件", string.Join(" · ", reqParts)));
+        }
+
+        var freeSlots = player.Slots.Count(slot => slot is null);
+        var slotSummary = action.IsUpgrade ? "同槽替换" : $"空位 {freeSlots}/{player.Slots.Count}";
+        rows.Add(new HudRow("升级/槽位", $"{UpgradeLine(data, slice, definition)} · {slotSummary}"));
+
+        var statusText = BuildActionStatus(action, locked, paused, recommended, pending);
+        Color? statusColor = locked || !action.Enabled
+            ? Color.FromHtml("#ff8a7a")
+            : pending
+                ? Color.FromHtml("#ffd95c")
+                : Color.FromHtml("#78e69a");
+        rows.Add(new HudRow("当前状态", statusText, statusColor));
 
         var sections = new List<HudSection>
         {
@@ -445,19 +443,12 @@ public static class ProductionHudCatalog
                 ? overrideSeconds
                 : unit.SpawnIntervalSeconds;
             sections.Add(new HudSection(
-                $"兵种：{ZhHans.Simplify(unit.Name)}",
-                $"{UnitStatsLine(unit)}\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}" +
-                $"\n完工后首兵及后续周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金" +
-                (unit.IsFlying ? " · 飞行单位" : string.Empty)));
+                $"产出兵种：{ZhHans.Simplify(unit.Name)}",
+                $"{UnitStatsLine(unit)} · 周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金{(unit.IsFlying ? " · 飞行" : string.Empty)}\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}"));
         }
 
-        if (action.IsUpgrade)
-        {
-            sections.Add(new HudSection(
-                "升级与首兵",
-                "升级可直接下单。旧读条作废，在场单位保留，完工后按新兵种完整周期训练。"));
-        }
-
+        var buildingIcon = PixelArtLibrary.GetCardUnitTexture(buildingId, definition.SpawnUnitId, 0, 40)
+            ?? PixelArtLibrary.GetCardBuildingTexture(buildingId, 40);
         return new HoverHudContent(
             Title: ZhHans.Simplify(definition.Name),
             Subtitle: $"[{hotkeyLabel}] {family} · 快捷键 {hotkeyLabel}",
@@ -465,8 +456,11 @@ public static class ProductionHudCatalog
             Accent: accent,
             Rows: rows,
             Sections: sections,
-            Footer: "悬浮 HUD · 数值取自当前生产规则；点击格子后按提示选点或选择升级来源。",
-            Width: BuildingHudWidth);
+            Footer: action.IsUpgrade
+                ? "点击或拖到己方金边建筑上即可直接升级，保留在场部队。"
+                : "左键点击或直接拖到己方发光建造区落点；右键取消。",
+            Width: BuildingHudWidth,
+            Icon: buildingIcon);
     }
 
     public static HoverHudContent BuildTool(
@@ -507,23 +501,23 @@ public static class ProductionHudCatalog
         };
         var sections = new List<HudSection>
         {
-            new("常用道具", "治疗卷轴 150金（选点，半径1000：回血400 / 法力150 / +8护甲30秒）。闪电球与神奇法珠：首次各550金，1000法伤最多10跳。攻击战鼓、加速号角、法力恢复符文、血月之心四件套自动合成合作力量并赠神奇法珠。"),
-            new("消耗与爆破", "法杖和修理之歌在己方半场选点。双倍攻击第300秒上架，四倍攻击第600秒上架。库存按对局时间恢复。"),
-            new("核战模式", "主菜单开启核战模式后，商店上架核弹发射器：1200金，库存上限10、每120秒恢复1；部署施工20秒后每5秒发射，不可拦截。"),
+            new("主力道具", "• 治疗卷轴 150金（选点回血400 / 法力150 / +8护甲30秒）\n• 闪电球与神奇法珠：首次 550金，1000法伤最多10跳\n• 四大光环集齐自动合成合作力量并赠神奇法珠"),
+            new("消耗与核战", "• 双倍攻击 300秒上架、四倍攻击 600秒上架，库存随时间补货\n• 核战模式开启后上架核弹发射器：1200金，施工 20秒后每 5秒发射"),
         };
         if (exclusive.Count > 0)
         {
             sections.Add(new HudSection(
-                "机械专属",
-                string.Join("；", exclusive.Select(item =>
-                    $"{ZhHans.Simplify(item.Name)}（{item.GoldCost}金，库存{item.StockCapacity}，{item.RefillSeconds:0}秒补货）：{ZhHans.Simplify(item.Description)}"))));
+                "专属商品",
+                string.Join("\n", exclusive.Select(item =>
+                    $"• {ZhHans.Simplify(item.Name)}（{item.GoldCost}金 · 补货{item.RefillSeconds:0}秒）：{ZhHans.Simplify(item.Description)}"))));
         }
 
         return new HoverHudContent(
             "道具商店", $"{directCount} 项 · 含卷轴 / 核弹 / 爆破", "店", UiPalette.Accent,
             rows, sections,
-            "点击打开商店浮层；Esc 或关闭按钮返回。",
-            ToolHudWidth);
+            "点击打开商店浮层（对局自动暂停）；Esc 返回。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("icon_gem", 40));
     }
 
     private static HoverHudContent BuildAutoSpawnTool(
@@ -562,14 +556,14 @@ public static class ProductionHudCatalog
         };
         var sections = new List<HudSection>
         {
-            new("作用", "只控制选中产兵建筑是否继续出兵，适合控兵节奏或攒兵；不再作为升级前置。"),
-            new("升级规则", "升级取消原读条并保留在场单位。完工时开启自动生产，首兵等待完整周期。"),
+            new("作用", "• 选中单建筑时控制该建筑暂停/恢复出兵\n• 未选中单建筑时按 G 或点击可一键切换全军出兵"),
         };
         return new HoverHudContent(
-            "自动出兵", canToggle ? "点击切换开 / 关" : "先选己方已建成产兵建筑", "兵", UiPalette.Blue,
+            "自动出兵", canToggle ? "点击切换开 / 关" : "未选单建筑时切换全军（按 G）", "兵", UiPalette.Blue,
             rows, sections,
-            "快捷键不绑定该按钮；升级前无需先停出兵。",
-            ToolHudWidth);
+            "升级前无需先停出兵。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("icon_swords", 40));
     }
 
     private static HoverHudContent BuildTechTool(BattleSimulation sim, bool locked, bool paused)
@@ -627,14 +621,14 @@ public static class ProductionHudCatalog
         var totalTime = techRule.Chain.Sum(s => s.BuildTimeSeconds);
         var sections = new List<HudSection>
         {
-            new("科技链", string.Join(" → ", chainParts) + $"，合计{totalGold}金" + (totalLumber > 0 ? $"+{totalLumber}木" : "") + $"。纯施工合计{totalTime:0.#}秒，不占地图建筑位。"),
-            new("说明", "科技限制开启（默认）时双方从0级开始逐级研究，高级兵需研究科技达到对应等级后才能建造/升级；关闭时开局即拥有科技1–3级，全兵种免研究可直接建造。"),
+            new("研究链", string.Join(" → ", chainParts) + $"\n合计 {totalGold}金" + (totalLumber > 0 ? $" + {totalLumber}木" : "") + $" · 纯施工 {totalTime:0.#}秒（不占建筑位）"),
         };
         return new HoverHudContent(
             "科技研究", sim.IsTechModeEnabled ? $"科技 {sim.Player.TechLevel}/3 · 按 T 推进" : "关闭 · 全兵种免研究", "科", UiPalette.Blue,
             rows, sections,
-            "科技限制开关位于主菜单，开局时确定。",
-            ToolHudWidth);
+            "科技限制开关位于主菜单，开局时生效。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("menu_tech", 40));
     }
 
     private static HoverHudContent BuildWoodTool(BattleSimulation sim, bool locked, bool paused)
@@ -656,14 +650,14 @@ public static class ProductionHudCatalog
         };
         var sections = new List<HudSection>
         {
-            new("规则", "金>1000且木<550时扣250金换500木；金>2000且木<1500时扣750金换1500木。"),
-            new("说明", "本作改为手动按钮，不会自动扣款；只有点击且满足条件时才兑换。"),
+            new("兑换档位", "• 金>1000 且 木<550：250金 → 500木\n• 金>2000 且 木<1500：750金 → 1500木"),
         };
         return new HoverHudContent(
-            "金币购木", "金>1000 木<550 → 250金换500木", "木", UiPalette.Green,
+            "金币购木", "手动兑换 · 满足阈值后点击生效", "木", UiPalette.Green,
             rows, sections,
-            "资源不足或对局已暂停/结束时按钮灰显。",
-            ToolHudWidth);
+            "仅手动点击兑换，不会自动扣款。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("icon_lumber", 40));
     }
 
     private static HoverHudContent BuildFoodTool(GameData data, BattleSimulation sim, bool locked, bool paused)
@@ -686,14 +680,14 @@ public static class ProductionHudCatalog
         };
         var sections = new List<HudSection>
         {
-            new("规则", $"每局可购买 {BattleSimulation.FoodPurchaseLimit} 次，成功后立即增加食物上限。"),
-            new("用途", $"传说建筑（{legendaryNames}）各占1点食物；初始上限1，食物不足时会被核心拒绝并灰显。"),
+            new("传说建筑", $"每局最多购买 {BattleSimulation.FoodPurchaseLimit} 次；{legendaryNames} 各占 {legendaryFood} 食物。"),
         };
         return new HoverHudContent(
             "食物补给", $"{player.FoodUsed}/{player.FoodCap} · {BattleSimulation.FoodPurchaseCost}金 → 上限+1", "食", UiPalette.Accent,
             rows, sections,
-            "点击提高食物上限；不占建筑格。",
-            ToolHudWidth);
+            "不占地图建筑格，购买后立即生效。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("icon_population", 40));
     }
 
     private static HoverHudContent BuildRestartTool(bool locked, bool paused)
@@ -710,8 +704,9 @@ public static class ProductionHudCatalog
         return new HoverHudContent(
             "重新开始", "R · 再开一局", "重", UiPalette.Red,
             rows, sections,
-            "对局结束后请使用结算面板的“再来一局”或“返回主菜单”。",
-            ToolHudWidth);
+            "对局结束后可在结算面板选择再来一局或返回主菜单。",
+            ToolHudWidth,
+            Icon: PixelArtLibrary.GetUiIconThumb("icon_restart", 40));
     }
 
     private static string BuildActionStatus(
@@ -1520,7 +1515,8 @@ public static class ProductionHudCatalog
             rows,
             sections,
             "悬停场上其他单位或建筑可随时查看情报。",
-            390f);
+            390f,
+            Icon: PixelArtLibrary.GetUnitThumb(def.Id, 40));
     }
 
     /// <summary>Hover card for any building on the battlefield (ally or enemy).</summary>
@@ -1566,6 +1562,8 @@ public static class ProductionHudCatalog
 
         var buildingName = ZhHans.Simplify(def.Name);
         var badge = buildingName.Length > 0 ? buildingName[..1] : "建";
+        var worldBldIcon = PixelArtLibrary.GetCardBuildingTexture(def.Id, 40)
+            ?? PixelArtLibrary.GetCardUnitTexture(def.Id, def.SpawnUnitId, 0, 40);
         return new HoverHudContent(
             buildingName,
             isPlayer ? "我方建筑" : "敌方建筑",
@@ -1573,8 +1571,9 @@ public static class ProductionHudCatalog
             accent,
             rows,
             sections,
-            isPlayer ? "选中后按 Delete 可拆除并返还 50% 金币；拖动可调整位置。" : "敌方建筑情报（只读）。",
-            400f);
+            isPlayer ? "选中后按 U 快捷升级，按 Delete 拆除返还 50% 金；拖动可换位。" : "敌方建筑情报（只读）。",
+            400f,
+            Icon: worldBldIcon);
     }
 
     internal static string ArmorLabel(ArmorType armorType) => armorType switch

@@ -143,6 +143,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "战",
+            "icon_swords",
             UiPalette.Accent,
             "胜负目标与开局",
             new[]
@@ -156,6 +157,7 @@ public partial class HelpPanel : Control
         _buildCardBody = AddInfoCard(
             grid,
             "建",
+            "menu_start",
             UiPalette.Blue,
             "建造、换位与拆除",
             BuildCardLines(PlayerActionCount));
@@ -163,6 +165,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "升",
+            "menu_tech",
             Color.FromHtml("#e5bc5f"),
             "直接升级与科技链",
             new[]
@@ -176,6 +179,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "路",
+            "icon_gold",
             Color.FromHtml("#5fe0cb"),
             "单路战线与滚雪球机制",
             new[]
@@ -194,6 +198,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "征",
+            "icon_crown",
             UiPalette.Accent,
             "十族远征（5 关肉鸽闯关）",
             new[]
@@ -207,6 +212,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "日",
+            "icon_gem",
             UiPalette.Blue,
             "每日挑战与对局词条",
             new[]
@@ -220,6 +226,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "击",
+            "menu_nuclear",
             Color.FromHtml("#ff9b66"),
             "战术打击与道具商店",
             new[]
@@ -233,6 +240,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "鉴",
+            "menu_encyclopedia",
             UiPalette.Green,
             "十族图鉴与战场情报",
             new[]
@@ -251,6 +259,7 @@ public partial class HelpPanel : Control
         AddShortcutCard(
             grid,
             "操",
+            "menu_settings",
             UiPalette.Blue,
             "建造与操作",
             new (string Key, string Desc)[]
@@ -266,6 +275,7 @@ public partial class HelpPanel : Control
         AddShortcutCard(
             grid,
             "战",
+            "icon_swords",
             UiPalette.Accent,
             "战术与视图",
             new (string Key, string Desc)[]
@@ -378,7 +388,7 @@ public partial class HelpPanel : Control
         return card;
     }
 
-    private static void AddCardHeader(VBoxContainer content, string emblem, Color accent, string heading)
+    private static void AddCardHeader(VBoxContainer content, string emblem, string? iconKey, Color accent, string heading)
     {
         var header = new HBoxContainer { Name = "CardHeader", MouseFilter = MouseFilterEnum.Ignore };
         header.AddThemeConstantOverride("separation", 12);
@@ -387,13 +397,13 @@ public partial class HelpPanel : Control
         var badge = new PanelContainer
         {
             Name = "CardBadge",
-            CustomMinimumSize = new Vector2(38, 38),
+            CustomMinimumSize = new Vector2(40, 40),
             MouseFilter = MouseFilterEnum.Ignore,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         var badgeBox = new StyleBoxFlat
         {
-            BgColor = accent.Darkened(0.66f),
+            BgColor = accent.Darkened(0.68f),
             BorderColor = accent.Darkened(0.08f),
             BorderWidthLeft = 2,
             BorderWidthTop = 2,
@@ -403,15 +413,34 @@ public partial class HelpPanel : Control
             CornerRadiusTopRight = 8,
             CornerRadiusBottomLeft = 8,
             CornerRadiusBottomRight = 8,
-            ContentMarginLeft = 0,
-            ContentMarginRight = 0,
-            ContentMarginTop = 0,
-            ContentMarginBottom = 0,
+            ContentMarginLeft = 3,
+            ContentMarginRight = 3,
+            ContentMarginTop = 3,
+            ContentMarginBottom = 3,
         };
         badge.AddThemeStyleboxOverride("panel", badgeBox);
-        var glyph = UiKit.CreateLabel("Glyph", emblem, 20, accent.Lightened(0.34f), center: true);
-        glyph.VerticalAlignment = VerticalAlignment.Center;
-        badge.AddChild(glyph);
+        var iconTex = PixelArtLibrary.GetUiIconThumb(iconKey, 32);
+        if (iconTex is not null)
+        {
+            badge.AddChild(new TextureRect
+            {
+                Name = "CardIcon",
+                Texture = iconTex,
+                CustomMinimumSize = new Vector2(30, 30),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                TextureFilter = TextureFilterEnum.Nearest,
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            });
+        }
+        else
+        {
+            var glyph = UiKit.CreateLabel("Glyph", emblem, 20, accent.Lightened(0.34f), center: true);
+            glyph.VerticalAlignment = VerticalAlignment.Center;
+            badge.AddChild(glyph);
+        }
         header.AddChild(badge);
 
         var title = UiKit.CreateLabel("CardTitle", heading, 24, accent.Lightened(0.18f), wrap: true);
@@ -431,12 +460,13 @@ public partial class HelpPanel : Control
     private static Label AddInfoCard(
         GridContainer grid,
         string emblem,
+        string? iconKey,
         Color accent,
         string heading,
         IEnumerable<string> lines)
     {
         CreateCardContainer(grid, accent, out var content);
-        AddCardHeader(content, emblem, accent, heading);
+        AddCardHeader(content, emblem, iconKey, accent, heading);
 
         var bodyLabel = UiKit.CreateLabel("CardBody", string.Join("\n", lines), 19, UiPalette.SoftText, wrap: true);
         bodyLabel.AddThemeConstantOverride("line_spacing", 8);
@@ -448,12 +478,13 @@ public partial class HelpPanel : Control
     private static void AddShortcutCard(
         GridContainer grid,
         string emblem,
+        string? iconKey,
         Color accent,
         string heading,
         IReadOnlyList<(string Key, string Desc)> entries)
     {
         CreateCardContainer(grid, accent, out var content);
-        AddCardHeader(content, emblem, accent, heading);
+        AddCardHeader(content, emblem, iconKey, accent, heading);
 
         var list = new VBoxContainer { Name = "ShortcutList", MouseFilter = MouseFilterEnum.Ignore };
         list.AddThemeConstantOverride("separation", 12);

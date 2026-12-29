@@ -631,6 +631,17 @@ public static class PixelArtLibrary
         return GetOrCreateThumb(source, sizePx, trimBottom: false, grayscale);
     }
 
+    public static Texture2D? GetUnitThumb(string? unitId, int sizePx, bool grayscale = false)
+    {
+        var source = GetUnitFrame(unitId, 0);
+        if (source is null || sizePx <= 0)
+        {
+            return source;
+        }
+
+        return GetOrCreateThumb(source, sizePx, trimBottom: true, grayscale);
+    }
+
     private static Texture2D GetOrCreateThumb(Texture2D source, int sizePx, bool trimBottom, bool grayscale = false)
     {
         var key = (source, sizePx, trimBottom, grayscale);
