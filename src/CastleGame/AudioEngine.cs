@@ -63,8 +63,9 @@ public enum BgmState
 {
     None = 0,
     Menu = 1,
-    Battle = 2,
-    Endgame = 3,
+    March = 2,
+    Battle = 3,
+    Endgame = 4,
 }
 
 /// <summary>
@@ -453,11 +454,15 @@ public partial class AudioEngine : Node
 
     private void RefreshBgmPlayback()
     {
-        var shouldPlay = !_suppressed && !_settings.Muted && _settings.BgmVolume > 0.01f &&
-            _bgmState != BgmState.None && _bgmStreams.ContainsKey(_bgmState);
-        if (!shouldPlay)
+        if (_suppressed || _settings.Muted || _settings.BgmVolume <= 0.01f)
         {
             HardStopBgm();
+            return;
+        }
+
+        if (_bgmState == BgmState.None || !_bgmStreams.ContainsKey(_bgmState))
+        {
+            FadeOutBgm();
             return;
         }
 
@@ -468,6 +473,27 @@ public partial class AudioEngine : Node
         }
 
         StartBgm(stream, _bgmGains[_bgmState]);
+    }
+
+    private void FadeOutBgm()
+    {
+        if (_bgmCurrent is null)
+        {
+            return;
+        }
+
+        if (_bgmFading is not null)
+        {
+            _bgmFading.Stop();
+            _bgmFading = null;
+        }
+
+        _bgmFading = _bgmCurrent;
+        _bgmFadingGain = _bgmCurrentGain;
+        _bgmCurrent = null;
+        _bgmCurrentGain = 0f;
+        _bgmFade = 0.0;
+        ApplyBgmFade();
     }
 
     private void StartBgm(AudioStream stream, float gain)
@@ -820,7 +846,7 @@ public partial class AudioEngine : Node
         }
 
         var loop = SynthGentleBgmLoop();
-        foreach (var state in new[] { BgmState.Menu, BgmState.Battle, BgmState.Endgame })
+        foreach (var state in new[] { BgmState.Menu, BgmState.March, BgmState.Battle, BgmState.Endgame })
         {
             _bgmStreams[state] = loop;
             _bgmGains[state] = 1f;

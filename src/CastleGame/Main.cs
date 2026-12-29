@@ -75,6 +75,8 @@ public partial class Main : Control
     private long _audioLastPopupId;
     private long _lastNotifiedEnemyStrikeId;
     private bool _audioEndgamePlayed;
+    private bool _audioBattlePhaseEntered;
+    private bool _audioSiegePhaseEntered;
     private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
     private int _speedIndex;
     private Button? _autoSpawnButton;
@@ -1867,7 +1869,9 @@ public partial class Main : Control
         _audioLastPopupId = 0;
         _lastNotifiedEnemyStrikeId = 0;
         _audioEndgamePlayed = false;
-        _audio?.SetBgmState(!_captureMode && !_smokeRequested ? BgmState.Battle : BgmState.None);
+        _audioBattlePhaseEntered = false;
+        _audioSiegePhaseEntered = false;
+        _audio?.SetBgmState(!_captureMode && !_smokeRequested ? BgmState.March : BgmState.None);
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -3633,8 +3637,24 @@ public partial class Main : Control
         if (!_audioEndgamePlayed && _sim.IsEndgameAccelerationActive)
         {
             _audioEndgamePlayed = true;
+            _audioSiegePhaseEntered = true;
+            _audioBattlePhaseEntered = true;
             _audio.PlaySfx(SoundCue.EndgameHorn);
             _audio.SetBgmState(BgmState.Endgame);
+        }
+        else if (!_audioSiegePhaseEntered &&
+                 (_sim.Player.CastleHp <= _sim.Player.CastleMaxHp * 0.65 ||
+                  _sim.Enemy.CastleHp <= _sim.Enemy.CastleMaxHp * 0.65))
+        {
+            _audioSiegePhaseEntered = true;
+            _audioBattlePhaseEntered = true;
+            _audio.SetBgmState(BgmState.Endgame);
+        }
+        else if (!_audioBattlePhaseEntered &&
+                 (_sim.ElapsedSeconds >= 40.0 || _sim.Units.Count >= 8 || _sim.RecentAttackFx.Count > 0))
+        {
+            _audioBattlePhaseEntered = true;
+            _audio.SetBgmState(BgmState.Battle);
         }
 
         if (_audioPrevGold >= 0 && _sim.Player.Gold > _audioPrevGold)

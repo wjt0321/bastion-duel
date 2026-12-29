@@ -1,15 +1,19 @@
 {
   "version": 1,
-  "generator": "tools/bake_audio.py",
+  "generator": "local ACE-Step 1.5 + Stable Audio 3 Small SFX production",
   "sampleRate": 44100,
   "bgm": {
     "Menu": {
       "file": "bgm/menu.ogg",
-      "gain": 0.85
+      "gain": 0.86
+    },
+    "March": {
+      "file": "bgm/march.ogg",
+      "gain": 0.9
     },
     "Battle": {
       "file": "bgm/battle.ogg",
-      "gain": 0.9
+      "gain": 0.94
     },
     "Endgame": {
       "file": "bgm/endgame.ogg",

@@ -1,14 +1,7 @@
-# 音频资产（原创程序化合成）
+# 音频资产目录（assets/audio）
 
-本目录的全部音频均为程序化合成后一次性烘焙生成，**不要手工编辑或替换任何文件**。
+本目录包含 4 首无缝循环史诗奇幻管弦 BGM（`Menu` / `March` / `Battle` / `Endgame`，44.1 kHz 立体声 OGG Vorbis）与 16 类共 38 个变体音效（44.1 kHz 16-bit PCM WAV，其中 `Victory` / `Defeat` 为立体声管弦短曲，其余为单声道）。
 
-- 全部采样由 numpy 合成：无第三方采样、无下载素材、无既有旋律；许可 CC0-1.0（见 `SOURCES.json`）。
-- BGM：44.1 kHz 立体声 OGG（libvorbis q5），整轨按环绕折叠渲染，首尾无缝循环；
-  解码采样数与渲染长度严格相等（menu 3,024,000；battle / endgame 2,688,000）。
-- SFX：44.1 kHz 16-bit WAV，16 个 cue 共 38 个变体；Victory / Defeat 立体声，其余单声道。
-- 电平：BGM RMS −16 dBFS（±1.5）、峰值 ≤ −1.5 dBFS；SFX 峰值 −1 dBFS（UiClick −6 dBFS）。
-- `manifest.json` 供 `src/CastleGame/AudioEngine.cs` 读取（cue 参数 + 文件列表）。
-- 引擎加载：优先 `ResourceLoader`（导出版会把已导入的源文件重映射为导入资源，**源文件字节不会进包**），
-  只有未导入的源码树才回退到 `FileAccess` 读取源文件字节。因此 **WAV 的 Godot 导入参数必须保持
-  `compress/mode=0`（无损 PCM）与 `edit/normalize=false`**，否则导出版的音效会被 QOA 压缩或改电平。
-- 质量口径：只做数值质检（采样数、峰值、RMS、直流、循环接缝、哈希一致性），**未经人耳试听**。
+- **生产与质检口径**：全部音频由本地离线 AI 音频模型（ACE-Step 1.5 + Stable Audio 3 Small SFX）生成，经逐轨听感试听把关、等功率 4 秒无缝循环交叉淡化、起始静音精确裁切与响度归一（BGM RMS 约 -16 dBFS / 峰值 ≤ -1.5 dBFS，SFX 峰值 -1 dBFS，UI 点击 -6 dBFS）。
+- **版权许可**：`CC0-1.0`，零第三方采样，逐文件 SHA-256 与电平指标登记于 `SOURCES.json`。
+- **导入约定**：Godot 导出版与源码运行均通过 `ResourceLoader` 加载导入资源（`FileAccess` 读取源文件字节仅作未导入兜底），WAV `.import` 统一保持无损 PCM（`compress/mode=0`、`edit/normalize=false`、`force/8_bit=false`、`force/mono=false`）。
