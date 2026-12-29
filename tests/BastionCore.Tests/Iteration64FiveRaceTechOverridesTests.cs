@@ -26,20 +26,20 @@ public sealed class Iteration64FiveRaceTechOverridesTests
         var elfBase = BaseData.GetRaceSlice("精靈").ProductionRules!;
         var elfTech = techData.GetRaceSlice("精靈").ProductionRules!;
         Assert.Equal(23.0, elfBase.SpawnIntervalSecondsByBuildingId["h00X"]);
-        Assert.Equal(15.0, elfTech.SpawnIntervalSecondsByBuildingId["h00X"]);
+        Assert.Equal(16.0, elfTech.SpawnIntervalSecondsByBuildingId["h00X"]);
         Assert.Equal(375, BaseData.GetBuilding("h00X").LumberCost);
-        Assert.Equal(170, techData.GetBuilding("h00X").LumberCost);
-        Assert.Equal(170, techData.GetBuilding("h02D").LumberCost);
+        Assert.Equal(180, techData.GetBuilding("h00X").LumberCost);
+        Assert.Equal(180, techData.GetBuilding("h02D").LumberCost);
 
         // Chaos: relieve expensive/slow T1-T3 progression (h01X/h01P/h007).
         var chaosBase = BaseData.GetRaceSlice("混亂").ProductionRules!;
         var chaosTech = techData.GetRaceSlice("混亂").ProductionRules!;
         Assert.Equal(22.0, chaosBase.SpawnIntervalSecondsByBuildingId["h01X"]);
-        Assert.Equal(15.0, chaosTech.SpawnIntervalSecondsByBuildingId["h01X"]);
+        Assert.Equal(14.0, chaosTech.SpawnIntervalSecondsByBuildingId["h01X"]);
         Assert.Equal(350, BaseData.GetBuilding("h01X").LumberCost);
-        Assert.Equal(195, techData.GetBuilding("h01X").LumberCost);
+        Assert.Equal(185, techData.GetBuilding("h01X").LumberCost);
         Assert.Equal(395, BaseData.GetBuilding("h01P").LumberCost);
-        Assert.Equal(215, techData.GetBuilding("h01P").LumberCost);
+        Assert.Equal(205, techData.GetBuilding("h01P").LumberCost);
 
         // Undead: relieve 375-lumber 23s T3 bottleneck (h055/h02C).
         var undeadBase = BaseData.GetRaceSlice("不死").ProductionRules!;
@@ -54,11 +54,11 @@ public sealed class Iteration64FiveRaceTechOverridesTests
         var fallenBase = BaseData.GetRaceSlice("墮落").ProductionRules!;
         var fallenTech = techData.GetRaceSlice("墮落").ProductionRules!;
         Assert.Equal(150, BaseData.GetBuilding("h04P").GoldCost);
-        Assert.Equal(165, techData.GetBuilding("h04P").GoldCost);
+        Assert.Equal(155, techData.GetBuilding("h04P").GoldCost);
         Assert.Equal(22.0, fallenBase.SpawnIntervalSecondsByBuildingId["h09Y"]);
-        Assert.Equal(16.0, fallenTech.SpawnIntervalSecondsByBuildingId["h09Y"]);
+        Assert.Equal(14.5, fallenTech.SpawnIntervalSecondsByBuildingId["h09Y"]);
         Assert.Equal(375, BaseData.GetBuilding("h09Y").LumberCost);
-        Assert.Equal(210, techData.GetBuilding("h09Y").LumberCost);
-        Assert.Equal(200, techData.GetBuilding("h01W").LumberCost);
+        Assert.Equal(195, techData.GetBuilding("h09Y").LumberCost);
+        Assert.Equal(185, techData.GetBuilding("h01W").LumberCost);
     }
 }

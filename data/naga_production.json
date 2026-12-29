@@ -433,16 +433,55 @@
   ],
   "tech_mode_overrides": {
     "building_overrides": {
+      "h00J": {
+        "gold_cost": 165
+      },
+      "h02X": {
+        "gold_cost": 160
+      },
+      "h020": {
+        "gold_cost": 130
+      },
       "h022": {
-        "lumber_cost": 150
+        "gold_cost": 360,
+        "lumber_cost": 165
       },
       "h05F": {
-        "lumber_cost": 180
+        "gold_cost": 395,
+        "lumber_cost": 185
+      },
+      "h01B": {
+        "gold_cost": 230
+      },
+      "h02W": {
+        "gold_cost": 165
+      },
+      "h00F": {
+        "gold_cost": 210
+      },
+      "h032": {
+        "gold_cost": 165
+      },
+      "h01Y": {
+        "gold_cost": 205
+      },
+      "h01Z": {
+        "gold_cost": 270
       }
     },
     "spawn_interval_seconds_by_building_id": {
-      "h022": 15,
-      "h05F": 15
+      "h00H": 10,
+      "h00J": 10,
+      "h02X": 12.5,
+      "h020": 12.5,
+      "h022": 14,
+      "h05F": 14,
+      "h01B": 11,
+      "h02W": 12,
+      "h00F": 11,
+      "h032": 12.5,
+      "h01Y": 11,
+      "h01Z": 12
     }
   },
   "building_overrides": {},

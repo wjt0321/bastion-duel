@@ -98,14 +98,14 @@ public sealed class Iteration61ExpeditionTests
     {
         var techData = Data.WithTechMode();
         var rules = techData.GetRaceSlice("夜精靈").ProductionRules!;
-        Assert.Equal(13.0, rules.SpawnIntervalSecondsByBuildingId["h03D"], 6);
-        Assert.Equal(13.0, rules.SpawnIntervalSecondsByBuildingId["h07L"], 6);
-        Assert.Equal(14.0, rules.SpawnIntervalSecondsByBuildingId["h07D"], 6);
-        Assert.Equal(15.0, rules.SpawnIntervalSecondsByBuildingId["h03E"], 6);
-        Assert.Equal(15.0, rules.SpawnIntervalSecondsByBuildingId["h028"], 6);
-        Assert.Equal(15.0, rules.SpawnIntervalSecondsByBuildingId["h07N"], 6);
-        Assert.Equal(135, techData.GetBuilding("h03D").GoldCost);
-        Assert.Equal(135, techData.GetBuilding("h07L").GoldCost);
+        Assert.Equal(18.0, rules.SpawnIntervalSecondsByBuildingId["h03D"], 6);
+        Assert.Equal(18.0, rules.SpawnIntervalSecondsByBuildingId["h07L"], 6);
+        Assert.Equal(20.0, rules.SpawnIntervalSecondsByBuildingId["h07D"], 6);
+        Assert.Equal(22.0, rules.SpawnIntervalSecondsByBuildingId["h03E"], 6);
+        Assert.Equal(23.0, rules.SpawnIntervalSecondsByBuildingId["h028"], 6);
+        Assert.Equal(21.0, rules.SpawnIntervalSecondsByBuildingId["h07N"], 6);
+        Assert.Equal(210, techData.GetBuilding("h03D").GoldCost);
+        Assert.Equal(195, techData.GetBuilding("h07L").GoldCost);
 
         // Non-tech base values remain untouched.
         var baseRules = Data.GetRaceSlice("夜精靈").ProductionRules!;

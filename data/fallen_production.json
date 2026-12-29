@@ -544,21 +544,27 @@
   "tech_mode_overrides": {
     "building_overrides": {
       "h04P": {
-        "gold_cost": 165
+        "gold_cost": 155
       },
       "h09Y": {
-        "gold_cost": 390,
-        "lumber_cost": 210
+        "gold_cost": 360,
+        "lumber_cost": 195
       },
       "h01W": {
-        "gold_cost": 310,
-        "lumber_cost": 200
+        "gold_cost": 295,
+        "lumber_cost": 185
       }
     },
     "spawn_interval_seconds_by_building_id": {
-      "h04P": 13,
-      "h09Y": 16,
-      "h01W": 16
+      "h04V": 9.5,
+      "h04O": 9.5,
+      "h04L": 9.5,
+      "h04W": 12,
+      "h04M": 12,
+      "h04N": 12,
+      "h04P": 12,
+      "h09Y": 14.5,
+      "h01W": 14.5
     }
   },
   "building_overrides": {},
