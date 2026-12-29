@@ -591,7 +591,7 @@ public partial class BattleView : Control
             return;
         }
 
-        var start = Math.Max(0, popups.Count - 24);
+        var start = Math.Max(0, popups.Count - 28);
         for (var i = start; i < popups.Count; i++)
         {
             var popup = popups[i];
@@ -604,18 +604,24 @@ public partial class BattleView : Control
             var p = age / (float)BattleSimulation.CombatPopupLifetimeTicks;
             var alpha = p < 0.45f ? 1f : Math.Clamp(1f - (p - 0.45f) / 0.55f, 0f, 1f);
             var pos = UiLayout.WorldPoint(popup.X, popup.Y);
-            var jitterX = ((int)(popup.EventId % 5) - 2) * 5f;
-            var drawY = pos.Y - 30f - 34f * p;
+            var jitterX = ((int)(popup.EventId % 5) - 2) * 6f;
+            var drawY = pos.Y - 32f - 38f * p;
             var (text, color, fontSize) = popup.Kind switch
             {
-                CombatPopupKind.Crit => ($"暴击 {popup.Value}!", Color.FromHtml("#ffe055"), 15),
+                CombatPopupKind.Crit => ($"暴击 {popup.Value}!", Color.FromHtml("#ffe055"), 16),
+                CombatPopupKind.Bash => (popup.Value > 0 ? $"重击 +{popup.Value}!" : "重击晕!", Color.FromHtml("#ffae42"), 15),
+                CombatPopupKind.Backstab => ($"背刺 {popup.Value}!", Color.FromHtml("#ff6b9d"), 15),
                 CombatPopupKind.Evade => ("闪避", Color.FromHtml("#8ce8ff"), 13),
-                CombatPopupKind.Reflect => ("反弹", Color.FromHtml("#d5b4ff"), 13),
+                CombatPopupKind.Reflect => ("反弹!", Color.FromHtml("#d5b4ff"), 14),
+                CombatPopupKind.ManaBurn => ($"-{popup.Value}蓝", Color.FromHtml("#7cc4ff"), 13),
+                CombatPopupKind.ShieldBreak => ("破盾!", Color.FromHtml("#64f0ff"), 15),
+                CombatPopupKind.Resurrect => ("复活!", Color.FromHtml("#ffe87a"), 16),
+                CombatPopupKind.Heal => ($"+{popup.Value}", Color.FromHtml("#6ef29e"), 13),
                 _ => ($"+{popup.Value}金", Color.FromHtml("#ffd466"), 13),
             };
-            var textRectX = pos.X + jitterX - 50f;
-            DrawString(font, new Vector2(textRectX + 1f, drawY + 1f), text, HorizontalAlignment.Center, 100f, fontSize, Fade(Colors.Black, 0.72f * alpha));
-            DrawString(font, new Vector2(textRectX, drawY), text, HorizontalAlignment.Center, 100f, fontSize, Fade(color, alpha));
+            var textRectX = pos.X + jitterX - 55f;
+            DrawString(font, new Vector2(textRectX + 1.2f, drawY + 1.2f), text, HorizontalAlignment.Center, 110f, fontSize, Fade(Colors.Black, 0.80f * alpha));
+            DrawString(font, new Vector2(textRectX, drawY), text, HorizontalAlignment.Center, 110f, fontSize, Fade(color, alpha));
         }
     }
 
@@ -1111,13 +1117,22 @@ public partial class BattleView : Control
         },
     };
 
-    private static float ResolveProjectileDrawSize(string projKey) => projKey switch
+    private static float ResolveProjectileDrawSize(string projKey, string unitId)
     {
-        "proj_arrow" or "proj_bolt" => 48f,
-        "proj_bullet" => 34f,
-        "proj_mortar" or "proj_cannon" or "proj_rocket" => 46f,
-        _ => 40f,
-    };
+        var isDragon = unitId is "u000" or "n001" or "n010" or "n02M" or "n01B" or "n01D";
+        if (isDragon)
+        {
+            return 56f;
+        }
+
+        return projKey switch
+        {
+            "proj_arrow" or "proj_bolt" => 48f,
+            "proj_bullet" => 36f,
+            "proj_mortar" or "proj_cannon" or "proj_rocket" => 50f,
+            _ => 44f,
+        };
+    }
 
     private static string? ResolveMuzzleVisualKey(string projKey) => projKey switch
     {
@@ -1174,6 +1189,14 @@ public partial class BattleView : Control
         AbilityFxKind.FallenImpale => ("spike_impale", 48, AbilityFxDrawMode.Aoe, 128f),
         AbilityFxKind.FallenIncinerate => ("incinerate_burst", 36, AbilityFxDrawMode.Burst, 112f),
         AbilityFxKind.FallenCorruption => ("corrupt_blight", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.Resurrect => ("revive_pillar", 44, AbilityFxDrawMode.Burst, 124f),
+        AbilityFxKind.MagicBurst => ("chaos_rift_burst", 34, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.DeathExplosion => ("impact_blast", 32, AbilityFxDrawMode.Aoe, 134f),
+        AbilityFxKind.MechGrenadeBlast => ("impact_blast", 32, AbilityFxDrawMode.Aoe, 124f),
+        AbilityFxKind.PulverizeWave => ("stomp_dust", 28, AbilityFxDrawMode.Aoe, 118f),
+        AbilityFxKind.MechShieldApply => ("mana_bubble", 28, AbilityFxDrawMode.Burst, 94f),
+        AbilityFxKind.MechShieldBreak => ("impact_spark", 24, AbilityFxDrawMode.Burst, 90f),
+        AbilityFxKind.ManaBurn => ("impact_magic", 24, AbilityFxDrawMode.Burst, 84f),
         _ => ("necro_blast", 36, AbilityFxDrawMode.Burst, 100f),
     };
 
@@ -1216,58 +1239,56 @@ public partial class BattleView : Control
         }
 
         var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        var warmSteel = Color.FromHtml("#fff4cf");
+        var hitPoint = to + new Vector2(0f, -14f);
+        var strikeOrigin = from + new Vector2(0f, -12f);
         var direction = delta / distance;
         var angle = MathF.Atan2(direction.Y, direction.X);
         if (age <= duration)
         {
             var progress = Math.Clamp(age / duration, 0f, 1f);
+            var fade = 1f - progress * 0.65f;
+            var slashPos = strikeOrigin.Lerp(hitPoint, 0.58f);
+
+            // Combine pixel slash texture with a crisp bright steel sweeping arc
+            // so melee strikes cut cleanly across overlapping unit silhouettes.
             if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("slash_melee", out var slashSet))
             {
                 var frame = ComputeOneShotFxFrame(sim.Tick - attack.Tick, Math.Max(1, attack.Profile.DurationTicks(worldDistance)), slashSet.Frames.Length);
-                var slashPos = from.Lerp(to, 0.56f);
-                DrawFxTexture("slash_melee", slashPos, 78f, 78f, frame, alpha: 1f - progress * 0.45f, rotation: angle);
-                return;
+                DrawFxTexture("slash_melee", slashPos, 84f, 84f, frame, alpha: 0.92f * fade, rotation: angle);
             }
 
-            var radius = 31f + progress * 8f;
-            var swing = -0.78f + progress * 0.38f;
-            var fade = 1f - progress * 0.72f;
-            DrawArc(
-                from,
-                radius,
-                angle + swing,
-                angle + swing + 1.48f,
-                12,
-                Fade(ownerColor, 0.22f * fade),
-                10f,
-                true);
-            DrawArc(
-                from,
-                radius,
-                angle + swing + 0.12f,
-                angle + swing + 1.36f,
-                12,
-                Fade(BrightText, 0.92f * fade),
-                3.2f,
-                true);
-            DrawLine(
-                from + direction * (radius - 5f),
-                from + direction * (radius + 1f),
-                Fade(ownerColor, fade),
-                2.4f);
+            var arcRadius = 26f + progress * 11f;
+            var swingStart = angle - 0.88f + progress * 0.44f;
+            var swingSpan = 1.62f;
+            DrawArc(strikeOrigin, arcRadius, swingStart, swingStart + swingSpan, 14, Fade(ownerColor, 0.34f * fade), 8.5f, true);
+            DrawArc(strikeOrigin, arcRadius + 1f, swingStart + 0.10f, swingStart + swingSpan - 0.10f, 14, Fade(warmSteel, 0.96f * fade), 3.2f, true);
         }
 
-        if (age >= duration * 0.42f && age <= duration + 0.12f)
+        // Tactile impact starburst + mini shockwave + directional sparks at target chest.
+        if (age >= duration * 0.22f && age <= duration + 0.16f)
         {
-            var progress = Math.Clamp((age - duration * 0.42f) / (duration * 0.58f + 0.12f), 0f, 1f);
-            var fade = 1f - progress;
-            var spark = 7f + progress * 12f;
-            DrawCircle(to, spark + 3f, Fade(ownerColor, 0.18f * fade));
-            for (var index = 0; index < 4; index++)
+            var impactP = Math.Clamp((age - duration * 0.22f) / (duration * 0.78f + 0.16f), 0f, 1f);
+            var fade = 1f - impactP * impactP;
+            var ringR = 8f + impactP * 19f;
+            DrawCircle(hitPoint, ringR * 0.52f, Fade(warmSteel, 0.26f * fade));
+            DrawArc(hitPoint, ringR, 0f, MathF.Tau, 18, Fade(ownerColor, 0.58f * fade), 2.1f, true);
+
+            // 4-point crisp metallic hit cross flash.
+            var crossLen = (11f + impactP * 12f) * (1f - impactP * 0.35f);
+            DrawLine(hitPoint - new Vector2(crossLen, 0f), hitPoint + new Vector2(crossLen, 0f), Fade(Colors.White, 0.95f * fade), 2.4f);
+            DrawLine(hitPoint - new Vector2(0f, crossLen), hitPoint + new Vector2(0f, crossLen), Fade(Colors.White, 0.95f * fade), 2.4f);
+
+            // 6 directional sparks flying away from the blow.
+            var sparkBase = (attack.EventId % 7) * 0.19f;
+            for (var index = 0; index < 6; index++)
             {
-                var ray = angle + MathF.PI * 0.25f + index * MathF.PI * 0.5f;
-                var offset = new Vector2(MathF.Cos(ray), MathF.Sin(ray));
-                DrawLine(to + offset * 3f, to + offset * spark, Fade(BrightText, 0.9f * fade), 2.2f);
+                var ray = angle + (-0.95f + index * 0.38f) + sparkBase * 0.25f;
+                var dir = new Vector2(MathF.Cos(ray), MathF.Sin(ray));
+                var inner = 5f + impactP * 14f;
+                var outer = inner + (11f - impactP * 5f);
+                var sparkColor = index % 2 == 0 ? warmSteel : Color.FromHtml("#ffad5c");
+                DrawLine(hitPoint + dir * inner, hitPoint + dir * outer, Fade(sparkColor, 0.92f * fade), 2.1f);
             }
         }
     }
@@ -1290,17 +1311,29 @@ public partial class BattleView : Control
     private void DrawProjectileFx(BattleSimulation sim, AttackFxEvent attack)
     {
         var fromWorld = new Vector2((float)attack.FromX, (float)attack.FromY);
+        var launchToWorld = new Vector2((float)attack.ToX, (float)attack.ToY);
         var targetWorld = FxTarget(sim, attack);
-        var worldDistance = (targetWorld - fromWorld).Length();
-        if (worldDistance < 0.5f || attack.Profile.ProjectileSpeed <= 0.0)
+        // Lock travel duration to the launch distance so advancing melee targets
+        // never shrink duration mid-flight and cut projectiles off halfway.
+        var launchDistance = MathF.Max(1f, (launchToWorld - fromWorld).Length());
+        if (attack.Profile.ProjectileSpeed <= 0.0)
         {
             return;
         }
 
+        var fromAlt = VisualAltitudeFor(attack.AttackerInstanceId);
+        var targetAlt = VisualAltitudeFor(attack.TargetInstanceId);
         var from = UiLayout.WorldToScreen(fromWorld);
         var target = UiLayout.WorldToScreen(targetWorld);
-        from.Y -= VisualAltitudeFor(attack.AttackerInstanceId);
-        target.Y -= VisualAltitudeFor(attack.TargetInstanceId);
+        var dirSign = target.X >= from.X ? 1f : -1f;
+        from.Y -= fromAlt + (fromAlt > 12f ? 14f : 18f);
+        if (fromAlt > 12f)
+        {
+            // Launch from dragon/flyer jaws rather than deep behind the wings.
+            from.X += dirSign * 26f;
+        }
+
+        target.Y -= targetAlt + 12f;
         var delta = target - from;
         var distance = delta.Length();
         if (distance < 0.5f)
@@ -1310,8 +1343,9 @@ public partial class BattleView : Control
 
         var continuousTick = ContinuousSimTick(sim);
         var age = MathF.Max(0f, (continuousTick - attack.Tick) * (float)SimConstants.SecondsPerTick);
-        var duration = (float)attack.Profile.TravelSeconds(worldDistance);
-        if (age > duration + 0.13f)
+        var duration = MathF.Max(0.24f, (float)attack.Profile.TravelSeconds(launchDistance));
+        const float impactWindow = 0.22f;
+        if (age > duration + impactWindow)
         {
             return;
         }
@@ -1319,11 +1353,18 @@ public partial class BattleView : Control
         var (core, glow, trailWidth, headRadius, trailFraction) = ProjectileLook(attack.Profile.Kind);
         var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
         var projKey = ResolveProjectileVisualKey(attack.UnitId, attack.Profile.Kind);
+        var isDragon = attack.UnitId is "u000" or "n001" or "n010" or "n02M" or "n01B" or "n01D";
+        var isElemental = isDragon || projKey.StartsWith("orb_", StringComparison.Ordinal) ||
+                          projKey is "proj_rocket" or "proj_cannon" or "proj_mortar";
+
         if (age <= duration)
         {
             var progress = Math.Clamp(age / duration, 0f, 1f);
-            var lift = MathF.Min(distance * (float)attack.Profile.ArcFactor * 0.42f, 110f);
-            var trailProgress = MathF.Max(0f, progress - trailFraction);
+            // Downward aerial dragon breaths fire straighter rather than lobbing upward like bow arrows.
+            var arcScale = fromAlt > 12f && from.Y < target.Y - 20f ? 0.14f : 0.42f;
+            var lift = MathF.Min(distance * (float)attack.Profile.ArcFactor * arcScale, 110f);
+            var effectiveTrailFrac = isDragon ? 0.42f : isElemental ? MathF.Max(trailFraction, 0.30f) : trailFraction;
+            var trailProgress = MathF.Max(0f, progress - effectiveTrailFrac);
             var trailOffset = new Vector2(0f, -MathF.Sin(MathF.PI * trailProgress) * lift);
             var positionOffset = new Vector2(0f, -MathF.Sin(MathF.PI * progress) * lift);
             var trailStart = from.Lerp(target, trailProgress) + trailOffset;
@@ -1337,22 +1378,51 @@ public partial class BattleView : Control
                 var rot = tangent.LengthSquared() > 1e-4f
                     ? MathF.Atan2(tangent.Y, tangent.X)
                     : MathF.Atan2(delta.Y, delta.X);
-                if (trailProgress < progress && projKey.StartsWith("orb_", StringComparison.Ordinal))
+
+                // Volumetric multi-layer glowing ribbon + trailing motes eliminate flat-sticker look.
+                if (trailProgress < progress)
                 {
-                    DrawLine(trailStart.Lerp(position, 0.35f), position, Fade(glow, 0.24f), MathF.Max(2f, trailWidth));
+                    var midP = trailProgress + (progress - trailProgress) * 0.45f;
+                    var midPos = from.Lerp(target, midP) + new Vector2(0f, -MathF.Sin(MathF.PI * midP) * lift);
+                    var outerW = isDragon ? 18f : isElemental ? MathF.Max(9f, trailWidth * 2.4f) : trailWidth * 1.6f;
+                    var innerW = isDragon ? 7.5f : MathF.Max(2.6f, trailWidth * 0.9f);
+                    DrawLine(trailStart, position, Fade(glow, isDragon ? 0.26f : 0.18f), outerW, true);
+                    DrawLine(midPos, position, Fade(glow, isDragon ? 0.62f : 0.46f), innerW * 1.45f, true);
+                    DrawLine(midPos.Lerp(position, 0.35f), position, Fade(core, 0.88f), innerW * 0.55f, true);
+
+                    if (isElemental)
+                    {
+                        var moteCount = isDragon ? 4 : 2;
+                        for (var m = 1; m <= moteCount; m++)
+                        {
+                            var mp = MathF.Max(0f, progress - m * (effectiveTrailFrac / (moteCount + 1)));
+                            var mPos = from.Lerp(target, mp) + new Vector2(0f, -MathF.Sin(MathF.PI * mp) * lift);
+                            var jitter = MathF.Sin((float)_animVisualSeconds * 16f + attack.EventId + m * 2.1f) * (isDragon ? 4.5f : 2.5f);
+                            mPos.Y += jitter;
+                            var mr = (isDragon ? 4.5f : 2.8f) * (1f - m / (float)(moteCount + 1));
+                            DrawCircle(mPos, mr, Fade(core, 0.72f));
+                        }
+                    }
+                }
+
+                if (isDragon)
+                {
+                    DrawCircle(position, 22f, Fade(glow, 0.24f));
+                    DrawCircle(position, 11f, Fade(core, 0.34f));
                 }
 
                 var frame = ComputeLoopFxFrame(sim.Tick + attack.EventId, 2, projSet.Frames.Length);
-                var drawSize = ResolveProjectileDrawSize(projKey);
+                var drawSize = ResolveProjectileDrawSize(projKey, attack.UnitId);
                 DrawFxTexture(projKey, position, drawSize, drawSize, frame, alpha: 1f, rotation: rot);
 
-                if (progress < 0.24f)
+                if (progress < 0.26f)
                 {
                     var muzzleKey = ResolveMuzzleVisualKey(projKey);
                     if (muzzleKey is not null && PixelArtLibrary.TryGetFx(muzzleKey, out var muzzleSet))
                     {
-                        var mFrame = ComputeOneShotFxFrame((long)(progress / 0.24f * 100f), 100, muzzleSet.Frames.Length);
-                        DrawFxTexture(muzzleKey, from, 40f, 40f, mFrame, alpha: 1f - progress / 0.24f * 0.4f);
+                        var mFrame = ComputeOneShotFxFrame((long)(progress / 0.26f * 100f), 100, muzzleSet.Frames.Length);
+                        var muzzleSize = isDragon ? 54f : 40f;
+                        DrawFxTexture(muzzleKey, from, muzzleSize, muzzleSize, mFrame, alpha: 1f - progress / 0.26f * 0.4f);
                     }
                 }
 
@@ -1408,16 +1478,21 @@ public partial class BattleView : Control
             return;
         }
 
-        var impactProgress = Math.Clamp((age - duration) / 0.13f, 0f, 1f);
+        var impactProgress = Math.Clamp((age - duration) / impactWindow, 0f, 1f);
         var (impactKey, impactSize) = ResolveImpactVisualKey(projKey);
+        if (isDragon)
+        {
+            impactSize = MathF.Max(impactSize, 108f);
+        }
+
+        // Layer elemental shockwave & sparks underneath the pixel burst so every hit
+        // reads crisply with real weight (especially dragon splash breaths).
+        DrawProjectileImpact(target, attack.Profile.Kind, impactProgress, isDragon ? 1.45f : 1.0f);
         if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(impactKey, out var impactSet))
         {
             var iFrame = Math.Clamp((int)(impactProgress * impactSet.Frames.Length), 0, impactSet.Frames.Length - 1);
-            DrawFxTexture(impactKey, target, impactSize, impactSize, iFrame, alpha: 1f - impactProgress * 0.25f);
-            return;
+            DrawFxTexture(impactKey, target, impactSize, impactSize, iFrame, alpha: 1f - impactProgress * 0.22f);
         }
-
-        DrawProjectileImpact(target, attack.Profile.Kind, impactProgress);
     }
 
     private static Color MakeBright(AttackFxKind kind) => kind switch
@@ -1432,10 +1507,10 @@ public partial class BattleView : Control
         _ => Color.FromHtml("#fff8d9"),
     };
 
-    private void DrawProjectileImpact(Vector2 point, AttackFxKind kind, float progress)
+    private void DrawProjectileImpact(Vector2 point, AttackFxKind kind, float progress, float scale = 1f)
     {
         var fade = 1f - progress;
-        var big = kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball;
+        var big = kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball or AttackFxKind.FrostBolt or AttackFxKind.ShadowOrb;
         var color = kind switch
         {
             AttackFxKind.Fireball => Color.FromHtml("#ff8a55"),
@@ -1449,7 +1524,7 @@ public partial class BattleView : Control
             AttackFxKind.EnergyBeam => Color.FromHtml("#4ef2e0"),
             _ => Color.FromHtml("#fff4ca"),
         };
-        var ring = (big ? 15f : 7f) + (big ? 27f : 12f) * progress;
+        var ring = ((big ? 15f : 7f) + (big ? 27f : 12f) * progress) * scale;
         if (big)
         {
             DrawCircle(point, ring, Fade(color, 0.14f * fade));
@@ -1511,6 +1586,45 @@ public partial class BattleView : Control
             DrawCircle(center, 5.5f, rim);
             DrawCircle(center, 4.2f, ProjectileBody);
             DrawCircle(center, 2f, ProjectileCore);
+        }
+
+        // North Absolute Zero Launcher (h03O) roaming frost orbs (previously invisible!).
+        var pulse = 0.5f + 0.5f * MathF.Sin((float)_animVisualSeconds * 8f);
+        foreach (var orb in sim.NorthFrostOrbs)
+        {
+            var center = UiLayout.WorldPoint(orb.X, orb.Y);
+            var frostColor = orb.Owner == FactionId.Player ? Color.FromHtml("#7de8ff") : Color.FromHtml("#a5c8ff");
+            DrawEllipseDisc(center, 44f, 26f, Fade(frostColor, 0.08f + 0.04f * pulse));
+            DrawEllipseArc(center, 44f, 26f, Fade(frostColor, 0.42f + 0.18f * pulse), 1.8f, 32);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("orb_frost", out var frostSet))
+            {
+                var frame = ComputeLoopFxFrame(sim.Tick, 2, frostSet.Frames.Length);
+                DrawFxTexture("orb_frost", center, 52f, 52f, frame, alpha: 0.96f, rotation: (float)_animVisualSeconds * 3.5f);
+            }
+            else
+            {
+                DrawCircle(center, 14f, Fade(frostColor, 0.45f));
+                DrawCircle(center, 8f, Color.FromHtml("#ecfbff"));
+            }
+        }
+
+        // Mechanical in-flight grenades (parabolic arc + target danger ring).
+        var continuousTick = ContinuousSimTick(sim);
+        foreach (var grenade in sim.MechGrenades)
+        {
+            var span = MathF.Max(1f, grenade.ImpactTick - grenade.FiredTick);
+            var p = Math.Clamp((continuousTick - grenade.FiredTick) / span, 0f, 1f);
+            var from = UiLayout.WorldPoint(grenade.FromX, grenade.FromY) + new Vector2(0f, -18f);
+            var to = UiLayout.WorldPoint(grenade.ToX, grenade.ToY);
+            var arcY = -MathF.Sin(MathF.PI * p) * 58f;
+            var pos = from.Lerp(to, p) + new Vector2(0f, arcY);
+            var rx = MathF.Max(22f, (float)grenade.Radius * UiLayout.WorldScaleX);
+            DrawEllipseArc(to, rx, rx * 0.42f, Fade(Color.FromHtml("#ffae52"), 0.25f + 0.35f * p), 1.5f, 24);
+            var tailP = MathF.Max(0f, p - 0.16f);
+            var tailPos = from.Lerp(to, tailP) + new Vector2(0f, -MathF.Sin(MathF.PI * tailP) * 58f);
+            DrawLine(tailPos, pos, Fade(Color.FromHtml("#ffb86c"), 0.55f), 4.5f, true);
+            DrawCircle(pos, 7f, Color.FromHtml("#ff9d3b"));
+            DrawCircle(pos, 3.5f, Color.FromHtml("#fff4cc"));
         }
     }
 
@@ -1624,27 +1738,56 @@ public partial class BattleView : Control
         }
     }
 
-    private void DrawUnitStatuses(BattleSimulation sim, UnitState unit, Vector2 center, float radius)
+    private void DrawUnitStatuses(BattleSimulation sim, UnitState unit, Vector2 center, float radius, Font font)
     {
-        var statuses = sim.GetStatuses(unit.InstanceId);
-        if (statuses.Count == 0)
+        var badges = new List<(string Glyph, Color Bg, Color Fg)>(4);
+        var hasStun = unit.StunTicksRemaining > 0;
+        var hasBurn = false;
+        foreach (var status in sim.GetStatuses(unit.InstanceId))
+        {
+            if (status.Kind == CombatStatusKind.Stun) hasStun = true;
+            else if (status.Kind == CombatStatusKind.Burn) hasBurn = true;
+        }
+
+        if (hasStun) badges.Add(("晕", Color.FromHtml("#734f00"), Color.FromHtml("#ffe055")));
+        if (unit.IsRooted) badges.Add(("定", Color.FromHtml("#144d2a"), Color.FromHtml("#7ef29a")));
+        if (unit.IsSlowed) badges.Add(("冰", Color.FromHtml("#103e5e"), Color.FromHtml("#7de2ff")));
+        if (unit.IsPoisoned) badges.Add(("毒", Color.FromHtml("#1f4d18"), Color.FromHtml("#98f56c")));
+        if (hasBurn) badges.Add(("燃", Color.FromHtml("#6b2608"), Color.FromHtml("#ff9b52")));
+        if (unit.IsWeakened) badges.Add(("弱", Color.FromHtml("#4b2048"), Color.FromHtml("#e8a6ff")));
+        if (unit.ShieldLevel > 0)
+        {
+            badges.Add(unit.ShieldLevel >= 2
+                ? ("红盾", Color.FromHtml("#6b1620"), Color.FromHtml("#ff8c94"))
+                : ("蓝盾", Color.FromHtml("#123c6b"), Color.FromHtml("#7cc8ff")));
+        }
+
+        if (badges.Count == 0)
         {
             return;
         }
 
-        var pipY = center.Y + radius + 10f;
-        var startX = center.X - (statuses.Count - 1) * 7f;
-        for (var index = 0; index < statuses.Count; index++)
+        var shown = Math.Min(badges.Count, 3);
+        const float pillH = 14f;
+        const float gap = 3f;
+        var totalW = 0f;
+        for (var i = 0; i < shown; i++)
         {
-            var status = statuses[index];
-            var pipCenter = new Vector2(startX + index * 14f, pipY);
-            var color = status.Kind == CombatStatusKind.Burn ? BurnMarker : StunMarker;
-            var remainingFraction = status.TotalTicks > 0
-                ? Math.Clamp((float)status.RemainingTicks / status.TotalTicks, 0f, 1f)
-                : 0f;
-            DrawCircle(pipCenter, 4.5f, Shadow);
-            DrawCircle(pipCenter, 3.8f, color);
-            DrawCircle(pipCenter, 3.8f * remainingFraction, ProjectileCore);
+            totalW += badges[i].Glyph.Length > 1 ? 26f : 15f;
+        }
+
+        totalW += (shown - 1) * gap;
+        var x = center.X - totalW * 0.5f;
+        var y = center.Y + radius * 0.72f + 4f;
+        for (var i = 0; i < shown; i++)
+        {
+            var (g, bg, fg) = badges[i];
+            var w = g.Length > 1 ? 26f : 15f;
+            var rect = new Rect2(x, y, w, pillH);
+            DrawRect(rect, Fade(bg, 0.88f));
+            DrawRect(rect, Fade(fg, 0.85f), false, 1f);
+            DrawString(font, new Vector2(x, y + 11f), g, HorizontalAlignment.Center, w, 10, fg);
+            x += w + gap;
         }
     }
 
@@ -3672,7 +3815,7 @@ public partial class BattleView : Control
             }
 
             var tint = hitFlash > 0f
-                ? new Color(1f + 0.62f * hitFlash, 1f + 0.62f * hitFlash, 1f + 0.62f * hitFlash, baseAlpha)
+                ? new Color(1f + 0.78f * hitFlash, 1f + 0.72f * hitFlash, 1f + 0.56f * hitFlash, baseAlpha)
                 : new Color(1f, 1f, 1f, baseAlpha);
             var shadowRx = 23f * scale;
             var shadowRy = 5.8f * MathF.Min(scale, 1.45f);
@@ -3913,7 +4056,7 @@ public partial class BattleView : Control
         }
 
         DrawUnitAbilityMarkers(sim, unit, visualCenter, radius * MathF.Min(scale, 1.25f));
-        DrawUnitStatuses(sim, unit, visualCenter, radius * MathF.Min(scale, 1.25f));
+        DrawUnitStatuses(sim, unit, visualCenter, radius * MathF.Min(scale, 1.25f), font);
     }
 
     private void DrawUnitAbilityMarkers(BattleSimulation sim, UnitState unit, Vector2 center, float radius)
@@ -3970,6 +4113,37 @@ public partial class BattleView : Control
         {
             DrawCircle(center, radius + 3f, Fade(PhaseShiftRing, 0.35f));
             DrawArc(center, radius + 4f, 0f, Mathf.Tau, 36, PhaseShiftRing, 2f, true);
+        }
+
+        // Mechanical Blue / Red energy shield dome (previously invisible!).
+        if (unit.ShieldLevel > 0)
+        {
+            var shieldPulse = 0.72f + 0.28f * MathF.Sin((float)_animVisualSeconds * 6f + unit.InstanceId);
+            var shieldCol = unit.ShieldLevel >= 2
+                ? Color.FromHtml("#ff6b7a")
+                : Color.FromHtml("#5ecbff");
+            DrawCircle(center, radius + 11f, Fade(shieldCol, 0.14f * shieldPulse));
+            DrawArc(center, radius + 11f, 0f, Mathf.Tau, 6, Fade(shieldCol, 0.88f), 2.3f, true);
+            if (unit.ShieldLevel >= 2)
+            {
+                DrawArc(center, radius + 14.5f, 0.52f, Mathf.Tau + 0.52f, 6, Fade(Color.FromHtml("#ffd466"), 0.55f * shieldPulse), 1.5f, true);
+            }
+        }
+
+        // Mechanical Stim Pack haste glow.
+        if (unit.StimPackStacks > 0)
+        {
+            var stimPulse = 0.65f + 0.35f * MathF.Sin((float)_animVisualSeconds * 11f + unit.InstanceId);
+            var stimCol = Color.FromHtml("#ff7b3a");
+            DrawArc(center, radius + 8f, 0f, Mathf.Tau, 24, Fade(stimCol, 0.65f * stimPulse), 2f, true);
+        }
+
+        // Naga continuous Mana Shield water dome (previously only flashed once on cast!).
+        if (sim.IsManaShieldActive(unit))
+        {
+            var waterPulse = 0.70f + 0.30f * MathF.Sin((float)_animVisualSeconds * 5.2f + unit.InstanceId);
+            DrawCircle(center, radius + 10f, Fade(NagaManaShieldColor, 0.15f * waterPulse));
+            DrawArc(center, radius + 10f, 0f, Mathf.Tau, 28, Fade(NagaManaShieldColor, 0.85f), 2.2f, true);
         }
     }
 
@@ -4042,6 +4216,131 @@ public partial class BattleView : Control
         }
     }
 
+    private bool TryDrawSpecializedAbilityFx(AbilityFxEvent fx, Vector2 from, Vector2 to, long elapsedTicks)
+    {
+        switch (fx.Kind)
+        {
+            case AbilityFxKind.ChainLightning:
+            {
+                const float lifeTicks = 12f;
+                if (elapsedTicks >= lifeTicks) return true;
+                var fade = 1f - elapsedTicks / lifeTicks;
+                var delta = to - from;
+                var len = delta.Length();
+                if (len < 2f) return true;
+                var perp = new Vector2(-delta.Y / len, delta.X / len);
+                const int segs = 6;
+                var pts = new Vector2[segs + 1];
+                pts[0] = from + new Vector2(0f, -14f);
+                pts[segs] = to + new Vector2(0f, -14f);
+                for (var i = 1; i < segs; i++)
+                {
+                    var t = i / (float)segs;
+                    var jitter = MathF.Sin((fx.EventId * 3.7f) + i * 2.9f + elapsedTicks * 1.4f) * 14f;
+                    pts[i] = pts[0].Lerp(pts[segs], t) + perp * jitter;
+                }
+
+                DrawPolyline(pts, Fade(Color.FromHtml("#58c4ff"), 0.42f * fade), 8.5f, true);
+                DrawPolyline(pts, Fade(Color.FromHtml("#bff2ff"), 0.92f * fade), 3.4f, true);
+                DrawPolyline(pts, Fade(Colors.White, 0.96f * fade), 1.5f, true);
+                DrawCircle(pts[segs], 10f * fade, Fade(Color.FromHtml("#9ee8ff"), 0.55f * fade));
+                return true;
+            }
+            case AbilityFxKind.LineSpillBeam:
+            {
+                const float lifeTicks = 10f;
+                if (elapsedTicks >= lifeTicks) return true;
+                var fade = 1f - elapsedTicks / lifeTicks;
+                var p0 = from + new Vector2(0f, -14f);
+                var p1 = to + new Vector2(0f, -14f);
+                DrawLine(p0, p1, Fade(Color.FromHtml("#4ef2e0"), 0.35f * fade), 11f, true);
+                DrawLine(p0, p1, Fade(Color.FromHtml("#d6fff8"), 0.90f * fade), 4f, true);
+                DrawLine(p0, p1, Fade(Colors.White, 0.96f * fade), 1.6f, true);
+                return true;
+            }
+            case AbilityFxKind.GuardTowerBolt:
+            case AbilityFxKind.AntiAirRocket:
+            case AbilityFxKind.NorthFrostArrow:
+            case AbilityFxKind.NorthMushroomZap:
+            {
+                var travelTicks = fx.Kind is AbilityFxKind.NorthFrostArrow ? 10f : 7f;
+                var impactTicks = 9f;
+                if (elapsedTicks >= travelTicks + impactTicks) return true;
+                var p0 = from + new Vector2(0f, -16f);
+                var p1 = to + new Vector2(0f, -14f);
+                var (outerCol, coreCol) = fx.Kind switch
+                {
+                    AbilityFxKind.AntiAirRocket => (Color.FromHtml("#ff6647"), Color.FromHtml("#fff1bd")),
+                    AbilityFxKind.NorthFrostArrow or AbilityFxKind.NorthMushroomZap => (Color.FromHtml("#5ecbff"), Color.FromHtml("#ecfbff")),
+                    _ => (Color.FromHtml("#ffd466"), Color.FromHtml("#fffbe6")),
+                };
+
+                if (elapsedTicks < travelTicks)
+                {
+                    var t = Math.Clamp(elapsedTicks / travelTicks, 0f, 1f);
+                    var tailT = MathF.Max(0f, t - 0.38f);
+                    var head = p0.Lerp(p1, t);
+                    var tail = p0.Lerp(p1, tailT);
+                    DrawLine(tail, head, Fade(outerCol, 0.55f), 7f, true);
+                    DrawLine(tail.Lerp(head, 0.35f), head, Fade(coreCol, 0.96f), 2.8f, true);
+                    DrawCircle(head, 5.5f, Fade(outerCol, 0.85f));
+                    DrawCircle(head, 2.8f, Colors.White);
+                }
+                else
+                {
+                    var ip = Math.Clamp((elapsedTicks - travelTicks) / impactTicks, 0f, 1f);
+                    var fade = 1f - ip * ip;
+                    var burstR = (fx.Kind == AbilityFxKind.NorthFrostArrow ? 36f : 18f) + ip * 24f;
+                    DrawCircle(p1, burstR * 0.45f, Fade(outerCol, 0.25f * fade));
+                    DrawArc(p1, burstR, 0f, MathF.Tau, 24, Fade(outerCol, 0.85f * fade), 2.8f, true);
+                    DrawArc(p1, burstR * 0.55f, 0f, MathF.Tau, 18, Fade(coreCol, 0.90f * fade), 1.6f, true);
+                }
+
+                return true;
+            }
+            case AbilityFxKind.BreathCone:
+            {
+                const float lifeTicks = 14f;
+                if (elapsedTicks >= lifeTicks) return true;
+                var p = elapsedTicks / lifeTicks;
+                var fade = 1f - p * p;
+                var origin = from + new Vector2(0f, -14f);
+                var delta = (to + new Vector2(0f, -14f)) - origin;
+                var angle = delta.LengthSquared() > 1f ? MathF.Atan2(delta.Y, delta.X) : (fx.Owner == FactionId.Player ? 0f : MathF.PI);
+                var reach = Math.Clamp(delta.Length(), 48f, 130f) * (0.45f + 0.65f * p);
+                const float halfSpread = 0.36f;
+                var pLeft = origin + new Vector2(MathF.Cos(angle - halfSpread), MathF.Sin(angle - halfSpread)) * reach;
+                var pMid = origin + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (reach * 1.12f);
+                var pRight = origin + new Vector2(MathF.Cos(angle + halfSpread), MathF.Sin(angle + halfSpread)) * reach;
+                var flameOuter = Color.FromHtml("#ff6b2b");
+                var flameCore = Color.FromHtml("#ffe066");
+                DrawColoredPolygon(new[] { origin, pLeft, pMid, pRight }, Fade(flameOuter, 0.26f * fade));
+                var innerReach = reach * 0.68f;
+                var iLeft = origin + new Vector2(MathF.Cos(angle - halfSpread * 0.55f), MathF.Sin(angle - halfSpread * 0.55f)) * innerReach;
+                var iRight = origin + new Vector2(MathF.Cos(angle + halfSpread * 0.55f), MathF.Sin(angle + halfSpread * 0.55f)) * innerReach;
+                DrawColoredPolygon(new[] { origin, iLeft, iRight }, Fade(flameCore, 0.42f * fade));
+                DrawArc(origin, reach * 0.92f, angle - halfSpread, angle + halfSpread, 12, Fade(flameCore, 0.85f * fade), 3f, true);
+                return true;
+            }
+            case AbilityFxKind.CleaveArc:
+            {
+                const float lifeTicks = 9f;
+                if (elapsedTicks >= lifeTicks) return true;
+                var p = elapsedTicks / lifeTicks;
+                var fade = 1f - p;
+                var origin = from + new Vector2(0f, -14f);
+                var delta = to - from;
+                var angle = delta.LengthSquared() > 1f ? MathF.Atan2(delta.Y, delta.X) : (fx.Owner == FactionId.Player ? 0f : MathF.PI);
+                var r = 34f + p * 22f;
+                DrawArc(origin, r, angle - 1.15f, angle + 1.15f, 18, Fade(Color.FromHtml("#ffcf56"), 0.42f * fade), 9f, true);
+                DrawArc(origin, r + 2f, angle - 1.05f, angle + 1.05f, 18, Fade(Color.FromHtml("#fff9db"), 0.92f * fade), 3.2f, true);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
     private void DrawAbilityEffects(BattleSimulation sim, Font font)
     {
         const float lifetime = 1.8f;
@@ -4057,7 +4356,16 @@ public partial class BattleView : Control
             var alpha = 1f - progress * progress;
             var from = UiLayout.WorldPoint(fx.FromX, fx.FromY);
             var to = UiLayout.WorldPoint(fx.ToX, fx.ToY);
+            from.Y -= VisualAltitudeFor(fx.SourceInstanceId);
+            to.Y -= VisualAltitudeFor(fx.TargetInstanceId);
             var elapsedTicks = Math.Max(0L, sim.Tick - fx.Tick);
+
+            // Dedicated high-contrast procedural VFX for directional / chain / bolt / cone abilities.
+            if (TryDrawSpecializedAbilityFx(fx, from, to, elapsedTicks))
+            {
+                continue;
+            }
+
             var (fxKey, animTicks, drawMode, baseSize) = ResolveAbilityFxVisual(fx.Kind);
             if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(fxKey, out var fxSet))
             {

@@ -605,6 +605,7 @@ public sealed partial class BattleSimulation
 
         var target = candidates[_rng.NextInt(0, candidates.Count - 1)];
         building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+        RecordFactionAbilityFx(AbilityFxKind.NorthMushroomZap, building.Owner, building.CenterX, building.CenterY, target.X, target.Y, 60.0);
         ApplyNorthBuildingSpellDamage(building.Owner, target, rule.Damage);
         if (!target.IsAlive)
         {
@@ -693,6 +694,14 @@ public sealed partial class BattleSimulation
         }
 
         ApplyNorthBuildingFreeze(target, rule.FreezeSeconds);
+        RecordFactionAbilityFx(
+            AbilityFxKind.NorthFrostArrow,
+            building.Owner,
+            building.CenterX,
+            building.CenterY,
+            target.CenterX,
+            target.CenterY,
+            rule.SplashRadius > 0 ? rule.SplashRadius : 90.0);
         DamageProductionBuilding(target, rule.Damage, building.Owner);
 
         if (rule.SplashRadius <= 0)

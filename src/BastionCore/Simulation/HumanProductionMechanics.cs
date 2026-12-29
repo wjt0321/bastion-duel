@@ -594,6 +594,8 @@ public sealed partial class BattleSimulation
         };
         _units.Add(revived);
         GetFaction(caster.Owner).UnitsRevived++;
+        RecordAbilityFx(AbilityFxKind.Resurrect, caster, revived, caster.X, caster.Y, revived.X, revived.Y, 90.0);
+        RecordCombatPopup(caster.Owner, CombatPopupKind.Resurrect, revived.X, revived.Y, 1);
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.ResurrectionReadyAt = Tick + ToTicks(rule.CooldownSeconds);
     }
@@ -637,6 +639,7 @@ public sealed partial class BattleSimulation
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
         caster.ManaBonusRestoredAt = Tick + ToTicks(BurstManaSuppressionSeconds);
+        RecordAbilityFx(AbilityFxKind.MagicBurst, caster, null, caster.X, caster.Y, caster.X, caster.Y, rule.Radius);
         foreach (var victim in _units)
         {
             var dx = victim.X - caster.X;
@@ -675,6 +678,11 @@ public sealed partial class BattleSimulation
             .OrderBy(item => item.Dx * item.Dx + item.Dy * item.Dy)
             .ThenBy(item => item.Unit.InstanceId)
             .ToList();
+        if (victims.Count > 0)
+        {
+            RecordAbilityFx(AbilityFxKind.CleaveArc, attacker, primaryTarget, attacker.X, attacker.Y, primaryTarget.X, primaryTarget.Y, cleave.Radius);
+        }
+
         foreach (var (victim, _, _) in victims)
         {
             var multiplier = _data.GetDamageMultiplier(attack.Type, victim.Definition.ArmorType);
@@ -752,6 +760,15 @@ public sealed partial class BattleSimulation
         }
 
         attacker.ConeReadyAt = Tick + (long)Math.Ceiling(spell.CooldownSeconds * SimConstants.TicksPerSecond);
+        RecordAbilityFx(
+            AbilityFxKind.BreathCone,
+            attacker,
+            primary,
+            attacker.X,
+            attacker.Y,
+            attacker.X + forwardX * reach,
+            attacker.Y + forwardY * reach,
+            Math.Max(spell.ConeEndRadius, 120.0));
         foreach (var hit in eligible.OrderBy(item => item.Distance)
                      .ThenBy(item => item.Unit.InstanceId).Take(spell.MaxTargets ?? int.MaxValue))
         {
@@ -996,6 +1013,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
+            RecordFactionAbilityFx(AbilityFxKind.GuardTowerBolt, tower.Owner, tower.CenterX, tower.CenterY, target.X, target.Y, 40.0);
             var raw = _rng.NextInt(1, 36) + 44;
             var scaled = raw * (1.0 + MechanicalTowerDamageBonus(tower)) *
                          _data.GetDamageMultiplier(AttackType.Chaos, target.Definition.ArmorType) *

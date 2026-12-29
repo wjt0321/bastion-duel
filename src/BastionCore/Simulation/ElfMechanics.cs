@@ -588,7 +588,13 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        var before = attacker.Hp;
         attacker.Hp = Math.Min(attacker.MaxHp, attacker.Hp + damageDealt * rule.Fraction);
+        var healed = attacker.Hp - before;
+        if (healed >= 18.0)
+        {
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.Heal, attacker.X, attacker.Y, (int)Math.Round(healed));
+        }
     }
 
     /// <summary>

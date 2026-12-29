@@ -444,7 +444,7 @@ public static class ProductionHudCatalog
                 : unit.SpawnIntervalSeconds;
             sections.Add(new HudSection(
                 $"产出兵种：{ZhHans.Simplify(unit.Name)}",
-                $"{UnitStatsLine(unit)} · 周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金{(unit.IsFlying ? " · 飞行" : string.Empty)}\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}"));
+                $"{UnitStatsLine(unit)} · 周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}"));
         }
 
         var buildingIcon = PixelArtLibrary.GetCardUnitTexture(buildingId, definition.SpawnUnitId, 0, 40)

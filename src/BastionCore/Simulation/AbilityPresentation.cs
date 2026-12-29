@@ -44,6 +44,22 @@ public enum AbilityFxKind
     FallenImpale,
     FallenIncinerate,
     FallenCorruption,
+    ChainLightning,
+    BreathCone,
+    CleaveArc,
+    DeathExplosion,
+    Resurrect,
+    MagicBurst,
+    GuardTowerBolt,
+    MechGrenadeBlast,
+    AntiAirRocket,
+    LineSpillBeam,
+    MechShieldApply,
+    MechShieldBreak,
+    NorthFrostArrow,
+    NorthMushroomZap,
+    ManaBurn,
+    PulverizeWave,
 }
 
 public static class AbilityFxCatalog
@@ -64,6 +80,17 @@ public sealed record AbilityFxEvent(
     double FromY,
     double ToX,
     double ToY,
+    double Radius);
+
+/// <summary>Read-only snapshot of one in-flight mechanical grenade.</summary>
+public sealed record MechGrenadeSnapshot(
+    FactionId Owner,
+    double FromX,
+    double FromY,
+    double ToX,
+    double ToY,
+    long FiredTick,
+    long ImpactTick,
     double Radius);
 
 /// <summary>Read-only snapshot of one living A095 ward on the field.</summary>

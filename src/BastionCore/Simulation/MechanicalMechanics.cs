@@ -15,13 +15,20 @@ public sealed partial class BattleSimulation
         UnitState Caster,
         FactionId Owner,
         BattleLane Lane,
+        double FromX,
+        double FromY,
         double X,
         double Y,
+        long FiredTick,
         long ImpactTick,
         GrenadeRule Rule);
 
     private readonly List<PendingGrenade> _mechGrenades = new();
     public int PendingGrenadeCount => _mechGrenades.Count;
+    public IReadOnlyList<MechGrenadeSnapshot> MechGrenades =>
+        _mechGrenades
+            .Select(g => new MechGrenadeSnapshot(g.Owner, g.FromX, g.FromY, g.X, g.Y, g.FiredTick, g.ImpactTick, g.Rule.Radius))
+            .ToArray();
 
     private MechanicalRules? MechanicalRulesOf(FactionId faction) =>
         SliceOf(faction).ProductionRules?.MechanicalRules;
@@ -421,6 +428,7 @@ public sealed partial class BattleSimulation
 
         pick.ShieldLevel = shieldLevel;
         pick.ShieldArmorBonus = rule.ArmorBonus;
+        RecordFactionAbilityFx(AbilityFxKind.MechShieldApply, building.Owner, building.CenterX, building.CenterY, pick.X, pick.Y, shieldLevel);
         return true;
     }
 
@@ -467,6 +475,8 @@ public sealed partial class BattleSimulation
                 target.ShieldArmorBonus = 0;
             }
 
+            RecordAbilityFx(AbilityFxKind.MechShieldBreak, target, target, target.X, target.Y, target.X, target.Y, 60.0);
+            RecordCombatPopup(target.Owner, CombatPopupKind.ShieldBreak, target.X, target.Y, 1);
             return true;
         }
 
@@ -619,6 +629,12 @@ public sealed partial class BattleSimulation
                 ? byAlong
                 : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
         });
+        if (victims.Count > 0)
+        {
+            var lastVictim = victims[^1].Unit;
+            RecordAbilityFx(AbilityFxKind.LineSpillBeam, attacker, lastVictim, attacker.X, attacker.Y, lastVictim.X, lastVictim.Y, spillRadius);
+        }
+
         foreach (var (victim, _, _, _) in victims)
         {
             var defenseFactor = AbilityRules.DefenseWeaponFactor(
@@ -704,8 +720,11 @@ public sealed partial class BattleSimulation
             caster,
             caster.Owner,
             caster.Lane,
+            caster.X,
+            caster.Y,
             target.X,
             target.Y,
+            Tick,
             Tick + travelTicks,
             rule));
     }
@@ -729,6 +748,7 @@ public sealed partial class BattleSimulation
     private void ResolveGrenade(PendingGrenade grenade)
     {
         var rule = grenade.Rule;
+        RecordAbilityFx(AbilityFxKind.MechGrenadeBlast, grenade.Caster, null, grenade.FromX, grenade.FromY, grenade.X, grenade.Y, rule.Radius);
         var radiusSquared = rule.Radius * rule.Radius + 1e-9;
         var victims = new List<(UnitState Unit, double DistanceSquared)>();
         foreach (var other in _units)
@@ -855,6 +875,7 @@ public sealed partial class BattleSimulation
 
             var victim = candidates[_rng.NextInt(0, candidates.Count - 1)];
             cooldowns[index] = ToTicks(rocket.CooldownSeconds);
+            RecordAbilityFx(AbilityFxKind.AntiAirRocket, unit, victim, unit.X, unit.Y, victim.X, victim.Y, 45.0);
             ApplySpellDamage(unit, victim, rocket.Damage);
         }
     }

@@ -66,7 +66,7 @@ dotnet build .\BastionDuel.csproj
 ## 验证与构建
 
 ```powershell
-# 全量回归：709 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
+# 全量回归：713 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
 .\tools\verify.ps1
 
 # 导出 Windows 独立发布包（输出至 export/builds/win-x64/）
@@ -81,7 +81,7 @@ BastionDuel.sln               解决方案（核心库、测试与游戏工程�
 project.godot                 Godot 项目配置（主场景 src/CastleGame/main.tscn）
 src/BastionCore/              纯 .NET 战斗模拟核心（数据、规则、模拟、AI、远征、词条）
 src/CastleGame/               Godot 表现层与界面（菜单、战场视图、音频、图鉴、悬浮 HUD 等）
-tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（709 项）
+tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（713 项）
 tools/                        环境脚本、验证脚本、导出脚本与探针
 data/                         游戏数据与十族预设 JSON（bastionduel.* schema）
 assets/                       原创像素美术、动画帧、特效贴图与烘焙音频资产（pixel/manifest.json、audio/manifest.json）

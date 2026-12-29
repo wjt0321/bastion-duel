@@ -52,6 +52,12 @@ public sealed partial class BattleSimulation
         }
 
         target.Mana -= burned;
+        RecordAbilityFx(AbilityFxKind.ManaBurn, attacker, target, attacker.X, attacker.Y, target.X, target.Y, 40.0);
+        if (burned >= 5.0)
+        {
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.ManaBurn, target.X, target.Y, (int)Math.Round(burned));
+        }
+
         ApplySpellDamage(attacker, target, burned * rule.DamageMultiplier);
     }
 
@@ -108,6 +114,11 @@ public sealed partial class BattleSimulation
                     ? byDistance
                     : left.Unit.InstanceId.CompareTo(right.Unit.InstanceId);
             });
+            if (victims.Count > 0)
+            {
+                RecordAbilityFx(AbilityFxKind.PulverizeWave, attacker, primaryTarget, attacker.X, attacker.Y, primaryTarget.X, primaryTarget.Y, proc.HalfRadius > 0 ? proc.HalfRadius : proc.FullRadius);
+            }
+
             foreach (var (victim, factor, _) in victims)
             {
                 var scaled = proc.Damage * factor *
@@ -171,6 +182,8 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
+            RecordAttackFx(attacker, victim, defender: null);
+
             var evaded = false;
             foreach (var evasion in victim.Definition.Abilities.Evasions)
             {
@@ -184,6 +197,7 @@ public sealed partial class BattleSimulation
 
             if (evaded)
             {
+                RecordCombatPopup(victim.Owner, CombatPopupKind.Evade, victim.X, victim.Y, 0);
                 continue;
             }
 
@@ -262,6 +276,19 @@ public sealed partial class BattleSimulation
             }
 
             used.Add(next.InstanceId);
+            _nextAttackFxId++;
+            _attackFx.Add(new AttackFxEvent(
+                EventId: _nextAttackFxId,
+                Tick: Tick,
+                Owner: attacker.Owner,
+                AttackerInstanceId: attacker.InstanceId,
+                UnitId: attacker.Definition.Id,
+                Profile: AttackFxCatalog.Resolve(attacker.Definition),
+                TargetInstanceId: next.InstanceId,
+                FromX: previous.X,
+                FromY: previous.Y,
+                ToX: next.X,
+                ToY: next.Y));
             factor *= 1.0 - attack.DamageLoss;
             var scaled = rawDamage * factor *
                 AbilityRules.DefenseWeaponFactor(next.Definition.Abilities.Defense, attack.Type) *
@@ -563,6 +590,19 @@ public sealed partial class BattleSimulation
             {
                 victims.Add((other, outerDamage));
             }
+        }
+
+        if (victims.Count > 0 || innerDamage > 0)
+        {
+            RecordAbilityFx(
+                AbilityFxKind.DeathExplosion,
+                deadUnit,
+                null,
+                deadUnit.X,
+                deadUnit.Y,
+                deadUnit.X,
+                deadUnit.Y,
+                Math.Max(innerRadius, outerRadius));
         }
 
         foreach (var (victim, damage) in victims)

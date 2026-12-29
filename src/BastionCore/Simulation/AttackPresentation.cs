@@ -73,8 +73,11 @@ public static class AttackFxCatalog
     {
         "hfoo" or "h03A" or "h027" => Slash,
         "hrif" => Arrow,
-        "h013" => Fireball,
-        "h016" => GryphonBolt,
+        "h013" or "n001" or "n028" or "n02H" => Fireball,
+        "u000" or "n010" or "n02M" => FrostBolt,
+        "n01B" or "n01D" => ShadowOrb,
+        "h016" or "h00Y" or "n00H" => GryphonBolt,
+        "e000" => EnergyBeam,
         "hmtm" => MortarShell,
         "h0A2" => Rocket,
         "h05C" => RifleShot,

@@ -6,6 +6,12 @@ public enum CombatPopupKind
     Evade = 1,
     Reflect = 2,
     Bounty = 3,
+    Bash = 4,
+    Backstab = 5,
+    ManaBurn = 6,
+    ShieldBreak = 7,
+    Resurrect = 8,
+    Heal = 9,
 }
 
 /// <summary>

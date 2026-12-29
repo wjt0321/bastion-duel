@@ -390,6 +390,8 @@ public sealed class UnitState
     public string EffectiveTargetType => GroundedTicksRemaining > 0 ? "ground" : Definition.TargetType;
     public bool IsRooted => RootTicksRemaining > 0;
     public bool IsPoisoned => VenomTicksRemaining > 0;
+    public bool IsSlowed => SlowTicksRemaining > 0;
+    public bool IsWeakened => NorthWeakenTicksRemaining > 0;
     public double HealthFraction => Math.Clamp(Hp / MaxHp, 0.0, 1.0);
 }
 
@@ -2615,14 +2617,22 @@ public sealed partial class BattleSimulation
                     bashAbilityId ?? string.Empty,
                     ToTicks(bashDurationSeconds));
             }
+
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.Bash, target.X, target.Y, (int)Math.Round(bashBonus));
         }
 
         if (backstabDamage > 0 && target.IsAlive)
         {
+            var preBackstabHp = target.Hp;
             DamageUnit(
                 target,
                 ApplyWeaponFlatDamageRule(target, backstabDamage * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor),
                 attacker);
+            var backstabDealt = preBackstabHp - target.Hp;
+            if (backstabDealt >= 1.0)
+            {
+                RecordCombatPopup(attacker.Owner, CombatPopupKind.Backstab, target.X, target.Y, (int)Math.Round(backstabDealt));
+            }
         }
 
         // Night Elf on-hit riders: Afbk mana burn, Aven poison and Awar
@@ -2748,6 +2758,7 @@ public sealed partial class BattleSimulation
                 if (spell.TargetMode == "attack_target" &&
                     IsSpellTarget(attacker, primaryTarget, spell))
                 {
+                    RecordAbilityFx(AbilityFxKind.BreathCone, attacker, primaryTarget, attacker.X, attacker.Y, primaryTarget.X, primaryTarget.Y, spell.Area ?? 140.0);
                     ApplySpellDamage(attacker, primaryTarget, spell.Damage);
                 }
 
@@ -2794,11 +2805,25 @@ public sealed partial class BattleSimulation
                 maxTargets,
                 radius,
                 eligible);
+            var prevX = attacker.X;
+            var prevY = attacker.Y;
             for (var index = 0; index < chain.Count; index++)
             {
+                var hopTarget = chain[index];
+                RecordAbilityFx(
+                    AbilityFxKind.ChainLightning,
+                    attacker,
+                    hopTarget,
+                    prevX,
+                    prevY,
+                    hopTarget.X,
+                    hopTarget.Y,
+                    radius);
+                prevX = hopTarget.X;
+                prevY = hopTarget.Y;
                 ApplySpellDamage(
                     attacker,
-                    chain[index],
+                    hopTarget,
                     AbilityRules.ChainStep(spell.Damage, falloff, index));
             }
         }

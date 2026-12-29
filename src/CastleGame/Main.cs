@@ -72,6 +72,7 @@ public partial class Main : Control
     private double _audioPrevCastleHp = -1.0;
     private long _audioLastAttackFxId;
     private long _audioLastAbilityFxId;
+    private long _audioLastPopupId;
     private long _lastNotifiedEnemyStrikeId;
     private bool _audioEndgamePlayed;
     private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
@@ -1863,6 +1864,7 @@ public partial class Main : Control
         _audioPrevCastleHp = _sim.Player.CastleHp;
         _audioLastAttackFxId = 0;
         _audioLastAbilityFxId = 0;
+        _audioLastPopupId = 0;
         _lastNotifiedEnemyStrikeId = 0;
         _audioEndgamePlayed = false;
         _audio?.SetBgmState(!_captureMode && !_smokeRequested ? BgmState.Battle : BgmState.None);
@@ -3688,7 +3690,40 @@ public partial class Main : Control
             if (afx.EventId > _audioLastAbilityFxId)
             {
                 _audioLastAbilityFxId = afx.EventId;
-                _audio.PlaySfx(afx.Kind == AbilityFxKind.SunStrike ? SoundCue.Explosion : SoundCue.SpellCast);
+                var cue = afx.Kind switch
+                {
+                    AbilityFxKind.SunStrike or AbilityFxKind.DeathExplosion or AbilityFxKind.MechGrenadeBlast or AbilityFxKind.MagicBurst => SoundCue.Explosion,
+                    AbilityFxKind.AntiAirRocket or AbilityFxKind.GuardTowerBolt => SoundCue.RangedShot,
+                    AbilityFxKind.ChainLightning or AbilityFxKind.NorthMushroomZap or AbilityFxKind.NorthFrostArrow or AbilityFxKind.LineSpillBeam or AbilityFxKind.BreathCone => SoundCue.MagicShot,
+                    AbilityFxKind.Resurrect or AbilityFxKind.GraceRevive => SoundCue.TechComplete,
+                    AbilityFxKind.CleaveArc or AbilityFxKind.PulverizeWave => SoundCue.MeleeHit,
+                    _ => SoundCue.SpellCast,
+                };
+                _audio.PlaySfx(cue);
+            }
+        }
+
+        foreach (var popup in _sim.RecentCombatPopups)
+        {
+            if (popup.EventId <= _audioLastPopupId)
+            {
+                continue;
+            }
+
+            _audioLastPopupId = popup.EventId;
+            switch (popup.Kind)
+            {
+                case CombatPopupKind.Crit:
+                case CombatPopupKind.Backstab:
+                    _audio.PlaySfx(SoundCue.MeleeHit, 1.24f);
+                    break;
+                case CombatPopupKind.Bash:
+                    _audio.PlaySfx(SoundCue.MeleeHit, 0.78f);
+                    break;
+                case CombatPopupKind.Reflect:
+                case CombatPopupKind.ShieldBreak:
+                    _audio.PlaySfx(SoundCue.MagicShot, 1.32f);
+                    break;
             }
         }
 
