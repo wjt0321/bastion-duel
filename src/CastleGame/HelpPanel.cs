@@ -2,7 +2,7 @@ using Godot;
 
 namespace BastionDuel.Game;
 
-/// <summary>Concise rules quick-lookup cards; no interactive tutorial.</summary>
+/// <summary>Structured, tabbed quick-reference help panel.</summary>
 public partial class HelpPanel : Control
 {
     [Signal]
@@ -16,7 +16,10 @@ public partial class HelpPanel : Control
     public double BaseIncomeRate { get; set; }
     public int PlayerActionCount { get; set; } = 17;
 
-    private Label _buildCardBody = null!;
+    private readonly Button[] _tabButtons = new Button[3];
+    private readonly Control[] _tabPages = new Control[3];
+    private Label? _buildCardBody;
+    private int _activeTab;
 
     private int BaseIncomePerPayout =>
         (int)Math.Floor(BaseIncomeRate * IncomeIntervalSeconds + 1e-9);
@@ -34,22 +37,56 @@ public partial class HelpPanel : Control
 
         var margin = new MarginContainer { Name = "Margin" };
         UiKit.AddFullRect(this, margin);
-        margin.AddThemeConstantOverride("margin_left", 64);
-        margin.AddThemeConstantOverride("margin_right", 64);
-        margin.AddThemeConstantOverride("margin_top", 42);
+        margin.AddThemeConstantOverride("margin_left", 72);
+        margin.AddThemeConstantOverride("margin_right", 72);
+        margin.AddThemeConstantOverride("margin_top", 40);
         margin.AddThemeConstantOverride("margin_bottom", 34);
 
         var root = new VBoxContainer { Name = "Root" };
-        root.AddThemeConstantOverride("separation", 10);
+        root.AddThemeConstantOverride("separation", 16);
         margin.AddChild(root);
 
-        root.AddChild(UiKit.CreateLabel("Title", "玩法说明（速查）", 44, UiPalette.BrightText));
-        root.AddChild(UiKit.CreateLabel(
+        var header = new VBoxContainer { Name = "Header" };
+        header.AddThemeConstantOverride("separation", 6);
+        root.AddChild(header);
+
+        header.AddChild(UiKit.CreateLabel("Title", "玩法说明", 40, UiPalette.BrightText));
+        header.AddChild(UiKit.CreateLabel(
             "Subtitle",
-            "人類 / 夜精靈 / 機械 / 獸人 / 北方 / 精靈 / 納迦 / 混亂 / 不死 / 墮落 十族 1v1 · 只列关键规则与操作；完整建筑/兵种/道具/机制资料后续迁入图鉴（当前占位）",
-            19,
+            "1v1 单路攻城速查 · 完整十族建筑、兵种属性与 7×8 克制矩阵请前往主菜单「十族图鉴」查看",
+            18,
             UiPalette.DimText,
             wrap: true));
+
+        var tabBar = new HBoxContainer { Name = "TabBar" };
+        tabBar.AddThemeConstantOverride("separation", 12);
+        root.AddChild(tabBar);
+
+        var tabLabels = new[] { "快速上手", "模式与系统", "快捷键一览" };
+        for (var i = 0; i < tabLabels.Length; i++)
+        {
+            var tabIndex = i;
+            var btn = new Button
+            {
+                Name = $"Tab{i}",
+                Text = tabLabels[i],
+                CustomMinimumSize = new Vector2(184, 46),
+                FocusMode = FocusModeEnum.None,
+            };
+            btn.AddThemeFontSizeOverride("font_size", 19);
+            btn.Pressed += () => SwitchTab(tabIndex);
+            _tabButtons[i] = btn;
+            tabBar.AddChild(btn);
+        }
+
+        var divider = new ColorRect
+        {
+            Name = "HeaderDivider",
+            Color = Color.FromHtml("#294257"),
+            CustomMinimumSize = new Vector2(0, 1),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        root.AddChild(divider);
 
         var bodyViewport = new ScrollContainer
         {
@@ -60,53 +97,39 @@ public partial class HelpPanel : Control
         };
         root.AddChild(bodyViewport);
 
-        var bodyCenter = new CenterContainer
+        var pageWrapper = new VBoxContainer
         {
-            Name = "BodyCenter",
+            Name = "PageWrapper",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        bodyViewport.AddChild(bodyCenter);
+        pageWrapper.AddThemeConstantOverride("separation", 16);
+        bodyViewport.AddChild(pageWrapper);
 
-        var grid = new GridContainer
+        _tabPages[0] = BuildQuickStartTab();
+        _tabPages[1] = BuildModesTab();
+        _tabPages[2] = BuildShortcutsTab();
+        foreach (var page in _tabPages)
         {
-            Name = "QuickCards",
-            Columns = 3,
-            CustomMinimumSize = new Vector2(1792, 0),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        grid.AddThemeConstantOverride("h_separation", 16);
-        grid.AddThemeConstantOverride("v_separation", 16);
-        bodyCenter.AddChild(grid);
+            pageWrapper.AddChild(page);
+        }
 
-        AddCard(grid, "战", UiPalette.Accent, "目标与开局",
-            $"摧毁敌方主堡即获胜，我方主堡被毁则战败。初始 {OpeningGold} 金 / {OpeningLumber} 木，基础每 {IncomeIntervalSeconds:0.#} 秒 +{BaseIncomePerPayout} 金；主堡开局 10 秒保护。");
-        _buildCardBody = AddCard(grid, "建", UiPalette.Blue, "建造与布防",
-            BuildCardText(PlayerActionCount));
-        AddCard(grid, "升", Color.FromHtml("#e5bc5f"), "升级：有钱即可直接升",
-            "资源够且来源已建成就能直接升级。旧读条取消，场上部队保留。新建与升级完工后，首兵均要训练完整周期。执枪手两条分支二选一。");
-        AddCard(grid, "路", Color.FromHtml("#5fe0cb"), "单路战线与经济",
-            $"单路中央战线：所有部队沿同一条长战线推进，只攻击敌兵与主堡。首建奖励先后为20和15金。每{IncomeIntervalSeconds:0.#}秒结算收入，每25金逐档加税，占住中央战线主导再加5%。");
-        AddCard(grid, "兵", Color.FromHtml("#b89df2"), "兵种与功能建筑",
-            "人族：守护塔600范围内最多攻击3个目标；加速号角耗7蓝，令500范围内友军攻速+33%持续60秒；远程火炮定期向敌方半场随机落点炮击，可伤地面单位、建筑与主堡；英雄神殿每座15%概率复制非传奇新兵。機械：发电站/核电厂为附近建筑与出兵提供范围护甲、回蓝、生命/伤害加成与周期净化，核电厂另有反应堆建筑回血与技师持续维修；蓝/红盾发电机每7秒为一名随机存活友军附盾，抵挡敌方建筑特殊伤害（红盾首次破盾回血回蓝并提升生命上限）。獸人：狂暴（击杀后 6 秒攻速与移速提升、受伤加深）、天罗地网（网住空中单位落地）、心灵之火（友军护甲/回血/伤害增益）、妖术（攻击触发范围减速减甲与持续法术伤害）、治疗/妖风结界（古尔丹定时召唤）与灵魂收割。北方：冷冻蘑菇（每8秒对随机敌方空中单位造成300法术伤害并眩晕5秒）、冰霜发射器/强效冰霜发射器（冻结随机敌方建筑并造成伤害，强效版溅射250范围）、零度冻结发射器（发射3枚冰球持续法伤、减速并周期眩晕定身）；冰霜装甲（自动为友军加护甲，被近战命中时冻结攻击者）、冰冻/减速（命中减速 30%）、怒吼（范围破甲 4 并减伤 30%）、动地跺（范围眩晕 3.5 秒）、寒冰爆裂（350 范围 320 法术伤害）、威压（300 范围敌方伤害 -20%）、耀目法光（800 范围友军回蓝 +30%）与寒冰吐息。精靈：正义的金色神殿（友方单位死亡 2 秒后，每座神殿 15% 概率使其原位满血复活，最多掷 2 次）、魔法之城（每 12 秒将一个随机敌方单位变羊 45 秒）、光之塔（每 3.5 秒向随机敌方单位发射光束，造成 160 法术伤害）；治疗波（自动治疗射程内最伤友军并弹跳）、梦境（攻击使目标沉睡 10 秒，受伤即醒）、连锁闪电、精灵之火（护甲 -6 持续 30 秒）、吸血（造成伤害的 10% 回复自身）、凤凰之印（+30 攻击并标记 30 秒，目标死亡时在原地召唤凤凰）、日光突击（对最多 4 个敌方飞行单位各造成 350 法术伤害并眩晕 3 秒）与相移（受伤时 2 秒内不再受伤）。納迦：珊瑚雕像（光环内单位与建筑生命回复，多座叠加）、古代金字塔（每 7 秒随机地震，375 范围 40 法术伤害并减速 50% 持续 10 秒）、潮汐卫士（每 15 秒海啸冲击，200 范围 270 法术伤害）、塞壬神谕（每 18 秒随机尝试永久夺取一名敌方单位控制权，高等级/免疫/抵抗/满员时失败但仍进冷却）；鱼人三阶双出（一次训练 2 只）、诱捕、净化（清正面并减速）、皇后召唤限时龙虾（45 秒）、远古九头蛇三代分裂、硬壳减伤、音浪、海波石与法力护盾。混亂：小恶魔双分叉（诱捕恶魔猎人、寄生变异体）、恶魔六六六出生随机六种护甲变体、女帝与炎魔献祭灼烧、诅咒普攻落空与永久俘虏、至尊咆哮、噩梦方尖碑寄生孵化、火山喷发与毁灭之塔地狱之拳。不死：三档复活永久骷髅海（独立战场尸体池）、三系三级链（巫妖王吸魂与死亡凋零、德古拉多段血咒与吸血转化、瘟疫携带者疾病云雾）、僵尸腐烂光环、女妖减速、骷髅神殿抽尸、死亡坑即死点名与腐朽之城全图侵蚀。墮落：残废削武器攻击、燃灰叠层死亡双圈爆炸、耗蓝毁灭之球三圈溅射、法术盗取、地狱犬攻速光环、四向地刺眩晕，以及痛苦之井、遗忘触手限时圆环监狱与全图减甲腐败之眼。");
-        AddCard(grid, "店", UiPalette.Green, "商店 · 模式 · 快捷键",
-            "主菜单可分别选择我方/敌方种族（十族可选，支持一键随机）、切换 AI 难度（休闲/标准/困难）、科技限制（默认开=高级兵需按 T 逐级研究解锁）与核战模式；点「十族图鉴」可查看全兵种与 7×8 攻防克制表，点「画面与音频」可调音效与背景音乐。快捷键：1–9/0/F1–F9选建筑，Q 释放每局 1 次免费战术打击（90 秒解锁），Tab 或 = 切换 1x/1.5x/2x 倍速，选中己方建筑按 Delete 拆除并返还 50% 金币，悬停场上任意单位或敌我建筑可查看属性与技能，空格或 Esc 暂停，R重开，T研究科技。");
+        SwitchTab(0);
 
         var footer = new HBoxContainer { Name = "Footer" };
-        footer.AddThemeConstantOverride("separation", 22);
+        footer.AddThemeConstantOverride("separation", 24);
         root.AddChild(footer);
 
-        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 25, accent: true);
-        BackButton.CustomMinimumSize = new Vector2(290, 56);
+        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 24, accent: true);
+        BackButton.CustomMinimumSize = new Vector2(260, 54);
         BackButton.Pressed += () => EmitSignal(SignalName.BackRequested);
         footer.AddChild(BackButton);
 
         var hint = UiKit.CreateLabel(
             "FooterHint",
-            "Esc 也可返回 · 底部建筑格鼠标悬停看悬浮 HUD 详情 · 图鉴资料后续开放",
-            18,
+            "提示：Esc 随时返回 · 完整十族兵种与克制表请打开主菜单「十族图鉴」",
+            17,
             UiPalette.DimText,
             wrap: true);
         hint.VerticalAlignment = VerticalAlignment.Center;
@@ -114,85 +137,369 @@ public partial class HelpPanel : Control
         footer.AddChild(hint);
     }
 
+    private Control BuildQuickStartTab()
+    {
+        var grid = CreateCardGrid("QuickStartGrid");
+        AddInfoCard(
+            grid,
+            "战",
+            UiPalette.Accent,
+            "胜负目标与开局",
+            new[]
+            {
+                "• 摧毁敌方主堡即获胜，我方主堡被毁则战败。",
+                $"• 初始 {OpeningGold} 金 / {OpeningLumber} 木，基础每 {IncomeIntervalSeconds:0.#} 秒结算 +{BaseIncomePerPayout} 金。",
+                "• 双方主堡开局享有 10 秒无敌保护，防止极端快攻。",
+                "• 己方半场拥有 15 个建筑位，可自由调整布防落点。",
+            });
+
+        _buildCardBody = AddInfoCard(
+            grid,
+            "建",
+            UiPalette.Blue,
+            "建造、换位与拆除",
+            BuildCardLines(PlayerActionCount));
+
+        AddInfoCard(
+            grid,
+            "升",
+            Color.FromHtml("#e5bc5f"),
+            "直接升级与科技链",
+            new[]
+            {
+                "• 来源建筑完工且资源足够即可直接升级，保留场上已有部队。",
+                "• 新建与升级完工后，首名单位均需等待完整训练周期。",
+                "• 科技限制开启时按 T 逐级研究，解锁 1–3 级高级兵与终极建筑。",
+                "• 部分兵种支持二选一升级分支，可按敌方阵容灵活切换。",
+            });
+
+        AddInfoCard(
+            grid,
+            "路",
+            Color.FromHtml("#5fe0cb"),
+            "单路战线与滚雪球机制",
+            new[]
+            {
+                "• 所有部队沿中央单路交锋，只攻击敌方单位与主堡。",
+                "• 前两座首建分别奖励 20 金与 15 金；收入按总值逐档加税。",
+                "• 占领中央战线主导权可额外获得 +5% 周期收入加成。",
+                "• 满 5 分钟进入终盘加速，攻防节奏逐步加快避免拖局。",
+            });
+        return grid;
+    }
+
+    private Control BuildModesTab()
+    {
+        var grid = CreateCardGrid("ModesGrid");
+        AddInfoCard(
+            grid,
+            "征",
+            UiPalette.Accent,
+            "十族远征（5 关肉鸽闯关）",
+            new[]
+            {
+                "• 选定任意一族，连续挑战 5 个不同的敌方种族。",
+                "• 关卡难度依次递增：休闲 → 标准 → 精英 → 困难 → 终极决战。",
+                "• 每突破一关可从 3 项随机祝福中任选 1 项叠加至本轮通关。",
+                "• 胜场与通关族数自动保存在本地生涯记录中。",
+            });
+
+        AddInfoCard(
+            grid,
+            "日",
+            UiPalette.Blue,
+            "每日挑战与对局词条",
+            new[]
+            {
+                "• 每日挑战使用固定日期种子与对手，默认困难 AI 与科技限制。",
+                "• 通关后自动打卡并记录本地最快通关时间。",
+                "• 自由对局可勾选 4 项对称词条：双倍财政、大军压境、极速终盘、战术齐射。",
+                "• 所有词条对玩家与敌方 AI 完全对称生效。",
+            });
+
+        AddInfoCard(
+            grid,
+            "击",
+            Color.FromHtml("#ff9b66"),
+            "战术打击与道具商店",
+            new[]
+            {
+                "• 开局 90 秒解锁免费战术打击，按 Q 选定战场落点。",
+                "• 锁定 1.2 秒后大范围轰击敌方部队（无视出生保护与相移外目标）。",
+                "• 标准与困难难度敌方 AI 也会在聚群推进时释放战术打击反击。",
+                "• 商店提供攻防卷轴、法杖、财宝箱，开启核战模式后上架核弹发射器。",
+            });
+
+        AddInfoCard(
+            grid,
+            "鉴",
+            UiPalette.Green,
+            "十族图鉴与战场情报",
+            new[]
+            {
+                "• 主菜单「十族图鉴」收录全十族建筑、升级链、兵种属性与机制。",
+                "• 内置 7×8 攻击/护甲克制矩阵，便于针对敌方阵容排兵布阵。",
+                "• 对局中鼠标悬停任意在场单位、敌我建筑或底栏按钮可看实时详情。",
+                "• 右上角与顶栏实时显示科技等级、人口、终盘倒计时与战线态势条。",
+            });
+        return grid;
+    }
+
+    private Control BuildShortcutsTab()
+    {
+        var grid = CreateCardGrid("ShortcutsGrid");
+        AddShortcutCard(
+            grid,
+            "操",
+            UiPalette.Blue,
+            "建造与操作",
+            new (string Key, string Desc)[]
+            {
+                ("1–9 / 0 / F1–F9", "按顺序选择底部建筑或升级卡"),
+                ("左键点击 / 拖拽", "在己方发光区放置建筑或调整已有建筑位置"),
+                ("右键 / Esc", "取消当前放置、升级或打击选定"),
+                ("U", "快捷升级当前选中的己方建筑"),
+                ("G", "切换全军自动出兵开关"),
+                ("Delete / Backspace", "拆除当前选中建筑，返还 50% 金币"),
+            });
+
+        AddShortcutCard(
+            grid,
+            "战",
+            UiPalette.Accent,
+            "战术与视图",
+            new (string Key, string Desc)[]
+            {
+                ("Q", "进入战术打击选定模式（开局 90 秒解锁）"),
+                ("T", "打开或执行科技研究，解锁高级兵种"),
+                ("Tab / =", "循环切换对局倍速：1x / 1.5x / 2x"),
+                ("鼠标悬停", "实时查看场上单位、敌我建筑与底栏按钮详情"),
+                ("空格 / Esc", "打开或关闭暂停菜单"),
+                ("R", "快速重新开始当前对局"),
+            });
+        return grid;
+    }
+
+    private void SwitchTab(int index)
+    {
+        _activeTab = Math.Clamp(index, 0, _tabPages.Length - 1);
+        for (var i = 0; i < _tabPages.Length; i++)
+        {
+            _tabPages[i].Visible = i == _activeTab;
+            StyleTabButton(_tabButtons[i], i == _activeTab);
+        }
+    }
+
+    private static void StyleTabButton(Button button, bool active)
+    {
+        var box = new StyleBoxFlat
+        {
+            BgColor = active ? Color.FromHtml("#1c354c") : Color.FromHtml("#0e1a27"),
+            BorderColor = active ? UiPalette.Accent : UiPalette.PanelBorder,
+            BorderWidthLeft = active ? 2 : 1,
+            BorderWidthTop = active ? 2 : 1,
+            BorderWidthRight = active ? 2 : 1,
+            BorderWidthBottom = active ? 3 : 1,
+            CornerRadiusTopLeft = 9,
+            CornerRadiusTopRight = 9,
+            CornerRadiusBottomLeft = 9,
+            CornerRadiusBottomRight = 9,
+            ContentMarginLeft = 18,
+            ContentMarginRight = 18,
+            ContentMarginTop = 8,
+            ContentMarginBottom = 8,
+        };
+        var hover = (StyleBoxFlat)box.Duplicate();
+        hover.BgColor = active ? Color.FromHtml("#22405b") : Color.FromHtml("#15273a");
+        hover.BorderColor = active ? UiPalette.Accent : UiPalette.BlueRim;
+
+        button.AddThemeStyleboxOverride("normal", box);
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", hover);
+        button.AddThemeColorOverride("font_color", active ? UiPalette.BrightText : UiPalette.SoftText);
+        button.AddThemeColorOverride("font_hover_color", UiPalette.BrightText);
+    }
+
     public void SetPlayerActionCount(int actionCount)
     {
         PlayerActionCount = actionCount;
         if (_buildCardBody is not null)
         {
-            _buildCardBody.Text = BuildCardText(actionCount);
+            _buildCardBody.Text = string.Join("\n", BuildCardLines(actionCount));
         }
     }
 
-    private static string BuildCardText(int actionCount) =>
-        $"按 {UiLayout.HotkeyHint(actionCount)} 或点底部建筑格，再在己方发光建造区左键落点。拖动建筑只改布防位置，所有建筑共用中央战线，不影响出兵路线。";
-
-    private static Label AddCard(
-        GridContainer grid,
-        string emblem,
-        Color accent,
-        string heading,
-        string body)
-    {
-        var card = new PanelContainer
+    private static string[] BuildCardLines(int actionCount) =>
+        new[]
         {
-            Name = "QuickCard",
+            $"• 按 {UiLayout.HotkeyHint(actionCount)} 或点击底部建筑格，再在己方发光区左键落点。",
+            "• 按住左键拖拽建筑即可换位，不会影响中央战线出兵路线。",
+            "• 选中己方建筑后按 U 可快捷升级，按 Delete 拆除并返还 50% 金币。",
+            "• 右下角或按 G 可切换全军自动出兵开关。",
+        };
+
+    private static GridContainer CreateCardGrid(string name)
+    {
+        var grid = new GridContainer
+        {
+            Name = name,
+            Columns = 2,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        var box = UiKit.MakePanelBox(UiPalette.PanelBorder, 1, 22, "#0f1d2b");
+        grid.AddThemeConstantOverride("h_separation", 22);
+        grid.AddThemeConstantOverride("v_separation", 22);
+        return grid;
+    }
+
+    private static PanelContainer CreateCardContainer(GridContainer grid, Color accent, out VBoxContainer content)
+    {
+        var card = new PanelContainer
+        {
+            Name = "HelpCard",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var box = UiKit.MakePanelBox(accent.Darkened(0.45f), 1, 24, "#0f1d2b");
         box.CornerRadiusTopLeft = 12;
         box.CornerRadiusTopRight = 12;
         box.CornerRadiusBottomLeft = 12;
         box.CornerRadiusBottomRight = 12;
+        box.ShadowColor = new Color(0f, 0f, 0f, 0.28f);
+        box.ShadowSize = 6;
+        box.ShadowOffset = new Vector2(0, 3);
         card.AddThemeStyleboxOverride("panel", box);
         grid.AddChild(card);
 
-        var content = new VBoxContainer { Name = "CardContent", MouseFilter = MouseFilterEnum.Ignore };
-        content.AddThemeConstantOverride("separation", 7);
+        content = new VBoxContainer { Name = "CardContent", MouseFilter = MouseFilterEnum.Ignore };
+        content.AddThemeConstantOverride("separation", 12);
         card.AddChild(content);
+        return card;
+    }
 
+    private static void AddCardHeader(VBoxContainer content, string emblem, Color accent, string heading)
+    {
         var header = new HBoxContainer { Name = "CardHeader", MouseFilter = MouseFilterEnum.Ignore };
-        header.AddThemeConstantOverride("separation", 9);
+        header.AddThemeConstantOverride("separation", 12);
         content.AddChild(header);
 
         var badge = new PanelContainer
         {
             Name = "CardBadge",
-            CustomMinimumSize = new Vector2(34, 34),
+            CustomMinimumSize = new Vector2(38, 38),
             MouseFilter = MouseFilterEnum.Ignore,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         var badgeBox = new StyleBoxFlat
         {
             BgColor = accent.Darkened(0.66f),
-            BorderColor = accent.Darkened(0.12f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 7,
-            CornerRadiusTopRight = 7,
-            CornerRadiusBottomLeft = 7,
-            CornerRadiusBottomRight = 7,
+            BorderColor = accent.Darkened(0.08f),
+            BorderWidthLeft = 2,
+            BorderWidthTop = 2,
+            BorderWidthRight = 2,
+            BorderWidthBottom = 2,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
             ContentMarginLeft = 0,
             ContentMarginRight = 0,
             ContentMarginTop = 0,
             ContentMarginBottom = 0,
         };
         badge.AddThemeStyleboxOverride("panel", badgeBox);
-        var glyph = UiKit.CreateLabel("Glyph", emblem, 18, accent.Lightened(0.34f), center: true);
+        var glyph = UiKit.CreateLabel("Glyph", emblem, 20, accent.Lightened(0.34f), center: true);
         glyph.VerticalAlignment = VerticalAlignment.Center;
         badge.AddChild(glyph);
         header.AddChild(badge);
 
-        var title = UiKit.CreateLabel("CardTitle", heading, 23, accent.Lightened(0.16f), wrap: true);
+        var title = UiKit.CreateLabel("CardTitle", heading, 24, accent.Lightened(0.18f), wrap: true);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         title.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(title);
 
-        var bodyLabel = UiKit.CreateLabel("CardBody", body, 18, UiPalette.SoftText, wrap: true);
-        bodyLabel.AddThemeConstantOverride("line_spacing", 6);
+        content.AddChild(new ColorRect
+        {
+            Name = "CardRule",
+            Color = Color.FromHtml("#22374b"),
+            CustomMinimumSize = new Vector2(0, 1),
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
+    }
+
+    private static Label AddInfoCard(
+        GridContainer grid,
+        string emblem,
+        Color accent,
+        string heading,
+        IEnumerable<string> lines)
+    {
+        CreateCardContainer(grid, accent, out var content);
+        AddCardHeader(content, emblem, accent, heading);
+
+        var bodyLabel = UiKit.CreateLabel("CardBody", string.Join("\n", lines), 19, UiPalette.SoftText, wrap: true);
+        bodyLabel.AddThemeConstantOverride("line_spacing", 8);
+        bodyLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
         content.AddChild(bodyLabel);
         return bodyLabel;
+    }
+
+    private static void AddShortcutCard(
+        GridContainer grid,
+        string emblem,
+        Color accent,
+        string heading,
+        IReadOnlyList<(string Key, string Desc)> entries)
+    {
+        CreateCardContainer(grid, accent, out var content);
+        AddCardHeader(content, emblem, accent, heading);
+
+        var list = new VBoxContainer { Name = "ShortcutList", MouseFilter = MouseFilterEnum.Ignore };
+        list.AddThemeConstantOverride("separation", 12);
+        content.AddChild(list);
+
+        foreach (var (key, desc) in entries)
+        {
+            var row = new HBoxContainer { Name = "ShortcutRow", MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 14);
+
+            var pill = new PanelContainer
+            {
+                Name = "Keycap",
+                CustomMinimumSize = new Vector2(188, 38),
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            };
+            var pillBox = new StyleBoxFlat
+            {
+                BgColor = Color.FromHtml("#182c3f"),
+                BorderColor = accent.Darkened(0.15f),
+                BorderWidthLeft = 1,
+                BorderWidthTop = 1,
+                BorderWidthRight = 1,
+                BorderWidthBottom = 2,
+                CornerRadiusTopLeft = 7,
+                CornerRadiusTopRight = 7,
+                CornerRadiusBottomLeft = 7,
+                CornerRadiusBottomRight = 7,
+                ContentMarginLeft = 12,
+                ContentMarginRight = 12,
+                ContentMarginTop = 5,
+                ContentMarginBottom = 5,
+            };
+            pill.AddThemeStyleboxOverride("panel", pillBox);
+            var keyLabel = UiKit.CreateLabel("KeyLabel", key, 16, UiPalette.BrightText, center: true);
+            keyLabel.VerticalAlignment = VerticalAlignment.Center;
+            pill.AddChild(keyLabel);
+            row.AddChild(pill);
+
+            var descLabel = UiKit.CreateLabel("DescLabel", desc, 18, UiPalette.SoftText, wrap: true);
+            descLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            descLabel.VerticalAlignment = VerticalAlignment.Center;
+            row.AddChild(descLabel);
+
+            list.AddChild(row);
+        }
     }
 }

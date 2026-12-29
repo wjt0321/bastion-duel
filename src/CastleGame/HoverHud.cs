@@ -43,19 +43,36 @@ public sealed record HoverHudContent(
             return builder.ToString();
         }
     }
+
+    public string LayoutKey
+    {
+        get
+        {
+            var hasFooter = !string.IsNullOrWhiteSpace(Footer);
+            return $"{Emblem}|{Accent.ToHtml(true)}|{Rows.Count}|{Sections.Count}|{(hasFooter ? 1 : 0)}";
+        }
+    }
 }
 
 /// <summary>
-/// Floating detail panel shown while hovering a compact menu or bottom-bar
-/// cell. It never accepts mouse input, renders above the other layers, and is
-/// rebuilt only when the content signature actually changes.
+/// Floating detail panel shown while hovering a compact menu, bottom-bar cell,
+/// or battlefield entity. It never accepts mouse input, renders above the
+/// other layers, and updates text in-place when the layout structure matches
+/// so ticking timers and HP values never cause rebuild flicker.
 /// </summary>
 public partial class HoverHud : PanelContainer
 {
     private VBoxContainer? _content;
+    private Label? _emblemLabel;
     private Label? _title;
     private Label? _subtitle;
+    private Label? _footerLabel;
+    private readonly List<(Label LabelNode, Label ValueNode)> _rowNodes = new();
+    private readonly List<(Label HeadingNode, Label BodyNode)> _sectionNodes = new();
     private string _signature = string.Empty;
+    private string _layoutKey = string.Empty;
+    private float _cachedWidth = -1f;
+    private float _cachedHeight = 84f;
 
     public string CurrentTitle => _title?.Text ?? string.Empty;
     public string CurrentSubtitle => _subtitle?.Text ?? string.Empty;
@@ -75,14 +92,6 @@ public partial class HoverHud : PanelContainer
         float viewportWidth,
         float viewportHeight)
     {
-        var signature = content.Signature;
-        if (_content is null || signature != _signature)
-        {
-            Rebuild(content);
-            _signature = signature;
-        }
-
-        Visible = true;
         const float gap = 12f;
         const float edge = 16f;
         var width = content.Width;
@@ -100,11 +109,52 @@ public partial class HoverHud : PanelContainer
             width = Mathf.Min(width, maxRightWidth);
         }
 
-        CustomMinimumSize = new Vector2(width, 0);
-        Size = new Vector2(width, 10);
-        var minimum = GetCombinedMinimumSize();
-        var height = Mathf.Clamp(minimum.Y, 84f, Mathf.Max(84f, viewportHeight - 32f));
-        Size = new Vector2(width, height);
+        var maxViewportHeight = Mathf.Max(84f, viewportHeight - 32f);
+        var signature = content.Signature;
+        var layoutKey = content.LayoutKey;
+        var widthChanged = Mathf.Abs(width - _cachedWidth) > 0.5f;
+
+        if (_content is null || layoutKey != _layoutKey)
+        {
+            Rebuild(content);
+            _layoutKey = layoutKey;
+            _signature = signature;
+            _cachedWidth = width;
+            CustomMinimumSize = new Vector2(width, 0);
+            ResetSize();
+            var minSize = GetCombinedMinimumSize();
+            _cachedHeight = Mathf.Clamp(minSize.Y, 84f, maxViewportHeight);
+            Size = new Vector2(width, _cachedHeight);
+        }
+        else if (signature != _signature || widthChanged)
+        {
+            if (signature != _signature)
+            {
+                UpdateTextInPlace(content);
+                _signature = signature;
+            }
+
+            if (widthChanged)
+            {
+                _cachedWidth = width;
+                CustomMinimumSize = new Vector2(width, 0);
+            }
+
+            var minSize = GetCombinedMinimumSize();
+            var desiredHeight = Mathf.Clamp(minSize.Y, 84f, maxViewportHeight);
+            // Grow immediately if wrapped text truly needs more space; avoid
+            // collapsing/bouncing on 1-frame layout jitter or tiny height deltas.
+            if (desiredHeight > _cachedHeight ||
+                widthChanged ||
+                Mathf.Abs(desiredHeight - _cachedHeight) > 12f)
+            {
+                _cachedHeight = desiredHeight;
+                Size = new Vector2(width, _cachedHeight);
+            }
+        }
+
+        Visible = true;
+        var height = _cachedHeight;
 
         float x;
         float y;
@@ -158,6 +208,59 @@ public partial class HoverHud : PanelContainer
         // Nothing to advance; positioning is refreshed by Main while hovered.
     }
 
+    private void UpdateTextInPlace(HoverHudContent content)
+    {
+        if (_emblemLabel is not null && _emblemLabel.Text != content.Emblem)
+        {
+            _emblemLabel.Text = content.Emblem;
+        }
+
+        if (_title is not null && _title.Text != content.Title)
+        {
+            _title.Text = content.Title;
+        }
+
+        if (_subtitle is not null && _subtitle.Text != content.Subtitle)
+        {
+            _subtitle.Text = content.Subtitle;
+        }
+
+        for (var i = 0; i < content.Rows.Count && i < _rowNodes.Count; i++)
+        {
+            var row = content.Rows[i];
+            var (labelNode, valueNode) = _rowNodes[i];
+            if (labelNode.Text != row.Label)
+            {
+                labelNode.Text = row.Label;
+            }
+
+            if (valueNode.Text != row.Value)
+            {
+                valueNode.Text = row.Value;
+            }
+        }
+
+        for (var i = 0; i < content.Sections.Count && i < _sectionNodes.Count; i++)
+        {
+            var section = content.Sections[i];
+            var (headingNode, bodyNode) = _sectionNodes[i];
+            if (headingNode.Text != section.Heading)
+            {
+                headingNode.Text = section.Heading;
+            }
+
+            if (bodyNode.Text != section.Body)
+            {
+                bodyNode.Text = section.Body;
+            }
+        }
+
+        if (_footerLabel is not null && _footerLabel.Text != content.Footer)
+        {
+            _footerLabel.Text = content.Footer;
+        }
+    }
+
     private void Rebuild(HoverHudContent content)
     {
         if (_content is not null)
@@ -166,6 +269,13 @@ public partial class HoverHud : PanelContainer
             _content.QueueFree();
             _content = null;
         }
+
+        _emblemLabel = null;
+        _title = null;
+        _subtitle = null;
+        _footerLabel = null;
+        _rowNodes.Clear();
+        _sectionNodes.Clear();
 
         var box = UiKit.MakePanelBox(content.Accent.Darkened(0.30f), 2, 16, "#0c1825");
         box.CornerRadiusTopLeft = 12;
@@ -219,14 +329,14 @@ public partial class HoverHud : PanelContainer
             ContentMarginBottom = 0,
         };
         badge.AddThemeStyleboxOverride("panel", badgeBox);
-        var emblem = UiKit.CreateLabel(
+        _emblemLabel = UiKit.CreateLabel(
             "Emblem",
             content.Emblem,
             24,
             content.Accent.Lightened(0.36f),
             center: true);
-        emblem.VerticalAlignment = VerticalAlignment.Center;
-        badge.AddChild(emblem);
+        _emblemLabel.VerticalAlignment = VerticalAlignment.Center;
+        badge.AddChild(_emblemLabel);
         header.AddChild(badge);
 
         var titles = new VBoxContainer
@@ -267,6 +377,7 @@ public partial class HoverHud : PanelContainer
                 value.AddThemeConstantOverride("line_spacing", 2);
                 line.AddChild(value);
                 rows.AddChild(line);
+                _rowNodes.Add((label, value));
             }
 
             _content.AddChild(rows);
@@ -283,22 +394,24 @@ public partial class HoverHud : PanelContainer
                     MouseFilter = MouseFilterEnum.Ignore,
                 };
                 block.AddThemeConstantOverride("separation", 2);
-                block.AddChild(UiKit.CreateLabel(
+                var heading = UiKit.CreateLabel(
                     "SectionHeading",
                     section.Heading,
                     15,
-                    content.Accent.Lightened(0.25f)));
+                    content.Accent.Lightened(0.25f));
+                block.AddChild(heading);
                 var body = UiKit.CreateLabel("SectionBody", section.Body, 15, UiPalette.BrightText, wrap: true);
                 body.AddThemeConstantOverride("line_spacing", 3);
                 block.AddChild(body);
                 _content.AddChild(block);
+                _sectionNodes.Add((heading, body));
             }
         }
 
         if (!string.IsNullOrWhiteSpace(content.Footer))
         {
-            var footer = UiKit.CreateLabel("HudFooter", content.Footer, 13, UiPalette.DimText, wrap: true);
-            _content.AddChild(footer);
+            _footerLabel = UiKit.CreateLabel("HudFooter", content.Footer, 13, UiPalette.DimText, wrap: true);
+            _content.AddChild(_footerLabel);
         }
     }
 

@@ -494,6 +494,8 @@ public sealed partial class BattleSimulation
     private readonly List<TacticalStrikeState> _tacticalStrikes = new();
     private long _nextCombatPopupId;
     private long _nextTacticalStrikeId;
+    private int _enemyTacticalStrikeCooldownTicks;
+    public const int EnemyTacticalStrikeCooldownTicks = 200; // 8.0s between multi-charge AI strikes
     public AiDifficulty Difficulty { get; }
     public MatchMutators ActiveMutators => _mutators;
     public IReadOnlyList<TacticalStrikeState> TacticalStrikes => _tacticalStrikes;
@@ -3736,21 +3738,46 @@ public sealed partial class BattleSimulation
 
     private void UpdateTacticalStrikes()
     {
+        if (_enemyTacticalStrikeCooldownTicks > 0)
+        {
+            _enemyTacticalStrikeCooldownTicks--;
+        }
+
         if (_aiEnabled &&
-            Difficulty == AiDifficulty.Hard &&
+            Difficulty != AiDifficulty.Casual &&
             _slice.IsProduction &&
             Enemy.TacticalStrikeCharges > 0 &&
+            _enemyTacticalStrikeCooldownTicks <= 0 &&
             ElapsedSeconds >= GetBaseTacticalStrikeUnlockSeconds())
         {
-            var threats = _units
+            var eligiblePlayerUnits = _units
                 .Where(u => u.IsAlive && u.Owner == FactionId.Player &&
-                            !u.IsSpawnProtected && !IsPhaseShifted(u) &&
-                            u.X >= BattleGeometry.EnemyCastleFrontX - 680.0)
+                            !u.IsSpawnProtected && !IsPhaseShifted(u))
                 .ToList();
-            if (threats.Count >= 3)
+
+            var foundTarget = false;
+            var targetX = 0.0;
+            if (Difficulty == AiDifficulty.Hard)
             {
-                var targetX = threats.Average(u => u.X);
+                var enemyHalf = eligiblePlayerUnits.Where(u => u.X >= 2450.0).ToList();
+                foundTarget = TryPickEnemyTacticalStrikeTargetX(enemyHalf, minClusterSize: 3, out targetX);
+            }
+            else
+            {
+                // Standard: fire on a >=4 cluster pushed past center-east, or >=3 near enemy castle.
+                var pushedUnits = eligiblePlayerUnits.Where(u => u.X >= 2700.0).ToList();
+                foundTarget = TryPickEnemyTacticalStrikeTargetX(pushedUnits, minClusterSize: 4, out targetX);
+                if (!foundTarget)
+                {
+                    var nearCastle = eligiblePlayerUnits.Where(u => u.X >= 3350.0).ToList();
+                    foundTarget = TryPickEnemyTacticalStrikeTargetX(nearCastle, minClusterSize: 3, out targetX);
+                }
+            }
+
+            if (foundTarget)
+            {
                 Enemy.TacticalStrikeCharges--;
+                _enemyTacticalStrikeCooldownTicks = EnemyTacticalStrikeCooldownTicks;
                 _nextTacticalStrikeId++;
                 _tacticalStrikes.Add(new TacticalStrikeState(
                     _nextTacticalStrikeId,
@@ -3803,6 +3830,66 @@ public sealed partial class BattleSimulation
                 strike.TargetY,
                 strike.Radius);
         }
+    }
+
+    private static bool TryPickEnemyTacticalStrikeTargetX(
+        List<UnitState> candidates,
+        int minClusterSize,
+        out double targetX)
+    {
+        targetX = 0.0;
+        if (candidates.Count < minClusterSize)
+        {
+            return false;
+        }
+
+        var bestCount = 0;
+        var bestTotalHp = -1.0;
+        var bestMeanX = -1.0;
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var anchorX = candidates[i].X;
+            var count = 0;
+            var totalHp = 0.0;
+            var sumX = 0.0;
+            for (var j = 0; j < candidates.Count; j++)
+            {
+                var u = candidates[j];
+                if (Math.Abs(u.X - anchorX) <= TacticalStrikeRadius + 1e-6)
+                {
+                    count++;
+                    totalHp += u.Hp;
+                    sumX += u.X;
+                }
+            }
+
+            if (count < minClusterSize)
+            {
+                continue;
+            }
+
+            var meanX = sumX / count;
+            var isBetter = count > bestCount ||
+                           (count == bestCount && totalHp > bestTotalHp + 1e-6) ||
+                           (count == bestCount && Math.Abs(totalHp - bestTotalHp) <= 1e-6 && meanX > bestMeanX);
+            if (isBetter)
+            {
+                bestCount = count;
+                bestTotalHp = totalHp;
+                bestMeanX = meanX;
+            }
+        }
+
+        if (bestCount < minClusterSize)
+        {
+            return false;
+        }
+
+        targetX = Math.Clamp(
+            bestMeanX,
+            BattleGeometry.PlayerCastleFrontX + 40.0,
+            BattleGeometry.EnemyCastleFrontX - 40.0);
+        return true;
     }
 
     internal (double X, double Y) DefaultPlacementCenterForSlot(FactionId faction, int targetSlot) =>

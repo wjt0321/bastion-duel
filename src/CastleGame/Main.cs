@@ -70,6 +70,7 @@ public partial class Main : Control
     private double _audioPrevCastleHp = -1.0;
     private long _audioLastAttackFxId;
     private long _audioLastAbilityFxId;
+    private long _lastNotifiedEnemyStrikeId;
     private bool _audioEndgamePlayed;
     private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
     private int _speedIndex;
@@ -1853,6 +1854,7 @@ public partial class Main : Control
         _audioPrevCastleHp = _sim.Player.CastleHp;
         _audioLastAttackFxId = 0;
         _audioLastAbilityFxId = 0;
+        _lastNotifiedEnemyStrikeId = 0;
         _audioEndgamePlayed = false;
         _audio?.SetBgmPlaying(!_captureMode && !_smokeRequested);
         _freshRngState = _sim.RngState;
@@ -1968,7 +1970,7 @@ public partial class Main : Control
 
         CancelMapInteraction(clearSelection: false, status: null);
         _mapInputMode = MapInputMode.PickTacticalStrike;
-        _view.TacticalStrikePreviewX = UiLayout.ScreenToWorld(_pointerPosition).X;
+        _view.TacticalStrikePreviewX = UiLayout.ScreenToWorld(GetViewport().GetMousePosition()).X;
         SetStatus("战术打击已就绪：点击战场任意位置释放（右键或 Esc 取消）。", isError: false);
         _view.QueueRedraw();
     }
@@ -2790,7 +2792,7 @@ public partial class Main : Control
 
         if (_mapInputMode == MapInputMode.PickTacticalStrike)
         {
-            var worldX = (double)UiLayout.ScreenToWorld(position).X;
+            var worldX = (double)position.X;
             var ok = _sim.TryPlayerTacticalStrike(worldX, out var strikeMsg);
             if (ok) _audio?.PlaySfx(SoundCue.SpellCast);
             _mapInputMode = MapInputMode.None;
@@ -2849,7 +2851,7 @@ public partial class Main : Control
         }
         else if (_mapInputMode == MapInputMode.PickTacticalStrike)
         {
-            _view.TacticalStrikePreviewX = UiLayout.ScreenToWorld(position).X;
+            _view.TacticalStrikePreviewX = position.X;
             _view.QueueRedraw();
         }
         else if (_leftHeldOnMap && _pressedSlot is int slot)
@@ -3639,6 +3641,16 @@ public partial class Main : Control
             {
                 _audioLastAbilityFxId = afx.EventId;
                 _audio.PlaySfx(afx.Kind == AbilityFxKind.SunStrike ? SoundCue.Explosion : SoundCue.SpellCast);
+            }
+        }
+
+        foreach (var strike in _sim.TacticalStrikes)
+        {
+            if (strike.Owner == FactionId.Enemy && strike.StrikeId > _lastNotifiedEnemyStrikeId)
+            {
+                _lastNotifiedEnemyStrikeId = strike.StrikeId;
+                _audio.PlaySfx(SoundCue.CastleAlert);
+                SetStatus("警告：敌方已释放战术打击！", isError: true);
             }
         }
     }

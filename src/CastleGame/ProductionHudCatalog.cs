@@ -1532,13 +1532,13 @@ public static class ProductionHudCatalog
         var stateText = building.IsDestroyed
             ? "已摧毁"
             : building.IsUnderConstruction
-                ? $"施工中 {building.ConstructionFraction * 100:0}%"
+                ? $"施工中 {Math.Clamp((int)Math.Floor(building.ConstructionFraction * 20.0) * 5, 0, 95)}%"
                 : building.IsNorthFrozen
                     ? "被冻结（暂停出兵）"
                     : def.SpawnUnitId is null
                         ? "功能建筑（运行中）"
                         : building.IsAutoSpawnEnabled
-                            ? $"自动出兵（剩余 {building.SpawnRemainingTicks * SimConstants.SecondsPerTick:0.0}s）"
+                            ? $"自动出兵（剩余 {Math.Max(1, (int)Math.Ceiling(building.SpawnRemainingTicks * SimConstants.SecondsPerTick))} 秒）"
                             : "已暂停出兵";
 
         var rows = new List<HudRow>

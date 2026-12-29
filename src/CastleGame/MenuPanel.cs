@@ -921,8 +921,8 @@ public partial class MenuPanel : Control
                 new[]
                 {
                     new HudRow("休闲", "决策间隔放宽，不使用主动商店道具与战术打击"),
-                    new HudRow("标准", "默认平衡节奏与常规商店购买"),
-                    new HudRow("困难", "决策更快，面对空军集群会优先提权对空升级并释放战术打击"),
+                    new HudRow("标准", "默认平衡节奏、常规商店购买，并会在前线聚群时释放战术打击"),
+                    new HudRow("困难", "决策更快，优先针对空军升级并更积极释放战术打击"),
                 },
                 Array.Empty<HudSection>(),
                 "点击循环切换：标准 → 困难 → 休闲。",
@@ -1086,13 +1086,13 @@ public partial class MenuPanel : Control
                 UiPalette.BlueRim,
                 new[]
                 {
-                    new HudRow("内容", "目标、建造/升级、单路中央战线与经济、功能建筑、商店/模式、暂停与结算"),
-                    new HudRow("风格", "短卡片速查；不再堆叠超长规则墙"),
+                    new HudRow("内容", "分标签速查（快速上手 / 模式与系统 / 快捷键一览）"),
+                    new HudRow("风格", "宽敞分卡排布，清晰易读"),
                 },
                 new[]
                 {
                     new HudSection("建造与升级", "升级可直接下单，取消旧读条并保留场上部队。新建与升级完工后，等待完整训练周期再出兵。"),
-                    new HudSection("更多资料", "详细建筑、兵种、道具与机制后续迁入图鉴；当前可先看底部建筑格悬浮 HUD。"),
+                    new HudSection("更多资料", "完整十族建筑、兵种属性与 7×8 克制矩阵请查看主菜单「十族图鉴」。"),
                 },
                 "点击打开精简玩法说明；Esc 或返回按钮回到主菜单。",
                 460f,
