@@ -857,6 +857,7 @@ public partial class Main : Control
         _view.RenderAlpha = _paused || _itemShopOpen || _captureMode || _sim.Outcome != BattleOutcome.Ongoing
             ? 1f
             : (float)Math.Clamp(_accumulator / SimConstants.SecondsPerTick, 0.0, 1.0);
+        _view.AdvanceVisualClock(_captureMode ? SimConstants.SecondsPerTick : delta);
         UpdateButtons();
         SyncPlacementOverlay();
         _view.QueueRedraw();

@@ -1076,16 +1076,53 @@ public static class ProductionHudCatalog
         return $"属性：HP {unit.MaxHp} · 护甲 {unit.Armor}（{ArmorLabel(unit.ArmorType)}） · 移速 {speed:0}{flying}";
     }
 
+    private static string DescribeAttackTargets(UnitDefinition unit, AttackProfile attack)
+    {
+        var canAir = CombatTargeting.CanUnitTarget(unit, attack, "air");
+        var canGround = CombatTargeting.CanUnitTarget(unit, attack, "ground");
+        if (canAir && canGround) return "空地兼顾";
+        if (canAir) return "专职防空";
+        if (canGround) return "仅对地";
+        return "仅攻城";
+    }
+
+    private static string DescribeUnitTargets(UnitDefinition unit)
+    {
+        var canAir = CombatTargeting.FirstAttackAgainstType(unit, "air") is not null;
+        var canGround = CombatTargeting.FirstAttackAgainstType(unit, "ground") is not null;
+        if (canAir && canGround) return "空地兼顾";
+        if (canAir) return "专职防空";
+        return "仅对地";
+    }
+
     private static string UnitAttackLine(UnitDefinition unit)
     {
-        var attack = unit.PrimaryAttack;
-        var average = attack.Dice * (attack.Sides + 1) / 2.0 + attack.Plus;
-        var dps = average / attack.CooldownSeconds;
-        var range = attack.Range <= 150 ? $"近战 {attack.Range:0}" : $"{attack.Range:0}";
-        var targets = attack.Targets.Contains("air")
-            ? attack.Targets.Contains("ground") ? "空地" : "仅对空"
-            : "对地";
-        return $"攻击：{AttackLabel(attack.Type)} · 射程 {range} · 目标 {targets} · 平均 {average:0.#} / {attack.CooldownSeconds:0.##} 秒（约 {dps:0.#} DPS）";
+        if (unit.Attacks.Count == 0)
+        {
+            return "攻击：无普攻";
+        }
+
+        if (unit.Attacks.Count == 1)
+        {
+            var attack = unit.PrimaryAttack;
+            var average = attack.Dice * (attack.Sides + 1) / 2.0 + attack.Plus;
+            var dps = average / attack.CooldownSeconds;
+            var range = attack.Range <= 150 ? $"近战 {attack.Range:0}" : $"{attack.Range:0}";
+            var targets = DescribeAttackTargets(unit, attack);
+            return $"攻击：{AttackLabel(attack.Type)} · 射程 {range} · {targets} · 平均 {average:0.#} / {attack.CooldownSeconds:0.##} 秒（约 {dps:0.#} DPS）";
+        }
+
+        var parts = new List<string>(unit.Attacks.Count);
+        for (var i = 0; i < unit.Attacks.Count; i++)
+        {
+            var atk = unit.Attacks[i];
+            var avg = atk.Dice * (atk.Sides + 1) / 2.0 + atk.Plus;
+            var range = atk.Range <= 150 ? $"近战 {atk.Range:0}" : $"{atk.Range:0}";
+            var tag = DescribeAttackTargets(unit, atk);
+            parts.Add($"{tag} {AttackLabel(atk.Type)} {avg:0.#}/{atk.CooldownSeconds:0.##}s（射程 {range}）");
+        }
+
+        return $"双武器（{DescribeUnitTargets(unit)}）：{string.Join(" ｜ ", parts)}";
     }
 
     internal static string UnitSkillsLine(UnitDefinition unit)
@@ -1469,21 +1506,33 @@ public static class ProductionHudCatalog
         var accent = isPlayer ? UiPalette.Blue : UiPalette.Red;
         var rows = new List<HudRow>
         {
-            new("阵营 / 档位", $"{(isPlayer ? "我方" : "敌方")} · {tierLabel}{(def.IsLegendary ? " · 传奇" : string.Empty)}"),
-            new("生命", $"{Math.Ceiling(unit.Hp):0} / {Math.Ceiling(unit.MaxHp):0}{(def.IsFlying ? " · 飞行" : " · 地面")}"),
+            new("阵营 / 档位", $"{(isPlayer ? "我方" : "敌方")} · {tierLabel}{(def.IsLegendary ? " · 传奇" : string.Empty)} · {(def.IsFlying ? "空中单位" : "地面单位")}"),
+            new("生命", $"{Math.Ceiling(unit.Hp):0} / {Math.Ceiling(unit.MaxHp):0} · 目标 {DescribeUnitTargets(def)}"),
         };
         if (unit.MaxMana > 0)
         {
             rows.Add(new("法力", $"{Math.Floor(unit.Mana):0} / {Math.Floor(unit.MaxMana):0}"));
         }
 
-        if (def.Attacks.Count > 0)
+        if (def.Attacks.Count == 1)
         {
             var atk = def.Attacks[0];
             var minDmg = atk.Plus + atk.Dice;
             var maxDmg = atk.Plus + atk.Dice * atk.Sides;
             var dmgText = minDmg == maxDmg ? $"{minDmg}" : $"{minDmg}-{maxDmg}";
-            rows.Add(new("攻击", $"{AttackLabel(atk.Type)} {dmgText} · {atk.CooldownSeconds:0.##}s · 射程 {atk.Range:0}"));
+            rows.Add(new("攻击", $"{AttackLabel(atk.Type)} {dmgText} · {atk.CooldownSeconds:0.##}s · 射程 {atk.Range:0} · {DescribeAttackTargets(def, atk)}"));
+        }
+        else if (def.Attacks.Count > 1)
+        {
+            for (var i = 0; i < def.Attacks.Count; i++)
+            {
+                var atk = def.Attacks[i];
+                var minDmg = atk.Plus + atk.Dice;
+                var maxDmg = atk.Plus + atk.Dice * atk.Sides;
+                var dmgText = minDmg == maxDmg ? $"{minDmg}" : $"{minDmg}-{maxDmg}";
+                var label = i == 0 ? "主武器" : "副武器";
+                rows.Add(new(label, $"{DescribeAttackTargets(def, atk)} · {AttackLabel(atk.Type)} {dmgText} · {atk.CooldownSeconds:0.##}s · 射程 {atk.Range:0}"));
+            }
         }
 
         rows.Add(new("护甲 / 移速", $"{ArmorLabel(def.ArmorType)} {def.Armor:0.#} · 移速 {def.MoveSpeed:0}"));

@@ -97,7 +97,7 @@ internal static class HoverTextFormatter
         @"|(?<attack>(?:平均|每击|每秒|每波)?\s*\d+(?:-\d+)?(?:\.\d+)?\s*(?:DPS|法伤|伤害|伤)|DPS|穿刺|攻城|混乱|魔法|法术|暴击|重击|分裂|溅射|扩散|吸血|闪避|攻击)" +
         @"|(?<control>冰冻|冻结|定身|眩晕|减速|变羊|沉睡|诱捕|沉默|剧毒|毒素|燃烧|灼烧|腐朽|妖术|狂暴)" +
         @"|(?<pct>[+-]?\d+(?:\.\d+)?%|[×x]\d+(?:\.\d+)?)" +
-        @"|(?<time>(?:射程\s*(?:近战\s*)?\d+|移速\s*\d+|范围\s*\d+|半径\s*\d+|周期\s*\d+(?:\.\d+)?\s*秒|\d+(?:\.\d+)?\s*(?:秒|s)(?![A-Za-z])|近战|远程|飞行|仅对空|空地))" +
+        @"|(?<time>(?:射程\s*(?:近战\s*)?\d+|移速\s*\d+|范围\s*\d+|半径\s*\d+|周期\s*\d+(?:\.\d+)?\s*秒|\d+(?:\.\d+)?\s*(?:秒|s)(?![A-Za-z])|近战|远程|空中单位|地面单位|飞行|专职防空|仅对空|空地兼顾|仅对地|空地))" +
         @"|(?<warn>金币不足|木材不足|食物不足|条件未满足|未满足|已暂停出兵|已暂停|被冻结|已摧毁|已满|不可|暂停|敌方|警告|缺\s*\d+|还差\s*\d+|关闭|关\s*·|锁定|库存不足)" +
         @"|(?<good>已免研究解锁|全兵种免研究|已解锁|可建造|可升级|可研究|可兑换|可打开|自动出兵|已完成|生效中|已生效|已拥有|免费释放|开启|开\s*·|推荐)" +
         @"|(?<tech>科技\s*[0-3](?:/3)?\s*级?|传说|传奇|核弹发射器|★{1,3}[AB]?)" +
@@ -771,7 +771,7 @@ public partial class HoverHud : PanelContainer
         if (label.Contains("生命") || label.Contains("HP")) return "icon_hp";
         if (label.Contains("法力") || label.Contains("蓝")) return "icon_mana";
         if (label.Contains("护甲")) return "icon_armor";
-        if (label.Contains("攻击") || label.Contains("伤害") || label.Contains("兵")) return "icon_swords";
+        if (label.Contains("攻击") || label.Contains("武器") || label.Contains("伤害") || label.Contains("兵")) return "icon_swords";
         if (label.Contains("造价") || label.Contains("经济") || label.Contains("收入") || label.Contains("资源") || label.Contains("金")) return "icon_gold";
         if (label.Contains("木")) return "icon_lumber";
         if (label.Contains("科技") || label.Contains("研究") || label.Contains("前置")) return "menu_tech";

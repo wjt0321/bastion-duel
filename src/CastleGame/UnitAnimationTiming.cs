@@ -408,4 +408,466 @@ public static class UnitAnimationTiming
 
         return knots[(count - 1) * 2 + 1];
     }
+
+    // ---------------------------------------------------------------------
+    // Iteration 74: Fluid continuous-time secondary motion, archetype
+    // animation language, true high-altitude flight, and 5-tier unit scale.
+    // Pure presentation math; zero Godot/simulation dependencies.
+    // ---------------------------------------------------------------------
+
+    public enum UnitMotionArchetype
+    {
+        LightInfantry = 0,
+        CavalryFast = 1,
+        HeavyBrute = 2,
+        RangedCaster = 3,
+        SiegeMachine = 4,
+        Flying = 5,
+    }
+
+    /// <summary>Classifies a unit into a movement &amp; impact animation archetype.</summary>
+    public static UnitMotionArchetype ResolveMotionArchetype(
+        string unitId,
+        bool isFlying,
+        bool isMechanical,
+        bool isLegendary,
+        int maxHp,
+        double moveSpeed,
+        double primaryRange)
+    {
+        if (isFlying)
+        {
+            return UnitMotionArchetype.Flying;
+        }
+
+        if (unitId is "h002" or "h099" or "hmtm" or "o001" or "e005" or "e002" or "h0A2" ||
+            (isMechanical && (primaryRange >= 320.0 || maxHp >= 700)))
+        {
+            return UnitMotionArchetype.SiegeMachine;
+        }
+
+        if (primaryRange >= 220.0)
+        {
+            return UnitMotionArchetype.RangedCaster;
+        }
+
+        if (moveSpeed >= 340.0)
+        {
+            return UnitMotionArchetype.CavalryFast;
+        }
+
+        if (isLegendary || maxHp >= 650 || unitId is "n02B" or "e00A" or "n000" or "n01P" or "h027")
+        {
+            return UnitMotionArchetype.HeavyBrute;
+        }
+
+        return UnitMotionArchetype.LightInfantry;
+    }
+
+    /// <summary>
+    /// Five-tier unit visual scale (S / M / L / XL / XXL) with bounded
+    /// visible-height normalization for squat heavy silhouettes (tanks,
+    /// mammoths, dragons, hydras). Returns a scale multiplier in [0.72, 1.62].
+    /// </summary>
+    public static float ComputeVisualScale(
+        string unitId,
+        bool isFlying,
+        bool isMechanical,
+        bool isLegendary,
+        int maxHp,
+        double primaryRange,
+        float visibleHeightRatio = 0.72f,
+        float visibleWidthRatio = 0.62f)
+    {
+        // Explicit lineage & small/boss overrides first so multi-generation
+        // splits and iconic silhouettes always read unambiguously.
+        var explicitScale = unitId switch
+        {
+            // Hydra three-generation splits.
+            "n01P" => 1.44f, // Ancient Hydra (legendary boss)
+            "n01Q" => 1.04f, // Medium Hydra
+            "n01R" => 0.74f, // Small Hydra
+            // Undead reused skeleton progression.
+            "u002" => 0.80f,
+            "n00D" => 0.84f,
+            "u00A" => 0.86f,
+            "u00B" => 0.98f,
+            "n01L" => 1.08f,
+            "u003" => 1.10f,
+            "n00C" => 1.14f,
+            "n01M" => 1.18f,
+            // Iconic small critters / agile sprites.
+            "e000" => 0.84f, // Faerie Dragon
+            "n00H" => 0.94f, // Wind Serpent
+            "n01V" => 0.82f, // Sapper
+            // Iconic giant beasts, heavy tanks, dragons & apex bosses.
+            "n000" => 1.48f, // Demon Lord
+            "h027" => 1.48f, // Eternal Guardian
+            "h002" => 1.44f, // M1A2 Tank
+            "n02M" => 1.44f, // Ice Spell Dragon
+            "u000" => 1.38f, // Frost Wyrm
+            "n001" => 1.36f, // Red Dragon
+            "n010" => 1.30f, // Blue Dragon
+            "n01B" => 1.28f, // Shadow Dragon
+            "n01D" => 1.36f, // Void Shadow Dragon
+            "n02B" => 1.34f, // Mammoth
+            "e00A" => 1.36f, // Mountain Giant
+            "h099" => 1.30f, // Assault Tank
+            "o001" => 1.26f, // Orc Siege Engine
+            "h06R" => 1.24f, // Apache Helicopter
+            "h06Q" => 1.14f, // Black Hawk Helicopter
+            _ => -1f,
+        };
+
+        float scale;
+        if (explicitScale > 0f)
+        {
+            scale = explicitScale;
+        }
+        else if (isLegendary && (maxHp >= 1100 || isFlying))
+        {
+            scale = 1.46f; // XXL
+        }
+        else if (isLegendary || maxHp >= 900)
+        {
+            scale = 1.32f; // XL
+        }
+        else if (maxHp >= 520 || (isMechanical && maxHp >= 450) || (isFlying && maxHp >= 500))
+        {
+            scale = 1.15f; // L
+        }
+        else if (maxHp >= 230)
+        {
+            // M: gentle sub-tier variation by HP so elite T2s still edge out T1s.
+            var t = Math.Clamp((maxHp - 230f) / 290f, 0f, 1f);
+            scale = 0.92f + 0.10f * t;
+        }
+        else
+        {
+            scale = 0.80f; // S
+        }
+
+        // Squat heavy silhouettes (tanks, mammoths, hydras, wide dragons) occupy
+        // fewer vertical pixels inside the 96x96 canvas; compensate smoothly so
+        // XL/XXL units visibly tower over standard infantry.
+        if (scale >= 1.12f && visibleHeightRatio > 0.15f && visibleHeightRatio < 0.64f)
+        {
+            var rawBoost = Math.Clamp(0.64f / visibleHeightRatio, 1.0f, 1.28f);
+            // Slightly dampen compensation if the sprite is already very wide.
+            var widthDamp = visibleWidthRatio > 0.78f ? 0.55f : 0.72f;
+            scale *= MathF.Pow(rawBoost, widthDamp);
+        }
+
+        return Math.Clamp(scale, 0.72f, 1.62f);
+    }
+
+    /// <summary>
+    /// Continuous-time fluid walk animation for ground units: vertical hop,
+    /// forward shear, rhythmic rotational step sway, and weighty foot-plant
+    /// squash for heavy brutes / subtle chassis rumble for siege machines.
+    /// </summary>
+    public static void ComputeWalkMotionFluid(
+        float distanceAccum,
+        float strideWorldUnits,
+        float moveBlend,
+        UnitMotionArchetype archetype,
+        out float bobY,
+        out float leanShear,
+        out float rotationRad,
+        out float scaleX,
+        out float scaleY)
+    {
+        var blend = Math.Clamp(moveBlend, 0f, 1f);
+        if (blend <= 0.001f || strideWorldUnits <= 0.001f || archetype == UnitMotionArchetype.Flying)
+        {
+            bobY = 0f;
+            leanShear = 0f;
+            rotationRad = 0f;
+            scaleX = 1f;
+            scaleY = 1f;
+            return;
+        }
+
+        var phase = ComputeWalkBobPhase(distanceAccum, strideWorldUnits);
+        var strideAngle = MathF.PI * (distanceAccum / strideWorldUnits);
+        var sway = MathF.Sin(strideAngle);
+
+        if (archetype == UnitMotionArchetype.SiegeMachine)
+        {
+            var rumble = MathF.Sin(strideAngle * 2.5f);
+            bobY = -1.2f * blend * MathF.Abs(rumble);
+            leanShear = 0.025f * blend;
+            rotationRad = 0.015f * blend * rumble;
+            scaleX = 1f + 0.012f * blend * rumble;
+            scaleY = 1f - 0.012f * blend * rumble;
+            return;
+        }
+
+        var (ampPx, shearMax, rotMax, plantSquash) = archetype switch
+        {
+            UnitMotionArchetype.CavalryFast => (5.6f, 0.115f, 0.062f, 0.035f),
+            UnitMotionArchetype.HeavyBrute => (3.8f, 0.075f, 0.045f, 0.060f),
+            UnitMotionArchetype.RangedCaster => (3.0f, 0.060f, 0.032f, 0.020f),
+            _ => (4.5f, 0.088f, 0.052f, 0.030f),
+        };
+
+        bobY = -ampPx * blend * phase;
+        leanShear = shearMax * blend;
+        rotationRad = rotMax * blend * sway;
+
+        // Subtle squash right on foot contact (phase near 0) and slight vertical
+        // stretch near the hop apex (phase near 1).
+        var contact = (1f - phase) * blend;
+        var apex = phase * blend;
+        scaleY = 1f - plantSquash * contact + plantSquash * 0.45f * apex;
+        scaleX = 1f + plantSquash * 0.80f * contact - plantSquash * 0.35f * apex;
+    }
+
+    /// <summary>
+    /// Continuous-time fluid idle breathing and gentle weapon/body sway so
+    /// stationary troops stay visibly alive at 60/144 FPS.
+    /// </summary>
+    public static void ComputeIdleMotionFluid(
+        double timeSeconds,
+        long instanceId,
+        UnitMotionArchetype archetype,
+        out float scaleX,
+        out float scaleY,
+        out float rotationRad)
+    {
+        var phase = (instanceId % 19) * 0.67f;
+        var freq = archetype switch
+        {
+            UnitMotionArchetype.HeavyBrute => 2.5f,
+            UnitMotionArchetype.SiegeMachine => 5.5f,
+            UnitMotionArchetype.CavalryFast => 3.8f,
+            _ => 3.2f,
+        };
+        var wave = MathF.Sin((float)timeSeconds * freq + phase);
+        var amp = archetype == UnitMotionArchetype.SiegeMachine ? 0.014f : 0.036f;
+        scaleY = 1f + amp * wave;
+        scaleX = 1f - amp * 0.55f * wave;
+        rotationRad = archetype == UnitMotionArchetype.SiegeMachine
+            ? 0f
+            : 0.018f * MathF.Sin((float)timeSeconds * (freq * 0.5f) + phase * 1.3f);
+    }
+
+    /// <summary>
+    /// Continuous-time archetype-aware attack motion with punchy lunge/recoil,
+    /// squash-and-stretch, slash/recoil rotation, and aerial attack swoop.
+    /// </summary>
+    public static void ComputeAttackMotionFluid(
+        float atkElapsedFloat,
+        int windowTicks,
+        AttackMotionStyle style,
+        UnitMotionArchetype archetype,
+        out float forwardPx,
+        out float liftPx,
+        out float scaleX,
+        out float scaleY,
+        out float rotationRad)
+    {
+        var window = Math.Max(1, windowTicks);
+        var ratio = Math.Clamp(atkElapsedFloat / window, 0f, 1f);
+
+        // Smooth anticipation/strike/follow-through/settle envelopes.
+        var travel = PiecewiseLinear(ratio, 0f, 0.32f, 0.20f, 1f, 0.44f, 0.94f, 0.74f, 0.28f, 1f, 0f);
+        var smear = PiecewiseLinear(ratio, 0f, 0.45f, 0.20f, 1f, 0.44f, 0.52f, 0.72f, -0.18f, 1f, 0f);
+
+        if (archetype == UnitMotionArchetype.Flying)
+        {
+            // Flyers swoop forward & downward as they strike, then climb back.
+            forwardPx = (style == AttackMotionStyle.Ranged ? 8f : 12.5f) * travel;
+            liftPx = 11f * travel; // positive Y = downward swoop
+            scaleX = 1f + 0.09f * smear;
+            scaleY = 1f - 0.07f * smear;
+            rotationRad = 0.13f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Siege || archetype == UnitMotionArchetype.SiegeMachine)
+        {
+            forwardPx = -11f * travel;
+            liftPx = -2.0f * smear;
+            scaleX = 1f - 0.10f * smear;
+            scaleY = 1f + 0.08f * smear;
+            rotationRad = -0.085f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Ranged)
+        {
+            forwardPx = -6.0f * travel;
+            liftPx = -1.2f * MathF.Max(0f, smear);
+            scaleX = 1f - 0.06f * smear;
+            scaleY = 1f + 0.055f * smear;
+            rotationRad = -0.072f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Magic)
+        {
+            forwardPx = 5.0f * travel;
+            liftPx = -4.5f * travel;
+            scaleX = 1f + 0.055f * smear;
+            scaleY = 1f + 0.075f * travel;
+            rotationRad = 0.045f * travel;
+            return;
+        }
+
+        // Melee variants differentiated by archetype.
+        var (peakFwd, peakStretchX, peakSquashY, peakRot, peakHop) = archetype switch
+        {
+            UnitMotionArchetype.CavalryFast => (16.5f, 0.13f, -0.10f, 0.125f, -4.5f),
+            UnitMotionArchetype.HeavyBrute => (14.5f, 0.12f, -0.11f, 0.155f, -3.0f),
+            _ => (13.0f, 0.115f, -0.09f, 0.115f, -2.5f),
+        };
+
+        forwardPx = peakFwd * travel;
+        liftPx = peakHop * MathF.Max(0f, smear);
+        scaleX = 1f + peakStretchX * smear;
+        scaleY = 1f + peakSquashY * smear;
+        rotationRad = peakRot * travel;
+    }
+
+    /// <summary>Continuous-time cast lift &amp; stretch.</summary>
+    public static void ComputeCastMotionFluid(float castElapsedFloat, out float liftPx, out float scaleY, out float scaleX)
+    {
+        var ratio = Math.Clamp(castElapsedFloat / CastWindowTicks, 0f, 1f);
+        liftPx = PiecewiseLinear(ratio, 0f, 0f, 0.25f, -4.2f, 0.52f, -5.8f, 0.80f, -2.2f, 1f, 0f);
+        var stretch = PiecewiseLinear(ratio, 0f, 0f, 0.25f, 0.06f, 0.52f, 0.085f, 0.80f, 0.03f, 1f, 0f);
+        scaleY = 1f + stretch;
+        scaleX = 1f - stretch * 0.45f;
+    }
+
+    /// <summary>
+    /// High-altitude flight geometry for airborne units.
+    /// Returns positive altitude above ground (px), synced wingbeat vertical
+    /// scale, and horizontal/pitch banking angle. Scales smoothly to 0 when
+    /// groundedBlend approaches 1 (ensnared/webbed).
+    /// </summary>
+    public static float ComputeFlyingAltitudePx(
+        float visualScale,
+        double timeSeconds,
+        long instanceId,
+        float groundedBlend,
+        float moveBlend,
+        out float wingScaleY,
+        out float hoverWavePx,
+        out float flightPitchRad)
+    {
+        var airFactor = Math.Clamp(1f - groundedBlend, 0f, 1f);
+        if (airFactor <= 0.001f)
+        {
+            wingScaleY = 1f;
+            hoverWavePx = 0f;
+            flightPitchRad = 0f;
+            return 0f;
+        }
+
+        var baseAlt = Math.Clamp(58f + (visualScale - 1.0f) * 26f, 54f, 76f);
+        var freq = 3.6f + (instanceId % 5) * 0.22f;
+        var phase = (instanceId % 13) * 0.91f;
+        var sinVal = MathF.Sin((float)timeSeconds * freq + phase);
+        var cosVal = MathF.Cos((float)timeSeconds * freq + phase);
+        hoverWavePx = sinVal * 6.5f * airFactor;
+        wingScaleY = 1f + 0.042f * cosVal * airFactor;
+        flightPitchRad = (0.095f * Math.Clamp(moveBlend, 0f, 1f) + 0.032f * cosVal) * airFactor;
+        return MathF.Max(0f, baseAlt * airFactor + hoverWavePx);
+    }
+
+    /// <summary>
+    /// Continuous-time hit impact: directional knockback, flash intensity, and
+    /// elastic hit-squash so blows feel crisp and weighty at 60/144 FPS.
+    /// </summary>
+    public static void ComputeHitImpactFluid(
+        float continuousTick,
+        long lastHitTick,
+        float damageFraction,
+        out float knockbackPx,
+        out float flashStrength,
+        out float squashScaleX,
+        out float squashScaleY)
+    {
+        if (lastHitTick < 0)
+        {
+            knockbackPx = 0f;
+            flashStrength = 0f;
+            squashScaleX = 1f;
+            squashScaleY = 1f;
+            return;
+        }
+
+        var elapsed = continuousTick - lastHitTick;
+        if (elapsed < 0f || elapsed >= 5.5f)
+        {
+            knockbackPx = 0f;
+            flashStrength = 0f;
+            squashScaleX = 1f;
+            squashScaleY = 1f;
+            return;
+        }
+
+        var strength = Math.Clamp(damageFraction * 9f, 0.55f, 2.2f);
+        if (elapsed < 5.0f)
+        {
+            var kt = 1f - elapsed / 5.0f;
+            knockbackPx = 4.6f * strength * kt * kt;
+        }
+        else
+        {
+            knockbackPx = 0f;
+        }
+
+        flashStrength = elapsed < 3.5f ? Math.Clamp(1f - elapsed / 3.5f, 0f, 1f) : 0f;
+
+        if (elapsed < 3.8f)
+        {
+            var st = MathF.Sin(MathF.PI * (elapsed / 3.8f));
+            var amp = Math.Clamp(0.06f + damageFraction * 0.55f, 0.06f, 0.14f);
+            squashScaleX = 1f - amp * st;
+            squashScaleY = 1f + amp * 0.85f * st;
+        }
+        else
+        {
+            squashScaleX = 1f;
+            squashScaleY = 1f;
+        }
+    }
+
+    /// <summary>
+    /// Continuous-time death physics: ground units pop and tumble-slide into a
+    /// fallen pose; airborne units plummet from their flight altitude under
+    /// gravity and bounce slightly on ground impact.
+    /// </summary>
+    public static void ComputeDeathPhysicsFluid(
+        float elapsedFloat,
+        bool wasAirborne,
+        float startAltitudePx,
+        out float slidePx,
+        out float yOffsetPx,
+        out float rotationRad)
+    {
+        var t = Math.Clamp(elapsedFloat / DeathAnimTicks, 0f, 1f);
+        var inv = 1f - t;
+        var easeOut = 1f - inv * inv * inv;
+
+        if (wasAirborne && startAltitudePx > 4f)
+        {
+            var fallT = Math.Clamp(elapsedFloat / 11f, 0f, 1f);
+            var gravityDrop = fallT * fallT; // accelerates downward
+            var impactBounce = elapsedFloat > 11f && elapsedFloat < 16f
+                ? -6.5f * MathF.Sin(MathF.PI * (elapsedFloat - 11f) / 5f)
+                : 0f;
+            yOffsetPx = -startAltitudePx * (1f - gravityDrop) + impactBounce;
+            slidePx = 22f * easeOut;
+            rotationRad = (1f - fallT) * 0.36f + fallT * 0.12f;
+            return;
+        }
+
+        slidePx = 12.5f * easeOut;
+        var hopT = Math.Clamp(elapsedFloat / 9f, 0f, 1f);
+        yOffsetPx = -6.5f * MathF.Sin(MathF.PI * hopT);
+        rotationRad = 0.14f * MathF.Sin(MathF.PI * 0.5f * Math.Clamp(elapsedFloat / 12f, 0f, 1f));
+    }
 }

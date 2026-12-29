@@ -610,7 +610,12 @@ public sealed partial class BattleSimulation
         var triggered = false;
         foreach (var other in _units)
         {
-            if (!other.IsAlive || other.Owner == caster.Owner || other.Definition.IsHero)
+            if (!other.IsAlive ||
+                other.Owner == caster.Owner ||
+                other.Definition.IsHero ||
+                IsHiddenFrom(caster, other) ||
+                IsPhaseShifted(other) ||
+                other.SpawnProtectionTicksRemaining > 0)
             {
                 continue;
             }
@@ -636,7 +641,12 @@ public sealed partial class BattleSimulation
         {
             var dx = victim.X - caster.X;
             var dy = victim.Y - caster.Y;
-            if (victim.IsAlive && victim.Owner != caster.Owner && dx * dx + dy * dy <= radiusSquared + 1e-9)
+            if (victim.IsAlive &&
+                victim.Owner != caster.Owner &&
+                !IsHiddenFrom(caster, victim) &&
+                !IsPhaseShifted(victim) &&
+                victim.SpawnProtectionTicksRemaining <= 0 &&
+                dx * dx + dy * dy <= radiusSquared + 1e-9)
             {
                 ApplySpellDamage(caster, victim, rule.Damage);
             }
@@ -960,7 +970,12 @@ public sealed partial class BattleSimulation
     {
         var rules = SliceOf(tower.Owner).ProductionRules!;
         var targets = _units
-            .Where(unit => unit.IsAlive && unit.Owner != tower.Owner && unit.Lane == tower.Lane &&
+            .Where(unit => unit.IsAlive &&
+                           unit.Owner != tower.Owner &&
+                           unit.Lane == tower.Lane &&
+                           !unit.IsStealthed &&
+                           !IsPhaseShifted(unit) &&
+                           unit.SpawnProtectionTicksRemaining <= 0 &&
                            Math.Abs(unit.X - tower.CenterX) <= rules.GuardTowerRange + 1e-9)
             .OrderBy(unit => Math.Abs(unit.X - tower.CenterX))
             .ThenBy(unit => unit.InstanceId)
