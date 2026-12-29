@@ -4379,7 +4379,25 @@
     "race_naga": "ui_icons/race_naga.png",
     "race_chaos": "ui_icons/race_chaos.png",
     "race_undead": "ui_icons/race_undead.png",
-    "race_fallen": "ui_icons/race_fallen.png"
+    "race_fallen": "ui_icons/race_fallen.png",
+    "icon_hp": "ui_icons/icon_hp.png",
+    "icon_mana": "ui_icons/icon_mana.png",
+    "icon_armor": "ui_icons/icon_armor.png",
+    "icon_range": "ui_icons/icon_range.png",
+    "icon_speed": "ui_icons/icon_speed.png",
+    "icon_clock": "ui_icons/icon_clock.png",
+    "icon_skull": "ui_icons/icon_skull.png",
+    "icon_star": "ui_icons/icon_star.png",
+    "icon_shield_magic": "ui_icons/icon_shield_magic.png",
+    "shop_drum": "ui_icons/shop_drum.png",
+    "shop_horn": "ui_icons/shop_horn.png",
+    "shop_mana_rune": "ui_icons/shop_mana_rune.png",
+    "shop_blood_moon": "ui_icons/shop_blood_moon.png",
+    "shop_repair_song": "ui_icons/shop_repair_song.png",
+    "shop_staff_1": "ui_icons/shop_staff_1.png",
+    "shop_staff_2": "ui_icons/shop_staff_2.png",
+    "shop_mine": "ui_icons/shop_mine.png",
+    "shop_spellbook": "ui_icons/shop_spellbook.png"
   },
   "fx": {
     "proj_arrow": {

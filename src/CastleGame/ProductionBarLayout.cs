@@ -113,7 +113,7 @@ public sealed class ProductionBarLayout
             return "独";
         }
 
-        var roman = RomanLevel(depth + 1);
+        var stars = StarLevel(depth + 1);
         if (directParent is not null)
         {
             var siblings = new List<string>();
@@ -131,12 +131,12 @@ public sealed class ProductionBarLayout
                 var index = siblings.IndexOf(buildingId);
                 if (index >= 0 && index < 26)
                 {
-                    return roman + (char)('A' + index);
+                    return stars + (char)('A' + index);
                 }
             }
         }
 
-        return roman;
+        return stars;
     }
 
     public static ProductionBarLayout Build(GameData data, SliceConfig slice)
@@ -388,7 +388,7 @@ public sealed class ProductionBarLayout
         Dictionary<string, List<string>> children)
     {
         var level = family.Depths[buildingId] + 1;
-        var badge = RomanLevel(level);
+        var badge = StarLevel(level);
         var parent = data.GetBuilding(buildingId).PreviousBuildingId;
         if (parent is not null &&
             children.TryGetValue(parent, out var siblings) &&
@@ -409,14 +409,14 @@ public sealed class ProductionBarLayout
         return badge;
     }
 
-    private static string RomanLevel(int level) => level switch
+    private static string StarLevel(int level) => level switch
     {
-        1 => "Ⅰ",
-        2 => "Ⅱ",
-        3 => "Ⅲ",
-        4 => "Ⅳ",
-        5 => "Ⅴ",
-        6 => "Ⅵ",
-        _ => level.ToString(),
+        1 => "★",
+        2 => "★★",
+        3 => "★★★",
+        4 => "★★★★",
+        5 => "★★★★★",
+        6 => "★★★★★★",
+        _ => new string('★', Math.Clamp(level, 1, 6)),
     };
 }

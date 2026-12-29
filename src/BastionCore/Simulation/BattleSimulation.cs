@@ -312,6 +312,8 @@ public sealed class UnitState
     internal long HasteExpiresAt { get; set; }
     internal double AttackTickRemainder { get; set; }
     internal int RootTicksRemaining { get; set; }
+    /// <summary>Anti-permafrost immunity window after a North freeze/root expires.</summary>
+    internal long NorthRootImmuneUntilTick { get; set; }
     internal int VenomTicksRemaining { get; set; }
     internal double VenomMoveSpeedFactor { get; set; } = 1.0;
     internal double VenomAttackSpeedFactor { get; set; } = 1.0;

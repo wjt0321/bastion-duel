@@ -82,16 +82,26 @@ internal static class HoverTextFormatter
     private const string WarnHex = "#ff8a7a";
     private const string AllyHex = "#73c2ff";
     private const string TechHex = "#d8b4fe";
+    private const string HpHex = "#ff7b8a";
+    private const string ManaHex = "#66c7ff";
+    private const string ArmorHex = "#93c5fd";
+    private const string AttackHex = "#ff9f5a";
+    private const string ControlHex = "#c49bff";
 
     private static readonly Regex TokenRegex = new(
-        @"(?<gold>[+-]?\d+(?:\.\d+)?\s*金(?:/(?:跳|\d+秒))?)" +
-        @"|(?<lumber>[+-]?\d+(?:\.\d+)?\s*木)" +
+        @"(?<gold>[+-]?\d+(?:\.\d+)?\s*金(?:/(?:跳|\d+秒))?|金\s*\d+)" +
+        @"|(?<lumber>[+-]?\d+(?:\.\d+)?\s*木|木\s*\d+)" +
+        @"|(?<hp>HP\s*\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?|生命\s*\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?|[+-]\d+(?:\.\d+)?\s*(?:血|生命|HP)|回复\s*\d+(?:\.\d+)?\s*(?:生命|血))" +
+        @"|(?<mana>法力\s*\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?|[+-]?\d+(?:\.\d+)?\s*蓝|回蓝|法力恢复)" +
+        @"|(?<armor>护甲\s*[+-]?\d+(?:\.\d+)?|[+-]\d+(?:\.\d+)?\s*甲|轻甲|中甲|重甲|城甲|普通甲|英雄甲|神圣甲|无甲|蓝盾|红盾|硬壳|护盾)" +
+        @"|(?<attack>(?:平均|每击|每秒|每波)?\s*\d+(?:-\d+)?(?:\.\d+)?\s*(?:DPS|法伤|伤害|伤)|DPS|穿刺|攻城|混乱|魔法|法术|暴击|重击|分裂|溅射|扩散|吸血|闪避|攻击)" +
+        @"|(?<control>冰冻|冻结|定身|眩晕|减速|变羊|沉睡|诱捕|沉默|剧毒|毒素|燃烧|灼烧|腐朽|妖术|狂暴)" +
         @"|(?<pct>[+-]?\d+(?:\.\d+)?%|[×x]\d+(?:\.\d+)?)" +
-        @"|(?<time>\d+(?:\.\d+)?\s*(?:秒|s)(?![A-Za-z]))" +
-        @"|(?<warn>金币不足|木材不足|食物不足|条件未满足|未满足|已暂停出兵|已暂停|被冻结|已摧毁|已满|不可|暂停|敌方|警告|缺\s*\d+|关闭|关\s*·|锁定)" +
-        @"|(?<good>已免研究解锁|全兵种免研究|已解锁|可建造|可升级|可研究|可兑换|可打开|自动出兵|已完成|开启|开\s*·|推荐)" +
-        @"|(?<tech>科技\s*[0-3](?:/3)?\s*级?|传说|传奇|核弹发射器)" +
-        @"|(?<ally>我方)",
+        @"|(?<time>(?:射程\s*(?:近战\s*)?\d+|移速\s*\d+|范围\s*\d+|半径\s*\d+|周期\s*\d+(?:\.\d+)?\s*秒|\d+(?:\.\d+)?\s*(?:秒|s)(?![A-Za-z])|近战|远程|飞行|仅对空|空地))" +
+        @"|(?<warn>金币不足|木材不足|食物不足|条件未满足|未满足|已暂停出兵|已暂停|被冻结|已摧毁|已满|不可|暂停|敌方|警告|缺\s*\d+|还差\s*\d+|关闭|关\s*·|锁定|库存不足)" +
+        @"|(?<good>已免研究解锁|全兵种免研究|已解锁|可建造|可升级|可研究|可兑换|可打开|自动出兵|已完成|生效中|已生效|已拥有|免费释放|开启|开\s*·|推荐)" +
+        @"|(?<tech>科技\s*[0-3](?:/3)?\s*级?|传说|传奇|核弹发射器|★{1,3}[AB]?)" +
+        @"|(?<ally>我方|友方|友军)",
         RegexOptions.Compiled);
 
     public static string ToBbcode(string text, Color? baseColor = null)
@@ -109,6 +119,11 @@ internal static class HoverTextFormatter
             string color;
             if (match.Groups["gold"].Success) color = GoldHex;
             else if (match.Groups["lumber"].Success) color = LumberHex;
+            else if (match.Groups["hp"].Success) color = HpHex;
+            else if (match.Groups["mana"].Success) color = ManaHex;
+            else if (match.Groups["armor"].Success) color = ArmorHex;
+            else if (match.Groups["attack"].Success) color = AttackHex;
+            else if (match.Groups["control"].Success) color = ControlHex;
             else if (match.Groups["pct"].Success) color = PercentHex;
             else if (match.Groups["time"].Success) color = TimeHex;
             else if (match.Groups["warn"].Success) color = WarnHex;
@@ -141,7 +156,10 @@ public partial class HoverHud : PanelContainer
     private const float RootSep = 7f;
     private const float BadgeSize = 46f;
     private const float HeaderSep = 11f;
+    private const float RowIconSize = 16f;
+    private const float RowIconGap = 5f;
     private const float RowLabelWidth = 78f;
+    private const float RowLeftColWidth = RowIconSize + RowIconGap + RowLabelWidth;
     private const float RowSep = 8f;
     private const float RowListSep = 4f;
     private const float SectionPadX = 11f;
@@ -304,7 +322,7 @@ public partial class HoverHud : PanelContainer
     {
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
         var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLabelWidth - RowSep);
+        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
         var titleH = MeasureRichHeight(content.Title, titleColW, TitleFontSize, 0);
@@ -354,7 +372,7 @@ public partial class HoverHud : PanelContainer
     {
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
         var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLabelWidth - RowSep);
+        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
         if (_iconRect is not null && content.Icon is not null && _iconRect.Texture != content.Icon)
@@ -483,7 +501,7 @@ public partial class HoverHud : PanelContainer
 
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
         var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLabelWidth - RowSep);
+        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
         var box = new StyleBoxFlat
@@ -609,10 +627,46 @@ public partial class HoverHud : PanelContainer
                     MouseFilter = MouseFilterEnum.Ignore,
                 };
                 line.AddThemeConstantOverride("separation", (int)RowSep);
+
+                var leftWrap = new HBoxContainer
+                {
+                    Name = "RowLeft",
+                    CustomMinimumSize = new Vector2(RowLeftColWidth, 0),
+                    MouseFilter = MouseFilterEnum.Ignore,
+                    SizeFlagsVertical = SizeFlags.ShrinkBegin,
+                };
+                leftWrap.AddThemeConstantOverride("separation", (int)RowIconGap);
+
+                var rowTex = PixelArtLibrary.GetUiIconThumb(RowIconKeyFor(row.Label), (int)RowIconSize);
+                if (rowTex is not null)
+                {
+                    leftWrap.AddChild(new TextureRect
+                    {
+                        Name = "RowIcon",
+                        Texture = rowTex,
+                        CustomMinimumSize = new Vector2(RowIconSize, RowIconSize),
+                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                        TextureFilter = TextureFilterEnum.Nearest,
+                        MouseFilter = MouseFilterEnum.Ignore,
+                        SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                    });
+                }
+                else
+                {
+                    leftWrap.AddChild(new Control
+                    {
+                        CustomMinimumSize = new Vector2(RowIconSize, RowIconSize),
+                        MouseFilter = MouseFilterEnum.Ignore,
+                    });
+                }
+
                 var label = UiKit.CreateLabel("RowLabel", row.Label, RowFontSize, Color.FromHtml("#8aa6be"));
                 label.CustomMinimumSize = new Vector2(RowLabelWidth, 0);
                 label.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-                line.AddChild(label);
+                leftWrap.AddChild(label);
+                line.AddChild(leftWrap);
+
                 var value = CreateRichNode(
                     "RowValue",
                     row.Value,
@@ -710,6 +764,25 @@ public partial class HoverHud : PanelContainer
             _footerLabel = CreateRichNode("HudFooter", content.Footer, UiPalette.DimText, innerW, FooterFontSize, 2);
             _content.AddChild(_footerLabel);
         }
+    }
+
+    private static string RowIconKeyFor(string label)
+    {
+        if (label.Contains("生命") || label.Contains("HP")) return "icon_hp";
+        if (label.Contains("法力") || label.Contains("蓝")) return "icon_mana";
+        if (label.Contains("护甲")) return "icon_armor";
+        if (label.Contains("攻击") || label.Contains("伤害") || label.Contains("兵")) return "icon_swords";
+        if (label.Contains("造价") || label.Contains("经济") || label.Contains("收入") || label.Contains("资源") || label.Contains("金")) return "icon_gold";
+        if (label.Contains("木")) return "icon_lumber";
+        if (label.Contains("科技") || label.Contains("研究") || label.Contains("前置")) return "menu_tech";
+        if (label.Contains("升级") || label.Contains("档位") || label.Contains("难度")) return "icon_star";
+        if (label.Contains("人口") || label.Contains("食物") || label.Contains("槽位") || label.Contains("位次")) return "icon_population";
+        if (label.Contains("状态") || label.Contains("时间") || label.Contains("周期") || label.Contains("下一步")) return "icon_clock";
+        if (label.Contains("击杀")) return "icon_skull";
+        if (label.Contains("射程") || label.Contains("范围")) return "icon_range";
+        if (label.Contains("移速") || label.Contains("倍速")) return "icon_speed";
+        if (label.Contains("阵营") || label.Contains("模式") || label.Contains("条目") || label.Contains("选中")) return "icon_crown";
+        return "icon_gem";
     }
 
     private static ColorRect MakeSeparator() => new()

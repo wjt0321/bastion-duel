@@ -186,8 +186,8 @@
     "unit_weapon_damage_multiplier": 0.6,
     "max_alive_units": 16,
     "combat_tuning": {
-      "max_hp_percent": 115,
-      "weapon_damage_percent": 115
+      "max_hp_percent": 110,
+      "weapon_damage_percent": 110
     },
     "gate_wave": {
       "enabled": true,
@@ -349,7 +349,7 @@
           "ground"
         ],
         "exclude_heroes": false,
-        "instant_damage": 320,
+        "instant_damage": 240,
         "armor_reduction": 0,
         "damage_reduction_factor": 0
       },
@@ -452,9 +452,9 @@
       "frost_launcher": {
         "building_id": "h048",
         "ability_id": "A04J",
-        "cooldown_seconds": 12,
+        "cooldown_seconds": 16,
         "damage": 50,
-        "freeze_seconds": 10,
+        "freeze_seconds": 6.5,
         "splash_radius": 0,
         "splash_damage": 0,
         "splash_freeze_seconds": 0,
@@ -463,13 +463,13 @@
       "greater_frost_launcher": {
         "building_id": "h03L",
         "ability_id": "A04L",
-        "cooldown_seconds": 22,
+        "cooldown_seconds": 24,
         "damage": 100,
-        "freeze_seconds": 12,
+        "freeze_seconds": 8,
         "splash_radius": 250,
         "splash_damage": 100,
-        "splash_freeze_seconds": 12,
-        "splash_freeze_hero_seconds": 3
+        "splash_freeze_seconds": 7,
+        "splash_freeze_hero_seconds": 2.5
       },
       "winter_orb": {
         "building_id": "h03O",
@@ -485,11 +485,11 @@
         "orb_slow_factor": 0.4,
         "orb_pulse_interval_seconds": 2.0,
         "orb_air_damage": 125,
-        "orb_air_stun_seconds": 8,
-        "orb_air_hero_stun_seconds": 4,
+        "orb_air_stun_seconds": 5,
+        "orb_air_hero_stun_seconds": 2.5,
         "orb_ground_stun_seconds": 0.5,
-        "orb_ground_root_seconds": 15,
-        "orb_ground_root_hero_seconds": 3.75,
+        "orb_ground_root_seconds": 8,
+        "orb_ground_root_hero_seconds": 2.5,
         "orb_ground_damage_per_second": 15
       }
     },

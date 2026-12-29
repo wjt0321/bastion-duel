@@ -19,15 +19,26 @@ public partial class ItemShopPanel : Control
     [Signal]
     public delegate void CloseRequestedEventHandler();
 
+    private sealed class ShopCardWidgets
+    {
+        public TextureRect IconRect { get; init; } = null!;
+        public PanelContainer IconFrame { get; init; } = null!;
+        public RichTextLabel TitleLabel { get; init; } = null!;
+        public RichTextLabel DescLabel { get; init; } = null!;
+        public RichTextLabel MetaLabel { get; init; } = null!;
+    }
+
     public Button CloseButton { get; private set; } = null!;
     public readonly Dictionary<string, Button> ItemButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ShopCardWidgets> _cardWidgets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _itemLit = new(StringComparer.Ordinal);
     private readonly List<string> _exclusiveIds = new();
     private GridContainer _grid = null!;
     private Label _eyebrow = null!;
-    private Label _resources = null!;
-    private Label _staffStatus = null!;
-    private Label _highStaffInfo = null!;
+    private RichTextLabel _resources = null!;
+    private RichTextLabel _staffStatus = null!;
+    private RichTextLabel _highStaffInfo = null!;
+    private TextureRect _highStaffIcon = null!;
 
     public override void _Ready()
     {
@@ -47,30 +58,29 @@ public partial class ItemShopPanel : Control
         var card = new PanelContainer
         {
             Name = "ShopCard",
-            CustomMinimumSize = new Vector2(1260, 0),
+            CustomMinimumSize = new Vector2(1300, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 3, 38));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 3, 30));
         center.AddChild(card);
         var content = new VBoxContainer { Name = "ShopContent" };
         content.AddThemeConstantOverride("separation", 8);
         card.AddChild(content);
-        _eyebrow = UiKit.CreateLabel("Eyebrow", "商店 · 选购期间暂停对局", 20, UiPalette.Blue, center: true);
+        _eyebrow = UiKit.CreateLabel("Eyebrow", "商店 · 选购期间暂停对局", 19, UiPalette.Blue, center: true);
         content.AddChild(_eyebrow);
-        content.AddChild(UiKit.CreateLabel("Title", "道具与补给", 42, UiPalette.BrightText, center: true));
-        _resources = UiKit.CreateLabel("Resources", "", 21, UiPalette.SoftText, center: true);
+        content.AddChild(UiKit.CreateLabel("Title", "道具与补给", 38, UiPalette.BrightText, center: true));
+        _resources = CreateCenteredRich("Resources", 19, UiPalette.SoftText);
         content.AddChild(_resources);
-        _staffStatus = UiKit.CreateLabel("StaffStatus", "", 18, UiPalette.SoftText, center: true);
+        _staffStatus = CreateCenteredRich("StaffStatus", 16, UiPalette.SoftText);
         content.AddChild(_staffStatus);
-        content.AddChild(UiKit.CreateLabel(
-            "Boundary",
-            "治疗卷轴在战场内选点：半径1000内有存活友军且金币足够才扣150金；\n法杖和修理之歌在己方半场选点，合成品落在最后确认的位置；闪电球与法珠首次购买后可免费再用。",
-            17,
-            UiPalette.DimText,
-            wrap: true,
-            center: true));
+        var boundary = CreateCenteredRich("Boundary", 15, UiPalette.DimText);
+        boundary.Text = "[center]" + HoverTextFormatter.ToBbcode(
+            "治疗卷轴在战场内选点：半径 1000 内有存活友军且金币足够才扣 150金；法杖和修理之歌在己方半场选点，合成品落在最后确认位置；闪电球与法珠首次购买后可免费再用。",
+            UiPalette.DimText) + "[/center]";
+        content.AddChild(boundary);
+
         _grid = new GridContainer { Name = "ShopGrid", Columns = 3 };
-        _grid.AddThemeConstantOverride("h_separation", 14);
+        _grid.AddThemeConstantOverride("h_separation", 12);
         _grid.AddThemeConstantOverride("v_separation", 8);
         content.AddChild(_grid);
         AddItem(_grid, "I006", "闪电球");
@@ -84,45 +94,238 @@ public partial class ItemShopPanel : Control
         AddItem(_grid, "I009", "修理之歌");
         AddItem(_grid, "I001", "爆破法杖");
         AddItem(_grid, "I002", "强效爆破法杖");
-        _highStaffInfo = UiKit.CreateLabel(
-            "I00HInfo",
-            "至尊爆破法杖\n合成产物，不直接出售\n爆破法杖+强效爆破法杖 → 至尊爆破法杖",
-            18,
-            UiPalette.DimText,
-            wrap: true,
-            center: true);
-        _highStaffInfo.CustomMinimumSize = new Vector2(392, 84);
-        _highStaffInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _grid.AddChild(_highStaffInfo);
+        _grid.AddChild(CreateHighStaffCard());
         AddItem(_grid, "I00C", "地雷");
         AddItem(_grid, "I00F", "RS-魔法");
         AddItem(_grid, "I005", "治疗卷轴");
         AddItem(_grid, "h012", "财宝箱");
         AddItem(_grid, "I00B", "核弹发射器");
-        CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 23, accent: true);
-        CloseButton.CustomMinimumSize = new Vector2(0, 58);
+
+        CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 22, accent: true);
+        CloseButton.CustomMinimumSize = new Vector2(0, 54);
         CloseButton.Pressed += () => EmitSignal(SignalName.CloseRequested);
         content.AddChild(CloseButton);
-        content.AddChild(UiKit.CreateLabel(
-            "Footer",
-            "库存按对局时间恢复。亮蓝 = 买得起且可立即使用；灰色 = 买不起、售罄或条件未满足（差额与补货时间见卡片）。",
-            17,
-            UiPalette.DimText,
-            wrap: true,
-            center: true));
+        var footer = CreateCenteredRich("Footer", 15, UiPalette.DimText);
+        footer.Text = "[center]" + HoverTextFormatter.ToBbcode(
+            "库存按对局时间恢复。亮蓝 = 可购买且可立即使用；灰色 = 金币不足、售罄或条件未满足（差额与补货时间见卡片）。",
+            UiPalette.DimText) + "[/center]";
+        content.AddChild(footer);
+    }
+
+    private static RichTextLabel CreateCenteredRich(string name, int fontSize, Color baseColor)
+    {
+        var rtl = new RichTextLabel
+        {
+            Name = name,
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            SelectionEnabled = false,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        rtl.AddThemeFontSizeOverride("normal_font_size", fontSize);
+        rtl.AddThemeColorOverride("default_color", baseColor);
+        return rtl;
+    }
+
+    private PanelContainer CreateHighStaffCard()
+    {
+        var panel = new PanelContainer
+        {
+            Name = "I00HInfoCard",
+            CustomMinimumSize = new Vector2(408, 86),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var style = new StyleBoxFlat
+        {
+            BgColor = Color.FromHtml("#0d1824"),
+            BorderColor = Color.FromHtml("#3a5268"),
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthRight = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 10,
+            ContentMarginRight = 10,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6,
+        };
+        panel.AddThemeStyleboxOverride("panel", style);
+
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 10);
+        panel.AddChild(row);
+
+        var iconFrame = CreateIconFrame(Color.FromHtml("#4b6378"), out _highStaffIcon);
+        row.AddChild(iconFrame);
+
+        _highStaffInfo = new RichTextLabel
+        {
+            Name = "I00HInfo",
+            BbcodeEnabled = true,
+            FitContent = false,
+            ScrollActive = false,
+            SelectionEnabled = false,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        _highStaffInfo.AddThemeFontSizeOverride("normal_font_size", 14);
+        _highStaffInfo.AddThemeColorOverride("default_color", UiPalette.DimText);
+        _highStaffInfo.AddThemeConstantOverride("line_separation", 2);
+        row.AddChild(_highStaffInfo);
+        return panel;
+    }
+
+    private static PanelContainer CreateIconFrame(Color borderColor, out TextureRect rect)
+    {
+        var frame = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(52, 52),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        frame.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = Color.FromHtml("#0c1824"),
+            BorderColor = borderColor,
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthRight = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 7,
+            CornerRadiusTopRight = 7,
+            CornerRadiusBottomLeft = 7,
+            CornerRadiusBottomRight = 7,
+            ContentMarginLeft = 4,
+            ContentMarginRight = 4,
+            ContentMarginTop = 4,
+            ContentMarginBottom = 4,
+        });
+        rect = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(42, 42),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        frame.AddChild(rect);
+        return frame;
     }
 
     private void AddItem(GridContainer grid, string id, string name)
     {
-        var button = UiKit.CreateButton($"ShopItem{ id }Button", name, 19, accent: false);
-        button.CustomMinimumSize = new Vector2(392, 84);
-        button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var button = UiKit.CreateButton($"ShopItem{id}Button", string.Empty, 16, accent: false);
+        button.CustomMinimumSize = new Vector2(408, 86);
+        button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         button.Pressed += () => EmitSignal(SignalName.BuyRequested, id);
-        UiKit.ApplyShopItemStyle(button, 19, available: false);
+        UiKit.ApplyShopItemStyle(button, 16, available: false);
+        ApplyHiddenButtonTextColors(button);
         _itemLit[id] = false;
+
+        var margin = new MarginContainer
+        {
+            Name = "CardMargin",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 10);
+        margin.AddThemeConstantOverride("margin_right", 10);
+        margin.AddThemeConstantOverride("margin_top", 6);
+        margin.AddThemeConstantOverride("margin_bottom", 6);
+        button.AddChild(margin);
+
+        var row = new HBoxContainer
+        {
+            Name = "CardRow",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddThemeConstantOverride("separation", 10);
+        margin.AddChild(row);
+
+        var iconFrame = CreateIconFrame(Color.FromHtml("#3c5064"), out var iconRect);
+        row.AddChild(iconFrame);
+
+        var textCol = new VBoxContainer
+        {
+            Name = "TextCol",
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        textCol.AddThemeConstantOverride("separation", 2);
+        row.AddChild(textCol);
+
+        var titleLbl = MakeCardRich("TitleLbl", 16, UiPalette.BrightText);
+        var descLbl = MakeCardRich("DescLbl", 13, UiPalette.SoftText);
+        var metaLbl = MakeCardRich("MetaLbl", 13, UiPalette.DimText);
+        textCol.AddChild(titleLbl);
+        textCol.AddChild(descLbl);
+        textCol.AddChild(metaLbl);
+
+        _cardWidgets[id] = new ShopCardWidgets
+        {
+            IconRect = iconRect,
+            IconFrame = iconFrame,
+            TitleLabel = titleLbl,
+            DescLabel = descLbl,
+            MetaLabel = metaLbl,
+        };
+
         grid.AddChild(button);
         ItemButtons[id] = button;
     }
+
+    private static RichTextLabel MakeCardRich(string name, int fontSize, Color baseColor)
+    {
+        var rtl = new RichTextLabel
+        {
+            Name = name,
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            SelectionEnabled = false,
+            AutowrapMode = TextServer.AutowrapMode.Off,
+            ClipContents = true,
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        rtl.AddThemeFontSizeOverride("normal_font_size", fontSize);
+        rtl.AddThemeColorOverride("default_color", baseColor);
+        return rtl;
+    }
+
+    private static Texture2D? ResolveShopItemIcon(string id, bool dimmed) => id switch
+    {
+        "I006" => PixelArtLibrary.GetFxThumb("orb_lightning", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
+        "I00J" => PixelArtLibrary.GetFxThumb("orb_arcane", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
+        "I008" => PixelArtLibrary.GetFxThumb("rage_burst", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_swords", 42, dimmed),
+        "I007" => PixelArtLibrary.GetFxThumb("chaos_roar", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_swords", 42, dimmed),
+        "I003" => PixelArtLibrary.GetUiIconThumb("shop_drum", 42, dimmed),
+        "I00A" => PixelArtLibrary.GetUiIconThumb("shop_horn", 42, dimmed),
+        "I00E" => PixelArtLibrary.GetUiIconThumb("shop_mana_rune", 42, dimmed),
+        "I00G" => PixelArtLibrary.GetUiIconThumb("shop_blood_moon", 42, dimmed),
+        "I009" => PixelArtLibrary.GetUiIconThumb("shop_repair_song", 42, dimmed),
+        "I001" => PixelArtLibrary.GetUiIconThumb("shop_staff_1", 42, dimmed),
+        "I002" => PixelArtLibrary.GetUiIconThumb("shop_staff_2", 42, dimmed),
+        "I00H" => PixelArtLibrary.GetFxThumb("sun_pillar", 3, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("shop_staff_2", 42, dimmed),
+        "I00C" => PixelArtLibrary.GetUiIconThumb("shop_mine", 42, dimmed),
+        "I00F" => PixelArtLibrary.GetUiIconThumb("shop_spellbook", 42, dimmed),
+        "I005" => PixelArtLibrary.GetFxThumb("heal_light", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_hp", 42, dimmed),
+        "h012" => PixelArtLibrary.GetCardBuildingTexture("h012", 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_gold", 42, dimmed),
+        "I00B" => PixelArtLibrary.GetFxThumb("nuclear_blast", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("menu_nuclear", 42, dimmed),
+        "I0M1" => PixelArtLibrary.GetFxThumb("cast_spark", 1, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_speed", 42, dimmed),
+        "I0M2" => PixelArtLibrary.GetUiIconThumb("icon_shield_magic", 42, dimmed),
+        _ => PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
+    };
 
     public void UpdateView(BattleSimulation sim)
     {
@@ -135,12 +338,17 @@ public partial class ItemShopPanel : Control
             vaultButton.Visible = hasVault;
         }
 
-        _resources.Text = $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动 {PassiveItemsText(p)}";
-        _staffStatus.Text =
-            $"爆破法杖持有：爆破法杖×{p.ExplosiveStaffI001Count}　强效爆破法杖×{p.ExplosiveStaffI002Count}　至尊爆破法杖×{p.ExplosiveStaffI00HCount}　" +
-            "射程 750 · 护甲半径 500 · 修理半径 700";
-        _highStaffInfo.Text =
-            $"至尊爆破法杖 ×{p.ExplosiveStaffI00HCount}\n2×爆破法杖 → 强效爆破法杖；爆破法杖+强效爆破法杖 → 至尊爆破法杖\n每0.8秒200伤 · 范围护甲+4";
+        _resources.Text = "[center]" + HoverTextFormatter.ToBbcode(
+            $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动：{PassiveItemsText(p)}",
+            UiPalette.SoftText) + "[/center]";
+        _staffStatus.Text = "[center]" + HoverTextFormatter.ToBbcode(
+            $"爆破法杖持有：爆破法杖×{p.ExplosiveStaffI001Count}　强效×{p.ExplosiveStaffI002Count}　至尊×{p.ExplosiveStaffI00HCount}　射程 750 · 护甲半径 500 · 修理半径 700",
+            UiPalette.SoftText) + "[/center]";
+
+        _highStaffIcon.Texture = ResolveShopItemIcon("I00H", dimmed: p.ExplosiveStaffI00HCount == 0);
+        _highStaffInfo.Text = HoverTextFormatter.ToBbcode(
+            $"至尊爆破法杖 ×{p.ExplosiveStaffI00HCount}（合成产物）\n2×爆破法杖 → 强效；爆破 + 强效 → 至尊\n每 0.8秒 200伤 · 范围护甲 +4",
+            p.ExplosiveStaffI00HCount > 0 ? UiPalette.SoftText : UiPalette.DimText);
 
         var hasEnemy = sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Enemy);
         var hasFriendlyUnit = sim.Units.Any(u => u.IsAlive && u.Owner == p.Id);
@@ -150,47 +358,42 @@ public partial class ItemShopPanel : Control
             p.LightningJadeCooldownTicksRemaining, hasEnemy);
         var remainingDouble = Math.Max(0, p.DoubleAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
         SetItem(sim, "I008", $"双倍攻击 · {BattleSimulation.DoubleAttackGoldCost}金", true,
-            remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+100%\n限地面/空中单位，不含建筑");
+            remainingDouble > 0 ? $"生效中 {remainingDouble:0.0} 秒 · +100%\n持续 29秒 · 60秒补货" : "29秒友军伤害 +100%（不含建筑）\n消耗型 · 60秒补货");
         var remainingQuad = Math.Max(0, p.QuadAttackExpiresAtTick - sim.Tick) * SimConstants.SecondsPerTick;
         SetItem(sim, "I007", "四倍攻击 · 1400金", true,
-            remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续29秒 · 60秒补货" : "消耗型 · 29秒友军伤害+300%\n限地面/空中单位，不含建筑");
-        UpdatePassive(sim, "I003", $"攻击战鼓 · {BattleSimulation.AttackDrumGoldCost}金", "全图友军单位伤害 +33%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00A", $"加速号角 · {BattleSimulation.ItemSpeedHornGoldCost}金", "全图友军移速+15% · 攻速+30%\n永久 · 同名不可叠加");
+            remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续 29秒 · 60秒补货" : "29秒友军伤害 +300%（不含建筑）\n消耗型 · 60秒补货");
+        UpdatePassive(sim, "I003", $"攻击战鼓 · {BattleSimulation.AttackDrumGoldCost}金", "全图友军攻击伤害 +33%\n永久 · 同名不可叠加");
+        UpdatePassive(sim, "I00A", $"加速号角 · {BattleSimulation.ItemSpeedHornGoldCost}金", "全图友军移速 +15% · 攻速 +30%\n永久 · 同名不可叠加");
         UpdatePassive(sim, "I00E", $"法力恢复符文 · {BattleSimulation.ManaRuneGoldCost}金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
         UpdatePassive(sim, "I00G", $"血月之心 · {BattleSimulation.BloodMoonGoldCost}金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
         SetItem(sim, "I009", $"修理之歌 · 500金 · 已购{p.RepairSongStacks}层", true,
-            "700范围友方建筑每秒回复3.5生命\n在己方半场选点，可叠加");
+            "半径 700 友方建筑每秒回复 3.5生命\n在己方半场选点，可叠加");
         SetItem(sim, "I001", "爆破法杖 · 150金/200木", true,
-            "每秒60伤 · 护甲+2 · 选点放置\n两把合成强效爆破法杖；爆破法杖+强效爆破法杖合成至尊爆破法杖");
+            "每秒 60伤 · 护甲 +2 · 选点放置\n2×合成强效；+强效合成至尊");
         SetItem(sim, "I002", "强效爆破法杖 · 300金/600木", true,
-            "每秒140伤 · 护甲+3 · 选点放置\n和爆破法杖合成至尊爆破法杖");
+            "每秒 140伤 · 护甲 +3 · 选点放置\n与爆破法杖合成至尊爆破法杖");
         SetItem(sim, "I00C", $"地雷 · {BattleSimulation.MineItemGoldCost}金", !p.HasMineItem,
             p.HasMineItem
-                ? "已生效 · 武器基础伤害 +9\n全图友军生效；爆炸效果不实装"
-                : "友方单位武器伤害 +9\n全图友军生效；爆炸效果不实装");
+                ? "已生效 · 全图友军攻击 +9 伤\n永久生效，不可重复购买"
+                : "全图友军武器基础伤害 +9\n一次性永久加成");
         SetItem(sim, "I00F", "RS-魔法 · 325金", hasEnemy,
-            hasEnemy ? "自动对最早的敌兵释放3波范围伤害\n固定法术，不随机"
-                     : "暂无敌军目标\n购买时释放3波范围伤害");
+            hasEnemy ? "对最早敌兵范围 900 释放 3波法伤\n固定范围法术清场"
+                     : "暂无敌军目标\n购买时释放 3波范围法伤");
         SetItem(sim, "I005", "治疗卷轴 · 150金", hasFriendlyUnit,
             hasFriendlyUnit
-                ? "范围1000 · +400血 +150蓝 +8甲30秒\n选定有友军的落点后消耗"
-                : "尚无存活友方单位\n+400生命 +150法力 +8护甲30秒");
+                ? "半径 1000 · +400血 +150蓝 +8甲 30秒\n选定有友军的落点后消耗"
+                : "尚无存活友方单位\n+400生命 +150法力 +8护甲 30秒");
         if (hasVault)
         {
             var vaults = sim.GetTreasuryVaultCount(p.Id);
             SetItem(sim, "h012", $"财宝箱 · 350金/500木 · 已建{vaults}", true,
-                $"点此进入地图落点 · 收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####}\n需科技3级 · 1秒650HP · 完工才计入，被毁即回落");
+                $"收入倍率 ×{sim.GetTreasuryVaultIncomeMultiplier(p.Id):0.####} · 需科技 3 级\n施工 1秒 · HP 650 · 完工计入");
         }
 
         UpdateNuclearLauncher(sim);
         UpdateExclusiveItems(sim);
     }
 
-    /// <summary>
-    /// Adds or removes the current race's preset-exclusive cards (機械:
-    /// I0M1 超频模块 / I0M2 能量护盾) so switching races never leaves a
-    /// stale card from another slice in the grid.
-    /// </summary>
     private void SyncExclusiveItems(BattleSimulation sim)
     {
         var rules = sim.PlayerSlice.ProductionRules?.ExclusiveShopItems;
@@ -218,6 +421,7 @@ public partial class ItemShopPanel : Control
             if (ItemButtons.Remove(id, out var oldButton))
             {
                 _itemLit.Remove(id);
+                _cardWidgets.Remove(id);
                 if (oldButton.GetParent() == _grid)
                 {
                     _grid.RemoveChild(oldButton);
@@ -256,8 +460,8 @@ public partial class ItemShopPanel : Control
             {
                 var remaining = sim.GetMechOverclockRemainingSeconds(player.Id);
                 var description = remaining > 0
-                    ? $"生效中 {remaining:0.0} 秒 · 全图友军攻速 +{rule.Value * 100:0.#}%"
-                    : $"消耗型 · {rule.DurationSeconds:0.#}秒全图友军攻速 +{rule.Value * 100:0.#}%";
+                    ? $"生效中 {remaining:0.0} 秒 · 友军攻速 +{rule.Value * 100:0.#}%"
+                    : $"消耗型 · {rule.DurationSeconds:0.#}秒友军攻速 +{rule.Value * 100:0.#}%";
                 SetItem(sim, rule.Id,
                     $"{ZhHans.Simplify(rule.Name)} · {rule.GoldCost}金", true, description);
             }
@@ -276,8 +480,8 @@ public partial class ItemShopPanel : Control
         var max = BattleSimulation.NuclearLauncherMaxStock;
         if (!sim.IsNuclearModeEnabled)
         {
-            SetItem(sim, "I00B", "核弹发射器 · 1200金 · 核战未开启", false,
-                "需在主菜单开启“核战模式”后上架\n库存10 · 每120秒恢复1 · 20秒施工");
+            SetItem(sim, "I00B", "核弹发射器 · 1200金 · 未开启", false,
+                "需在主菜单开启“核战模式”后上架\n库存 10 · 120秒补货 · 20秒施工");
             return;
         }
 
@@ -291,7 +495,7 @@ public partial class ItemShopPanel : Control
                 : $"库存 {stock}/{max} · 已满";
         var info = stock <= 0
             ? "核战模式 · 点此进入地图部署落点\n库存恢复后可再次部署"
-            : $"核战模式 · 已部署 {built} 座\n点此进入地图落点 · 确认后扣1200金与1库存\n20秒建成1000HP · 完工每5秒发射 · 被毁不取消已发射导弹";
+            : $"核战模式 · 已部署 {built} 座 · 施工 20秒\n完工每 5秒发射 · HP 1000";
         SetItem(sim, "I00B", $"核弹发射器 · 1200金 · {status}", stock > 0, info);
     }
 
@@ -302,28 +506,23 @@ public partial class ItemShopPanel : Control
         var description = cooldown > 0
             ? $"冷却中 {seconds:0.0} 秒 · 已拥有\n冷却完毕可免费再用"
             : owned
-                ? "已拥有 · 免费释放\n1000法伤/10目标/半径600 · 各自60秒冷却"
-                : "1000法伤 · 10目标 · 半径600\n首次购买时释放，之后每60秒免费再用";
+                ? "已拥有 · 免费释放（1000法伤 / 10目标）\n半径 600 · 60秒冷却"
+                : "1000法伤 · 10目标 · 半径 600\n首次购买后每 60秒免费再用";
         if (!hasTarget && cooldown <= 0)
         {
-            description = "暂无敌军目标\n1000法伤 · 10目标 · 半径600";
+            description = "暂无敌军目标\n1000法伤 · 10目标 · 半径 600";
         }
 
-        SetItem(sim, id, name + (owned ? " · 已拥有" : " · 首次550金"), enabled, description);
+        SetItem(sim, id, name + (owned ? " · 已拥有" : " · 首次 550金"), enabled, description);
     }
 
     private void UpdatePassive(BattleSimulation sim, string id, string name, string normal)
     {
         var owned = sim.Player.HasItemAura(id);
         SetItem(sim, id, name, !owned,
-            owned ? "已生效（可能由合作力量提供）\n永久 · 同名不可叠加" : normal);
+            owned ? "已生效（含合作力量）\n永久 · 同名不可叠加" : normal);
     }
 
-    /// <summary>
-    /// Final card state for one shop item. Rule eligibility comes from the
-    /// caller; price, ownership exemption and stock come from BastionCore so
-    /// the UI never duplicates economy values.
-    /// </summary>
     private void SetItem(BattleSimulation sim, string id, string title, bool ruleEnabled, string description)
     {
         if (!ItemButtons.TryGetValue(id, out var button))
@@ -383,6 +582,28 @@ public partial class ItemShopPanel : Control
             ? title + "\n" + line1
             : title + "\n" + line1 + "\n" + line2;
 
+        if (_cardWidgets.TryGetValue(id, out var widgets))
+        {
+            widgets.IconRect.Texture = ResolveShopItemIcon(id, dimmed: !enabled);
+            widgets.IconRect.Modulate = enabled ? Colors.White : new Color(0.75f, 0.78f, 0.82f, 0.72f);
+            if (widgets.IconFrame.GetThemeStylebox("panel") is StyleBoxFlat iconBox)
+            {
+                iconBox.BorderColor = enabled ? UiPalette.Blue.Lightened(0.25f) : Color.FromHtml("#33414e");
+                iconBox.BgColor = enabled ? Color.FromHtml("#12263a") : Color.FromHtml("#0c131a");
+            }
+
+            var titleColor = enabled ? UiPalette.BrightText : Color.FromHtml("#8b98a6");
+            var descColor = enabled ? UiPalette.SoftText : Color.FromHtml("#6d7b88");
+            var metaColor = !enabled && ruleEnabled && !affordable
+                ? Color.FromHtml("#ff8a7a")
+                : enabled
+                    ? Color.FromHtml("#9bc4dc")
+                    : Color.FromHtml("#687582");
+            widgets.TitleLabel.Text = HoverTextFormatter.ToBbcode(title, titleColor);
+            widgets.DescLabel.Text = HoverTextFormatter.ToBbcode(line1, descColor);
+            widgets.MetaLabel.Text = HoverTextFormatter.ToBbcode(line2, metaColor);
+        }
+
         var tooltip = description;
         if (price is { } priceTextValue)
         {
@@ -402,9 +623,20 @@ public partial class ItemShopPanel : Control
         button.TooltipText = tooltip;
         if (!_itemLit.TryGetValue(id, out var lit) || lit != enabled)
         {
-            UiKit.ApplyShopItemStyle(button, 19, enabled);
+            UiKit.ApplyShopItemStyle(button, 16, enabled);
+            ApplyHiddenButtonTextColors(button);
             _itemLit[id] = enabled;
         }
+    }
+
+    private static void ApplyHiddenButtonTextColors(Button button)
+    {
+        var transparent = new Color(0f, 0f, 0f, 0f);
+        button.AddThemeColorOverride("font_color", transparent);
+        button.AddThemeColorOverride("font_hover_color", transparent);
+        button.AddThemeColorOverride("font_pressed_color", transparent);
+        button.AddThemeColorOverride("font_focus_color", transparent);
+        button.AddThemeColorOverride("font_disabled_color", transparent);
     }
 
     private static string PassiveItemsText(FactionState player)

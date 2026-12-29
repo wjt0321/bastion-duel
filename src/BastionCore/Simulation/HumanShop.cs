@@ -428,6 +428,14 @@ public sealed partial class BattleSimulation
 
     private long _aiNextShopCheckTick;
     private long _aiLastHealScrollTick = long.MinValue;
+    public string EnemyLastShopNotice { get; private set; } = string.Empty;
+    public long EnemyLastShopNoticeTick { get; private set; } = long.MinValue;
+
+    private void RecordEnemyShopNotice(string actionText)
+    {
+        EnemyLastShopNotice = actionText;
+        EnemyLastShopNoticeTick = Tick;
+    }
 
     private int GetAiShopReserveGold(AiShopRule? rules)
     {
@@ -478,6 +486,24 @@ public sealed partial class BattleSimulation
 
         _aiNextShopCheckTick = Tick + ToTicks(rules.DecisionIntervalSeconds);
 
+        var playerAlive = _units.Where(unit => unit.IsAlive && unit.Owner == FactionId.Player).ToList();
+        var playerCount = playerAlive.Count;
+
+        // 0. Free reuse of owned Lightning Ball / Lightning Jade whenever cooled down.
+        if (Enemy.HasLightningBallItem && Enemy.LightningCooldownTicksRemaining <= 0 && playerCount >= 3 &&
+            TryUseLightningBall(Enemy, out _))
+        {
+            RecordEnemyShopNotice("AI 商店：释放 闪电球");
+            return;
+        }
+
+        if (Enemy.HasLightningJadeItem && Enemy.LightningJadeCooldownTicksRemaining <= 0 && playerCount >= 3 &&
+            TryUseLightningJade(Enemy, out _))
+        {
+            RecordEnemyShopNotice("AI 商店：释放 神奇法珠");
+            return;
+        }
+
         // Research runs right after the shop on each AI tick and deducts its full
         // cost on start; reserve gold below keeps research and tech buildings funded.
         // Shared with production's aura upgrade reserve so both agree on how much
@@ -491,6 +517,13 @@ public sealed partial class BattleSimulation
                             rules.PassivePriority.Contains(_aiAuraSaveTargetId, StringComparer.Ordinal);
 
         // 1. Emergency sustain: healing scroll on a wounded cluster.
+        var enemyUnderPressure = playerAlive.Any(u => u.X >= BattleGeometry.ArenaWidth * 0.55);
+        var healThreshold = enemyUnderPressure
+            ? Math.Max(rules.HealHpFractionThreshold, 0.82)
+            : rules.HealHpFractionThreshold;
+        var healMinTargets = enemyUnderPressure
+            ? Math.Max(3, rules.HealMinTargets - 1)
+            : rules.HealMinTargets;
         if (!savingForAura && (_aiLastHealScrollTick == long.MinValue ||
               Tick - _aiLastHealScrollTick >= ToTicks(rules.HealCooldownSeconds)) &&
             spendableGold >= HealingScrollGoldCost &&
@@ -498,9 +531,9 @@ public sealed partial class BattleSimulation
         {
             var wounded = _units
                 .Where(unit => unit.IsAlive && unit.Owner == FactionId.Enemy &&
-                               unit.Hp < unit.MaxHp * rules.HealHpFractionThreshold)
+                               unit.Hp < unit.MaxHp * healThreshold)
                 .ToList();
-            if (wounded.Count >= rules.HealMinTargets)
+            if (wounded.Count >= healMinTargets)
             {
                 var cx = wounded.Average(unit => unit.X);
                 var cy = wounded.Average(unit => unit.Y);
@@ -508,9 +541,10 @@ public sealed partial class BattleSimulation
                 var inArea = _units.Count(unit =>
                     unit.IsAlive && unit.Owner == FactionId.Enemy &&
                     (unit.X - cx) * (unit.X - cx) + (unit.Y - cy) * (unit.Y - cy) <= radiusSq + 1e-9);
-                if (inArea >= rules.HealMinTargets && UseHealingScroll(Enemy, cx, cy, out _))
+                if (inArea >= healMinTargets && UseHealingScroll(Enemy, cx, cy, out _))
                 {
                     _aiLastHealScrollTick = Tick;
+                    RecordEnemyShopNotice("AI 商店：使用 治疗卷轴");
                     return;
                 }
             }
@@ -536,6 +570,15 @@ public sealed partial class BattleSimulation
             }
             if (TryBuyPassiveItem(Enemy, auraId, out _))
             {
+                var auraLabel = auraId switch
+                {
+                    "I00A" => "加速号角",
+                    "I003" => "攻击战鼓",
+                    "I00G" => "血月之心",
+                    "I00E" => "法力恢复符文",
+                    _ => "被动光环",
+                };
+                RecordEnemyShopNotice($"AI 商店：购入 {auraLabel}");
                 return;
             }
         }
@@ -544,7 +587,23 @@ public sealed partial class BattleSimulation
         {
             var armyCount = GetAliveUnitCount(FactionId.Enemy);
 
-            // 3. Mid-battle burst: double attack while an army is fielded.
+            // 3. Endgame Quad Attack burst once available and an army is fielded.
+            if (armyCount >= Math.Max(6, rules.BurstMinUnits) &&
+                Enemy.QuadAttackExpiresAtTick <= Tick &&
+                spendableGold >= QuadAttackGoldCost &&
+                GetShopStock(FactionId.Enemy, "I007") is { Count: > 0 } &&
+                TryBuyTimedAttackItem(Enemy, "I007", out _))
+            {
+                var lead = _units.FirstOrDefault(u => u.IsAlive && u.Owner == FactionId.Enemy);
+                if (lead is not null)
+                {
+                    RecordFactionAbilityFx(AbilityFxKind.ChaosRoar, FactionId.Enemy, lead.X, lead.Y, lead.X, lead.Y, 260);
+                }
+                RecordEnemyShopNotice("AI 商店：激活 四倍攻击");
+                return;
+            }
+
+            // 4. Mid-battle burst: double attack while an army is fielded.
             if (armyCount >= rules.BurstMinUnits &&
                 Enemy.DoubleAttackExpiresAtTick <= Tick &&
                 Enemy.QuadAttackExpiresAtTick <= Tick &&
@@ -552,10 +611,38 @@ public sealed partial class BattleSimulation
                 GetShopStock(FactionId.Enemy, "I008") is { Count: > 0 } &&
                 TryBuyTimedAttackItem(Enemy, "I008", out _))
             {
+                var lead = _units.FirstOrDefault(u => u.IsAlive && u.Owner == FactionId.Enemy);
+                if (lead is not null)
+                {
+                    RecordFactionAbilityFx(AbilityFxKind.Berserk, FactionId.Enemy, lead.X, lead.Y, lead.X, lead.Y, 220);
+                }
+                RecordEnemyShopNotice("AI 商店：激活 双倍攻击");
                 return;
             }
 
-            // 4. Race-exclusive overclock card when configured for this race.
+            // 5. Offensive spell items against dense player pushes (Lightning Ball & RS-Magic).
+            if (!Enemy.HasLightningBallItem &&
+                ElapsedSeconds >= 110.0 &&
+                playerCount >= 5 &&
+                spendableGold >= LightningBallGoldCost &&
+                GetShopStock(FactionId.Enemy, "I006") is { Count: > 0 } &&
+                TryUseLightningBall(Enemy, out _))
+            {
+                RecordEnemyShopNotice("AI 商店：购入并释放 闪电球");
+                return;
+            }
+
+            if (enemyUnderPressure &&
+                playerCount >= 6 &&
+                spendableGold >= SpellbookI00FGoldCost &&
+                GetShopStock(FactionId.Enemy, "I00F") is { Count: > 0 } &&
+                TryUseSpellbook(Enemy, out _))
+            {
+                RecordEnemyShopNotice("AI 商店：释放 RS-魔法");
+                return;
+            }
+
+            // 6. Race-exclusive overclock card when configured for this race.
             var exclusiveItems = SliceOf(FactionId.Enemy).ProductionRules?.ExclusiveShopItems;
             if (exclusiveItems is { Count: > 0 })
             {
@@ -572,19 +659,20 @@ public sealed partial class BattleSimulation
 
                     if (BuyExclusiveShopItem(Enemy, item.Id, out _))
                     {
+                        RecordEnemyShopNotice("AI 商店：激活 超频模块");
                         return;
                     }
                 }
             }
 
-            // 5. One-off flat weapon bonus item once passives are secured.
+            // 7. One-off flat weapon bonus item once passives are secured.
             if (!Enemy.HasMineItem &&
                 spendableGold >= MineItemGoldCost &&
-                GetShopStock(FactionId.Enemy, "I00C") is { Count: > 0 })
+                GetShopStock(FactionId.Enemy, "I00C") is { Count: > 0 } &&
+                BuyMine(Enemy, out _))
             {
-                BuyMine(Enemy, out _);
+                RecordEnemyShopNotice("AI 商店：购入 地雷（+9 攻击）");
             }
-    
         }
     }
 }

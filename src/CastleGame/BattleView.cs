@@ -529,7 +529,7 @@ public partial class BattleView : Control
             var tint = item.Id == "I009" ? UiPalette.Green : UiPalette.Accent;
             DrawCircle(center, 13, new Color(0.04f, 0.09f, 0.13f));
             DrawArc(center, 13, 0, Mathf.Tau, 24, tint, 2, true);
-            var symbol = item.Id switch { "I009" => "+", "I001" => "Ⅰ", "I002" => "Ⅱ", _ => "Ⅲ" };
+            var symbol = item.Id switch { "I009" => "+", "I001" => "★", "I002" => "★★", _ => "★★★" };
             DrawString(font, center + new Vector2(-12, 5), symbol, HorizontalAlignment.Center, 24, 15, tint);
         }
 
@@ -3906,12 +3906,25 @@ public partial class BattleView : Control
         var aliveUnits = sim.GetAliveUnitCount(owner);
         var maxAliveUnits = sim.GetMaxAliveUnits(owner);
         var populationFull = sim.IsUnitPopulationFull(owner);
-        var populationText = maxAliveUnits > 0
-            ? $"人口 {aliveUnits}/{maxAliveUnits}" + (populationFull ? "（已满）" : string.Empty)
-            : string.Empty;
-        var techText = sim.IsTechModeEnabled ? $"　科技 {faction.TechLevel}/3" : string.Empty;
-        var resourceText = $"金 {faction.Gold}　木 {faction.Lumber}　击杀 {faction.Kills}{techText}" +
-            (populationText.Length > 0 ? $"　{populationText}" : string.Empty);
+        var resourceItems = new List<(string IconKey, string Text, Color Color)>
+        {
+            ("icon_gold", $"{faction.Gold}", Color.FromHtml("#ffd95c")),
+            ("icon_lumber", $"{faction.Lumber}", Color.FromHtml("#7ef7b8")),
+            ("icon_skull", $"{faction.Kills}", Color.FromHtml("#ff9e8a")),
+        };
+        if (sim.IsTechModeEnabled)
+        {
+            resourceItems.Add(("menu_tech", $"科技 {faction.TechLevel}/3", Color.FromHtml("#d8b4fe")));
+        }
+
+        if (maxAliveUnits > 0)
+        {
+            var popStr = $"{aliveUnits}/{maxAliveUnits}" + (populationFull ? "（满）" : string.Empty);
+            resourceItems.Add(("icon_population", popStr, populationFull ? InvulnerableText : Color.FromHtml("#8fd4ff")));
+        }
+
+        DrawTopResourceStrip(font, columnX, columnWidth, 50f, isPlayer, resourceItems);
+
         var incomeIntervalSeconds = sim.Data.Slice.IncomeIntervalSeconds;
         var incomeText = $"收入 +{income}/{incomeIntervalSeconds:0.#}秒";
         if (populationFull)
@@ -3919,18 +3932,101 @@ public partial class BattleView : Control
             incomeText += " · 人口已满，出兵计时暂停";
         }
 
-        var resourceColor = populationFull ? InvulnerableText : SoftText;
         var incomeColor = populationFull ? InvulnerableText : DimText;
         if (isPlayer)
         {
-            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Left, columnWidth, 16, resourceColor);
             DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Left, columnWidth, 13, incomeColor);
         }
         else
         {
-            DrawString(font, new Vector2(columnX, 64f), resourceText, HorizontalAlignment.Right, columnWidth, 16, resourceColor);
             DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Right, columnWidth, 13, incomeColor);
+            DrawEnemyShopNoticeBanner(sim, font);
         }
+    }
+
+    private void DrawTopResourceStrip(
+        Font font,
+        float columnX,
+        float columnWidth,
+        float topY,
+        bool alignLeft,
+        List<(string IconKey, string Text, Color Color)> items)
+    {
+        const float iconSize = 16f;
+        const float iconTextGap = 4f;
+        const float itemGap = 15f;
+        const int fontSize = 15;
+        var baselineY = topY + 13.5f;
+
+        var widths = new float[items.Count];
+        var totalWidth = 0f;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var textW = font.GetStringSize(items[i].Text, HorizontalAlignment.Left, -1, fontSize).X;
+            widths[i] = iconSize + iconTextGap + textW;
+            totalWidth += widths[i];
+            if (i > 0) totalWidth += itemGap;
+        }
+
+        var cursorX = alignLeft ? columnX : columnX + columnWidth - totalWidth;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var (iconKey, text, color) = items[i];
+            var tex = PixelArtLibrary.GetUiIconThumb(iconKey, (int)iconSize);
+            if (tex is not null)
+            {
+                DrawTextureRect(tex, new Rect2(cursorX, topY, iconSize, iconSize), false, Colors.White);
+            }
+            else
+            {
+                DrawCircle(new Vector2(cursorX + iconSize * 0.5f, topY + iconSize * 0.5f), 5f, color);
+            }
+
+            var textX = cursorX + iconSize + iconTextGap;
+            var textW = widths[i] - iconSize - iconTextGap + 4f;
+            DrawString(font, new Vector2(textX, baselineY), text, HorizontalAlignment.Left, textW, fontSize, color);
+            cursorX += widths[i] + itemGap;
+        }
+    }
+
+    private void DrawEnemyShopNoticeBanner(BattleSimulation sim, Font font)
+    {
+        if (string.IsNullOrWhiteSpace(sim.EnemyLastShopNotice) || sim.EnemyLastShopNoticeTick == long.MinValue)
+        {
+            return;
+        }
+
+        var ageTicks = sim.Tick - sim.EnemyLastShopNoticeTick;
+        const long maxAgeTicks = 100; // 4 seconds at 25Hz
+        if (ageTicks < 0 || ageTicks > maxAgeTicks)
+        {
+            return;
+        }
+
+        var alpha = ageTicks > 75 ? Math.Clamp((maxAgeTicks - ageTicks) / 25f, 0f, 1f) : 1f;
+        const int fontSize = 14;
+        var textW = font.GetStringSize(sim.EnemyLastShopNotice, HorizontalAlignment.Left, -1, fontSize).X;
+        var pillW = textW + 42f;
+        const float pillH = 24f;
+        var pillX = UiLayout.Width * 0.5f - pillW * 0.5f;
+        const float pillY = 102f;
+        var rect = new Rect2(pillX, pillY, pillW, pillH);
+        DrawRect(rect, new Color(0.18f, 0.07f, 0.10f, 0.88f * alpha));
+        DrawRect(rect, new Color(1.0f, 0.52f, 0.44f, 0.90f * alpha), false, 1.5f);
+        var gem = PixelArtLibrary.GetUiIconThumb("icon_gem", 16);
+        if (gem is not null)
+        {
+            DrawTextureRect(gem, new Rect2(pillX + 8f, pillY + 4f, 16f, 16f), false, new Color(1f, 1f, 1f, alpha));
+        }
+
+        DrawString(
+            font,
+            new Vector2(pillX + 28f, pillY + 17f),
+            sim.EnemyLastShopNotice,
+            HorizontalAlignment.Left,
+            textW + 6f,
+            fontSize,
+            new Color(1.0f, 0.88f, 0.72f, alpha));
     }
 
     private void DrawBottomText(BattleSimulation sim, Font font)
@@ -4027,7 +4123,7 @@ public partial class BattleView : Control
             DrawString(
                 font,
                 new Vector2(legend.Position.X + 10f, legend.Position.Y + 17f),
-                "同色框 + 箭头 = 同一条升级线（Ⅰ → Ⅱ → Ⅲ）",
+                "同色框 + 箭头 = 同一条升级线（★ → ★★ → ★★★）",
                 HorizontalAlignment.Left,
                 legend.Size.X - 20f,
                 12,
@@ -4035,7 +4131,7 @@ public partial class BattleView : Control
             DrawString(
                 font,
                 new Vector2(legend.Position.X + 10f, legend.Position.Y + 34f),
-                "ⅡA / ⅡB = 同一前置的二选一分支",
+                "★★A / ★★B = 同一前置的二选一分支",
                 HorizontalAlignment.Left,
                 legend.Size.X - 20f,
                 11,
@@ -4116,7 +4212,7 @@ public partial class BattleView : Control
             DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 25f),
                 "左图＝产出兵种造型 · 右图＝所属建筑缩略图", HorizontalAlignment.Left, legend.Size.X - 28f, 13, BrightText);
             DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 47f),
-                "金色角标＝热键 · 右上徽章＝Ⅰ/Ⅱ/Ⅲ 链等级（A/B 为分支）", HorizontalAlignment.Left, legend.Size.X - 28f, 12, SoftText);
+                "金色角标＝热键 · 右上星徽＝★/★★/★★★ 升级星级（A/B 为分支）", HorizontalAlignment.Left, legend.Size.X - 28f, 12, SoftText);
             DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 67f),
                 "中间三行＝建筑名 / 兵种与周期 / 造价 · 灰显＝暂不可建", HorizontalAlignment.Left, legend.Size.X - 28f, 11, DimText);
         }
@@ -4125,7 +4221,7 @@ public partial class BattleView : Control
             DrawString(font, new Vector2(legend.Position.X + 12f, legend.Position.Y + 21f),
                 "左：兵种缩略图 · 右：建筑缩略图 · 左上金标＝热键", HorizontalAlignment.Left, legend.Size.X - 24f, 12, SoftText);
             DrawString(font, new Vector2(legend.Position.X + 12f, legend.Position.Y + 42f),
-                "右上徽章＝链等级（ⅡA/B＝分支，独＝独立） · 箭头→表升级", HorizontalAlignment.Left, legend.Size.X - 24f, 11, DimText);
+                "右上星徽＝升级星级（★★A/B＝分支，独＝独立） · 箭头→表升级", HorizontalAlignment.Left, legend.Size.X - 24f, 11, DimText);
         }
     }
 

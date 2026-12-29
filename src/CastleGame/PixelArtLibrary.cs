@@ -746,14 +746,26 @@ public static class PixelArtLibrary
         return new Rect2I(x0, y0, x1 - x0, y1 - y0);
     }
 
-    public static Texture2D? GetUiIconThumb(string? iconKey, int sizePx)
+    public static Texture2D? GetUiIconThumb(string? iconKey, int sizePx, bool grayscale = false)
     {
         if (iconKey is null || !UiIconMap.TryGetValue(iconKey, out var tex) || sizePx <= 0)
         {
             return null;
         }
 
-        return GetOrCreateThumb(tex, sizePx, trimBottom: false);
+        return GetOrCreateThumb(tex, sizePx, trimBottom: false, grayscale);
+    }
+
+    public static Texture2D? GetFxThumb(string? fxKey, int frameIndex, int sizePx, bool grayscale = false)
+    {
+        if (string.IsNullOrWhiteSpace(fxKey) || sizePx <= 0 ||
+            !FxMap.TryGetValue(fxKey, out var set) || set.Frames.Length == 0)
+        {
+            return null;
+        }
+
+        var idx = Math.Clamp(frameIndex, 0, set.Frames.Length - 1);
+        return GetOrCreateThumb(set.Frames[idx], sizePx, trimBottom: false, grayscale);
     }
 
     public static bool HasFx(string? key) =>

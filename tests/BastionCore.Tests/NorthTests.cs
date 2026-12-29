@@ -310,7 +310,7 @@ public class NorthTests
         Assert.Equal(125, nova.ManaCost);
         Assert.Equal(750, nova.Range);
         Assert.Equal(350, nova.Radius);
-        Assert.Equal(320, nova.InstantDamage);
+        Assert.Equal(240, nova.InstantDamage);
         Assert.Equal(6, nova.DurationSeconds);
         Assert.Equal(2, nova.HeroDurationSeconds);
         var queenFreeze = Assert.Single(queen.Abilities.OnAttackSpells, s => s.TriggeredAbilityId == "A0BM");
@@ -507,8 +507,8 @@ public class NorthTests
 
         Assert.Equal(55, queen.Mana, 6);
         Assert.Equal(250, queen.AbilityCooldownTicksRemaining);
-        Assert.Equal(1500 - 320, primary.Hp, 6);
-        Assert.Equal(1500 - 320, near.Hp, 6);
+        Assert.Equal(1500 - 240, primary.Hp, 6);
+        Assert.Equal(1500 - 240, near.Hp, 6);
         Assert.Equal(1500, far.Hp, 6);
         var fx = Assert.Single(sim.RecentAbilityFx, e => e.Kind == AbilityFxKind.FrostNova);
         Assert.Equal(350, fx.Radius);
@@ -829,20 +829,20 @@ public class NorthTests
 
         Assert.Equal("h048", rules.FrostLauncher.BuildingId);
         Assert.Equal("A04J", rules.FrostLauncher.AbilityId);
-        Assert.Equal(12, rules.FrostLauncher.CooldownSeconds);
+        Assert.Equal(16, rules.FrostLauncher.CooldownSeconds);
         Assert.Equal(50, rules.FrostLauncher.Damage);
-        Assert.Equal(10, rules.FrostLauncher.FreezeSeconds);
+        Assert.Equal(6.5, rules.FrostLauncher.FreezeSeconds);
         Assert.Equal(0, rules.FrostLauncher.SplashRadius);
 
         Assert.Equal("h03L", rules.GreaterFrostLauncher.BuildingId);
         Assert.Equal("A04L", rules.GreaterFrostLauncher.AbilityId);
-        Assert.Equal(22, rules.GreaterFrostLauncher.CooldownSeconds);
+        Assert.Equal(24, rules.GreaterFrostLauncher.CooldownSeconds);
         Assert.Equal(100, rules.GreaterFrostLauncher.Damage);
-        Assert.Equal(12, rules.GreaterFrostLauncher.FreezeSeconds);
+        Assert.Equal(8, rules.GreaterFrostLauncher.FreezeSeconds);
         Assert.Equal(250, rules.GreaterFrostLauncher.SplashRadius);
         Assert.Equal(100, rules.GreaterFrostLauncher.SplashDamage);
-        Assert.Equal(12, rules.GreaterFrostLauncher.SplashFreezeSeconds);
-        Assert.Equal(3, rules.GreaterFrostLauncher.SplashFreezeHeroSeconds);
+        Assert.Equal(7, rules.GreaterFrostLauncher.SplashFreezeSeconds);
+        Assert.Equal(2.5, rules.GreaterFrostLauncher.SplashFreezeHeroSeconds);
 
         var orb = rules.WinterOrb;
         Assert.Equal("h03O", orb.BuildingId);
@@ -858,11 +858,11 @@ public class NorthTests
         Assert.Equal(0.4, orb.OrbSlowFactor);
         Assert.Equal(2.0, orb.OrbPulseIntervalSeconds);
         Assert.Equal(125, orb.OrbAirDamage);
-        Assert.Equal(8, orb.OrbAirStunSeconds);
-        Assert.Equal(4, orb.OrbAirHeroStunSeconds);
+        Assert.Equal(5, orb.OrbAirStunSeconds);
+        Assert.Equal(2.5, orb.OrbAirHeroStunSeconds);
         Assert.Equal(0.5, orb.OrbGroundStunSeconds);
-        Assert.Equal(15, orb.OrbGroundRootSeconds);
-        Assert.Equal(3.75, orb.OrbGroundRootHeroSeconds);
+        Assert.Equal(8, orb.OrbGroundRootSeconds);
+        Assert.Equal(2.5, orb.OrbGroundRootHeroSeconds);
         Assert.Equal(15, orb.OrbGroundDamagePerSecond);
     }
 
@@ -925,19 +925,19 @@ public class NorthTests
         var producer = PlaceEnemyCompleted(sim, "h049", 3450, 210);
         var spawnTicks = producer.SpawnIntervalTicks;
         Assert.True(producer.IsNorthFrozen);
-        Assert.Equal(250, producer.FrozenTicksRemaining);
-        Assert.Equal(300, launcher.AttackCooldownTicksRemaining);
+        Assert.Equal(163, producer.FrozenTicksRemaining);
+        Assert.Equal(400, launcher.AttackCooldownTicksRemaining);
         Assert.Equal(producer.MaxHp - 50, producer.Hp, 1);
         Assert.Equal(spawnTicks, producer.SpawnRemainingTicks);
 
         SimHarness.StepTicks(sim, 100);
         Assert.True(producer.IsNorthFrozen);
-        Assert.Equal(150, producer.FrozenTicksRemaining);
+        Assert.Equal(63, producer.FrozenTicksRemaining);
         Assert.Equal(spawnTicks, producer.SpawnRemainingTicks);
         Assert.Equal(0, sim.Enemy.UnitsSpawned);
-        Assert.Equal(200, launcher.AttackCooldownTicksRemaining);
+        Assert.Equal(300, launcher.AttackCooldownTicksRemaining);
 
-        SimHarness.StepTicks(sim, 150);
+        SimHarness.StepTicks(sim, 63);
         Assert.False(producer.IsNorthFrozen);
         Assert.Equal(0, producer.FrozenTicksRemaining);
         Assert.Equal(spawnTicks, producer.SpawnRemainingTicks);
@@ -969,20 +969,21 @@ public class NorthTests
         SetBuildingCooldown(launcher, 0);
         sim.Step();
 
-        Assert.Equal(550, launcher.AttackCooldownTicksRemaining);
+        Assert.Equal(600, launcher.AttackCooldownTicksRemaining);
         Assert.Equal(firstHp - 100, first.Hp, 1);
         Assert.Equal(secondHp - 100, second.Hp, 1);
         Assert.True(first.IsNorthFrozen);
         Assert.True(second.IsNorthFrozen);
-        Assert.Equal(300, first.FrozenTicksRemaining);
-        Assert.Equal(300, second.FrozenTicksRemaining);
+        Assert.Equal(
+            new[] { 175, 200 },
+            new[] { first.FrozenTicksRemaining, second.FrozenTicksRemaining }.OrderBy(x => x).ToArray());
 
         var groundDamage = SpellDamageAgainst(100, ground.Definition);
         Assert.Equal(5000 - groundDamage, ground.Hp, 6);
         Assert.Equal(5000 - groundDamage, hero.Hp, 6);
         Assert.Equal(5000 - groundDamage, air.Hp, 6);
-        Assert.Equal(300, ground.RootTicksRemaining);
-        Assert.Equal(75, hero.RootTicksRemaining);
+        Assert.Equal(175, ground.RootTicksRemaining);
+        Assert.Equal(63, hero.RootTicksRemaining);
         Assert.Equal(0, air.RootTicksRemaining);
         Assert.Equal(5000.0, farAway.Hp, 6);
         Assert.Equal(0, farAway.RootTicksRemaining);
@@ -1011,7 +1012,7 @@ public class NorthTests
         Assert.Equal(5000.0, ally.Hp, 6);
 
         SimHarness.StepUntil(sim, () => air.StunTicksRemaining > 0, 130);
-        Assert.Equal(200, air.StunTicksRemaining);
+        Assert.Equal(125, air.StunTicksRemaining);
         Assert.Equal(0, air.RootTicksRemaining);
         // The 2s air pulse (125 damage) landed after the first volley and
         // before the 2s stun was observed; each orb keeps pulsing 20 damage
@@ -1026,15 +1027,15 @@ public class NorthTests
         PlaceCompleted(groundSim, "h03O", 520, 210);
         SimHarness.StepUntil(groundSim, () => ground.StunTicksRemaining > 0, 130);
         Assert.Equal(13, ground.StunTicksRemaining);
-        Assert.Equal(375, ground.RootTicksRemaining);
+        Assert.Equal(200, ground.RootTicksRemaining);
 
         var burnSim = NewSim();
         var victim = AddUnit(burnSim, Rich, "hfoo", FactionId.Enemy, 1000, instanceId: 9321, definition: TestUnit());
         var hero = AddUnit(burnSim, Rich, "hfoo", FactionId.Enemy, 1000, instanceId: 9322, definition: TestUnit(hero: true));
-        CallVoid(burnSim, "ApplyNorthEntangle", victim, FactionId.Player, 15.0, 15.0, 3.75);
-        CallVoid(burnSim, "ApplyNorthEntangle", hero, FactionId.Player, 15.0, 15.0, 3.75);
-        Assert.Equal(375, victim.RootTicksRemaining);
-        Assert.Equal(94, hero.RootTicksRemaining);
+        CallVoid(burnSim, "ApplyNorthEntangle", victim, FactionId.Player, 15.0, 8.0, 2.5);
+        CallVoid(burnSim, "ApplyNorthEntangle", hero, FactionId.Player, 15.0, 8.0, 2.5);
+        Assert.Equal(200, victim.RootTicksRemaining);
+        Assert.Equal(63, hero.RootTicksRemaining);
         var victimDamage = SpellDamageAgainst(15, victim.Definition);
         SimHarness.StepTicks(burnSim, 25);
         Assert.Equal(5000 - victimDamage, victim.Hp, 6);
@@ -1049,7 +1050,7 @@ public class NorthTests
     [Fact]
     public void AbsoluteZeroLauncher_HalvesStunOnceForResistantUnits()
     {
-        // Air: 8s = 200 ticks, halved once by A07B (it used to be halved twice: 50).
+        // Air: 5s = 125 ticks, halved once by A07B.
         var airSim = NewSim();
         var dragon = AddUnit(
             airSim,
@@ -1061,10 +1062,9 @@ public class NorthTests
             definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
         PlaceCompleted(airSim, "h03O", 520, 210);
         SimHarness.StepUntil(airSim, () => dragon.StunTicksRemaining > 0, 130);
-        Assert.Equal(100, dragon.StunTicksRemaining);
+        Assert.Equal(63, dragon.StunTicksRemaining);
 
-        // Ground: 0.5s rounds up to 13 ticks, halved once to 7 (it used to be
-        // halved twice to 4).
+        // Ground: 0.5s rounds up to 13 ticks, halved once to 7; root 8s=200 halved to 100.
         var groundSim = NewSim();
         var walker = AddUnit(
             groundSim,
@@ -1083,6 +1083,6 @@ public class NorthTests
         PlaceCompleted(groundSim, "h03O", 520, 210);
         SimHarness.StepUntil(groundSim, () => walker.StunTicksRemaining > 0, 130);
         Assert.Equal(7, walker.StunTicksRemaining);
-        Assert.Equal(188, walker.RootTicksRemaining);
+        Assert.Equal(100, walker.RootTicksRemaining);
     }
 }

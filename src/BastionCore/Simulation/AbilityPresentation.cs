@@ -116,6 +116,31 @@ public sealed partial class BattleSimulation
             Radius: radius));
     }
 
+    private void RecordFactionAbilityFx(
+        AbilityFxKind kind,
+        FactionId owner,
+        double fromX,
+        double fromY,
+        double toX,
+        double toY,
+        double radius = 0.0)
+    {
+        _nextAbilityFxId++;
+        _abilityFx.Add(new AbilityFxEvent(
+            EventId: _nextAbilityFxId,
+            Tick: Tick,
+            Kind: kind,
+            Owner: owner,
+            SourceInstanceId: 0,
+            SourceUnitId: string.Empty,
+            TargetInstanceId: null,
+            FromX: fromX,
+            FromY: fromY,
+            ToX: toX,
+            ToY: toY,
+            Radius: radius));
+    }
+
     /// <summary>True while an applied Ainf/A03K family blessing is active on the unit.</summary>
     public bool HasInnerFireBlessing(long unitInstanceId) =>
         _innerFireBuffs.TryGetValue(unitInstanceId, out var buff) && Tick < buff.ExpiresAtTick;

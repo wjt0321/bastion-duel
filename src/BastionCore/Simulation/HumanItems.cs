@@ -138,23 +138,28 @@ public sealed partial class BattleSimulation
     /// resolve three waves of 100,000,000 damage in an area of 900 as spell
     /// damage. Cast range, mana cost and one-use A0BH cooldown are not simulated.
     /// </summary>
-    public bool TryPlayerUseSpellbook(out string message)
+    public bool TryPlayerUseSpellbook(out string message) => TryUseSpellbook(Player, out message);
+
+    private bool TryUseSpellbook(FactionState faction, out string message)
     {
-        LastSpellbookAffectedTargets = 0;
-        if (!_slice.IsProduction || Outcome != BattleOutcome.Ongoing)
+        if (faction.Id == FactionId.Player)
+        {
+            LastSpellbookAffectedTargets = 0;
+        }
+        if (!SliceOf(faction.Id).IsProduction || Outcome != BattleOutcome.Ongoing)
         {
             message = "当前对局不能使用RS-魔法。";
             return false;
         }
 
-        if (Player.Gold < SpellbookI00FGoldCost)
+        if (faction.Gold < SpellbookI00FGoldCost)
         {
             message = $"RS-魔法需要{SpellbookI00FGoldCost}金。";
             return false;
         }
 
         var enemies = _units
-            .Where(unit => unit.IsAlive && unit.Owner != Player.Id)
+            .Where(unit => unit.IsAlive && unit.Owner != faction.Id)
             .OrderBy(unit => unit.InstanceId)
             .ToList();
         if (enemies.Count == 0)
@@ -172,24 +177,38 @@ public sealed partial class BattleSimulation
             return dx * dx + dy * dy <= radiusSquared + 1e-9;
         }).ToList();
 
-        if (!TakeStock("I00F", out message))
+        if (!TakeStock(faction.Id, "I00F", out message))
         {
             return false;
         }
-        Player.Gold -= SpellbookI00FGoldCost;
-        Player.SpellbookPurchases++;
-        Player.SpellbookUses++;
-        LastSpellbookAffectedTargets = affected.Count;
+        faction.Gold -= SpellbookI00FGoldCost;
+        faction.SpellbookPurchases++;
+        faction.SpellbookUses++;
+        faction.ShopPurchaseCount++;
+        faction.ShopItemGoldSpent += SpellbookI00FGoldCost;
+        if (faction.Id == FactionId.Player)
+        {
+            LastSpellbookAffectedTargets = affected.Count;
+        }
         for (var wave = 0; wave < SpellbookI00FWaves; wave++)
         {
             foreach (var target in affected)
             {
                 if (target.IsAlive)
                 {
-                    ApplyItemSpellDamage(Player.Id, target, SpellbookI00FDamagePerWave);
+                    ApplyItemSpellDamage(faction.Id, target, SpellbookI00FDamagePerWave);
                 }
             }
         }
+
+        RecordFactionAbilityFx(
+            AbilityFxKind.SunStrike,
+            faction.Id,
+            center.X,
+            center.Y,
+            center.X,
+            center.Y,
+            SpellbookI00FArea * 0.45);
 
         message = $"已花{SpellbookI00FGoldCost}金使用RS-魔法：以最早生成的敌方单位为中心，" +
                   $"半径{SpellbookI00FArea:0}内{affected.Count}个敌方单位承受3波各{SpellbookI00FDamagePerWave:0}法术伤害；固定法术，不随机。";
@@ -299,6 +318,14 @@ public sealed partial class BattleSimulation
         {
             LastHealingScrollAffectedUnits = affected.Count;
         }
+        RecordFactionAbilityFx(
+            AbilityFxKind.HealingWave,
+            faction.Id,
+            x,
+            y,
+            x,
+            y,
+            HealingScrollRadius * 0.35);
         message = $"已花{HealingScrollGoldCost}金使用治疗卷轴：半径{HealingScrollRadius:0}内{affected.Count}个友方单位" +
                   $"回复{HealingScrollHeal:0}生命、{HealingScrollMana:0}法力（仅有法力池者），并获得+{HealingScrollArmorBonus:0}护甲持续{HealingScrollDurationSeconds:0}秒。";
         return true;
@@ -586,11 +613,13 @@ public sealed partial class BattleSimulation
         var boughtNow = false;
         if (!ownsOrb)
         {
-            if (!TakeStock(useJade ? "I00J" : "I006", out message))
+            if (!TakeStock(faction.Id, useJade ? "I00J" : "I006", out message))
             {
                 return false;
             }
             faction.Gold -= LightningBallGoldCost;
+            faction.ShopPurchaseCount++;
+            faction.ShopItemGoldSpent += LightningBallGoldCost;
             if (useJade)
             {
                 faction.HasLightningJadeItem = true;
@@ -616,7 +645,19 @@ public sealed partial class BattleSimulation
             faction.LightningCooldownTicksRemaining = ToTicks(LightningBallCooldownSeconds);
         }
 
-        LastLightningBallHitCount = chain.Count;
+        if (faction.Id == FactionId.Player)
+        {
+            LastLightningBallHitCount = chain.Count;
+        }
+        var fxAnchor = chain[0];
+        RecordFactionAbilityFx(
+            AbilityFxKind.ChaosSpell,
+            faction.Id,
+            fxAnchor.X,
+            fxAnchor.Y,
+            fxAnchor.X,
+            fxAnchor.Y,
+            LightningBallBounceRadius * 0.4);
         for (var index = 0; index < chain.Count; index++)
         {
             ApplyItemSpellDamage(

@@ -268,7 +268,22 @@ public partial class CardHudFace : Control
         _hotkeyBadgeLocal = new Rect2(3f, 3f, hotkeyBadgeW, 15f);
         _hotkeyBaseline = _hotkeyBadgeLocal.Position.Y + (_hotkeyBadgeLocal.Size.Y + _font.GetAscent(_hotkeyFontSize) - _font.GetDescent(_hotkeyFontSize)) * 0.5f;
 
-        var badgeW = Math.Max(15f, CardHudLayout.StringWidth(_font, _badge, _badgeFontSize) + 5f);
+        var (starCount, branchSuffix) = ParseStarBadge(_badge);
+        float badgeW;
+        if (starCount > 0)
+        {
+            const float starPx = 11f;
+            const float starGap = 1f;
+            var suffixW = string.IsNullOrEmpty(branchSuffix)
+                ? 0f
+                : CardHudLayout.StringWidth(_font, branchSuffix, _badgeFontSize) + 2f;
+            badgeW = Math.Max(16f, starCount * starPx + Math.Max(0, starCount - 1) * starGap + suffixW + 6f);
+        }
+        else
+        {
+            badgeW = Math.Max(15f, CardHudLayout.StringWidth(_font, _badge, _badgeFontSize) + 5f);
+        }
+
         _badgeLocal = new Rect2(BuildingThumbLocalRect.End.X - badgeW - 1f, 3f, badgeW, 15f);
         _badgeBaseline = _badgeLocal.Position.Y + (_badgeLocal.Size.Y + _font.GetAscent(_badgeFontSize) - _font.GetDescent(_badgeFontSize)) * 0.5f;
     }
@@ -414,16 +429,65 @@ public partial class CardHudFace : Control
             _dimmed ? CardBorderDimmed : accent,
             1f,
             3);
-        DrawString(
-            _font,
-            new Vector2(_badgeLocal.Position.X, _badgeBaseline),
-            _badge,
-            HorizontalAlignment.Center,
-            _badgeLocal.Size.X,
-            _badgeFontSize,
-            _dimmed ? TextDimmed : accent.Lightened(0.32f));
+        var (drawStars, drawSuffix) = ParseStarBadge(_badge);
+        var starTex = drawStars > 0 ? PixelArtLibrary.GetUiIconThumb("icon_star", 12, _dimmed) : null;
+        if (drawStars > 0 && starTex is not null)
+        {
+            const float starPx = 11f;
+            const float starGap = 1f;
+            var suffixW = string.IsNullOrEmpty(drawSuffix)
+                ? 0f
+                : CardHudLayout.StringWidth(_font, drawSuffix, _badgeFontSize) + 2f;
+            var totalW = drawStars * starPx + Math.Max(0, drawStars - 1) * starGap + suffixW;
+            var sx = _badgeLocal.Position.X + (_badgeLocal.Size.X - totalW) * 0.5f;
+            var sy = _badgeLocal.Position.Y + (_badgeLocal.Size.Y - starPx) * 0.5f;
+            var tint = _dimmed ? new Color(0.7f, 0.72f, 0.76f, 0.65f) : Colors.White;
+            for (var i = 0; i < drawStars; i++)
+            {
+                DrawTextureRect(starTex, new Rect2(sx + i * (starPx + starGap), sy, starPx, starPx), false, tint);
+            }
+
+            if (!string.IsNullOrEmpty(drawSuffix))
+            {
+                DrawString(
+                    _font,
+                    new Vector2(sx + drawStars * starPx + Math.Max(0, drawStars - 1) * starGap + 1f, _badgeBaseline),
+                    drawSuffix,
+                    HorizontalAlignment.Left,
+                    suffixW,
+                    _badgeFontSize,
+                    _dimmed ? TextDimmed : Color.FromHtml("#ffe3a1"));
+            }
+        }
+        else
+        {
+            DrawString(
+                _font,
+                new Vector2(_badgeLocal.Position.X, _badgeBaseline),
+                _badge,
+                HorizontalAlignment.Center,
+                _badgeLocal.Size.X,
+                _badgeFontSize,
+                _dimmed ? TextDimmed : (drawStars > 0 ? Color.FromHtml("#ffd95c") : accent.Lightened(0.32f)));
+        }
 
         TextDrawn = true;
+    }
+
+    private static (int Stars, string Suffix) ParseStarBadge(string badge)
+    {
+        if (string.IsNullOrEmpty(badge) || badge[0] != '★')
+        {
+            return (0, string.Empty);
+        }
+
+        var count = 0;
+        while (count < badge.Length && badge[count] == '★')
+        {
+            count++;
+        }
+
+        return (count, badge[count..]);
     }
 
     private static void DrawRoundedBoxOn(CanvasItem item, Rect2 rect, Color fill, Color border, float borderWidth, int radius)

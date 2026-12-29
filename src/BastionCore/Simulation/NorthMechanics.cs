@@ -114,9 +114,22 @@ public sealed partial class BattleSimulation
             rule.Range);
     }
 
+    /// <summary>
+    /// Post-thaw frost-immunity grace window (seconds) so overlapping North
+    /// frost armor / frost breath triggers cannot chain-root a unit forever.
+    /// </summary>
+    public const double NorthRootImmunitySeconds = 2.0;
+
     private void ApplyNorthRoot(UnitState victim, double seconds)
     {
         if (!victim.IsAlive || seconds <= 0)
+        {
+            return;
+        }
+
+        // Anti-permafrost: while already rooted by North or inside the short
+        // post-thaw frost immunity window, ignore overlapping re-applications.
+        if (Tick < victim.NorthRootImmuneUntilTick)
         {
             return;
         }
@@ -128,6 +141,7 @@ public sealed partial class BattleSimulation
         }
 
         victim.RootTicksRemaining = Math.Max(victim.RootTicksRemaining, ticks);
+        victim.NorthRootImmuneUntilTick = Tick + ticks + ToTicks(NorthRootImmunitySeconds);
     }
 
     /// <summary>

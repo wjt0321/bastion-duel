@@ -4661,9 +4661,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h00S"] = "Ⅰ", ["h03D"] = "Ⅱ", ["h03E"] = "Ⅲ",
-                ["h07M"] = "Ⅰ", ["h07L"] = "Ⅱ", ["h028"] = "Ⅲ",
-                ["h088"] = "Ⅰ", ["h07D"] = "Ⅱ", ["h07O"] = "Ⅰ", ["h07N"] = "Ⅱ",
+                ["h00S"] = "★", ["h03D"] = "★★", ["h03E"] = "★★★",
+                ["h07M"] = "★", ["h07L"] = "★★", ["h028"] = "★★★",
+                ["h088"] = "★", ["h07D"] = "★★", ["h07O"] = "★", ["h07N"] = "★★",
             },
             expectedFamilies: 7,
             expectedChainedFamilies: 4,
@@ -4820,9 +4820,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h029"] = "Ⅰ", ["h02U"] = "Ⅱ", ["h031"] = "Ⅲ",
-                ["h02K"] = "Ⅰ", ["h092"] = "ⅡB", ["h035"] = "ⅡA",
-                ["h02B"] = "Ⅰ", ["h02J"] = "Ⅱ", ["h02H"] = "Ⅰ", ["h05E"] = "Ⅱ",
+                ["h029"] = "★", ["h02U"] = "★★", ["h031"] = "★★★",
+                ["h02K"] = "★", ["h092"] = "★★B", ["h035"] = "★★A",
+                ["h02B"] = "★", ["h02J"] = "★★", ["h02H"] = "★", ["h05E"] = "★★",
                 ["h02P"] = "独", ["h02I"] = "独", ["o000"] = "独",
             },
             expectedFamilies: 7,
@@ -5141,11 +5141,11 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h049"] = "Ⅰ", ["h04F"] = "Ⅱ", ["h03W"] = "Ⅲ",
-                ["h03K"] = "Ⅰ", ["h03J"] = "Ⅱ", ["h021"] = "Ⅲ",
-                ["h02E"] = "Ⅰ", ["h02F"] = "ⅡA", ["h03U"] = "ⅡB",
-                ["h03T"] = "Ⅰ", ["h043"] = "Ⅱ", ["h03I"] = "Ⅰ", ["h02G"] = "Ⅱ",
-                ["h048"] = "Ⅰ", ["h03L"] = "Ⅱ",
+                ["h049"] = "★", ["h04F"] = "★★", ["h03W"] = "★★★",
+                ["h03K"] = "★", ["h03J"] = "★★", ["h021"] = "★★★",
+                ["h02E"] = "★", ["h02F"] = "★★A", ["h03U"] = "★★B",
+                ["h03T"] = "★", ["h043"] = "★★", ["h03I"] = "★", ["h02G"] = "★★",
+                ["h048"] = "★", ["h03L"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 6,
@@ -5498,10 +5498,10 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h09X"] = "Ⅰ", ["h02S"] = "ⅡB", ["h00X"] = "ⅡA",
-                ["h08X"] = "Ⅰ", ["h08Y"] = "Ⅱ", ["h02D"] = "Ⅲ",
-                ["h00T"] = "Ⅰ", ["h03F"] = "Ⅱ",
-                ["h014"] = "Ⅰ", ["h02Q"] = "Ⅱ",
+                ["h09X"] = "★", ["h02S"] = "★★B", ["h00X"] = "★★A",
+                ["h08X"] = "★", ["h08Y"] = "★★", ["h02D"] = "★★★",
+                ["h00T"] = "★", ["h03F"] = "★★",
+                ["h014"] = "★", ["h02Q"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 4,
@@ -6101,10 +6101,10 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h00H"] = "Ⅰ", ["h020"] = "Ⅱ", ["h022"] = "Ⅲ",
-                ["h00J"] = "Ⅰ", ["h02X"] = "ⅡA", ["h05F"] = "ⅡB",
-                ["h01B"] = "Ⅰ", ["h02W"] = "Ⅱ",
-                ["h00F"] = "Ⅰ", ["h032"] = "Ⅱ",
+                ["h00H"] = "★", ["h020"] = "★★", ["h022"] = "★★★",
+                ["h00J"] = "★", ["h02X"] = "★★A", ["h05F"] = "★★B",
+                ["h01B"] = "★", ["h02W"] = "★★",
+                ["h00F"] = "★", ["h032"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 4,
@@ -6236,9 +6236,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h026"] = "ⅡA", ["h02T"] = "ⅡB",
-                ["h03G"] = "Ⅱ", ["h01X"] = "Ⅲ",
-                ["h01P"] = "Ⅱ", ["h02V"] = "Ⅱ",
+                ["h026"] = "★★A", ["h02T"] = "★★B",
+                ["h03G"] = "★★", ["h01X"] = "★★★",
+                ["h01P"] = "★★", ["h02V"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 4,
@@ -6277,9 +6277,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h04B"] = "Ⅱ", ["h055"] = "Ⅲ",
-                ["h054"] = "Ⅱ", ["h02C"] = "Ⅲ",
-                ["h04Z"] = "Ⅱ", ["h03M"] = "Ⅲ",
+                ["h04B"] = "★★", ["h055"] = "★★★",
+                ["h054"] = "★★", ["h02C"] = "★★★",
+                ["h04Z"] = "★★", ["h03M"] = "★★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 3,
@@ -6318,9 +6318,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h04W"] = "Ⅱ", ["h09Y"] = "Ⅲ",
-                ["h04P"] = "Ⅱ", ["h01W"] = "Ⅲ",
-                ["h04M"] = "Ⅱ", ["h04N"] = "Ⅱ",
+                ["h04W"] = "★★", ["h09Y"] = "★★★",
+                ["h04P"] = "★★", ["h01W"] = "★★★",
+                ["h04M"] = "★★", ["h04N"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 4,
@@ -6838,8 +6838,8 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h05X"] = "Ⅰ", ["h09B"] = "ⅡA", ["h09I"] = "ⅡB", ["h09H"] = "Ⅲ",
-                ["h09P"] = "Ⅱ", ["h09L"] = "Ⅱ", ["h097"] = "Ⅱ", ["h05R"] = "Ⅱ",
+                ["h05X"] = "★", ["h09B"] = "★★A", ["h09I"] = "★★B", ["h09H"] = "★★★",
+                ["h09P"] = "★★", ["h09L"] = "★★", ["h097"] = "★★", ["h05R"] = "★★",
             },
             expectedFamilies: 10,
             expectedChainedFamilies: 5,
@@ -7337,9 +7337,9 @@ public partial class Main : Control
             },
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["h000"] = "Ⅰ", ["h039"] = "Ⅱ", ["h036"] = "Ⅲ",
-                ["h003"] = "Ⅰ", ["h05D"] = "ⅡA", ["h0A1"] = "ⅡB",
-                ["h037"] = "Ⅰ", ["h038"] = "Ⅱ", ["h015"] = "Ⅰ", ["h09J"] = "Ⅱ",
+                ["h000"] = "★", ["h039"] = "★★", ["h036"] = "★★★",
+                ["h003"] = "★", ["h05D"] = "★★A", ["h0A1"] = "★★B",
+                ["h037"] = "★", ["h038"] = "★★", ["h015"] = "★", ["h09J"] = "★★",
             },
             expectedFamilies: 11,
             expectedChainedFamilies: 4,
