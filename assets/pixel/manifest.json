@@ -5081,6 +5081,164 @@
         "fx/incinerate_burst/frame_4.png",
         "fx/incinerate_burst/frame_5.png"
       ]
+    },
+    "proj_bolt": {
+      "kind": "projectile",
+      "anchor": "center",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": [
+        "fx/proj_bolt/frame_0.png",
+        "fx/proj_bolt/frame_1.png",
+        "fx/proj_bolt/frame_2.png",
+        "fx/proj_bolt/frame_3.png",
+        "fx/proj_bolt/frame_4.png",
+        "fx/proj_bolt/frame_5.png"
+      ]
+    },
+    "aura_soft_ring": {
+      "kind": "aura",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/aura_soft_ring/frame_0.png",
+        "fx/aura_soft_ring/frame_1.png",
+        "fx/aura_soft_ring/frame_2.png",
+        "fx/aura_soft_ring/frame_3.png",
+        "fx/aura_soft_ring/frame_4.png",
+        "fx/aura_soft_ring/frame_5.png"
+      ]
+    },
+    "nuclear_blast": {
+      "kind": "nuclear",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/nuclear_blast/frame_0.png",
+        "fx/nuclear_blast/frame_1.png",
+        "fx/nuclear_blast/frame_2.png",
+        "fx/nuclear_blast/frame_3.png",
+        "fx/nuclear_blast/frame_4.png",
+        "fx/nuclear_blast/frame_5.png"
+      ]
+    },
+    "ground_net": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": [
+        "fx/ground_net/frame_0.png",
+        "fx/ground_net/frame_1.png",
+        "fx/ground_net/frame_2.png",
+        "fx/ground_net/frame_3.png",
+        "fx/ground_net/frame_4.png",
+        "fx/ground_net/frame_5.png"
+      ]
+    },
+    "sleep_mist": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": [
+        "fx/sleep_mist/frame_0.png",
+        "fx/sleep_mist/frame_1.png",
+        "fx/sleep_mist/frame_2.png",
+        "fx/sleep_mist/frame_3.png",
+        "fx/sleep_mist/frame_4.png",
+        "fx/sleep_mist/frame_5.png"
+      ]
+    },
+    "phoenix_rune": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/phoenix_rune/frame_0.png",
+        "fx/phoenix_rune/frame_1.png",
+        "fx/phoenix_rune/frame_2.png",
+        "fx/phoenix_rune/frame_3.png",
+        "fx/phoenix_rune/frame_4.png",
+        "fx/phoenix_rune/frame_5.png",
+        "fx/phoenix_rune/frame_6.png",
+        "fx/phoenix_rune/frame_7.png"
+      ]
+    },
+    "phase_ring": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": [
+        "fx/phase_ring/frame_0.png",
+        "fx/phase_ring/frame_1.png",
+        "fx/phase_ring/frame_2.png",
+        "fx/phase_ring/frame_3.png",
+        "fx/phase_ring/frame_4.png",
+        "fx/phase_ring/frame_5.png"
+      ]
+    },
+    "revive_pillar": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/revive_pillar/frame_0.png",
+        "fx/revive_pillar/frame_1.png",
+        "fx/revive_pillar/frame_2.png",
+        "fx/revive_pillar/frame_3.png",
+        "fx/revive_pillar/frame_4.png",
+        "fx/revive_pillar/frame_5.png",
+        "fx/revive_pillar/frame_6.png",
+        "fx/revive_pillar/frame_7.png"
+      ]
+    },
+    "sea_orb_ward": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/sea_orb_ward/frame_0.png",
+        "fx/sea_orb_ward/frame_1.png",
+        "fx/sea_orb_ward/frame_2.png",
+        "fx/sea_orb_ward/frame_3.png",
+        "fx/sea_orb_ward/frame_4.png",
+        "fx/sea_orb_ward/frame_5.png"
+      ]
+    },
+    "charm_swirl": {
+      "kind": "burst",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/charm_swirl/frame_0.png",
+        "fx/charm_swirl/frame_1.png",
+        "fx/charm_swirl/frame_2.png",
+        "fx/charm_swirl/frame_3.png",
+        "fx/charm_swirl/frame_4.png",
+        "fx/charm_swirl/frame_5.png"
+      ]
+    },
+    "corrupt_blight": {
+      "kind": "aoe",
+      "anchor": "center",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": [
+        "fx/corrupt_blight/frame_0.png",
+        "fx/corrupt_blight/frame_1.png",
+        "fx/corrupt_blight/frame_2.png",
+        "fx/corrupt_blight/frame_3.png",
+        "fx/corrupt_blight/frame_4.png",
+        "fx/corrupt_blight/frame_5.png"
+      ]
     }
   }
 }
