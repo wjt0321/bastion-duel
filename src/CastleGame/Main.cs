@@ -44,6 +44,8 @@ public partial class Main : Control
     private Control _actionBarLayer = null!;
     private BattleSimulation _sim = null!;
     private BattleView _view = null!;
+    private bool _secondaryMotionEnabled = true;
+    private bool _audioAssetsEnabled = true;
     private Control _battleLayer = null!;
     private PlacementOverlayView _placementOverlay = null!;
     private Button[] _actionButtons = Array.Empty<Button>();
@@ -193,6 +195,8 @@ public partial class Main : Control
         // keep current map). Square sprite textures are drawn in screen pixels so
         // they never squash horizontally. --pixel-camera opts into close-up follow.
         UiLayout.UniformCameraEnabled = args.Contains("--pixel-camera", StringComparer.Ordinal);
+        _secondaryMotionEnabled = !args.Contains("--secondary-motion=off", StringComparer.Ordinal);
+        _audioAssetsEnabled = !args.Contains("--audio-assets=off", StringComparer.Ordinal);
         _pixelDemoDirectory = ParseModeDirectory(args, "--pixel-demo=", out var pixelDemoRequested, out _);
         if (!pixelDemoRequested)
         {
@@ -1122,6 +1126,7 @@ public partial class Main : Control
             Name = "BattleView",
             UiFont = _uiFont,
             MouseFilter = MouseFilterEnum.Ignore,
+            SecondaryMotionEnabled = _secondaryMotionEnabled,
         };
         _battleLayer.AddChild(_view);
         _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -1284,7 +1289,9 @@ public partial class Main : Control
         _audio = new AudioEngine
         {
             Name = "AudioEngine",
-            IsSuppressed = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null,
+            IsSuppressed = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null ||
+                _pixelDemoDirectory is not null || _uiIconShotDirectory is not null,
+            UseAssetFiles = _audioAssetsEnabled,
         };
         PlayerProfileStore.WritesDisabled = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null;
         AddChild(_audio);
@@ -1552,6 +1559,7 @@ public partial class Main : Control
         _view.DailyChallengeBannerText = null;
         _view.Paused = false;
         _view.QueueRedraw();
+        _audio?.SetBgmState(BgmState.Menu);
     }
 
     private void StartDailyChallenge()
@@ -1856,7 +1864,7 @@ public partial class Main : Control
         _audioLastAbilityFxId = 0;
         _lastNotifiedEnemyStrikeId = 0;
         _audioEndgamePlayed = false;
-        _audio?.SetBgmPlaying(!_captureMode && !_smokeRequested);
+        _audio?.SetBgmState(!_captureMode && !_smokeRequested ? BgmState.Battle : BgmState.None);
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -3587,6 +3595,24 @@ public partial class Main : Control
         return false;
     }
 
+    /// <summary>Heavier units sound heavier: pitch drops with max HP.</summary>
+    private float UnitSizePitch(string unitId)
+    {
+        if (_sim is null || !_sim.Data.Units.TryGetValue(unitId, out var definition))
+        {
+            return 1f;
+        }
+
+        return definition.MaxHp switch
+        {
+            >= 1400 => 0.84f,
+            >= 1000 => 0.90f,
+            >= 600 => 0.96f,
+            >= 400 => 1.0f,
+            _ => 1.06f,
+        };
+    }
+
     private void PumpBattleAudio()
     {
         if (_sim is null || _audio is null)
@@ -3596,7 +3622,7 @@ public partial class Main : Control
 
         if (_sim.Outcome != BattleOutcome.Ongoing)
         {
-            _audio.SetBgmPlaying(false);
+            _audio.SetBgmState(BgmState.None);
             _audio.PlaySfx(_sim.Outcome == BattleOutcome.PlayerWin ? SoundCue.Victory : SoundCue.Defeat);
             return;
         }
@@ -3605,6 +3631,7 @@ public partial class Main : Control
         {
             _audioEndgamePlayed = true;
             _audio.PlaySfx(SoundCue.EndgameHorn);
+            _audio.SetBgmState(BgmState.Endgame);
         }
 
         if (_audioPrevGold >= 0 && _sim.Player.Gold > _audioPrevGold)
@@ -3623,15 +3650,35 @@ public partial class Main : Control
 
         foreach (var fx in _sim.RecentAttackFx)
         {
-            if (fx.EventId > _audioLastAttackFxId)
+            if (fx.EventId <= _audioLastAttackFxId)
             {
-                _audioLastAttackFxId = fx.EventId;
-                var cue = fx.Profile.IsMelee
-                    ? SoundCue.MeleeHit
-                    : fx.Profile.Kind is AttackFxKind.MortarShell or AttackFxKind.Rocket or AttackFxKind.Fireball
-                        ? SoundCue.Explosion
-                        : SoundCue.RangedShot;
-                _audio.PlaySfx(cue);
+                continue;
+            }
+
+            _audioLastAttackFxId = fx.EventId;
+            var sizePitch = UnitSizePitch(fx.UnitId);
+            switch (fx.Profile.Kind)
+            {
+                case AttackFxKind.MeleeSlash:
+                    _audio.PlaySfx(SoundCue.MeleeHit, sizePitch);
+                    break;
+                case AttackFxKind.MortarShell:
+                case AttackFxKind.Rocket:
+                    // Launch thump now, impact boom once the shell has flown.
+                    var flight = fx.Profile.TravelSeconds(
+                        Math.Sqrt((fx.ToX - fx.FromX) * (fx.ToX - fx.FromX) + (fx.ToY - fx.FromY) * (fx.ToY - fx.FromY)));
+                    _audio.PlaySfx(SoundCue.Explosion, 0.85f * sizePitch);
+                    _audio.PlaySfxDelayed(SoundCue.Explosion, flight, sizePitch);
+                    break;
+                case AttackFxKind.Fireball:
+                case AttackFxKind.FrostBolt:
+                case AttackFxKind.ShadowOrb:
+                case AttackFxKind.EnergyBeam:
+                    _audio.PlaySfx(SoundCue.MagicShot, sizePitch);
+                    break;
+                default:
+                    _audio.PlaySfx(SoundCue.RangedShot, sizePitch);
+                    break;
             }
         }
 

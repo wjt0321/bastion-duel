@@ -29,7 +29,7 @@ BastionDuel（堡垒对决）是一款独立的 1v1 单路中央战线城堡对�
 - **道具商店与战术打击**：双队独立库存，涵盖治疗卷轴、闪电球、神奇法珠、四大光环合成链、双倍/四倍攻击、爆破法杖及核战模式核弹发射器；开局 90 秒解锁免费 `Q` 键大范围战术打击。
 - **HD 像素美术与视听体验**：
   - 全量十族像素美术（153 兵种含 walk/attack/death/cast 动作帧、159 建筑、10 张专属主堡、28 功能徽章、49 UI/属性/商店微图标、专属游戏图标）与全套 **61 组 / 370 帧** 弹道及法术像素特效（100% 覆盖全部弹道、持续结界与 37 种专属法术）（`--pixel-art=off` 可切回程序化几何绘制）。
-  - 内置纯代码复古像素音效与循环 BGM（可在「画面与音频」调节与试听）。
+  - 原创烘焙音频资产：3 首无缝循环 BGM + 16 类 38 个音效变体（`assets/audio/`，全部程序化合成、CC0-1.0；`--audio-assets=off` 可回退纯代码合成音），可在「画面与音频」调节与试听。
   - 真实互动「十族图鉴」（含 7×8 攻防克制矩阵）、三标签「玩法说明」、带像素图标与语义配色的悬浮 HUD、战斗飘字、战线态势条及结算战报复制。
 
 ## 配套开源美术素材包
@@ -66,7 +66,7 @@ dotnet build .\BastionDuel.csproj
 ## 验证与构建
 
 ```powershell
-# 全量回归：681 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
+# 全量回归：701 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
 .\tools\verify.ps1
 
 # 导出 Windows 独立发布包（输出至 export/builds/win-x64/）
@@ -81,10 +81,10 @@ BastionDuel.sln               解决方案（核心库、测试与游戏工程�
 project.godot                 Godot 项目配置（主场景 src/CastleGame/main.tscn）
 src/BastionCore/              纯 .NET 战斗模拟核心（数据、规则、模拟、AI、远征、词条）
 src/CastleGame/               Godot 表现层与界面（菜单、战场视图、音频、图鉴、悬浮 HUD 等）
-tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（681 项）
+tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（701 项）
 tools/                        环境脚本、验证脚本、导出脚本与探针
 data/                         游戏数据与十族预设 JSON（bastionduel.* schema）
-assets/                       原创像素美术、动画帧与特效贴图（pixel/manifest.json）
+assets/                       原创像素美术、动画帧、特效贴图与烘焙音频资产（pixel/manifest.json、audio/manifest.json）
 ```
 
 ## 资源同步状态

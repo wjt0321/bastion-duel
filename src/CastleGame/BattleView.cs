@@ -2539,6 +2539,7 @@ public partial class BattleView : Control
         bool IsMechanical,
         float Radius,
         bool IsStealthed,
+        float SlideDir,
         long StartTick);
 
     private sealed record DeathBurstSnap(
@@ -2586,6 +2587,9 @@ public partial class BattleView : Control
     private readonly Dictionary<long, long> _lastAttackFxTick = new();
     private readonly Dictionary<long, (double ToX, long Tick)> _lastAttackDirById = new();
     private readonly Dictionary<long, long> _lastCastFxTick = new();
+    private readonly Dictionary<long, UnitAnimationTiming.AttackMotionStyle> _lastAttackFxStyle = new();
+    private readonly Dictionary<long, float> _unitMoveBlend = new();
+    private readonly Dictionary<long, float> _unitLastHitFraction = new();
     private readonly Dictionary<long, UnitGhostSnap> _aliveSnapshot = new();
     private readonly List<UnitGhostSnap> _deathGhosts = new();
     private readonly List<DeathBurstSnap> _deathBursts = new();
@@ -2620,6 +2624,9 @@ public partial class BattleView : Control
         _lastAttackFxTick.Clear();
         _lastAttackDirById.Clear();
         _lastCastFxTick.Clear();
+        _lastAttackFxStyle.Clear();
+        _unitMoveBlend.Clear();
+        _unitLastHitFraction.Clear();
         _aliveSnapshot.Clear();
         _deathGhosts.Clear();
         _deathBursts.Clear();
@@ -2714,6 +2721,9 @@ public partial class BattleView : Control
 
         _groundScorches.Add(new GroundScorchSnap(x, y, radiusPx, tick, isSevere));
     }
+
+    /// <summary>Master switch for the secondary-motion curves (--secondary-motion=off).</summary>
+    public bool SecondaryMotionEnabled { get; set; } = true;
 
     private static float VariantScaleFor(string unitId) => unitId switch
     {
@@ -2820,12 +2830,14 @@ public partial class BattleView : Control
 
         _lastAttackFxTick.Clear();
         _lastAttackDirById.Clear();
+        _lastAttackFxStyle.Clear();
         foreach (var fx in sim.RecentAttackFx)
         {
             if (!_lastAttackFxTick.TryGetValue(fx.AttackerInstanceId, out var prev) || fx.Tick > prev)
             {
                 _lastAttackFxTick[fx.AttackerInstanceId] = fx.Tick;
                 _lastAttackDirById[fx.AttackerInstanceId] = (fx.ToX, fx.Tick);
+                _lastAttackFxStyle[fx.AttackerInstanceId] = AttackMotionStyleFor(fx.Profile.Kind);
             }
         }
 
@@ -2877,6 +2889,9 @@ public partial class BattleView : Control
                 unit.StunTicksRemaining <= 0;
             var accum = moved ? _walkAccum.GetValueOrDefault(id) + 1 : 0;
             _walkAccum[id] = accum;
+            // Ease the walk blend in and out so bob and lean never pop.
+            var prevBlend = _unitMoveBlend.GetValueOrDefault(id);
+            _unitMoveBlend[id] = moved ? MathF.Min(1f, prevBlend + 0.25f) : MathF.Max(0f, prevBlend - 0.25f);
             var walkDist = moved ? _unitWalkDist.GetValueOrDefault(id) + (float)stepDist : 0f;
             _unitWalkDist[id] = walkDist;
             var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.14f, 24f, 52f);
@@ -2908,6 +2923,7 @@ public partial class BattleView : Control
             if (_unitPrevHp.TryGetValue(id, out var prevHp) && hp < prevHp - 0.5)
             {
                 _unitLastHitTick[id] = sim.Tick;
+                _unitLastHitFraction[id] = (float)((prevHp - hp) / Math.Max(1.0, unit.MaxHp));
             }
 
             _unitPrevHp[id] = hp;
@@ -2963,9 +2979,13 @@ public partial class BattleView : Control
             if (unit.IsAlive)
             {
                 var (_, r) = BadgeFor(unit.Definition.Id);
+                // Corpses slide away from whatever the unit was facing when it died.
+                var slideDir = _unitFacingLeft.TryGetValue(unit.InstanceId, out var facingLeft)
+                    ? (facingLeft ? 1f : -1f)
+                    : (unit.Owner != FactionId.Player ? 1f : -1f);
                 _aliveSnapshot[unit.InstanceId] = new UnitGhostSnap(
                     unit.InstanceId, unit.Definition.Id, unit.Owner, unit.X, unit.Y,
-                    unit.Definition.IsFlying, unit.Definition.IsMechanical, r, unit.IsStealthed, sim.Tick);
+                    unit.Definition.IsFlying, unit.Definition.IsMechanical, r, unit.IsStealthed, slideDir, sim.Tick);
             }
         }
 
@@ -2981,6 +3001,9 @@ public partial class BattleView : Control
         RemoveStaleAnimKeys(_unitLastHitTick, aliveIds);
         RemoveStaleAnimKeys(_unitTrailHpFraction, aliveIds);
         RemoveStaleAnimKeys(_firstSeenTick, aliveIds);
+        RemoveStaleAnimKeys(_lastAttackFxStyle, aliveIds);
+        RemoveStaleAnimKeys(_unitMoveBlend, aliveIds);
+        RemoveStaleAnimKeys(_unitLastHitFraction, aliveIds);
     }
 
     private static void RemoveStaleAnimKeys<T>(Dictionary<long, T> map, HashSet<long> aliveIds)
@@ -3005,9 +3028,63 @@ public partial class BattleView : Control
         }
     }
 
-    private Texture2D? SelectUnitSpriteFrame(UnitState unit, long simTick, bool flipX, int walkIndex, out bool isActionFrame)
+    private static UnitAnimationTiming.AttackMotionStyle AttackMotionStyleFor(AttackFxKind kind) => kind switch
+    {
+        AttackFxKind.MeleeSlash => UnitAnimationTiming.AttackMotionStyle.Melee,
+        AttackFxKind.MortarShell or AttackFxKind.Rocket => UnitAnimationTiming.AttackMotionStyle.Siege,
+        AttackFxKind.Fireball or AttackFxKind.FrostBolt or AttackFxKind.ShadowOrb or AttackFxKind.EnergyBeam =>
+            UnitAnimationTiming.AttackMotionStyle.Magic,
+        _ => UnitAnimationTiming.AttackMotionStyle.Ranged,
+    };
+
+    /// <summary>
+    /// Draws a unit sprite anchored at its foot point. Identity transforms keep
+    /// the pixel-snapped plain rect; scale/shear go through a transform matrix
+    /// whose origin is the foot anchor, so squash and lean pivot on the feet.
+    /// </summary>
+    private void DrawUnitSpriteWithMotion(
+        Texture2D tex,
+        float footX,
+        float footY,
+        float drawSize,
+        float anchorY,
+        float scaleX,
+        float scaleY,
+        float shearX,
+        Color tint)
+    {
+        if (MathF.Abs(scaleX - 1f) < 1e-4f && MathF.Abs(scaleY - 1f) < 1e-4f && MathF.Abs(shearX) < 1e-4f)
+        {
+            DrawTextureRect(
+                tex,
+                new Rect2(MathF.Round(footX - drawSize * 0.5f), MathF.Round(footY - anchorY * scaleY), drawSize, drawSize * scaleY),
+                false,
+                tint);
+            return;
+        }
+
+        // Local space: origin at the foot anchor, y up is negative.
+        var xform = new Transform2D(
+            new Vector2(scaleX, 0f),
+            new Vector2(shearX, scaleY),
+            new Vector2(MathF.Round(footX), MathF.Round(footY)));
+        DrawSetTransformMatrix(xform);
+        DrawTextureRect(tex, new Rect2(-drawSize * 0.5f, -anchorY, drawSize, drawSize), false, tint);
+        DrawSetTransformMatrix(Transform2D.Identity);
+    }
+
+    private Texture2D? SelectUnitSpriteFrame(
+        UnitState unit,
+        long simTick,
+        bool flipX,
+        int walkIndex,
+        out bool isActionFrame,
+        out UnitActionFrameKind actionKind,
+        out int actionWindow)
     {
         isActionFrame = false;
+        actionKind = UnitActionFrameKind.None;
+        actionWindow = UnitAnimationTiming.AttackWindowTicks;
         if (!PixelArtLibrary.IsLoaded)
         {
             return null;
@@ -3018,6 +3095,25 @@ public partial class BattleView : Control
         var hasCastEvent = _lastCastFxTick.TryGetValue(unit.InstanceId, out var lastCastTick);
         var attackCooldown = unit.Definition.Attacks.Count > 0 ? unit.Definition.Attacks[0].CooldownSeconds : 0.0;
         var attackWindow = UnitAnimationTiming.ComputeAdaptiveAttackWindowTicks(attackCooldown);
+        actionWindow = attackWindow;
+
+        // Heavy single hits flash the first death frame as a flinch pose .
+        if (SecondaryMotionEnabled &&
+            _unitLastHitTick.TryGetValue(unit.InstanceId, out var hitTick) &&
+            simTick - hitTick >= 0 &&
+            simTick - hitTick < UnitAnimationTiming.FlinchTicks &&
+            _unitLastHitFraction.TryGetValue(unit.InstanceId, out var hitFraction) &&
+            UnitAnimationTiming.ShouldFlinch(hitFraction) &&
+            PixelArtLibrary.HasUnitDeath(id))
+        {
+            var flinch = PixelArtLibrary.GetUnitDeathFrame(id, 0, flipX);
+            if (flinch is not null)
+            {
+                isActionFrame = true;
+                return flinch;
+            }
+        }
+
         var kind = UnitAnimationTiming.SelectActionFrameAdaptive(
             simTick,
             PixelArtLibrary.HasUnitCast(id), hasCastEvent, lastCastTick,
@@ -3031,6 +3127,7 @@ public partial class BattleView : Control
             if (cast is not null)
             {
                 isActionFrame = true;
+                actionKind = UnitActionFrameKind.Cast;
                 return cast;
             }
         }
@@ -3040,6 +3137,7 @@ public partial class BattleView : Control
             if (atk is not null)
             {
                 isActionFrame = true;
+                actionKind = UnitActionFrameKind.Attack;
                 return atk;
             }
         }
@@ -3072,7 +3170,10 @@ public partial class BattleView : Control
         var spriteFootY = center.Y + ghost.Radius * 0.72f;
         var scale = VariantScaleFor(ghost.UnitId);
         var drawSize = 96f * scale;
-        var left = MathF.Round(center.X - drawSize * 0.5f);
+        var slide = SecondaryMotionEnabled
+            ? ghost.SlideDir * UnitAnimationTiming.ComputeDeathSlidePx(simTick - ghost.StartTick)
+            : 0f;
+        var left = MathF.Round(center.X - drawSize * 0.5f + slide);
         var top = MathF.Round(spriteFootY - drawSize * PixelArtLibrary.FootAnchorRatio);
         DrawTextureRect(tex, new Rect2(left, top, drawSize, drawSize), false, new Color(1f, 1f, 1f, alpha));
     }
@@ -3156,7 +3257,7 @@ public partial class BattleView : Control
             DrawAuraPlaceholders(unit, worldCenter, radius);
             var flipSprite = _unitFacingLeft.TryGetValue(unit.InstanceId, out var fl) ? fl : !isPlayer;
             var walkIndex = _walkIndexById.TryGetValue(unit.InstanceId, out var wIdx) ? wIdx : 0;
-            var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, flipSprite, walkIndex, out var isActionFrame);
+            var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, flipSprite, walkIndex, out var isActionFrame, out var actionKind, out var actionWindow);
             var spriteMode = unitTex is not null && !sim.IsSheeped(unit);
             var groundFootY = center.Y + radius * 0.72f;
             var hoverOffset = unit.Definition.IsFlying
@@ -3195,8 +3296,7 @@ public partial class BattleView : Control
                 var hitFlash = _unitLastHitTick.TryGetValue(unit.InstanceId, out var lastHit)
                     ? UnitAnimationTiming.ComputeHitFlashStrength(sim.Tick, lastHit, durationTicks: 3)
                     : 0f;
-                var shakeX = hitFlash > 0f ? ((sim.Tick % 2 == 0) ? 1f : -1f) * 2f * hitFlash : 0f;
-                var left = MathF.Round(center.X - drawSize * 0.5f + shakeX);
+                var left = MathF.Round(center.X - drawSize * 0.5f);
                 var anchorY = drawSize * PixelArtLibrary.FootAnchorRatio;
                 var baseAlpha = unit.IsStealthed ? 0.45f : 1f;
                 var tint = hitFlash > 0f
@@ -3234,17 +3334,65 @@ public partial class BattleView : Control
                     var breathScaleY = isIdle
                         ? UnitAnimationTiming.ComputeIdleBreathScaleY(_animVisualSeconds, unit.InstanceId)
                         : 1f;
-                    var drawH = drawSize * breathScaleY;
-                    var top = MathF.Round(spriteFootY - anchorY * breathScaleY);
+
+                    // Secondary motion : attack travel, cast lift, walk
+                    // bob/lean and directional knockback, all pivoting on the feet.
+                    var motionX = 0f;
+                    var motionY = 0f;
+                    var motionScaleX = 1f;
+                    var motionScaleY = breathScaleY;
+                    var motionShear = 0f;
+                    var bobPhase = 0f;
+                    if (SecondaryMotionEnabled)
+                    {
+                        if (actionKind == UnitActionFrameKind.Attack &&
+                            _lastAttackFxTick.TryGetValue(unit.InstanceId, out var atkTick))
+                        {
+                            var style = _lastAttackFxStyle.GetValueOrDefault(unit.InstanceId, UnitAnimationTiming.AttackMotionStyle.Melee);
+                            UnitAnimationTiming.ComputeAttackMotion(sim.Tick - atkTick, actionWindow, style, out var forwardPx, out var smearX);
+                            motionX += (flipSprite ? -1f : 1f) * forwardPx;
+                            motionScaleX *= smearX;
+                        }
+                        else if (actionKind == UnitActionFrameKind.Cast &&
+                            _lastCastFxTick.TryGetValue(unit.InstanceId, out var castTick))
+                        {
+                            UnitAnimationTiming.ComputeCastMotion(sim.Tick - castTick, out var liftPx, out var stretchY);
+                            motionY += liftPx;
+                            motionScaleY *= stretchY;
+                        }
+                        else if (!unit.Definition.IsFlying)
+                        {
+                            var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.14f, 24f, 52f);
+                            var blend = _unitMoveBlend.GetValueOrDefault(unit.InstanceId);
+                            var walkDist = _unitWalkDist.GetValueOrDefault(unit.InstanceId);
+                            bobPhase = UnitAnimationTiming.ComputeWalkBobPhase(walkDist, stride) * blend;
+                            motionY += UnitAnimationTiming.ComputeWalkBobY(walkDist, stride, blend);
+                            motionShear = (flipSprite ? 1f : -1f) * UnitAnimationTiming.ComputeWalkLeanShear(blend);
+                        }
+
+                        if (_unitLastHitTick.TryGetValue(unit.InstanceId, out var knockTick))
+                        {
+                            var knock = UnitAnimationTiming.ComputeKnockbackPx(
+                                sim.Tick,
+                                knockTick,
+                                _unitLastHitFraction.GetValueOrDefault(unit.InstanceId));
+                            motionX += (flipSprite ? 1f : -1f) * knock;
+                        }
+                    }
+
+                    var footX = center.X + motionX;
+                    var footY = spriteFootY + motionY;
+                    var drawH = drawSize * motionScaleY;
+                    var top = MathF.Round(footY - anchorY * motionScaleY);
                     spriteBarY = MathF.Max(top - 6f, top + drawH * contentTop - 8f);
                     // Ground shadow stays pinned to groundFootY even for flying units.
-                    DrawEllipseDisc(new Vector2(MathF.Round(center.X), groundFootY - 1f), shadowRx, shadowRy, new Color(0f, 0f, 0f, 0.26f));
+                    DrawEllipseDisc(
+                        new Vector2(MathF.Round(center.X), groundFootY - 1f),
+                        shadowRx * (1f - 0.05f * bobPhase),
+                        shadowRy,
+                        new Color(0f, 0f, 0f, 0.26f));
                     DrawEllipseArc(new Vector2(MathF.Round(center.X), groundFootY - 1f), 20f, 5.5f, teamRingColor, 1.6f, 24);
-                    DrawTextureRect(
-                        unitTex!,
-                        new Rect2(left, top, drawSize, drawH),
-                        false,
-                        tint);
+                    DrawUnitSpriteWithMotion(unitTex!, footX, footY, drawSize, anchorY, motionScaleX, motionScaleY, motionShear, tint);
                 }
             }
             else

@@ -236,4 +236,176 @@ public static class UnitAnimationTiming
 
         return Math.Clamp(1f - elapsed / (float)durationTicks, 0f, 1f);
     }
+
+    // ---------------------------------------------------------------------
+    // Secondary motion . Pure presentation curves; no sim state.
+    // ---------------------------------------------------------------------
+
+    /// <summary>How a unit's body travels during its attack window.</summary>
+    public enum AttackMotionStyle
+    {
+        Melee = 0,
+        Ranged = 1,
+        Siege = 2,
+        Magic = 3,
+    }
+
+    /// <summary>Peak vertical bob in pixels for a walking ground unit.</summary>
+    public const float WalkBobAmplitudePx = 2.0f;
+
+    /// <summary>Forward shear while walking (tan of the lean angle).</summary>
+    public const float WalkLeanShear = 0.05f;
+
+    /// <summary>Ticks a directional knockback stays visible.</summary>
+    public const int KnockbackTicks = 4;
+
+    /// <summary>Base knockback distance in pixels for a minor hit.</summary>
+    public const float KnockbackDistancePx = 3f;
+
+    /// <summary>Single-hit damage fraction (of max HP) that triggers the flinch frame.</summary>
+    public const float FlinchDamageFraction = 0.06f;
+
+    /// <summary>Ticks the flinch frame stays visible.</summary>
+    public const int FlinchTicks = 2;
+
+    /// <summary>Distance a corpse slides along the knock direction before settling.</summary>
+    public const float DeathSlidePx = 6f;
+
+    /// <summary>
+    /// Walk bob phase in [0, 1] (0 = contact pose on the ground, 1 = passing pose
+    /// at the apex). phase = distance / stride, and the walk frame index is
+    /// (floor(phase) + 1) % count, so odd frames are passing poses and even frames
+    /// are contact poses. The curve peaks mid-dwell of a passing frame and bottoms
+    /// out mid-dwell of a contact frame, with a period of two strides.
+    /// </summary>
+    public static float ComputeWalkBobPhase(float distanceAccum, float strideWorldUnits)
+    {
+        if (distanceAccum <= 0f || strideWorldUnits <= 0.001f)
+        {
+            return 0f;
+        }
+
+        var c = MathF.Cos(MathF.PI * (distanceAccum / strideWorldUnits - 0.5f) * 0.5f);
+        return c * c;
+    }
+
+    /// <summary>Vertical walk bob in pixels (negative = up), scaled by the move blend.</summary>
+    public static float ComputeWalkBobY(float distanceAccum, float strideWorldUnits, float moveBlend) =>
+        -WalkBobAmplitudePx * Math.Clamp(moveBlend, 0f, 1f) * ComputeWalkBobPhase(distanceAccum, strideWorldUnits);
+
+    /// <summary>Forward shear for a walking unit, scaled by the move blend.</summary>
+    public static float ComputeWalkLeanShear(float moveBlend) =>
+        WalkLeanShear * Math.Clamp(moveBlend, 0f, 1f);
+
+    /// <summary>
+    /// Body travel (pixels, positive = toward the facing direction) and horizontal
+    /// smear for an attack window. Keyed to the same ratio thresholds as
+    /// <see cref="SelectActionFrameAdaptive"/> (0.23 / 0.46 / 0.77): the strike
+    /// frame appears on the firing tick already partly extended, full extension
+    /// lands at the end of the strike frame, the follow-through holds it and the
+    /// recovery eases back to rest.
+    /// </summary>
+    public static void ComputeAttackMotion(
+        long atkElapsed,
+        int windowTicks,
+        AttackMotionStyle style,
+        out float forwardPx,
+        out float scaleX)
+    {
+        var window = Math.Max(1, windowTicks);
+        var ratio = Math.Clamp(atkElapsed / (float)window, 0f, 1f);
+        var peakPx = style switch
+        {
+            AttackMotionStyle.Melee => 8f,
+            AttackMotionStyle.Ranged => -3f,
+            AttackMotionStyle.Siege => -6f,
+            _ => 2f,
+        };
+        var smear = style switch
+        {
+            AttackMotionStyle.Melee => 0.06f,
+            AttackMotionStyle.Ranged => -0.03f,
+            AttackMotionStyle.Siege => -0.06f,
+            _ => 0.03f,
+        };
+
+        var travel = PiecewiseLinear(ratio, 0f, 0.35f, 0.23f, 1f, 0.46f, 1f, 0.77f, 0.45f, 1f, 0f);
+        var smearEnvelope = PiecewiseLinear(ratio, 0f, 0.4f, 0.23f, 1f, 0.46f, 0.6f, 0.77f, 0f, 1f, 0f);
+        forwardPx = peakPx * travel;
+        scaleX = 1f + smear * smearEnvelope;
+    }
+
+    /// <summary>
+    /// Lift (pixels, negative = up) and vertical stretch for a cast window.
+    /// Peaks while cast frames 1-2 are on screen and settles back to rest.
+    /// </summary>
+    public static void ComputeCastMotion(long castElapsed, out float liftPx, out float scaleY)
+    {
+        var ratio = Math.Clamp(castElapsed / (float)CastWindowTicks, 0f, 1f);
+        liftPx = PiecewiseLinear(ratio, 0f, 0f, 0.27f, -2f, 0.53f, -2.5f, 0.80f, -1f, 1f, 0f);
+        scaleY = 1f + PiecewiseLinear(ratio, 0f, 0f, 0.27f, 0.03f, 0.53f, 0.04f, 0.80f, 0.015f, 1f, 0f);
+    }
+
+    /// <summary>
+    /// Unsigned knockback distance in pixels; the caller applies the direction.
+    /// Linear decay over <see cref="KnockbackTicks"/>. Heavier hits push further,
+    /// capped at twice the base distance.
+    /// </summary>
+    public static float ComputeKnockbackPx(long simTick, long lastHitTick, float damageFraction)
+    {
+        if (lastHitTick < 0)
+        {
+            return 0f;
+        }
+
+        var elapsed = simTick - lastHitTick;
+        if (elapsed < 0 || elapsed >= KnockbackTicks)
+        {
+            return 0f;
+        }
+
+        var strength = Math.Clamp(damageFraction * 8f, 0.5f, 2f);
+        return KnockbackDistancePx * strength * (1f - elapsed / (float)KnockbackTicks);
+    }
+
+    /// <summary>True when a single hit is heavy enough to flash the flinch frame.</summary>
+    public static bool ShouldFlinch(float damageFraction) => damageFraction >= FlinchDamageFraction;
+
+    /// <summary>Corpse slide in pixels along the knock direction, eased out over the death frames.</summary>
+    public static float ComputeDeathSlidePx(long elapsedTicks)
+    {
+        var t = Math.Clamp(elapsedTicks / (float)DeathAnimTicks, 0f, 1f);
+        var inv = 1f - t;
+        return DeathSlidePx * (1f - inv * inv * inv);
+    }
+
+    /// <summary>Piecewise-linear curve through (x0, y0), (x1, y1), ... clamped at both ends.</summary>
+    private static float PiecewiseLinear(float x, params float[] knots)
+    {
+        var count = knots.Length / 2;
+        if (count == 0)
+        {
+            return 0f;
+        }
+
+        if (x <= knots[0])
+        {
+            return knots[1];
+        }
+
+        for (var i = 1; i < count; i++)
+        {
+            var x0 = knots[(i - 1) * 2];
+            var x1 = knots[i * 2];
+            if (x <= x1)
+            {
+                var y0 = knots[(i - 1) * 2 + 1];
+                var y1 = knots[i * 2 + 1];
+                var span = x1 - x0;
+                return span <= 1e-6f ? y1 : y0 + (y1 - y0) * (x - x0) / span;
+            }
+        }
+
+        return knots[(count - 1) * 2 + 1];
+    }
 }

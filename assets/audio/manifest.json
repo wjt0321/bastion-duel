@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "generator": "tools/bake_audio.py",
+  "sampleRate": 44100,
+  "bgm": {
+    "Menu": {
+      "file": "bgm/menu.ogg",
+      "gain": 0.85
+    },
+    "Battle": {
+      "file": "bgm/battle.ogg",
+      "gain": 0.9
+    },
+    "Endgame": {
+      "file": "bgm/endgame.ogg",
+      "gain": 1.0
+    }
+  },
+  "sfx": {
+    "MeleeHit": {
+      "layer": "combat",
+      "priority": 1,
+      "gain": 0.55,
+      "cooldownMs": 140,
+      "pitchJitter": 0.06,
+      "maxVoices": 3,
+      "files": [
+        "sfx/melee_hit_0.wav",
+        "sfx/melee_hit_1.wav",
+        "sfx/melee_hit_2.wav",
+        "sfx/melee_hit_3.wav"
+      ]
+    },
+    "RangedShot": {
+      "layer": "combat",
+      "priority": 1,
+      "gain": 0.55,
+      "cooldownMs": 160,
+      "pitchJitter": 0.06,
+      "maxVoices": 3,
+      "files": [
+        "sfx/ranged_shot_0.wav",
+        "sfx/ranged_shot_1.wav",
+        "sfx/ranged_shot_2.wav"
+      ]
+    },
+    "MagicShot": {
+      "layer": "combat",
+      "priority": 1,
+      "gain": 0.55,
+      "cooldownMs": 160,
+      "pitchJitter": 0.05,
+      "maxVoices": 2,
+      "files": [
+        "sfx/magic_shot_0.wav",
+        "sfx/magic_shot_1.wav",
+        "sfx/magic_shot_2.wav"
+      ]
+    },
+    "Explosion": {
+      "layer": "combat",
+      "priority": 2,
+      "gain": 0.9,
+      "cooldownMs": 140,
+      "pitchJitter": 0.05,
+      "maxVoices": 3,
+      "files": [
+        "sfx/explosion_0.wav",
+        "sfx/explosion_1.wav",
+        "sfx/explosion_2.wav"
+      ]
+    },
+    "SpellCast": {
+      "layer": "spell",
+      "priority": 2,
+      "gain": 0.75,
+      "cooldownMs": 180,
+      "pitchJitter": 0.04,
+      "maxVoices": 3,
+      "files": [
+        "sfx/spell_cast_0.wav",
+        "sfx/spell_cast_1.wav",
+        "sfx/spell_cast_2.wav",
+        "sfx/spell_cast_3.wav"
+      ]
+    },
+    "Build": {
+      "layer": "building",
+      "priority": 2,
+      "gain": 0.7,
+      "cooldownMs": 80,
+      "pitchJitter": 0.02,
+      "maxVoices": 2,
+      "files": [
+        "sfx/build_0.wav",
+        "sfx/build_1.wav"
+      ]
+    },
+    "Upgrade": {
+      "layer": "building",
+      "priority": 2,
+      "gain": 0.75,
+      "cooldownMs": 120,
+      "pitchJitter": 0.0,
+      "maxVoices": 2,
+      "files": [
+        "sfx/upgrade_0.wav",
+        "sfx/upgrade_1.wav"
+      ]
+    },
+    "Demolish": {
+      "layer": "building",
+      "priority": 2,
+      "gain": 0.75,
+      "cooldownMs": 120,
+      "pitchJitter": 0.02,
+      "maxVoices": 2,
+      "files": [
+        "sfx/demolish_0.wav",
+        "sfx/demolish_1.wav"
+      ]
+    },
+    "TechComplete": {
+      "layer": "building",
+      "priority": 3,
+      "gain": 0.85,
+      "cooldownMs": 300,
+      "pitchJitter": 0.0,
+      "maxVoices": 1,
+      "files": [
+        "sfx/tech_complete_0.wav",
+        "sfx/tech_complete_1.wav"
+      ]
+    },
+    "GoldPayout": {
+      "layer": "economy",
+      "priority": 2,
+      "gain": 0.65,
+      "cooldownMs": 500,
+      "pitchJitter": 0.03,
+      "maxVoices": 2,
+      "files": [
+        "sfx/gold_payout_0.wav",
+        "sfx/gold_payout_1.wav",
+        "sfx/gold_payout_2.wav"
+      ]
+    },
+    "ShopBuy": {
+      "layer": "economy",
+      "priority": 2,
+      "gain": 0.7,
+      "cooldownMs": 120,
+      "pitchJitter": 0.02,
+      "maxVoices": 2,
+      "files": [
+        "sfx/shop_buy_0.wav",
+        "sfx/shop_buy_1.wav"
+      ]
+    },
+    "UiClick": {
+      "layer": "ui",
+      "priority": 3,
+      "gain": 0.8,
+      "cooldownMs": 45,
+      "pitchJitter": 0.02,
+      "maxVoices": 2,
+      "files": [
+        "sfx/ui_click_0.wav",
+        "sfx/ui_click_1.wav",
+        "sfx/ui_click_2.wav"
+      ]
+    },
+    "CastleAlert": {
+      "layer": "alert",
+      "priority": 4,
+      "gain": 0.9,
+      "cooldownMs": 1500,
+      "pitchJitter": 0.0,
+      "maxVoices": 1,
+      "files": [
+        "sfx/castle_alert_0.wav",
+        "sfx/castle_alert_1.wav"
+      ]
+    },
+    "EndgameHorn": {
+      "layer": "alert",
+      "priority": 4,
+      "gain": 1.0,
+      "cooldownMs": 2000,
+      "pitchJitter": 0.0,
+      "maxVoices": 1,
+      "files": [
+        "sfx/endgame_horn_0.wav"
+      ]
+    },
+    "Victory": {
+      "layer": "stinger",
+      "priority": 5,
+      "gain": 1.0,
+      "cooldownMs": 0,
+      "pitchJitter": 0.0,
+      "maxVoices": 1,
+      "files": [
+        "sfx/victory_0.wav"
+      ]
+    },
+    "Defeat": {
+      "layer": "stinger",
+      "priority": 5,
+      "gain": 1.0,
+      "cooldownMs": 0,
+      "pitchJitter": 0.0,
+      "maxVoices": 1,
+      "files": [
+        "sfx/defeat_0.wav"
+      ]
+    }
+  }
+}
