@@ -718,8 +718,43 @@
     "通用商店双方库存独立：光环 350/380/300/400、双倍 320、地雷 250、卷轴 150 金；AI 会推进科技研究，并在保留低阶建筑 300 金余钱底的前提下购买光环与消耗品（最多攒光环数 2）。"
   ],
   "tech_mode_overrides": {
-    "building_overrides": {},
-    "spawn_interval_seconds_by_building_id": {}
+    "building_overrides": {
+      "h054": {
+        "gold_cost": 190
+      },
+      "h04B": {
+        "gold_cost": 145
+      },
+      "h01T": {
+        "gold_cost": 310
+      },
+      "h01L": {
+        "gold_cost": 245
+      },
+      "h055": {
+        "gold_cost": 315,
+        "lumber_cost": 195
+      },
+      "h02C": {
+        "gold_cost": 305,
+        "lumber_cost": 195
+      },
+      "h03M": {
+        "gold_cost": 175
+      },
+      "h01S": {
+        "gold_cost": 405
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h054": 12,
+      "h04B": 12,
+      "h01T": 10,
+      "h055": 15,
+      "h02C": 15,
+      "h03M": 14,
+      "h01S": 11
+    }
   },
   "building_overrides": {},
   "unit_overrides": {

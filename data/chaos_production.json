@@ -621,8 +621,56 @@
     "tier_underdog_damage_factor": 0.68
   },
   "tech_mode_overrides": {
-    "building_overrides": {},
-    "spawn_interval_seconds_by_building_id": {}
+    "building_overrides": {
+      "h01C": {
+        "gold_cost": 195
+      },
+      "h025": {
+        "gold_cost": 295
+      },
+      "h026": {
+        "gold_cost": 175
+      },
+      "h02T": {
+        "gold_cost": 175
+      },
+      "h03G": {
+        "gold_cost": 155
+      },
+      "h05I": {
+        "gold_cost": 245
+      },
+      "h01X": {
+        "gold_cost": 340,
+        "lumber_cost": 195
+      },
+      "h01P": {
+        "gold_cost": 385,
+        "lumber_cost": 215
+      },
+      "h009": {
+        "gold_cost": 205
+      },
+      "h02V": {
+        "gold_cost": 205
+      },
+      "h007": {
+        "gold_cost": 390
+      }
+    },
+    "spawn_interval_seconds_by_building_id": {
+      "h01C": 10,
+      "h025": 11,
+      "h026": 12,
+      "h02T": 12,
+      "h03G": 12,
+      "h05I": 12,
+      "h01X": 15,
+      "h01P": 14,
+      "h009": 12,
+      "h02V": 13,
+      "h007": 13
+    }
   },
   "building_overrides": {},
   "notes": [
