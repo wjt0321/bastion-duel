@@ -55,25 +55,79 @@ public static class UiLayout
     public const float ProductionToolGapX = 8f;
     public const float ProductionToolGapY = 4f;
 
-    /// <summary>Optional 1:1 uniform camera (square pixels, scrolling X). Default off.</summary>
+    /// <summary>Optional 1:1 uniform camera (--pixel-camera). Default off.</summary>
     public static bool UniformCameraEnabled { get; set; }
+    public static float MinOverviewZoom => UnitAnimationTiming.ComputeOverviewZoom(Width, CameraArenaWidth);
+    public const float DefaultTacticalZoom = 0.58f;
+    public const float MaxCameraZoom = 0.85f;
+    public static float CameraZoom { get; set; } = Width / (float)BattleGeometry.ArenaWidth;
+    public static float TargetCameraZoom { get; set; } = Width / (float)BattleGeometry.ArenaWidth;
     public static double CameraCenterWorldX { get; set; } = BattleGeometry.ArenaWidth * 0.5;
+    public static double TargetCameraCenterWorldX { get; set; } = BattleGeometry.ArenaWidth * 0.5;
     public static double CameraArenaWidth { get; set; } = BattleGeometry.ArenaWidth;
+    public static bool CameraAutoFollowFrontline { get; set; }
 
-    /// <summary>World (2880-wide arena) to 1920 viewport horizontal scale.</summary>
-    public static float WorldScaleX => UniformCameraEnabled ? 1f : Width / (float)BattleGeometry.ArenaWidth;
+    /// <summary>Interactive tactical minimap strip tucked cleanly between TopHud (100) and upper plot (128).</summary>
+    public static readonly Rect2 MinimapRect = new(24f, TopHudHeight + 2f, Width - 48f, 22f);
 
-    public static float WorldX(double x) => UniformCameraEnabled
-        ? (float)(x - CameraCenterWorldX + Width * 0.5)
-        : (float)(x * WorldScaleX);
+    public static float WorldScaleX => UniformCameraEnabled
+        ? 1f
+        : Math.Clamp(CameraZoom, MinOverviewZoom, MaxCameraZoom);
+
+    public static bool IsOverviewCamera => !UniformCameraEnabled && WorldScaleX <= MinOverviewZoom + 0.008f;
+
+    public static void SetCameraState(float zoom, double centerWorldX, bool immediate = true)
+    {
+        var clampedZoom = Math.Clamp(zoom, MinOverviewZoom, MaxCameraZoom);
+        var clampedX = UnitAnimationTiming.ClampCameraCenterX(centerWorldX, clampedZoom, Width, CameraArenaWidth);
+        TargetCameraZoom = clampedZoom;
+        TargetCameraCenterWorldX = clampedX;
+        if (immediate)
+        {
+            CameraZoom = clampedZoom;
+            CameraCenterWorldX = clampedX;
+        }
+    }
+
+    public static void ResetToOverviewCamera()
+    {
+        CameraAutoFollowFrontline = false;
+        SetCameraState(MinOverviewZoom, CameraArenaWidth * 0.5, immediate: true);
+    }
+
+    public static void ResetToTacticalStartCamera()
+    {
+        CameraAutoFollowFrontline = false;
+        // Frame the player's fortress + build zone + east road toward the central bridge.
+        SetCameraState(DefaultTacticalZoom, 0.0, immediate: true);
+    }
+
+    public static void StepCameraSmoothing(double deltaSeconds)
+    {
+        if (UniformCameraEnabled)
+        {
+            return;
+        }
+
+        var dt = Math.Clamp(deltaSeconds, 0.0, 0.1);
+        var alpha = 1.0 - Math.Exp(-14.0 * dt);
+        CameraZoom = Math.Clamp((float)(CameraZoom + (TargetCameraZoom - CameraZoom) * alpha), MinOverviewZoom, MaxCameraZoom);
+        TargetCameraCenterWorldX = UnitAnimationTiming.ClampCameraCenterX(TargetCameraCenterWorldX, TargetCameraZoom, Width, CameraArenaWidth);
+        CameraCenterWorldX = UnitAnimationTiming.ClampCameraCenterX(
+            CameraCenterWorldX + (TargetCameraCenterWorldX - CameraCenterWorldX) * alpha,
+            CameraZoom,
+            Width,
+            CameraArenaWidth);
+    }
+
+    public static float WorldX(double x) => (float)((x - CameraCenterWorldX) * WorldScaleX + Width * 0.5f);
     public static float WorldY(double y) => (float)y;
     public static Vector2 WorldPoint(double x, double y) => new(WorldX(x), WorldY(y));
     public static Rect2 WorldRect(double x, double y, double w, double h) =>
         new(WorldX(x), WorldY(y), (float)(w * WorldScaleX), WorldY(h));
     public static Vector2 WorldToScreen(Vector2 world) => new(WorldX(world.X), WorldY(world.Y));
-    public static Vector2 ScreenToWorld(Vector2 screen) => UniformCameraEnabled
-        ? new Vector2((float)(screen.X - Width * 0.5 + CameraCenterWorldX), screen.Y)
-        : new Vector2((float)(screen.X * (BattleGeometry.ArenaWidth / Width)), screen.Y);
+    public static Vector2 ScreenToWorld(Vector2 screen) =>
+        new((float)((screen.X - Width * 0.5f) / WorldScaleX + CameraCenterWorldX), screen.Y);
 
     /// <summary>Which construction plot a world point belongs to (nearest on ties).</summary>
     public static PlacementPlot PlotForPoint(BattleSimulation sim, FactionId faction, double x, double y)
@@ -480,7 +534,14 @@ public partial class BattleView : Control
         var fieldRect = new Rect2(0, UiLayout.TopHudHeight, UiLayout.Width, EffectiveBottomPanelTop - UiLayout.TopHudHeight);
         if (PixelArtLibrary.BackgroundTexture is { } bgTex)
         {
-            DrawTextureRect(bgTex, new Rect2(0, 0, UiLayout.Width, UiLayout.Height), false);
+            // World-locked tiled background (2 seamless halves across the 6400 arena)
+            // so scrolling and zooming glide over real terrain instead of static wallpaper.
+            var halfW = BattleGeometry.ArenaWidth * 0.5;
+            var leftTileX = UiLayout.WorldX(0.0);
+            var midTileX = UiLayout.WorldX(halfW);
+            var rightTileX = UiLayout.WorldX(BattleGeometry.ArenaWidth);
+            DrawTextureRect(bgTex, new Rect2(leftTileX, 0, MathF.Max(1f, midTileX - leftTileX + 1f), UiLayout.Height), false);
+            DrawTextureRect(bgTex, new Rect2(midTileX, 0, MathF.Max(1f, rightTileX - midTileX + 1f), UiLayout.Height), false);
             DrawLine(new Vector2(0, LaneTop), new Vector2(UiLayout.Width, LaneTop), new Color(0.25f, 0.20f, 0.12f, 0.22f), 1f);
             DrawLine(new Vector2(0, LaneBottom), new Vector2(UiLayout.Width, LaneBottom), new Color(0.25f, 0.20f, 0.12f, 0.22f), 1f);
         }
@@ -491,12 +552,15 @@ public partial class BattleView : Control
             DrawLine(new Vector2(0, LaneTop), new Vector2(UiLayout.Width, LaneTop), LaneLine, 1.5f);
             DrawLine(new Vector2(0, LaneBottom), new Vector2(UiLayout.Width, LaneBottom), LaneLine, 1.5f);
             var centerY = (float)BattleGeometry.SingleLaneCenterY;
-            for (var x = 12f; x < UiLayout.Width; x += 32f)
+            for (var wx = 120.0; wx < BattleGeometry.ArenaWidth - 120.0; wx += 120.0)
             {
-                DrawLine(new Vector2(x, centerY), new Vector2(x + 16, centerY), LaneCenterLine, 1.5f);
+                var sx0 = UiLayout.WorldX(wx);
+                var sx1 = UiLayout.WorldX(wx + 56.0);
+                DrawLine(new Vector2(sx0, centerY), new Vector2(sx1, centerY), LaneCenterLine, 1.5f);
             }
         }
 
+        DrawEpicTerrainLandmarks(sim, font);
         DrawAmbientAtmosphere(sim);
         DrawGroundScorches(sim);
 
@@ -1863,10 +1927,13 @@ public partial class BattleView : Control
                 : BattleGeometry.EnemyCastleFrontX);
             const float drawSize = 256f;
             const float cBottom = 676f;
-            // Keep the whole castle sprite on screen and centre its body on the
-            // logical castle engagement X (screen 140 / 1780) so melee units hit
-            // the castle gate instead of empty air beside an off-screen castle.
-            var left = MathF.Round(Math.Clamp(cFront - drawSize * 0.5f, 8f, UiLayout.Width - drawSize - 8f));
+            var left = UiLayout.IsOverviewCamera
+                ? MathF.Round(Math.Clamp(cFront - drawSize * 0.5f, 8f, UiLayout.Width - drawSize - 8f))
+                : MathF.Round(cFront - drawSize * 0.5f + (owner == FactionId.Player ? -26f : 26f));
+            if (left + drawSize < -32f || left > UiLayout.Width + 32f)
+            {
+                return;
+            }
             // Sprite alpha foot sits at y=236/256 inside the 256px canvas (20px bottom
             // margin), so the visible base is at topY + 236 = cBottom - 20 = 656.
             // Anchor the soft shadow exactly under that contact line (not at 673).
@@ -4711,77 +4778,220 @@ public partial class BattleView : Control
         }
 
         DrawString(font, new Vector2(centerX, 86f), infoText, HorizontalAlignment.Center, centerWidth, 13, infoColor);
-        DrawFrontlineMomentumBar(sim);
+        DrawFrontlineMomentumBar(sim, font);
     }
 
-    private void DrawFrontlineMomentumBar(BattleSimulation sim)
+    private void DrawEpicTerrainLandmarks(BattleSimulation sim, Font font)
     {
-        const float barX = 24f;
-        const float barW = UiLayout.Width - 48f;
-        const float barY = UiLayout.TopHudHeight;
-        const float barH = 5f;
-        var span = Math.Max(1.0, BattleGeometry.EnemyCastleFrontX - BattleGeometry.PlayerCastleFrontX);
+        var midX = BattleGeometry.ArenaWidth * 0.5;
+        var wave = MathF.Sin((float)_animVisualSeconds * 3.4f);
 
-        double playerFront = BattleGeometry.PlayerSpawnX;
-        double enemyFront = BattleGeometry.EnemySpawnX;
-        var hasPlayer = false;
-        var hasEnemy = false;
-        foreach (var unit in sim.Units)
+        // Zone 1: Player fortress royal cobblestone outskirts (300 .. 1950).
+        var pRoadL = UiLayout.WorldX(300.0);
+        var pRoadR = UiLayout.WorldX(1950.0);
+        if (pRoadR > -20f && pRoadL < UiLayout.Width + 20f)
         {
-            if (!unit.IsAlive || unit.IsStealthed)
+            DrawRect(new Rect2(pRoadL, LaneTop + 6f, pRoadR - pRoadL, LaneBottom - LaneTop - 12f), new Color(0.76f, 0.80f, 0.86f, 0.08f));
+            for (var wx = 440.0; wx <= 1840.0; wx += 280.0)
             {
-                continue;
+                var sx = UiLayout.WorldX(wx);
+                if (sx < -20f || sx > UiLayout.Width + 20f) continue;
+                DrawLine(new Vector2(sx, LaneTop + 12f), new Vector2(sx, LaneBottom - 12f), new Color(0.82f, 0.86f, 0.92f, 0.10f), 2f);
             }
 
-            if (unit.Owner == FactionId.Player)
+            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneTop - 4f, PlayerBlue, wave);
+            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneBottom + 4f, PlayerBlue, wave + 0.9f);
+        }
+
+        // Zone 2: Central ancient river gorge & stone bridge (2860 .. 3540, contested zone 2200 .. 4200).
+        var riverL = UiLayout.WorldX(2980.0);
+        var riverR = UiLayout.WorldX(3420.0);
+        if (riverR > -40f && riverL < UiLayout.Width + 40f)
+        {
+            var riverW = MathF.Max(14f, riverR - riverL);
+            // Deep blue-teal river gorge running above and below the stone bridge.
+            var bankPad = MathF.Max(4f, riverW * 0.08f);
+            DrawRect(new Rect2(riverL - bankPad, UiLayout.TopHudHeight + 24f, riverW + bankPad * 2f, LaneTop - (UiLayout.TopHudHeight + 24f)), new Color(0.24f, 0.26f, 0.22f, 0.34f));
+            DrawRect(new Rect2(riverL - bankPad, LaneBottom, riverW + bankPad * 2f, EffectiveBottomPanelTop - LaneBottom), new Color(0.24f, 0.26f, 0.22f, 0.34f));
+            DrawRect(new Rect2(riverL, UiLayout.TopHudHeight + 24f, riverW, LaneTop - (UiLayout.TopHudHeight + 24f)), new Color(0.10f, 0.30f, 0.42f, 0.44f));
+            DrawRect(new Rect2(riverL, LaneBottom, riverW, EffectiveBottomPanelTop - LaneBottom), new Color(0.10f, 0.30f, 0.42f, 0.44f));
+            var rippleShift = MathF.Sin(wave * 0.7f) * 3f;
+            DrawLine(new Vector2(riverL + riverW * 0.32f + rippleShift, UiLayout.TopHudHeight + 30f), new Vector2(riverL + riverW * 0.32f + rippleShift, LaneTop - 6f), new Color(0.58f, 0.88f, 0.98f, 0.26f), 2f);
+            DrawLine(new Vector2(riverL + riverW * 0.68f - rippleShift, UiLayout.TopHudHeight + 44f), new Vector2(riverL + riverW * 0.68f - rippleShift, LaneTop - 10f), new Color(0.58f, 0.88f, 0.98f, 0.20f), 1.6f);
+            DrawLine(new Vector2(riverL + riverW * 0.36f - rippleShift, LaneBottom + 8f), new Vector2(riverL + riverW * 0.36f - rippleShift, EffectiveBottomPanelTop - 8f), new Color(0.58f, 0.88f, 0.98f, 0.20f), 1.6f);
+            DrawLine(new Vector2(riverL + riverW * 0.66f + rippleShift, LaneBottom + 6f), new Vector2(riverL + riverW * 0.66f + rippleShift, EffectiveBottomPanelTop - 10f), new Color(0.58f, 0.88f, 0.98f, 0.26f), 2f);
+        }
+
+        var bridgeL = UiLayout.WorldX(2860.0);
+        var bridgeR = UiLayout.WorldX(3540.0);
+        if (bridgeR > -40f && bridgeL < UiLayout.Width + 40f)
+        {
+            var bridgeW = MathF.Max(18f, bridgeR - bridgeL);
+            // Ancient stone bridge deck + carved stone slab seams + upper/lower parapet walls.
+            DrawRect(new Rect2(bridgeL, LaneTop - 6f, bridgeW, LaneBottom - LaneTop + 12f), new Color(0.46f, 0.43f, 0.38f, 0.34f));
+            for (var sx = 2940.0; sx <= 3460.0; sx += 130.0)
             {
-                if (!hasPlayer || unit.X > playerFront) playerFront = unit.X;
-                hasPlayer = true;
+                var seamX = UiLayout.WorldX(sx);
+                if (seamX < -10f || seamX > UiLayout.Width + 10f) continue;
+                DrawLine(new Vector2(seamX, LaneTop - 2f), new Vector2(seamX, LaneBottom + 2f), new Color(0.24f, 0.22f, 0.20f, 0.22f), 1.5f);
             }
-            else
+            DrawRect(new Rect2(bridgeL, LaneTop - 10f, bridgeW, 9f), new Color(0.32f, 0.30f, 0.26f, 0.82f));
+            DrawRect(new Rect2(bridgeL, LaneBottom + 1f, bridgeW, 9f), new Color(0.32f, 0.30f, 0.26f, 0.82f));
+            DrawRect(new Rect2(bridgeL, LaneTop - 10f, bridgeW, 9f), new Color(0.76f, 0.72f, 0.62f, 0.62f), false, 1.3f);
+            DrawRect(new Rect2(bridgeL, LaneBottom + 1f, bridgeW, 9f), new Color(0.76f, 0.72f, 0.62f, 0.62f), false, 1.3f);
+
+            // Dynamic midline ownership shimmer & central contested obelisk flags.
+            var midColor = sim.GetLaneOwner() switch
             {
-                if (!hasEnemy || unit.X < enemyFront) enemyFront = unit.X;
-                hasEnemy = true;
+                FactionId.Player => PlayerBlue,
+                FactionId.Enemy => EnemyRed,
+                _ => Color.FromHtml("#ffd966"),
+            };
+            var midScreenX = UiLayout.WorldX(midX);
+            DrawLine(new Vector2(midScreenX, LaneTop - 6f), new Vector2(midScreenX, LaneBottom + 6f), Fade(midColor, 0.42f), 2.2f);
+            DrawRoadBannerPost(midScreenX, LaneTop - 10f, midColor, wave + 1.8f, tall: true);
+            DrawRoadBannerPost(midScreenX, LaneBottom + 10f, midColor, wave + 2.5f, tall: true);
+
+            if (!UiLayout.IsOverviewCamera)
+            {
+                var ownerText = sim.GetLaneOwner() switch
+                {
+                    FactionId.Player => "古桥中线 · 我方占领",
+                    FactionId.Enemy => "古桥中线 · 敌方占领",
+                    _ => "古桥中线 · 争夺中",
+                };
+                DrawAbilityLabel(font, ownerText, new Vector2(midScreenX, LaneTop - 34f), Fade(midColor, 0.90f));
             }
         }
 
-        var frontWorld = hasPlayer && hasEnemy
-            ? (playerFront + enemyFront) * 0.5
-            : hasPlayer
-                ? playerFront
-                : hasEnemy
-                    ? enemyFront
-                    : (BattleGeometry.PlayerCastleFrontX + BattleGeometry.EnemyCastleFrontX) * 0.5;
-        var frontRatio = (float)Math.Clamp((frontWorld - BattleGeometry.PlayerCastleFrontX) / span, 0.02, 0.98);
-        var splitX = barX + barW * frontRatio;
+        // Subtle contested zone boundary stone posts at 2200 and 4200.
+        foreach (var boundX in new[] { 2200.0, 4200.0 })
+        {
+            var sx = UiLayout.WorldX(boundX);
+            if (sx < -16f || sx > UiLayout.Width + 16f) continue;
+            DrawLine(new Vector2(sx, LaneTop + 4f), new Vector2(sx, LaneBottom - 4f), new Color(0.95f, 0.85f, 0.55f, 0.15f), 1.5f);
+        }
 
-        DrawRect(new Rect2(barX, barY, barW, barH), new Color(0.05f, 0.09f, 0.13f, 0.86f));
-        DrawRect(new Rect2(barX, barY, splitX - barX, barH), Fade(PlayerBlue, 0.34f));
-        DrawRect(new Rect2(splitX, barY, barX + barW - splitX, barH), Fade(EnemyRed, 0.34f));
-        DrawRect(new Rect2(barX + barW * 0.5f - 1f, barY, 2f, barH), Fade(Colors.White, 0.45f));
+        // Zone 3: Enemy fortress scorched siege approach (4450 .. 6100).
+        var eRoadL = UiLayout.WorldX(4450.0);
+        var eRoadR = UiLayout.WorldX(6100.0);
+        if (eRoadR > -20f && eRoadL < UiLayout.Width + 20f)
+        {
+            DrawRect(new Rect2(eRoadL, LaneTop + 6f, eRoadR - eRoadL, LaneBottom - LaneTop - 12f), new Color(0.26f, 0.11f, 0.09f, 0.12f));
+            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneTop - 4f, EnemyRed, wave + 3.1f);
+            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneBottom + 4f, EnemyRed, wave + 3.8f);
+        }
+    }
 
+    private void DrawRoadBannerPost(float x, float y, Color flagColor, float wavePhase, bool tall = false)
+    {
+        if (x < -24f || x > UiLayout.Width + 24f)
+        {
+            return;
+        }
+
+        var h = tall ? 28f : 20f;
+        var flutter = MathF.Sin(wavePhase) * 2.5f;
+        DrawCircle(new Vector2(x, y), tall ? 4.5f : 3.5f, new Color(0.28f, 0.25f, 0.22f, 0.85f));
+        DrawLine(new Vector2(x, y), new Vector2(x, y - h), new Color(0.75f, 0.70f, 0.58f, 0.92f), 2.2f);
+        var pennant = new[]
+        {
+            new Vector2(x, y - h),
+            new Vector2(x + 15f, y - h + 4f + flutter),
+            new Vector2(x, y - h + 10f),
+        };
+        DrawColoredPolygon(pennant, Fade(flagColor, 0.88f));
+    }
+
+    private void DrawFrontlineMomentumBar(BattleSimulation sim, Font font)
+    {
+        var rect = UiLayout.MinimapRect;
+        var barX = rect.Position.X;
+        var barY = rect.Position.Y;
+        var barW = rect.Size.X;
+        var barH = rect.Size.Y;
+        var arenaW = Math.Max(1.0, BattleGeometry.ArenaWidth);
+
+        // Tactical minimap frame + subtle 3-zone terrain shading.
+        DrawRect(rect, new Color(0.05f, 0.09f, 0.14f, 0.90f));
+        var bridgeLeftX = barX + (float)(2200.0 / arenaW) * barW;
+        var bridgeRightX = barX + (float)(4200.0 / arenaW) * barW;
+        DrawRect(new Rect2(barX, barY, bridgeLeftX - barX, barH), Fade(PlayerBlue, 0.14f));
+        DrawRect(new Rect2(bridgeLeftX, barY, bridgeRightX - bridgeLeftX, barH), new Color(0.85f, 0.72f, 0.38f, 0.12f));
+        DrawRect(new Rect2(bridgeRightX, barY, barX + barW - bridgeRightX, barH), Fade(EnemyRed, 0.14f));
+
+        // Central road band & midline tick.
+        DrawRect(new Rect2(barX + 12f, barY + barH * 0.36f, barW - 24f, barH * 0.28f), new Color(0.58f, 0.48f, 0.34f, 0.28f));
+        DrawLine(new Vector2(barX + barW * 0.5f, barY + 1f), new Vector2(barX + barW * 0.5f, barY + barH - 1f), Fade(Colors.White, 0.45f), 1.5f);
+
+        // Player & Enemy Castles on minimap ends.
+        var pCasX = barX + (float)(BattleGeometry.PlayerCastleFrontX / arenaW) * barW;
+        var eCasX = barX + (float)(BattleGeometry.EnemyCastleFrontX / arenaW) * barW;
+        DrawRect(new Rect2(pCasX - 5f, barY + 3f, 10f, barH - 6f), PlayerBlue);
+        DrawRect(new Rect2(eCasX - 5f, barY + 3f, 10f, barH - 6f), EnemyRed);
+
+        // Building blips (upper & lower rows).
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            var bColor = owner == FactionId.Player ? Fade(PlayerBlue, 0.80f) : Fade(EnemyRed, 0.80f);
+            foreach (var b in sim.GetFaction(owner).Slots)
+            {
+                if (b is null || b.IsDestroyed) continue;
+                var bx = barX + (float)Math.Clamp(b.CenterX / arenaW, 0.0, 1.0) * barW;
+                var by = b.CenterY < BattleGeometry.SingleLaneCenterY ? barY + 3f : barY + barH - 7f;
+                DrawRect(new Rect2(bx - 2f, by, 4f, 4f), bColor);
+            }
+        }
+
+        // Unit blips (airborne slightly higher and brighter).
         foreach (var unit in sim.Units)
         {
-            if (!unit.IsAlive || unit.IsStealthed)
+            if (!unit.IsAlive || (unit.IsStealthed && unit.Owner != FactionId.Player))
             {
                 continue;
             }
 
-            var uRatio = (float)Math.Clamp((unit.X - BattleGeometry.PlayerCastleFrontX) / span, 0.0, 1.0);
-            var ux = barX + barW * uRatio;
-            var uy = unit.Definition.IsFlying ? barY : barY + 1f;
+            var ux = barX + (float)Math.Clamp(unit.X / arenaW, 0.0, 1.0) * barW;
+            var uy = unit.Definition.IsFlying ? barY + barH * 0.24f : barY + barH * 0.46f;
             var uColor = unit.Owner == FactionId.Player
                 ? (unit.Definition.IsFlying ? Color.FromHtml("#9ce6ff") : Color.FromHtml("#55b8ff"))
                 : (unit.Definition.IsFlying ? Color.FromHtml("#ffb3a6") : Color.FromHtml("#ff6b6b"));
-            DrawRect(new Rect2(MathF.Round(ux - 1f), uy, 3f, 4f), uColor);
+            var sz = unit.Definition.IsLegendary ? 5f : 3.5f;
+            DrawRect(new Rect2(MathF.Round(ux - sz * 0.5f), uy, sz, sz), uColor);
         }
 
+        // Tactical strikes on minimap.
         foreach (var strike in sim.TacticalStrikes)
         {
-            var sRatio = (float)Math.Clamp((strike.TargetX - BattleGeometry.PlayerCastleFrontX) / span, 0.0, 1.0);
-            var sx = barX + barW * sRatio;
-            DrawRect(new Rect2(sx - 1.5f, barY - 1f, 3f, barH + 2f), Color.FromHtml("#ffd95c"));
+            var sx = barX + (float)Math.Clamp(strike.TargetX / arenaW, 0.0, 1.0) * barW;
+            DrawRect(new Rect2(sx - 2f, barY + 1f, 4f, barH - 2f), Color.FromHtml("#ffd95c"));
         }
+
+        // Camera viewport rectangle (shows exact visible slice of the 6400 battlefield).
+        var visLeftWorld = Math.Clamp(UiLayout.CameraCenterWorldX - UiLayout.Width / (2.0 * UiLayout.WorldScaleX), 0.0, arenaW);
+        var visRightWorld = Math.Clamp(UiLayout.CameraCenterWorldX + UiLayout.Width / (2.0 * UiLayout.WorldScaleX), 0.0, arenaW);
+        var vpL = barX + (float)(visLeftWorld / arenaW) * barW;
+        var vpR = barX + (float)(visRightWorld / arenaW) * barW;
+        var vpRect = new Rect2(vpL, barY + 1f, MathF.Max(14f, vpR - vpL), barH - 2f);
+        DrawRect(vpRect, new Color(1f, 0.96f, 0.80f, 0.12f));
+        DrawRect(vpRect, new Color(1f, 0.94f, 0.72f, 0.92f), false, 1.8f);
+
+        // Outer border + sleek centered camera hint pill tucked cleanly below the minimap
+        // (in the open midfield gap between player and enemy upper build zones, never obscuring minimap blips).
+        DrawRect(rect, new Color(0.42f, 0.56f, 0.70f, 0.65f), false, 1.2f);
+        var modeLabel = UiLayout.CameraAutoFollowFrontline
+            ? "镜头：跟随前线 · A/D卷屏 · 滚轮缩放 · 点小地图跳转 · V切全景"
+            : UiLayout.IsOverviewCamera
+                ? "镜头：全景总览 · 滚轮放大 · 点击小地图定位 · V切战术"
+                : $"镜头：战术 {(int)Math.Round(UiLayout.WorldScaleX * 100)}% · A/D卷屏 · 滚轮缩放 · H回家 · F跟前线 · V全景";
+        var pillW = 540f;
+        var pillH = 20f;
+        var pillX = (UiLayout.Width - pillW) * 0.5f;
+        var pillY = barY + barH + 4f;
+        var pillRect = new Rect2(pillX, pillY, pillW, pillH);
+        DrawRect(pillRect, new Color(0.05f, 0.09f, 0.14f, 0.78f));
+        DrawRect(pillRect, new Color(0.42f, 0.56f, 0.70f, 0.45f), false, 1f);
+        DrawString(font, new Vector2(pillX, pillY + 14.5f), modeLabel, HorizontalAlignment.Center, pillW, 11, new Color(0.92f, 0.96f, 1f, 0.92f));
     }
 
     private void DrawFactionHud(BattleSimulation sim, FactionId owner, Font font)

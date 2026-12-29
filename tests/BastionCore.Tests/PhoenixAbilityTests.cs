@@ -43,7 +43,7 @@ public class PhoenixAbilityTests
         // Only units that own a periodic ability can be cast-ready; hfoo has none.
         Assert.False(sim.IsCastReady(target.InstanceId));
 
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
         var firstLaunchTick = sim.Tick;
         var first = Assert.Single(sim.Projectiles);
         Assert.Equal("A0CA", first.AbilityId);
@@ -97,7 +97,7 @@ public class PhoenixAbilityTests
             var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
             var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
 
-            StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+            StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
             sim.ApplySpellDamage(target, target, 100000);
             Assert.False(target.IsAlive);
             sim.Step();
@@ -127,7 +127,7 @@ public class PhoenixAbilityTests
             var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
             var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
 
-            StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+            StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
             sim.ApplySpellDamage(target, caster, 100000);
             Assert.False(caster.IsAlive);
             sim.Step();
@@ -167,7 +167,7 @@ public class PhoenixAbilityTests
         StepTicks(sim, 25);
         var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
 
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
         StepUntil(sim, () => sim.Projectiles.Count == 0, 100);
         Assert.Equal(475.0, target.Hp, precision: 9);
 
@@ -571,7 +571,7 @@ public class PhoenixAbilityTests
         Assert.Empty(fresh.GetStatuses(newCaster.InstanceId));
         Assert.Empty(fresh.GetStatuses(newTarget.InstanceId));
 
-        StepUntil(fresh, () => fresh.Projectiles.Count > 0, 200);
+        StepUntil(fresh, () => fresh.Projectiles.Count > 0, 450);
         var newProjectile = Assert.Single(fresh.Projectiles);
         Assert.Equal(1, newProjectile.ProjectileId);
         Assert.Equal(newCaster.InstanceId, newProjectile.CasterInstanceId);
@@ -607,7 +607,7 @@ public class PhoenixAbilityTests
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         StepTicks(sim, 25);
         var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "hfoo");
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
         StepUntil(sim, () => sim.Projectiles.Count == 0, 100);
         Assert.True(target.IsAlive);
         Assert.Equal(15.0, target.Hp, precision: 9);
@@ -661,7 +661,7 @@ public class PhoenixAbilityTests
         var primary = footmen[0];
         var alternative = footmen[1];
 
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
         var launched = Assert.Single(sim.Projectiles);
         Assert.Equal(primary.InstanceId, launched.TargetInstanceId);
         Assert.True(alternative.IsAlive);
@@ -791,6 +791,13 @@ public class PhoenixAbilityTests
         StepTicks(sim, 1);
         Assert.True(sim.TryIssueAction(FactionId.Player, "h036", out _));
         StepTicks(sim, 25);
+        foreach (var building in sim.Player.Slots.Concat(sim.Enemy.Slots))
+        {
+            if (building is not null)
+            {
+                building.IsAutoSpawnEnabled = false;
+            }
+        }
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h027");
         var target = Assert.Single(sim.Units, unit => unit.Definition.Id == "h016");
         Assert.True(sim.IsCastReady(caster.InstanceId));
@@ -885,7 +892,7 @@ public class PhoenixAbilityTests
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _));
         Assert.True(sim.TryIssueAction(FactionId.Player, "h000", out _));
         StepTicks(sim, 25);
-        StepUntil(sim, () => sim.Projectiles.Count > 0, 200);
+        StepUntil(sim, () => sim.Projectiles.Count > 0, 450);
         return sim;
     }
 

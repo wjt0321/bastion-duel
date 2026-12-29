@@ -65,7 +65,7 @@ public sealed class Iteration66BugfixTests
         ClearPlayerUnits(sim);
         for (var i = 0; i < 4; i++)
         {
-            SpawnUnprotectedPlayerUnit(sim, 2900.0 + i * 25.0);
+            SpawnUnprotectedPlayerUnit(sim, 3900.0 + i * 25.0);
         }
 
         sim.Step();
@@ -75,7 +75,7 @@ public sealed class Iteration66BugfixTests
             Assert.Equal(0, sim.Enemy.TacticalStrikeCharges);
             var strike = Assert.Single(sim.TacticalStrikes);
             Assert.Equal(FactionId.Enemy, strike.Owner);
-            Assert.InRange(strike.TargetX, 2850.0, 3050.0);
+            Assert.InRange(strike.TargetX, 3850.0, 4050.0);
         }
         else
         {
@@ -99,7 +99,7 @@ public sealed class Iteration66BugfixTests
         ClearPlayerUnits(sim);
         for (var i = 0; i < 4; i++)
         {
-            SpawnUnprotectedPlayerUnit(sim, 3550.0 + i * 20.0);
+            SpawnUnprotectedPlayerUnit(sim, 4750.0 + i * 20.0);
         }
 
         // First tick fires exactly one strike.
@@ -111,7 +111,7 @@ public sealed class Iteration66BugfixTests
         ClearPlayerUnits(sim);
         for (var i = 0; i < 4; i++)
         {
-            SpawnUnprotectedPlayerUnit(sim, 3550.0 + i * 20.0);
+            SpawnUnprotectedPlayerUnit(sim, 4750.0 + i * 20.0);
         }
         SimHarness.StepTicks(sim, 10);
         Assert.Equal(2, sim.Enemy.TacticalStrikeCharges);
@@ -121,7 +121,7 @@ public sealed class Iteration66BugfixTests
         ClearPlayerUnits(sim);
         for (var i = 0; i < 4; i++)
         {
-            SpawnUnprotectedPlayerUnit(sim, 3550.0 + i * 20.0);
+            SpawnUnprotectedPlayerUnit(sim, 4750.0 + i * 20.0);
         }
         sim.Step();
         Assert.Equal(1, sim.Enemy.TacticalStrikeCharges);

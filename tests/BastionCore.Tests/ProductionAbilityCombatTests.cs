@@ -348,7 +348,7 @@ public class ProductionAbilityCombatTests
         {
             attacker.HasteExpiresAt = sim.Tick + 5000;
         }
-        SimHarness.StepUntil(sim, () => attacker.AttackCooldownTicksRemaining > 0, 500);
+        SimHarness.StepUntil(sim, () => attacker.AttackCooldownTicksRemaining > 0, 900);
         var first = sim.Tick;
         for (var count = 1; count <= 20; count++)
         {

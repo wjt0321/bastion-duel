@@ -77,6 +77,9 @@ public partial class Main : Control
     private bool _audioEndgamePlayed;
     private bool _audioBattlePhaseEntered;
     private bool _audioSiegePhaseEntered;
+    private bool _minimapDragging;
+    private bool _cameraPanDragging;
+    private float _cameraPanLastScreenX;
     private static readonly double[] SpeedSteps = { 1.0, 1.5, 2.0 };
     private int _speedIndex;
     private Button? _autoSpawnButton;
@@ -847,6 +850,7 @@ public partial class Main : Control
         if (!_captureMode)
         {
             AdvanceBattle(delta);
+            UpdateBattleCamera(delta);
         }
 
         if (_sim.Outcome != BattleOutcome.Ongoing && !_resultShown)
@@ -915,6 +919,202 @@ public partial class Main : Control
         }
     }
 
+    private double ComputeFrontlineWorldX()
+    {
+        if (_sim is null)
+        {
+            return BattleGeometry.ArenaWidth * 0.5;
+        }
+
+        var hasPlayer = false;
+        var hasEnemy = false;
+        var maxPlayerX = 0.0;
+        var minEnemyX = BattleGeometry.ArenaWidth;
+        foreach (var unit in _sim.Units)
+        {
+            if (unit.Hp <= 0)
+            {
+                continue;
+            }
+
+            if (unit.Owner == FactionId.Player)
+            {
+                if (!hasPlayer || unit.X > maxPlayerX)
+                {
+                    maxPlayerX = unit.X;
+                    hasPlayer = true;
+                }
+            }
+            else if (!hasEnemy || unit.X < minEnemyX)
+            {
+                minEnemyX = unit.X;
+                hasEnemy = true;
+            }
+        }
+
+        if (hasPlayer && hasEnemy)
+        {
+            return (maxPlayerX + minEnemyX) * 0.5;
+        }
+
+        if (hasPlayer)
+        {
+            return maxPlayerX;
+        }
+
+        if (hasEnemy)
+        {
+            return minEnemyX;
+        }
+
+        return BattleGeometry.ArenaWidth * 0.5;
+    }
+
+    private void UpdateBattleCamera(double delta)
+    {
+        if (UiLayout.UniformCameraEnabled || _captureMode || _smokeRequested || _captureDirectory is not null)
+        {
+            return;
+        }
+
+        var modalOpen = _itemShopOpen ||
+                        (_helpPanel?.Visible ?? false) ||
+                        (_settingsPanel?.Visible ?? false) ||
+                        (_encyclopediaPanel?.Visible ?? false) ||
+                        (_pausePanel?.Visible ?? false);
+        if (!modalOpen && !_minimapDragging && !_cameraPanDragging)
+        {
+            var panDir = 0;
+            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left))
+            {
+                panDir -= 1;
+            }
+            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right))
+            {
+                panDir += 1;
+            }
+
+            if (panDir != 0)
+            {
+                UiLayout.CameraAutoFollowFrontline = false;
+                var worldPanSpeed = 1380.0 / MathF.Max(0.28f, UiLayout.TargetCameraZoom);
+                var nextCenter = UiLayout.TargetCameraCenterWorldX + panDir * worldPanSpeed * Math.Clamp(delta, 0.0, 0.1);
+                UiLayout.SetCameraState(UiLayout.TargetCameraZoom, nextCenter, immediate: false);
+            }
+            else if (UiLayout.CameraAutoFollowFrontline && _sim is not null)
+            {
+                var frontX = ComputeFrontlineWorldX();
+                var followBlend = 1.0 - Math.Exp(-3.5 * Math.Clamp(delta, 0.0, 0.1));
+                var nextCenter = UiLayout.TargetCameraCenterWorldX + (frontX - UiLayout.TargetCameraCenterWorldX) * followBlend;
+                UiLayout.SetCameraState(UiLayout.TargetCameraZoom, nextCenter, immediate: false);
+            }
+        }
+
+        UiLayout.StepCameraSmoothing(delta);
+    }
+
+    private bool HandleBattleCameraPointerInput(InputEvent @event)
+    {
+        if (UiLayout.UniformCameraEnabled || _captureMode || _smokeRequested || _captureDirectory is not null)
+        {
+            return false;
+        }
+
+        var minimapRect = UiLayout.MinimapRect;
+        var minimapHit = new Rect2(
+            minimapRect.Position.X,
+            minimapRect.Position.Y - 2f,
+            minimapRect.Size.X,
+            minimapRect.Size.Y + 4f);
+
+        if (@event is InputEventMouseButton mouseButton)
+        {
+            if (mouseButton.ButtonIndex == MouseButton.Left)
+            {
+                if (mouseButton.Pressed && minimapHit.HasPoint(mouseButton.Position))
+                {
+                    _minimapDragging = true;
+                    UiLayout.CameraAutoFollowFrontline = false;
+                    var frac = (mouseButton.Position.X - minimapRect.Position.X) / MathF.Max(1f, minimapRect.Size.X);
+                    var targetWorldX = UnitAnimationTiming.WorldXFromMinimapFraction(frac, UiLayout.CameraArenaWidth);
+                    var targetZoom = UiLayout.TargetCameraZoom <= UiLayout.MinOverviewZoom + 0.02f
+                        ? UiLayout.DefaultTacticalZoom
+                        : UiLayout.TargetCameraZoom;
+                    UiLayout.SetCameraState(targetZoom, targetWorldX, immediate: false);
+                    return true;
+                }
+
+                if (!mouseButton.Pressed && _minimapDragging)
+                {
+                    _minimapDragging = false;
+                    return true;
+                }
+            }
+
+            if (mouseButton.ButtonIndex == MouseButton.Middle)
+            {
+                if (mouseButton.Pressed &&
+                    mouseButton.Position.Y >= UiLayout.TopHudHeight &&
+                    mouseButton.Position.Y <= UiLayout.BottomPanelTop)
+                {
+                    _cameraPanDragging = true;
+                    _cameraPanLastScreenX = mouseButton.Position.X;
+                    UiLayout.CameraAutoFollowFrontline = false;
+                    return true;
+                }
+
+                if (!mouseButton.Pressed && _cameraPanDragging)
+                {
+                    _cameraPanDragging = false;
+                    return true;
+                }
+            }
+
+            if (mouseButton.Pressed &&
+                (mouseButton.ButtonIndex == MouseButton.WheelUp || mouseButton.ButtonIndex == MouseButton.WheelDown) &&
+                mouseButton.Position.Y >= UiLayout.TopHudHeight &&
+                mouseButton.Position.Y <= UiLayout.BottomPanelTop)
+            {
+                var nextZoom = mouseButton.ButtonIndex == MouseButton.WheelUp
+                    ? UiLayout.TargetCameraZoom * 1.14f
+                    : UiLayout.TargetCameraZoom / 1.14f;
+                UnitAnimationTiming.ComputeZoomAroundScreenX(
+                    UiLayout.TargetCameraCenterWorldX,
+                    UiLayout.TargetCameraZoom,
+                    nextZoom,
+                    mouseButton.Position.X,
+                    UiLayout.Width,
+                    UiLayout.CameraArenaWidth,
+                    out var clampedZoom,
+                    out var newCenterX);
+                UiLayout.SetCameraState(clampedZoom, newCenterX, immediate: false);
+                return true;
+            }
+        }
+
+        if (@event is InputEventMouseMotion motion)
+        {
+            if (_minimapDragging)
+            {
+                var frac = (motion.Position.X - minimapRect.Position.X) / MathF.Max(1f, minimapRect.Size.X);
+                var targetWorldX = UnitAnimationTiming.WorldXFromMinimapFraction(frac, UiLayout.CameraArenaWidth);
+                UiLayout.SetCameraState(UiLayout.TargetCameraZoom, targetWorldX, immediate: true);
+                return true;
+            }
+
+            if (_cameraPanDragging)
+            {
+                var dx = motion.Position.X - _cameraPanLastScreenX;
+                _cameraPanLastScreenX = motion.Position.X;
+                var worldDelta = -dx / MathF.Max(0.2f, UiLayout.CameraZoom);
+                UiLayout.SetCameraState(UiLayout.CameraZoom, UiLayout.CameraCenterWorldX + worldDelta, immediate: true);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public override void _Input(InputEvent @event)
     {
         if (_captureDirectory is not null && !_pushingSyntheticInput)
@@ -946,6 +1146,12 @@ public partial class Main : Control
         }
 
         if (_sim.IsProduction && HandleProductionCardPointerInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (!_captureMode && HandleBattleCameraPointerInput(@event))
         {
             GetViewport().SetInputAsHandled();
             return;
@@ -1066,6 +1272,38 @@ public partial class Main : Control
             case Key.Delete when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
             case Key.Backspace when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
                 OnDemolishSelected(_selectedSlot!.Value);
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.H when _sim is not null && !_captureMode:
+            case Key.Home when _sim is not null && !_captureMode:
+                UiLayout.CameraAutoFollowFrontline = false;
+                UiLayout.SetCameraState(MathF.Max(UiLayout.TargetCameraZoom, UiLayout.DefaultTacticalZoom), 0.0, immediate: false);
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.End when _sim is not null && !_captureMode:
+                UiLayout.CameraAutoFollowFrontline = false;
+                UiLayout.SetCameraState(MathF.Max(UiLayout.TargetCameraZoom, UiLayout.DefaultTacticalZoom), BattleGeometry.ArenaWidth, immediate: false);
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.F when _sim is not null && !_captureMode:
+                UiLayout.CameraAutoFollowFrontline = !UiLayout.CameraAutoFollowFrontline;
+                if (UiLayout.CameraAutoFollowFrontline && UiLayout.IsOverviewCamera)
+                {
+                    UiLayout.TargetCameraZoom = UiLayout.DefaultTacticalZoom;
+                }
+                SetStatus(UiLayout.CameraAutoFollowFrontline ? "镜头已开启：自动跟随前线激战区（按 A/D 或拖小地图随时接管）。" : "已切换为自由手动镜头。", false);
+                GetViewport().SetInputAsHandled();
+                return;
+            case Key.V when _sim is not null && !_captureMode:
+                UiLayout.CameraAutoFollowFrontline = false;
+                if (UiLayout.TargetCameraZoom <= UiLayout.MinOverviewZoom + 0.02f)
+                {
+                    UiLayout.SetCameraState(UiLayout.DefaultTacticalZoom, ComputeFrontlineWorldX(), immediate: false);
+                }
+                else
+                {
+                    UiLayout.SetCameraState(UiLayout.MinOverviewZoom, BattleGeometry.ArenaWidth * 0.5, immediate: false);
+                }
                 GetViewport().SetInputAsHandled();
                 return;
         }
@@ -1885,6 +2123,17 @@ public partial class Main : Control
         _resultPanel.Visible = false;
         _view.Simulation = _sim;
         _view.Paused = false;
+        _minimapDragging = false;
+        _cameraPanDragging = false;
+        if (_captureMode || _smokeRequested || _captureDirectory is not null)
+        {
+            UiLayout.ResetToOverviewCamera();
+        }
+        else if (!UiLayout.UniformCameraEnabled)
+        {
+            UiLayout.ResetToTacticalStartCamera();
+        }
+
         _adviceCacheValid = false;
         ResetMapInteraction();
         var playerRaceName = ZhHans.Simplify(_sim.PlayerSlice.PlayerRace);
@@ -2562,6 +2811,16 @@ public partial class Main : Control
         _leftHeldOnMap = false;
         _pressedSlot = null;
         _dragSlot = null;
+        if (!_captureMode && !UiLayout.IsOverviewCamera)
+        {
+            // Ensure player's build zone is comfortably visible when picking a card.
+            var visLeft = UiLayout.CameraCenterWorldX - UiLayout.Width / (2.0 * UiLayout.WorldScaleX);
+            if (visLeft > 560.0)
+            {
+                UiLayout.CameraAutoFollowFrontline = false;
+                UiLayout.SetCameraState(UiLayout.TargetCameraZoom, 0.0, immediate: false);
+            }
+        }
         _dragMoved = false;
         _view.DraggingSlot = null;
         _view.UpgradeSourceBuildingId = null;

@@ -33,13 +33,12 @@ public enum PlacementPlot
 
 /// <summary>
 /// Shared 2D arena coordinates for the slice simulation and its view.
-/// The 4800-wide logical arena is mapped horizontally into the 1920-wide
-/// viewport (+1920 world units vs the old 2880-wide arena, one extra 1920-wide
-/// logical screen of march depth), giving one long central front.
+/// The 6400-wide logical arena supports epic march -> clash -> siege pacing
+/// with a free scrolling/zoomable RTS camera (0.30x full overview to 0.85x close-up).
 /// </summary>
 public static class BattleGeometry
 {
-    public const double ArenaWidth = 4800;
+    public const double ArenaWidth = 6400;
     public const double ArenaHeight = 1080;
     /// <summary>Painted playfield top/bottom (below top HUD, above bottom panel).</summary>
     public const double ArenaPlayfieldTop = 100;
@@ -3786,17 +3785,17 @@ public sealed partial class BattleSimulation
             var targetX = 0.0;
             if (Difficulty == AiDifficulty.Hard)
             {
-                var enemyHalf = eligiblePlayerUnits.Where(u => u.X >= 2450.0).ToList();
+                var enemyHalf = eligiblePlayerUnits.Where(u => u.X >= BattleGeometry.ArenaWidth * 0.51).ToList();
                 foundTarget = TryPickEnemyTacticalStrikeTargetX(enemyHalf, minClusterSize: 3, out targetX);
             }
             else
             {
                 // Standard: fire on a >=4 cluster pushed past center-east, or >=3 near enemy castle.
-                var pushedUnits = eligiblePlayerUnits.Where(u => u.X >= 2700.0).ToList();
+                var pushedUnits = eligiblePlayerUnits.Where(u => u.X >= BattleGeometry.ArenaWidth * 0.56).ToList();
                 foundTarget = TryPickEnemyTacticalStrikeTargetX(pushedUnits, minClusterSize: 4, out targetX);
                 if (!foundTarget)
                 {
-                    var nearCastle = eligiblePlayerUnits.Where(u => u.X >= 3350.0).ToList();
+                    var nearCastle = eligiblePlayerUnits.Where(u => u.X >= BattleGeometry.ArenaWidth * 0.70).ToList();
                     foundTarget = TryPickEnemyTacticalStrikeTargetX(nearCastle, minClusterSize: 3, out targetX);
                 }
             }

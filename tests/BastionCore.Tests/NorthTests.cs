@@ -922,7 +922,7 @@ public class NorthTests
         var launcher = PlaceCompleted(sim, "h048", 520, 210);
         Assert.Equal(0, launcher.AttackCooldownTicksRemaining);
 
-        var producer = PlaceEnemyCompleted(sim, "h049", 3450, 210);
+        var producer = PlaceEnemyCompleted(sim, "h049", 5050, 210);
         var spawnTicks = producer.SpawnIntervalTicks;
         Assert.True(producer.IsNorthFrozen);
         Assert.Equal(163, producer.FrozenTicksRemaining);
@@ -957,11 +957,11 @@ public class NorthTests
         Assert.Equal("h03L", launcher.Definition.Id);
         SetBuildingCooldown(launcher, 1000);
 
-        var first = PlaceEnemyCompleted(sim, "h049", 3400, 740);
-        var second = PlaceEnemyCompleted(sim, "h049", 3620, 740);
-        var ground = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9201, definition: TestUnit());
-        var hero = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9202, definition: TestUnit(hero: true));
-        var air = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 3510, instanceId: 9203, definition: TestUnit(flying: true));
+        var first = PlaceEnemyCompleted(sim, "h049", 5000, 740);
+        var second = PlaceEnemyCompleted(sim, "h049", 5220, 740);
+        var ground = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 5110, instanceId: 9201, definition: TestUnit());
+        var hero = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 5110, instanceId: 9202, definition: TestUnit(hero: true));
+        var air = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 5110, instanceId: 9203, definition: TestUnit(flying: true));
         var farAway = AddUnit(sim, Rich, "hfoo", FactionId.Enemy, 1000, instanceId: 9204, definition: TestUnit());
 
         var firstHp = first.Hp;
@@ -1041,9 +1041,10 @@ public class NorthTests
         Assert.Equal(5000 - victimDamage, victim.Hp, 6);
 
         var lifeSim = NewSim();
-        PlaceCompleted(lifeSim, "h03O", 520, 210);
+        var lifeLauncher = PlaceCompleted(lifeSim, "h03O", 520, 210);
         Assert.Equal(3, lifeSim.NorthFrostOrbs.Count);
-        SimHarness.StepTicks(lifeSim, 800);
+        SetBuildingCooldown(lifeLauncher, 5000);
+        SimHarness.StepTicks(lifeSim, 1100);
         Assert.Empty(lifeSim.NorthFrostOrbs);
     }
 

@@ -302,7 +302,7 @@ public class ProductionBalanceTests(Xunit.Abstractions.ITestOutputHelper output)
         SimHarness.StepUntil(sim, () => sim.Units.Count > 0, 700);
         var unit = Assert.Single(sim.Units);
         var spawned = sim.Tick;
-        SimHarness.StepUntil(sim, () => sim.Enemy.CastleHp < sim.Enemy.CastleMaxHp, 500);
+        SimHarness.StepUntil(sim, () => sim.Enemy.CastleHp < sim.Enemy.CastleMaxHp, 900);
         output.WriteLine($"Assault id={id} start={spawned} hit={sim.Tick} march={unit.X - BattleGeometry.PlayerSpawnX}");
         Assert.Equal(BattleGeometry.EnemyCastleFrontX - hold, unit.X, 6);
         Assert.InRange(hold, unit.Definition.PrimaryAttack.MinRange, unit.Definition.PrimaryAttack.Range);

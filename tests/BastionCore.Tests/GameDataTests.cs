@@ -21,8 +21,8 @@ public class GameDataTests
         Assert.Equal(new[] { "h000", "h003", "h006", "h015", "h004" }, data.Slice.AiEconomy.OpeningBuildPool);
         Assert.Equal(new[] { "h039", "h05D", "h0A1" }, data.Slice.AiEconomy.GrowthUpgradeIds);
         Assert.Equal(new[] { "h036" }, data.Slice.AiEconomy.LateUpgradeIds);
-        Assert.Equal(2400.0, data.Slice.LaneEconomy.ClaimCenterX, precision: 12);
-        Assert.Equal(700.0, data.Slice.LaneEconomy.ClaimHalfWidth, precision: 12);
+        Assert.Equal(3200.0, data.Slice.LaneEconomy.ClaimCenterX, precision: 12);
+        Assert.Equal(1000.0, data.Slice.LaneEconomy.ClaimHalfWidth, precision: 12);
         Assert.Equal(0.05, data.Slice.LaneEconomy.DominanceIncomeBonus, precision: 12);
         Assert.Equal(4, data.Slice.BuildingSlots);
         Assert.Equal(208.0, data.Slice.BuildingPlacement.Width, precision: 12);

@@ -870,4 +870,43 @@ public static class UnitAnimationTiming
         yOffsetPx = -6.5f * MathF.Sin(MathF.PI * hopT);
         rotationRad = 0.14f * MathF.Sin(MathF.PI * 0.5f * Math.Clamp(elapsedFloat / 12f, 0f, 1f));
     }
+
+    // ---------------------------------------------------------------------
+    // Iteration 77: Pure Godot-free RTS battlefield camera & minimap math.
+    // ---------------------------------------------------------------------
+
+    public static float ComputeOverviewZoom(float viewportWidth, double arenaWidth) =>
+        arenaWidth > 1.0 ? viewportWidth / (float)arenaWidth : 1f;
+
+    public static double ClampCameraCenterX(double centerWorldX, float zoom, float viewportWidth, double arenaWidth)
+    {
+        var safeZoom = MathF.Max(0.05f, zoom);
+        var halfVisible = viewportWidth / (2.0 * safeZoom);
+        if (halfVisible >= arenaWidth * 0.5 - 1e-2)
+        {
+            return arenaWidth * 0.5;
+        }
+
+        return Math.Clamp(centerWorldX, halfVisible, arenaWidth - halfVisible);
+    }
+
+    public static double WorldXFromMinimapFraction(float fraction, double arenaWidth) =>
+        Math.Clamp(fraction, 0f, 1f) * arenaWidth;
+
+    public static void ComputeZoomAroundScreenX(
+        double currentCenterX,
+        float currentZoom,
+        float targetZoom,
+        float cursorScreenX,
+        float viewportWidth,
+        double arenaWidth,
+        out float clampedZoom,
+        out double newCenterX)
+    {
+        var minZoom = ComputeOverviewZoom(viewportWidth, arenaWidth);
+        clampedZoom = Math.Clamp(targetZoom, minZoom, 0.85f);
+        var worldUnderCursor = (cursorScreenX - viewportWidth * 0.5f) / MathF.Max(0.05f, currentZoom) + currentCenterX;
+        var rawCenter = worldUnderCursor - (cursorScreenX - viewportWidth * 0.5f) / clampedZoom;
+        newCenterX = ClampCameraCenterX(rawCenter, clampedZoom, viewportWidth, arenaWidth);
+    }
 }

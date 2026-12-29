@@ -26,12 +26,11 @@ public class PacingOverhaulTests
     public void ProductionSlices_ShareFrozenPacingRulesAndChain()
     {
         var data = Production();
-        Assert.Equal(4800, BattleGeometry.ArenaWidth);
-        Assert.Equal(2880 + 1920, BattleGeometry.ArenaWidth);
+        Assert.Equal(6400, BattleGeometry.ArenaWidth);
         Assert.Equal(270, BattleGeometry.PlayerSpawnX);
-        Assert.Equal(4530, BattleGeometry.EnemySpawnX);
+        Assert.Equal(6130, BattleGeometry.EnemySpawnX);
         Assert.Equal(210, BattleGeometry.PlayerCastleFrontX);
-        Assert.Equal(4590, BattleGeometry.EnemyCastleFrontX);
+        Assert.Equal(6190, BattleGeometry.EnemyCastleFrontX);
 
         foreach (var race in RaceNames)
         {
@@ -56,7 +55,7 @@ public class PacingOverhaulTests
             Assert.Equal(170, tech.Chain.Sum(step => step.LumberCost));
             Assert.Equal(72.0, tech.Chain.Sum(step => step.BuildTimeSeconds), 6);
 
-            Assert.Equal(2400, slice.LaneEconomy.ClaimCenterX);
+            Assert.Equal(3200, slice.LaneEconomy.ClaimCenterX);
             Assert.Equal(35.0, rules.AiShop.MinElapsedSeconds);
             Assert.Equal(40, rules.AiShop.PostTechGoldReserve);
             Assert.Equal(5, rules.AiShop.BurstMinUnits);
@@ -280,13 +279,13 @@ public class PacingOverhaulTests
             }
         }
 
-        Assert.InRange(sim.ElapsedSeconds, 4.0, 20.0);
+        Assert.InRange(sim.ElapsedSeconds, 6.0, 26.0);
         Assert.True(sim.Player.CastleHp == sim.Player.CastleMaxHp);
         Assert.True(sim.Enemy.CastleHp == sim.Enemy.CastleMaxHp);
-        Assert.True(pUnit.X > 1700, $"player X={pUnit.X}");
-        Assert.True(eUnit.X < 3100, $"enemy X={eUnit.X}");
-        Assert.True(pUnit.X > BattleGeometry.PlayerSpawnX + 1200 && eUnit.X < BattleGeometry.EnemySpawnX - 1200);
-        Assert.InRange((pUnit.X + eUnit.X) * 0.5, 2000.0, 2800.0);
+        Assert.True(pUnit.X > 2400, $"player X={pUnit.X}");
+        Assert.True(eUnit.X < 4000, $"enemy X={eUnit.X}");
+        Assert.True(pUnit.X > BattleGeometry.PlayerSpawnX + 1800 && eUnit.X < BattleGeometry.EnemySpawnX - 1800);
+        Assert.InRange((pUnit.X + eUnit.X) * 0.5, 2800.0, 3600.0);
     }
 
     [Fact]

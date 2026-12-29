@@ -89,8 +89,8 @@
     "invulnerable_seconds": 10
   },
   "lane_economy": {
-    "claim_center_x": 2400,
-    "claim_half_width": 800,
+    "claim_center_x": 3200,
+    "claim_half_width": 1000,
     "dominance_income_bonus": 0.05
   },
   "building_placement": {
@@ -109,13 +109,13 @@
       "height": 176.0
     },
     "enemy_top": {
-      "x": 3260,
+      "x": 4860,
       "y": 128.0,
       "width": 1180.0,
       "height": 286.0
     },
     "enemy_bottom": {
-      "x": 3260,
+      "x": 4860,
       "y": 676.0,
       "width": 1180.0,
       "height": 176.0

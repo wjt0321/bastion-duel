@@ -264,7 +264,7 @@ public class OnAttackSpellTests
         // Both footmen stand 26 apart on the single route.
         Assert.Equal(26.0, Distance(primary, secondary), precision: 9);
 
-        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
+        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 750);
 
         // Primary takes 150; the chain jumps once to the only other legal
         // target for 112.5, then stops: no duplicate bounce back onto the
@@ -437,7 +437,7 @@ public class OnAttackSpellTests
             Assert.Equal(2, targets.Length);
             var goldBefore = sim.Player.Gold;
             var lumberBefore = sim.Player.Lumber;
-            StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
+            StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 750);
 
             Assert.False(targets[0].IsAlive);
             Assert.Equal(0.0, targets[0].Hp, precision: 12);
@@ -861,7 +861,7 @@ public class OnAttackSpellTests
         Assert.All(targets, unit => Assert.Equal(BattleLane.Single, unit.Lane));
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
-        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
+        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 750);
         return new Duel(sim, caster, targets[0], targets[1], gold, lumber);
     }
 
@@ -975,6 +975,13 @@ public class OnAttackSpellTests
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo A
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out _)); // hfoo B
         StepTicks(sim, 25);
+        foreach (var building in sim.Player.Slots.Concat(sim.Enemy.Slots))
+        {
+            if (building is not null)
+            {
+                building.IsAutoSpawnEnabled = false;
+            }
+        }
         var caster = Assert.Single(sim.Units, unit => unit.Definition.Id == "h013");
         var targets = sim.Units.Where(unit => unit.Definition.Id == "hfoo")
             .OrderBy(unit => unit.InstanceId).ToArray();
@@ -988,7 +995,7 @@ public class OnAttackSpellTests
 
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
-        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 400);
+        StepUntil(sim, () => caster.AttackCooldownTicksRemaining > 0, 750);
         return new Duel(sim, caster, targets[0], targets[1], gold, lumber);
     }
 
@@ -1035,7 +1042,7 @@ public class OnAttackSpellTests
         Assert.All(enemies, unit => Assert.Equal(BattleGeometry.EnemySpawnX, unit.X, precision: 12));
         var gold = sim.Player.Gold;
         var lumber = sim.Player.Lumber;
-        StepUntil(sim, () => casterUnit.AttackCooldownTicksRemaining > 0, 300);
+        StepUntil(sim, () => casterUnit.AttackCooldownTicksRemaining > 0, 650);
         return new Volley(sim, casterUnit, enemies, gold, lumber);
     }
 

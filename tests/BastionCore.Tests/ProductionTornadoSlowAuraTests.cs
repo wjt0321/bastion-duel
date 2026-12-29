@@ -31,6 +31,7 @@ public class ProductionTornadoSlowAuraTests
         Assert.Equal("h036", sim.Player.Slots[0]!.Definition.Id);
         Assert.False(sim.Player.Slots[0]!.IsUnderConstruction);
         var guardian = sim.Player.Slots[0]!;
+        Assert.True(sim.TrySetPlayerAutoSpawn(guardian.SlotIndex, false, out var stoppedGuardian), stoppedGuardian);
 
         Assert.True(sim.TryPlayerPlace("h000", 576, 806, out _));
         Assert.True(sim.TryIssueAction(FactionId.Enemy, "h000", out var enemyPlaced), enemyPlaced);
@@ -63,7 +64,7 @@ public class ProductionTornadoSlowAuraTests
         SimHarness.DamageProductionBuilding(sim, enemyBarracks, enemyBarracks.MaxHp, FactionId.Player);
 
         var sawOutside = false;
-        for (var tick = 0; tick < 1000; tick++)
+        for (var tick = 0; tick < 2400; tick++)
         {
             var distance = Math.Sqrt(Math.Pow(walker!.X - guardian.CenterX, 2) +
                                      Math.Pow(walker.Y - guardian.CenterY, 2));
@@ -88,6 +89,6 @@ public class ProductionTornadoSlowAuraTests
             sim.Step();
         }
 
-        Assert.Fail("The enemy walker never entered the h036 slow aura within 1000 ticks.");
+        Assert.Fail("The enemy walker never entered the h036 slow aura within 2400 ticks.");
     }
 }

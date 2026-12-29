@@ -59,8 +59,8 @@
     "invulnerable_seconds": 30.0
   },
   "lane_economy": {
-    "claim_center_x": 2400,
-    "claim_half_width": 700,
+    "claim_center_x": 3200,
+    "claim_half_width": 1000,
     "dominance_income_bonus": 0.05
   },
   "building_placement": {
