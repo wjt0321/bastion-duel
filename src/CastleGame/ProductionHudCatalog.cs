@@ -920,8 +920,8 @@ public static class ProductionHudCatalog
         "h038" => "教堂升级。圣骑士治疗友军后祝福同一目标，提升100生命上限，并尝试复活附近一名友军。",
         "h015" => "建成后每27秒产出1名狮鹫骑士：飞行、450射程魔法攻击、15%重击、10%连锁闪电（最多5敌、150伤害递减）。",
         "h09J" => "由狮鹫岩升级，占1食物。雷霆狮鹫骑士对前方最多4个敌人施放叉状闪电，冷却0.85秒。",
-        "h008" => "完工后自动防守。每约1.5秒对横向600距离内至多3个敌人造成混乱伤害。",
-        "h010" => "消耗7蓝，使500范围友军攻速提高33%，持续60秒。离开范围后增益仍有效。",
+        "h008" => "完工后自动协防桥头与城郊。每约1.5秒对横向1150距离内至多3个敌人造成混乱伤害。",
+        "h010" => "消耗7蓝，使500范围友军攻速提高33%、移速提高15%，持续60秒。离开范围后增益仍有效。",
         "h001" => "每9秒重选敌方区域内的落点，每12秒炮击一次，400–530攻城伤害，溅射半径60/150/320。",
         "h05G" => "不产兵；传说建筑占1食物；每座使非传说来源每次产兵有15%概率立即额外复制1名新兵（不复制传奇单位）。",
         "h00S" => "建成后产出女猎手：远程穿刺（400射程）、8%闪避；可升级为游侠大厅、再升为亚马逊大厅。",
@@ -950,8 +950,8 @@ public static class ProductionHudCatalog
         "h09B" => "由坦克工厂升级。每 18 秒产出 1 名重型坦克：防空火箭（每 1 秒向 850 内随机空中敌人发射 1 枚 50 法伤火箭）；每击削减目标 24 护甲。可升级为 M1A2 战车工厂。",
         "h09H" => "由重型坦克工厂升级，占 1 食物。每 26 秒产出传说单位 M1A2 战车：防空火箭三连装（各 1 秒冷却）；每击削减目标 28 护甲；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
         "h05L" => "建成后每 10 秒产出 1 名电磁坦克：对空对地；法术伤害 ×0.6；25% 概率净化攻击（清除目标正面增益并减速 30%，4 秒）；600 范围敌方移速/攻速 -12% 光环。",
-        "h09T" => "功能建筑（不产兵）：180 范围内友方建筑 +4 护甲、+0.15 回蓝；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率清除 252 范围内友军负面效果（当前无建筑负面状态，仅计时）。",
-        "h069" => "功能建筑（不产兵，需科技3级）：180 范围内友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；每 2 秒 50% 概率 252 范围清负面；300 范围友方建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员，400 范围友军建筑与单位每秒回复 2 生命。",
+        "h09T" => "功能建筑（不产兵）：385 范围覆盖上下左右相邻建筑，友方建筑 +4 护甲、+0.15 回蓝；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率清除 252 范围负面。",
+        "h069" => "功能建筑（不产兵，需科技3级）：385 范围覆盖相邻建筑，友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；300 范围建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员。",
         "h06J" => "功能建筑（不产兵）：每 7 秒为一名随机存活友军附加蓝盾（+2 护甲，抵挡 1 次敌方建筑特殊伤害）。可升级为红盾发电机。",
         "h05R" => "由蓝盾发电机升级。每 7 秒为随机存活友军附加红盾（+4 护甲，抵挡 2 次敌方建筑特殊伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
         "h029" => "建成后每 10 秒产出 1 名战士（10% 几率 2 倍暴击）；可升级为进阶战士大厅、再升为超级战士大厅。",
@@ -1537,35 +1537,104 @@ public static class ProductionHudCatalog
 
         rows.Add(new("护甲 / 移速", $"{ArmorLabel(def.ArmorType)} {def.Armor:0.#} · 移速 {def.MoveSpeed:0}"));
 
-        var flags = new List<string>();
-        if (unit.IsSpawnProtected) flags.Add("出生保护");
-        if (unit.IsStealthed) flags.Add("隐身");
-        if (unit.IsRooted) flags.Add("定身");
-        if (unit.StunTicksRemaining > 0) flags.Add("眩晕");
-        if (sim.IsGrounded(unit)) flags.Add("被诱捕落地");
-        if (sim.IsSheeped(unit)) flags.Add("变羊");
-        if (flags.Count > 0)
+        // Structured runtime buff/debuff icon chips (aggregates all 37+ active statuses).
+        var statusChips = new List<HudStatusChip>();
+        if (unit.IsSpawnProtected)
         {
-            rows.Add(new("当前状态", string.Join(" · ", flags)));
+            statusChips.Add(new("status_shield_blue", "出生保护", true));
         }
 
-        var sections = new List<HudSection>
+        foreach (var badge in sim.GetActiveStatusBadges(unit))
         {
-            new("技能与特性", UnitSkillsLine(def)),
-        };
+            var detail = badge.RemainingSeconds >= 0.5f
+                ? $"{badge.RemainingSeconds:0.#}s"
+                : badge.Stacks > 1
+                    ? $"×{badge.Stacks}"
+                    : null;
+            statusChips.Add(new(badge.IconKey, badge.Name, badge.IsPositive, detail));
+        }
+
+        var skillItems = BuildUnitSkillItems(def);
+        var sections = new List<HudSection>();
 
         var unitName = ZhHans.Simplify(def.Name);
-        var badge = unitName.Length > 0 ? unitName[..1] : "兵";
+        var badgeText = unitName.Length > 0 ? unitName[..1] : "兵";
         return new HoverHudContent(
             unitName,
             isPlayer ? "我方在场单位" : "敌方在场单位",
-            badge,
+            badgeText,
             accent,
             rows,
             sections,
             "悬停场上其他单位或建筑可随时查看情报。",
-            390f,
-            Icon: PixelArtLibrary.GetUnitThumb(def.Id, 40));
+            410f,
+            Icon: PixelArtLibrary.GetUnitThumb(def.Id, 40),
+            StatusChips: statusChips.Count > 0 ? statusChips : null,
+            SkillItems: skillItems.Count > 0 ? skillItems : null);
+    }
+
+    private static List<HudSkillItem> BuildUnitSkillItems(UnitDefinition def)
+    {
+        var raw = ZhHans.Simplify(UnitSkillsLine(def));
+        var items = new List<HudSkillItem>();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return items;
+        }
+
+        var clauses = raw.Split(new[] { '；', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var clause in clauses)
+        {
+            var trimmed = clause.Trim().TrimEnd('。');
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            string name;
+            string summary;
+            var colonIdx = trimmed.IndexOf('：');
+            if (colonIdx > 0 && colonIdx <= 10)
+            {
+                name = trimmed[..colonIdx].Trim();
+                summary = trimmed[(colonIdx + 1)..].Trim();
+            }
+            else
+            {
+                name = string.Empty;
+                summary = trimmed;
+            }
+
+            items.Add(new HudSkillItem(SkillIconKeyFor(trimmed), name, summary));
+        }
+
+        return items;
+    }
+
+    private static string SkillIconKeyFor(string text)
+    {
+        if (text.Contains("暴击") || text.Contains("致命") || text.Contains("背刺")) return "status_crit";
+        if (text.Contains("闪避") || text.Contains("回避")) return "status_evade";
+        if (text.Contains("反射") || text.Contains("反弹") || text.Contains("荆棘")) return "status_reflect";
+        if (text.Contains("眩晕") || text.Contains("重击") || text.Contains("击晕") || text.Contains("震荡")) return "status_stun";
+        if (text.Contains("冻结") || text.Contains("冰") || text.Contains("减速") || text.Contains("缓速")) return "status_slow";
+        if (text.Contains("定身") || text.Contains("缠绕") || text.Contains("诱捕") || text.Contains("网")) return "status_root";
+        if (text.Contains("毒") || text.Contains("瘟疫") || text.Contains("寄生") || text.Contains("腐朽")) return "status_poison";
+        if (text.Contains("燃") || text.Contains("灼") || text.Contains("火焰") || text.Contains("献祭")) return "status_burn";
+        if (text.Contains("破甲") || text.Contains("减甲") || text.Contains("妖火")) return "status_armor_shred";
+        if (text.Contains("虚弱") || text.Contains("诅咒") || text.Contains("嚎叫")) return "status_weaken";
+        if (text.Contains("狂暴") || text.Contains("嗜血") || text.Contains("攻速")) return "status_berserk";
+        if (text.Contains("加速") || text.Contains("移速")) return "status_haste";
+        if (text.Contains("法力盾") || text.Contains("魔盾")) return "status_mana_shield";
+        if (text.Contains("蓝盾") || text.Contains("红盾") || text.Contains("魔免") || text.Contains("法术抗性") || text.Contains("抗魔")) return "status_shield_blue";
+        if (text.Contains("护甲") || text.Contains("光环") || text.Contains("防守") || text.Contains("强韧")) return "status_buff_armor";
+        if (text.Contains("治疗") || text.Contains("回复") || text.Contains("吸血") || text.Contains("吸魂")) return "status_lifesteal";
+        if (text.Contains("隐身") || text.Contains("潜行") || text.Contains("相位")) return "status_stealth";
+        if (text.Contains("沉睡") || text.Contains("催眠")) return "status_sleep";
+        if (text.Contains("变羊")) return "status_sheep";
+        if (text.Contains("传奇") || text.Contains("传说") || text.Contains("复活") || text.Contains("召唤")) return "icon_star";
+        if (text.Contains("心火") || text.Contains("战吼") || text.Contains("增伤")) return "status_buff_atk";
+        return "icon_swords";
     }
 
     /// <summary>Hover card for any building on the battlefield (ally or enemy).</summary>
@@ -1597,6 +1666,35 @@ public static class ProductionHudCatalog
             rows.Add(new("收入贡献", $"+{building.ProductionIncomeRateContribution:0.##} 金/跳"));
         }
 
+        if (def.SpawnUnitId is null && !building.IsUnderConstruction && !building.IsDestroyed)
+        {
+            if (building.AttackCooldownTicksRemaining > 0)
+            {
+                var cdSec = building.AttackCooldownTicksRemaining * SimConstants.SecondsPerTick;
+                rows.Add(new("下次触发", $"冷却中（剩余 {cdSec:0.#} 秒）"));
+            }
+            else if (def.Id == "h010")
+            {
+                rows.Add(new("号角充能", $"法力 {building.Mana:0.#} / 7（满蓝自动吹响）"));
+            }
+
+            if (def.Id is "h09T" or "h069")
+            {
+                var covered = sim.CountBuildingsInPowerPlantAura(building);
+                rows.Add(new("光环覆盖", covered > 0 ? $"生效中 · 当前增幅 {covered} 座相邻建筑" : "周边暂无邻格建筑（建议紧贴兵营建造）"));
+            }
+
+            var statParts = new List<string>();
+            if (building.FunctionalTriggerCount > 0) statParts.Add($"触发 {building.FunctionalTriggerCount} 次");
+            if (building.FunctionalTotalDamage >= 1.0) statParts.Add($"累计伤害 {building.FunctionalTotalDamage:0}");
+            if (building.FunctionalTotalHealing >= 1.0) statParts.Add($"累计治疗 {building.FunctionalTotalHealing:0}");
+            if (building.FunctionalUnitsAffected > 0) statParts.Add($"作用 {building.FunctionalUnitsAffected} 人次");
+            if (statParts.Count > 0)
+            {
+                rows.Add(new("本局战绩", string.Join(" · ", statParts)));
+            }
+        }
+
         var sections = new List<HudSection>();
         if (def.SpawnUnitId is { Length: > 0 } unitId && sim.Data.Units.TryGetValue(unitId, out var spawned))
         {
@@ -1606,7 +1704,10 @@ public static class ProductionHudCatalog
         }
         else
         {
-            sections.Add(new("建筑定位", "功能建筑，提供范围光环、防御炮击、冻结或资源增益。"));
+            var mech = ZhHans.Simplify(MechanismFor(def.Id));
+            sections.Add(new(
+                "功能建筑定位",
+                string.IsNullOrWhiteSpace(mech) ? "功能建筑：持续为战线提供光环增幅、支援炮击或控场效果。" : mech));
         }
 
         var buildingName = ZhHans.Simplify(def.Name);

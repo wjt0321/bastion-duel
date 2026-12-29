@@ -217,6 +217,11 @@ public sealed class BuildingState
     internal long NorthFrozenAppliedAtTick { get; set; }
     public bool IsNorthFrozen => NorthFrozenTicksRemaining > 0;
     public int FrozenTicksRemaining => NorthFrozenTicksRemaining;
+    public int FunctionalTriggerCount { get; internal set; }
+    public double FunctionalTotalDamage { get; internal set; }
+    public double FunctionalTotalHealing { get; internal set; }
+    public int FunctionalUnitsAffected { get; internal set; }
+    public long LastFunctionalTriggerTick { get; internal set; } = -100;
     public BattleLane Lane => BattleGeometry.LaneForY(CenterY);
 
     public double ConstructionFraction
@@ -1847,10 +1852,13 @@ public sealed partial class BattleSimulation
 
         if (production is not null && !definition.AbilityIds.Contains("A07H"))
         {
-            var completedTemples = faction.Slots.Count(
-                slot => slot is { IsUnderConstruction: false } &&
-                        slot.Definition.Id == "h05G");
-            for (var temple = 0; temple < completedTemples; temple++)
+            var completedTemples = faction.Slots
+                .OfType<BuildingState>()
+                .Where(slot => !slot.IsUnderConstruction &&
+                               !slot.IsDestroyed &&
+                               slot.Definition.Id == "h05G")
+                .ToArray();
+            foreach (var temple in completedTemples)
             {
                 if (cap > 0 && GetAliveUnitCount(faction.Id) >= cap)
                 {
@@ -1861,6 +1869,17 @@ public sealed partial class BattleSimulation
                 {
                     var duplicate = SpawnUnitInstance(faction, definition, lane, spawnedUnit, variantTier);
                     ApplyMechanicalSpawnBuffs(duplicate, building);
+                    temple.FunctionalTriggerCount++;
+                    temple.FunctionalUnitsAffected++;
+                    temple.LastFunctionalTriggerTick = Tick;
+                    RecordFactionAbilityFx(
+                        AbilityFxKind.GraceRevive,
+                        faction.Id,
+                        temple.CenterX,
+                        temple.CenterY,
+                        duplicate.X,
+                        duplicate.Y,
+                        48.0);
                 }
             }
         }

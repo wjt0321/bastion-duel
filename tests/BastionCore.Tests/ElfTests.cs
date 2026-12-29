@@ -232,7 +232,9 @@ public class ElfTests
         Assert.NotNull(slice.AiPlan);
         Assert.Equal("h08X", slice.AiPlan!.FallbackRootId);
         Assert.Equal(15, slice.AiPlan.RootPlan.Count);
-        Assert.All(slice.AiPlan.RootPlan, id => Assert.Contains(id, slice.AiEconomy.OpeningBuildPool));
+        Assert.All(slice.AiPlan.RootPlan, id => Assert.True(
+            slice.AiEconomy.OpeningBuildPool.Contains(id) || ElfFunctionalBuildings.Contains(id),
+            $"Unexpected elf root plan entry: {id}"));
         Assert.Equal(7, slice.AiEconomy.OpeningBuildPool.Count);
         Assert.Equal(5, slice.AiEconomy.GrowthUpgradeIds.Count);
         Assert.Equal("h02D", Assert.Single(slice.AiEconomy.LateUpgradeIds));
@@ -1236,10 +1238,9 @@ public class ElfTests
             .Select(slot => slot!.Definition.Id)
             .ToArray();
         Assert.All(builtIds, id => Assert.Contains(id, ElfBuildings));
-        // The AI never builds functional buildings.
+        // The AI avoids ultra-expensive late functional traps (h059/h00Z) while allowing h005 light tower (iteration 81).
         Assert.DoesNotContain("h059", builtIds);
         Assert.DoesNotContain("h00Z", builtIds);
-        Assert.DoesNotContain("h005", builtIds);
         Assert.Contains(sim.Units, unit => unit.Owner == FactionId.Enemy && unit.Definition.Race == "精靈");
     }
 }

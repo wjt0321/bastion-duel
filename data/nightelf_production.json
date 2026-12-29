@@ -189,11 +189,11 @@
       "h028": 1
     },
     "hero_temple_duplicate_chance_percent": 15,
-    "horn_move_speed_bonus": 0,
+    "horn_move_speed_bonus": 0.15,
     "horn_attack_speed_bonus": 0.33,
     "remote_cannon_cooldown_seconds": 12,
     "remote_cannon_radius": 320,
-    "guard_tower_range": 600,
+    "guard_tower_range": 1150.0,
     "guard_tower_targets": 3,
     "magic_burst_radius": 370,
     "magic_burst_damage": 270,

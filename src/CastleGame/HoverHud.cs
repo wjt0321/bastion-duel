@@ -7,6 +7,12 @@ namespace BastionDuel.Game;
 /// <summary>One label/value row in the floating hover HUD.</summary>
 public sealed record HudRow(string Label, string Value, Color? ValueColor = null);
 
+/// <summary>One icon-backed runtime buff/debuff pill in the floating hover HUD.</summary>
+public sealed record HudStatusChip(string IconKey, string Label, bool IsPositive, string? Detail = null);
+
+/// <summary>One structured icon-backed skill/passive entry in the floating hover HUD.</summary>
+public sealed record HudSkillItem(string IconKey, string Name, string Summary, Color? Accent = null);
+
 /// <summary>One heading + wrapped body block in the floating hover HUD.</summary>
 public sealed record HudSection(string Heading, string Body, Color? AccentOverride = null);
 
@@ -22,7 +28,9 @@ public sealed record HoverHudContent(
     float Width = 500f,
     bool PlaceRight = false,
     bool PlaceLeft = false,
-    Texture2D? Icon = null)
+    Texture2D? Icon = null,
+    IReadOnlyList<HudStatusChip>? StatusChips = null,
+    IReadOnlyList<HudSkillItem>? SkillItems = null)
 {
     public string Signature
     {
@@ -39,6 +47,23 @@ public sealed record HoverHudContent(
                 if (row.ValueColor is Color vc)
                 {
                     builder.Append('\u001c').Append(vc.ToHtml(true));
+                }
+            }
+
+            if (StatusChips is { Count: > 0 })
+            {
+                foreach (var chip in StatusChips)
+                {
+                    builder.Append('\u001b').Append(chip.IconKey).Append(':').Append(chip.Label)
+                        .Append(':').Append(chip.IsPositive ? '1' : '0').Append(':').Append(chip.Detail ?? string.Empty);
+                }
+            }
+
+            if (SkillItems is { Count: > 0 })
+            {
+                foreach (var sk in SkillItems)
+                {
+                    builder.Append('\u001a').Append(sk.IconKey).Append(':').Append(sk.Name).Append(':').Append(sk.Summary);
                 }
             }
 
@@ -62,7 +87,9 @@ public sealed record HoverHudContent(
             var hasFooter = !string.IsNullOrWhiteSpace(Footer);
             var hasIcon = Icon is not null ? 1 : 0;
             var iconId = Icon?.GetRid().Id ?? 0UL;
-            return $"{Emblem}|{hasIcon}|{iconId}|{Accent.ToHtml(true)}|{Rows.Count}|{Sections.Count}|{(hasFooter ? 1 : 0)}";
+            var chipCount = StatusChips?.Count ?? 0;
+            var skillCount = SkillItems?.Count ?? 0;
+            return $"{Emblem}|{hasIcon}|{iconId}|{Accent.ToHtml(true)}|{Rows.Count}|{chipCount}|{skillCount}|{Sections.Count}|{(hasFooter ? 1 : 0)}";
         }
     }
 }
@@ -345,6 +372,30 @@ public partial class HoverHud : PanelContainer
                 var labelH = MeasureRichHeight(content.Rows[i].Label, RowLabelWidth, RowFontSize, 0);
                 var valH = MeasureRichHeight(content.Rows[i].Value, rowValueW, RowFontSize, 2);
                 total += MathF.Max(labelH, valH);
+            }
+        }
+
+        if (content.StatusChips is { Count: > 0 } chips)
+        {
+            var pillRows = (chips.Count + 2) / 3;
+            total += RootSep + 1f + RootSep + pillRows * 28f + Math.Max(0, pillRows - 1) * 4f;
+        }
+
+        if (content.SkillItems is { Count: > 0 } skills)
+        {
+            var skillTextW = MathF.Max(100f, innerW - SectionPadX * 2f - 26f);
+            total += RootSep + 1f + RootSep + SectionPadY * 2f + 18f;
+            for (var i = 0; i < skills.Count; i++)
+            {
+                if (i > 0)
+                {
+                    total += 5f;
+                }
+
+                var combined = string.IsNullOrWhiteSpace(skills[i].Name)
+                    ? skills[i].Summary
+                    : $"{skills[i].Name}：{skills[i].Summary}";
+                total += MathF.Max(20f, MeasureRichHeight(combined, skillTextW, SectionBodyFontSize, 2));
             }
         }
 
@@ -680,6 +731,143 @@ public partial class HoverHud : PanelContainer
             }
 
             _content.AddChild(rows);
+        }
+
+        if (content.StatusChips is { Count: > 0 } statusChips)
+        {
+            _content.AddChild(MakeSeparator());
+            var chipFlow = new HFlowContainer
+            {
+                Name = "StatusChips",
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            chipFlow.AddThemeConstantOverride("h_separation", 6);
+            chipFlow.AddThemeConstantOverride("v_separation", 5);
+
+            foreach (var chip in statusChips)
+            {
+                var chipColor = chip.IsPositive ? Color.FromHtml("#5eead4") : Color.FromHtml("#ff758f");
+                var chipBg = chip.IsPositive ? Color.FromHtml("#0e2b3c") : Color.FromHtml("#34131d");
+                var pill = new PanelContainer
+                {
+                    Name = "StatusPill",
+                    MouseFilter = MouseFilterEnum.Ignore,
+                };
+                pill.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+                {
+                    BgColor = chipBg,
+                    BorderColor = chipColor.Darkened(0.18f),
+                    BorderWidthLeft = 1,
+                    BorderWidthTop = 1,
+                    BorderWidthRight = 1,
+                    BorderWidthBottom = 1,
+                    CornerRadiusTopLeft = 6,
+                    CornerRadiusTopRight = 6,
+                    CornerRadiusBottomLeft = 6,
+                    CornerRadiusBottomRight = 6,
+                    ContentMarginLeft = 6,
+                    ContentMarginRight = 7,
+                    ContentMarginTop = 3,
+                    ContentMarginBottom = 3,
+                });
+
+                var pillRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                pillRow.AddThemeConstantOverride("separation", 4);
+                var iconTex = PixelArtLibrary.GetUiIconThumb(chip.IconKey, 16);
+                if (iconTex is not null)
+                {
+                    pillRow.AddChild(new TextureRect
+                    {
+                        Texture = iconTex,
+                        CustomMinimumSize = new Vector2(15, 15),
+                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                        TextureFilter = TextureFilterEnum.Nearest,
+                        MouseFilter = MouseFilterEnum.Ignore,
+                        SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                    });
+                }
+
+                var chipText = string.IsNullOrWhiteSpace(chip.Detail) ? chip.Label : $"{chip.Label} {chip.Detail}";
+                pillRow.AddChild(UiKit.CreateLabel("ChipText", chipText, 13, chipColor.Lightened(0.22f)));
+                pill.AddChild(pillRow);
+                chipFlow.AddChild(pill);
+            }
+
+            _content.AddChild(chipFlow);
+        }
+
+        if (content.SkillItems is { Count: > 0 } skillItems)
+        {
+            _content.AddChild(MakeSeparator());
+            var skillPanel = new PanelContainer
+            {
+                Name = "SkillCard",
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            skillPanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+            {
+                BgColor = Color.FromHtml("#102131"),
+                BorderColor = content.Accent.Darkened(0.55f),
+                BorderWidthLeft = 1,
+                BorderWidthTop = 1,
+                BorderWidthRight = 1,
+                BorderWidthBottom = 1,
+                CornerRadiusTopLeft = 8,
+                CornerRadiusTopRight = 8,
+                CornerRadiusBottomLeft = 8,
+                CornerRadiusBottomRight = 8,
+                ContentMarginLeft = SectionPadX,
+                ContentMarginRight = SectionPadX,
+                ContentMarginTop = SectionPadY,
+                ContentMarginBottom = SectionPadY,
+            });
+
+            var skillBox = new VBoxContainer
+            {
+                Name = "SkillList",
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            skillBox.AddThemeConstantOverride("separation", 5);
+            skillBox.AddChild(UiKit.CreateLabel("SkillHeading", "被动与技能", SectionHeadingFontSize, content.Accent.Lightened(0.28f)));
+
+            var skillTextW = MathF.Max(100f, innerW - SectionPadX * 2f - 26f);
+            foreach (var sk in skillItems)
+            {
+                var line = new HBoxContainer
+                {
+                    Name = "SkillItem",
+                    MouseFilter = MouseFilterEnum.Ignore,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                };
+                line.AddThemeConstantOverride("separation", 7);
+
+                var skIcon = PixelArtLibrary.GetUiIconThumb(sk.IconKey, 18);
+                if (skIcon is not null)
+                {
+                    line.AddChild(new TextureRect
+                    {
+                        Texture = skIcon,
+                        CustomMinimumSize = new Vector2(18, 18),
+                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                        TextureFilter = TextureFilterEnum.Nearest,
+                        MouseFilter = MouseFilterEnum.Ignore,
+                        SizeFlagsVertical = SizeFlags.ShrinkBegin,
+                    });
+                }
+
+                var plain = string.IsNullOrWhiteSpace(sk.Name) ? sk.Summary : $"{sk.Name}：{sk.Summary}";
+                var rtl = CreateRichNode("SkillBody", plain, UiPalette.SoftText, skillTextW, SectionBodyFontSize, 2);
+                line.AddChild(rtl);
+                skillBox.AddChild(line);
+            }
+
+            skillPanel.AddChild(skillBox);
+            _content.AddChild(skillPanel);
         }
 
         if (content.Sections.Count > 0)

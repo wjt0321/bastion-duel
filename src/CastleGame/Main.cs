@@ -70,6 +70,8 @@ public partial class Main : Control
     private AudioEngine _audio = null!;
     private int _audioPrevGold = -1;
     private double _audioPrevCastleHp = -1.0;
+    private double _audioLastCastleAlertSeconds = -100.0;
+    private double _audioLastAlertCastleHp = -1.0;
     private long _audioLastAttackFxId;
     private long _audioLastAbilityFxId;
     private long _audioLastPopupId;
@@ -2102,6 +2104,8 @@ public partial class Main : Control
             : null;
         _audioPrevGold = _sim.Player.Gold;
         _audioPrevCastleHp = _sim.Player.CastleHp;
+        _audioLastCastleAlertSeconds = -100.0;
+        _audioLastAlertCastleHp = _sim.Player.CastleHp;
         _audioLastAttackFxId = 0;
         _audioLastAbilityFxId = 0;
         _audioLastPopupId = 0;
@@ -3886,6 +3890,13 @@ public partial class Main : Control
             return;
         }
 
+        _audio.SetAudioViewport(
+            UiLayout.CameraCenterWorldX,
+            UiLayout.WorldScaleX,
+            UiLayout.Width,
+            UiLayout.MinOverviewZoom,
+            UiLayout.MaxCameraZoom);
+
         if (_sim.Outcome != BattleOutcome.Ongoing)
         {
             _audio.SetBgmState(BgmState.None);
@@ -3916,16 +3927,27 @@ public partial class Main : Control
             _audio.SetBgmState(BgmState.Battle);
         }
 
-        if (_audioPrevGold >= 0 && _sim.Player.Gold > _audioPrevGold)
+        // Only chime on meaningful gold jumps (periodic income payout / refunds / big bounties),
+        // not on every tiny creep kill coin.
+        if (_audioPrevGold >= 0 && _sim.Player.Gold - _audioPrevGold >= 25)
         {
             _audio.PlaySfx(SoundCue.GoldPayout);
         }
 
         _audioPrevGold = _sim.Player.Gold;
 
+        // Gate castle alerts by 10s cooldown or >= 5% HP drop so siege phases do not pump the BGM.
         if (_audioPrevCastleHp >= 0.0 && _sim.Player.CastleHp < _audioPrevCastleHp - 1.0)
         {
-            _audio.PlaySfx(SoundCue.CastleAlert);
+            var elapsedSinceAlert = _sim.ElapsedSeconds - _audioLastCastleAlertSeconds;
+            var dropSinceAlert = _audioLastAlertCastleHp - _sim.Player.CastleHp;
+            var majorDrop = dropSinceAlert >= _sim.Player.CastleMaxHp * 0.05;
+            if (elapsedSinceAlert >= 10.0 || (majorDrop && elapsedSinceAlert >= 4.0))
+            {
+                _audio.PlaySfx(SoundCue.CastleAlert);
+                _audioLastCastleAlertSeconds = _sim.ElapsedSeconds;
+                _audioLastAlertCastleHp = _sim.Player.CastleHp;
+            }
         }
 
         _audioPrevCastleHp = _sim.Player.CastleHp;
@@ -3939,27 +3961,28 @@ public partial class Main : Control
 
             _audioLastAttackFxId = fx.EventId;
             var sizePitch = UnitSizePitch(fx.UnitId);
+            var hitX = (fx.FromX + fx.ToX) * 0.5;
             switch (fx.Profile.Kind)
             {
                 case AttackFxKind.MeleeSlash:
-                    _audio.PlaySfx(SoundCue.MeleeHit, sizePitch);
+                    _audio.PlaySfxWorld(SoundCue.MeleeHit, hitX, sizePitch);
                     break;
                 case AttackFxKind.MortarShell:
                 case AttackFxKind.Rocket:
-                    // Launch thump now, impact boom once the shell has flown.
+                    // Deep launch thump now, single explosion on impact (not two booms per shell).
                     var flight = fx.Profile.TravelSeconds(
                         Math.Sqrt((fx.ToX - fx.FromX) * (fx.ToX - fx.FromX) + (fx.ToY - fx.FromY) * (fx.ToY - fx.FromY)));
-                    _audio.PlaySfx(SoundCue.Explosion, 0.85f * sizePitch);
-                    _audio.PlaySfxDelayed(SoundCue.Explosion, flight, sizePitch);
+                    _audio.PlaySfxWorld(SoundCue.RangedShot, fx.FromX, 0.72f * sizePitch);
+                    _audio.PlaySfxWorldDelayed(SoundCue.Explosion, fx.ToX, flight, sizePitch, highImportance: true);
                     break;
                 case AttackFxKind.Fireball:
                 case AttackFxKind.FrostBolt:
                 case AttackFxKind.ShadowOrb:
                 case AttackFxKind.EnergyBeam:
-                    _audio.PlaySfx(SoundCue.MagicShot, sizePitch);
+                    _audio.PlaySfxWorld(SoundCue.MagicShot, fx.FromX, sizePitch);
                     break;
                 default:
-                    _audio.PlaySfx(SoundCue.RangedShot, sizePitch);
+                    _audio.PlaySfxWorld(SoundCue.RangedShot, fx.FromX, sizePitch);
                     break;
             }
         }
@@ -3969,16 +3992,16 @@ public partial class Main : Control
             if (afx.EventId > _audioLastAbilityFxId)
             {
                 _audioLastAbilityFxId = afx.EventId;
-                var cue = afx.Kind switch
+                var (cue, highImp) = afx.Kind switch
                 {
-                    AbilityFxKind.SunStrike or AbilityFxKind.DeathExplosion or AbilityFxKind.MechGrenadeBlast or AbilityFxKind.MagicBurst => SoundCue.Explosion,
-                    AbilityFxKind.AntiAirRocket or AbilityFxKind.GuardTowerBolt => SoundCue.RangedShot,
-                    AbilityFxKind.ChainLightning or AbilityFxKind.NorthMushroomZap or AbilityFxKind.NorthFrostArrow or AbilityFxKind.LineSpillBeam or AbilityFxKind.BreathCone => SoundCue.MagicShot,
-                    AbilityFxKind.Resurrect or AbilityFxKind.GraceRevive => SoundCue.TechComplete,
-                    AbilityFxKind.CleaveArc or AbilityFxKind.PulverizeWave => SoundCue.MeleeHit,
-                    _ => SoundCue.SpellCast,
+                    AbilityFxKind.SunStrike or AbilityFxKind.DeathExplosion or AbilityFxKind.MechGrenadeBlast or AbilityFxKind.MagicBurst => (SoundCue.Explosion, true),
+                    AbilityFxKind.AntiAirRocket or AbilityFxKind.GuardTowerBolt => (SoundCue.RangedShot, false),
+                    AbilityFxKind.ChainLightning or AbilityFxKind.NorthMushroomZap or AbilityFxKind.NorthFrostArrow or AbilityFxKind.LineSpillBeam or AbilityFxKind.BreathCone => (SoundCue.MagicShot, true),
+                    AbilityFxKind.Resurrect or AbilityFxKind.GraceRevive => (SoundCue.TechComplete, true),
+                    AbilityFxKind.CleaveArc or AbilityFxKind.PulverizeWave => (SoundCue.MeleeHit, false),
+                    _ => (SoundCue.SpellCast, true),
                 };
-                _audio.PlaySfx(cue);
+                _audio.PlaySfxWorld(cue, afx.ToX, 1f, highImportance: highImp);
             }
         }
 
@@ -3994,14 +4017,14 @@ public partial class Main : Control
             {
                 case CombatPopupKind.Crit:
                 case CombatPopupKind.Backstab:
-                    _audio.PlaySfx(SoundCue.MeleeHit, 1.24f);
+                    _audio.PlaySfxWorld(SoundCue.MeleeHit, popup.X, 1.24f);
                     break;
                 case CombatPopupKind.Bash:
-                    _audio.PlaySfx(SoundCue.MeleeHit, 0.78f);
+                    _audio.PlaySfxWorld(SoundCue.MeleeHit, popup.X, 0.78f);
                     break;
                 case CombatPopupKind.Reflect:
                 case CombatPopupKind.ShieldBreak:
-                    _audio.PlaySfx(SoundCue.MagicShot, 1.32f);
+                    _audio.PlaySfxWorld(SoundCue.MagicShot, popup.X, 1.32f);
                     break;
             }
         }

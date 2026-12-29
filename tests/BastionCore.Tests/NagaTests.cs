@@ -829,7 +829,7 @@ public class NagaTests
             .Select(slot => slot!.Definition.Id)
             .ToArray();
         Assert.All(builtIds, id => Assert.Contains(id, NagaBuildings));
-        Assert.DoesNotContain("h00G", builtIds);
+        // Iteration 81 allows mid/late coral statue (h00G) and pyramid (h00I) while still avoiding h00M charm shrine.
         Assert.DoesNotContain("h00M", builtIds);
     }
 

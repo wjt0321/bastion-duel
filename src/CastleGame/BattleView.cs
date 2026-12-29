@@ -571,6 +571,7 @@ public partial class BattleView : Control
         // large 650–700 range ellipses never paint over UI chrome.
         DrawActiveWards(sim, font);
         DrawBuildZones(sim, font);
+        DrawFunctionalBuildingAuraLinks(sim);
         DrawBuildingRangePreview(sim, font);
         _buildingBadges.Clear();
         for (var index = 0; index < sim.Player.Slots.Count; index++)
@@ -668,24 +669,62 @@ public partial class BattleView : Control
             var p = age / (float)BattleSimulation.CombatPopupLifetimeTicks;
             var alpha = p < 0.45f ? 1f : Math.Clamp(1f - (p - 0.45f) / 0.55f, 0f, 1f);
             var pos = UiLayout.WorldPoint(popup.X, popup.Y);
-            var jitterX = ((int)(popup.EventId % 5) - 2) * 6f;
-            var drawY = pos.Y - 32f - 38f * p;
-            var (text, color, fontSize) = popup.Kind switch
+            var jitterX = ((int)(popup.EventId % 5) - 2) * 7f;
+            var popScale = p < 0.16f ? 0.78f + 0.34f * (p / 0.16f) : 1.0f;
+            var drawX = pos.X + jitterX;
+            var drawY = pos.Y - 34f - 38f * p;
+
+            // Icon + numeric (or pure icon + micro-VFX) popups: zero Chinese debug labels on the battlefield.
+            var (iconKey, valueText, color, fontSize) = popup.Kind switch
             {
-                CombatPopupKind.Crit => ($"暴击 {popup.Value}!", Color.FromHtml("#ffe055"), 16),
-                CombatPopupKind.Bash => (popup.Value > 0 ? $"重击 +{popup.Value}!" : "重击晕!", Color.FromHtml("#ffae42"), 15),
-                CombatPopupKind.Backstab => ($"背刺 {popup.Value}!", Color.FromHtml("#ff6b9d"), 15),
-                CombatPopupKind.Evade => ("闪避", Color.FromHtml("#8ce8ff"), 13),
-                CombatPopupKind.Reflect => ("反弹!", Color.FromHtml("#d5b4ff"), 14),
-                CombatPopupKind.ManaBurn => ($"-{popup.Value}蓝", Color.FromHtml("#7cc4ff"), 13),
-                CombatPopupKind.ShieldBreak => ("破盾!", Color.FromHtml("#64f0ff"), 15),
-                CombatPopupKind.Resurrect => ("复活!", Color.FromHtml("#ffe87a"), 16),
-                CombatPopupKind.Heal => ($"+{popup.Value}", Color.FromHtml("#6ef29e"), 13),
-                _ => ($"+{popup.Value}金", Color.FromHtml("#ffd466"), 13),
+                CombatPopupKind.Crit => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ffe055"), 17),
+                CombatPopupKind.Bash => ("status_stun", popup.Value > 0 ? $"+{popup.Value}" : string.Empty, Color.FromHtml("#ffae42"), 15),
+                CombatPopupKind.Backstab => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ff6b9d"), 16),
+                CombatPopupKind.Evade => ("status_evade", string.Empty, Color.FromHtml("#8ce8ff"), 13),
+                CombatPopupKind.Reflect => ("status_reflect", string.Empty, Color.FromHtml("#d5b4ff"), 14),
+                CombatPopupKind.ManaBurn => ("icon_mana", popup.Value > 0 ? $"-{popup.Value}" : string.Empty, Color.FromHtml("#7cc4ff"), 13),
+                CombatPopupKind.ShieldBreak => ("status_armor_shred", string.Empty, Color.FromHtml("#64f0ff"), 14),
+                CombatPopupKind.Resurrect => ("icon_star", string.Empty, Color.FromHtml("#ffe87a"), 15),
+                CombatPopupKind.Heal => ("status_lifesteal", popup.Value > 0 ? $"+{popup.Value}" : string.Empty, Color.FromHtml("#6ef29e"), 13),
+                _ => ("icon_gold", popup.Value > 0 ? $"+{popup.Value}" : string.Empty, Color.FromHtml("#ffd466"), 13),
             };
-            var textRectX = pos.X + jitterX - 55f;
-            DrawString(font, new Vector2(textRectX + 1.2f, drawY + 1.2f), text, HorizontalAlignment.Center, 110f, fontSize, Fade(Colors.Black, 0.80f * alpha));
-            DrawString(font, new Vector2(textRectX, drawY), text, HorizontalAlignment.Center, 110f, fontSize, Fade(color, alpha));
+
+            var iconSize = (popup.Kind is CombatPopupKind.Crit or CombatPopupKind.Resurrect ? 17f : 15f) * popScale;
+            var iconTex = PixelArtLibrary.GetUiIconThumb(iconKey, 20);
+            var hasNumber = !string.IsNullOrEmpty(valueText);
+
+            // Subtle burst halo behind icon-only triggers (Evade / Reflect / ShieldBreak / Resurrect).
+            if (!hasNumber)
+            {
+                var ringR = iconSize * (0.65f + 0.45f * p);
+                DrawArc(new Vector2(drawX, drawY), ringR, 0f, MathF.Tau, 18, Fade(color, 0.55f * alpha), 1.8f, true);
+                if (iconTex is not null)
+                {
+                    DrawTextureRect(
+                        iconTex,
+                        new Rect2(drawX - iconSize * 0.5f, drawY - iconSize * 0.5f, iconSize, iconSize),
+                        false,
+                        new Color(1f, 1f, 1f, alpha));
+                }
+
+                continue;
+            }
+
+            var textW = font.GetStringSize(valueText, HorizontalAlignment.Left, -1f, fontSize).X;
+            var totalW = (iconTex is not null ? iconSize + 3f : 0f) + textW;
+            var leftX = drawX - totalW * 0.5f;
+            if (iconTex is not null)
+            {
+                DrawTextureRect(
+                    iconTex,
+                    new Rect2(leftX, drawY - iconSize * 0.72f, iconSize, iconSize),
+                    false,
+                    new Color(1f, 1f, 1f, alpha));
+                leftX += iconSize + 3f;
+            }
+
+            DrawString(font, new Vector2(leftX + 1.2f, drawY + 1.2f), valueText, HorizontalAlignment.Left, textW + 12f, fontSize, Fade(Colors.Black, 0.85f * alpha));
+            DrawString(font, new Vector2(leftX, drawY), valueText, HorizontalAlignment.Left, textW + 12f, fontSize, Fade(color, alpha));
         }
     }
 
@@ -811,6 +850,105 @@ public partial class BattleView : Control
         DrawEllipseArc(center, radiusX, radiusY, Fade(tint, 0.85f), 2.4f, 72);
         var labelY = Math.Clamp(center.Y - radiusY - 18f, UiLayout.TopHudHeight + 22f, EffectiveBottomPanelTop - 24f);
         DrawAbilityLabel(font, caption, new Vector2(center.X, labelY), tint);
+
+        // When placing or selecting a power/nuclear plant, highlight every allied
+        // building inside its aura radius with green frames and live energy links.
+        if (buildingId is "h09T" or "h069")
+        {
+            var r2 = worldRadius * worldRadius;
+            foreach (var ally in sim.Player.Slots)
+            {
+                if (ally is null || ally.IsDestroyed)
+                {
+                    continue;
+                }
+
+                var dx = ally.CenterX - worldX;
+                var dy = ally.CenterY - worldY;
+                if (dx * dx + dy * dy <= 1.0 || dx * dx + dy * dy > r2 + 1e-6)
+                {
+                    continue;
+                }
+
+                var allyCenter = UiLayout.WorldPoint(ally.CenterX, ally.CenterY);
+                DrawLine(center, allyCenter, Fade(tint, 0.72f), 2.2f, true);
+                var allyRect = BuildingRect(sim, ally);
+                DrawRect(allyRect.Grow(2.5f), Fade(tint, 0.85f), false, 2.2f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws subtle live energy conduits from completed power/nuclear plants to
+    /// buffed neighboring buildings, plus expanding trigger pulses whenever any
+    /// functional building fires.
+    /// </summary>
+    private void DrawFunctionalBuildingAuraLinks(BattleSimulation sim)
+    {
+        if (!sim.IsProduction)
+        {
+            return;
+        }
+
+        var t = (float)_animVisualSeconds;
+        foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
+        {
+            var faction = sim.GetFaction(owner);
+            var slice = owner == FactionId.Player ? sim.PlayerSlice : sim.EnemySlice;
+            var mechRules = slice.ProductionRules?.MechanicalRules;
+            var teamTint = owner == FactionId.Player ? Color.FromHtml("#6ff5b8") : Color.FromHtml("#ff957a");
+
+            foreach (var bld in faction.Slots)
+            {
+                if (bld is null || bld.IsDestroyed || bld.IsUnderConstruction)
+                {
+                    continue;
+                }
+
+                var bCenter = UiLayout.WorldPoint(bld.CenterX, bld.CenterY);
+
+                // Expanding semantic ring pulse whenever a functional building triggers.
+                if (bld.Definition.SpawnUnitId is null && bld.LastFunctionalTriggerTick >= 0)
+                {
+                    var age = sim.Tick - bld.LastFunctionalTriggerTick;
+                    if (age >= 0 && age < 18)
+                    {
+                        var p = age / 18f;
+                        var rx = 24f + 46f * p;
+                        var ry = rx * 0.44f;
+                        var pulseColor = bld.Definition.Id is "h05G" or "h059" or "h010"
+                            ? Color.FromHtml("#ffe066")
+                            : teamTint;
+                        DrawEllipseArc(bCenter, rx, ry, Fade(pulseColor, 0.78f * (1f - p)), 2.3f, 32);
+                    }
+                }
+
+                // Subtle steady energy links from mechanical plants to buffed neighbors.
+                if (mechRules is not null && (bld.Definition.Id == mechRules.PowerPlant.BuildingId || bld.Definition.Id == mechRules.NuclearPlant.BuildingId))
+                {
+                    var radius = bld.Definition.Id == mechRules.NuclearPlant.BuildingId
+                        ? mechRules.NuclearPlant.AuraRadius
+                        : mechRules.PowerPlant.AuraRadius;
+                    var r2 = radius * radius;
+                    var breath = 0.22f + 0.12f * MathF.Sin(t * 3.2f + bld.SlotIndex);
+                    foreach (var ally in faction.Slots)
+                    {
+                        if (ally is null || ally.IsDestroyed || ReferenceEquals(ally, bld))
+                        {
+                            continue;
+                        }
+
+                        var dx = ally.CenterX - bld.CenterX;
+                        var dy = ally.CenterY - bld.CenterY;
+                        if (dx * dx + dy * dy <= r2 + 1e-6)
+                        {
+                            var allyCenter = UiLayout.WorldPoint(ally.CenterX, ally.CenterY);
+                            DrawLine(bCenter, allyCenter, Fade(teamTint, breath), 1.6f, true);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static bool TryGetBuildingTacticalRange(
@@ -835,18 +973,18 @@ public partial class BattleView : Control
                 tint = Color.FromHtml("#ffd95c");
                 return true;
             case "h008":
-                worldRadius = rules?.GuardTowerRange ?? 600.0;
-                caption = "守护塔射程";
+                worldRadius = rules?.GuardTowerRange ?? 1150.0;
+                caption = "守护塔协防射程";
                 tint = Color.FromHtml("#7de2ff");
                 return true;
             case "h09T":
-                worldRadius = rules?.MechanicalRules?.PowerPlant.AuraRadius ?? 180.0;
-                caption = "发电光环范围";
+                worldRadius = rules?.MechanicalRules?.PowerPlant.AuraRadius ?? 385.0;
+                caption = "发电光环范围（覆盖相邻建筑）";
                 tint = Color.FromHtml("#7ef7b8");
                 return true;
             case "h069":
-                worldRadius = rules?.MechanicalRules?.NuclearPlant.AuraRadius ?? 180.0;
-                caption = "核电光环范围";
+                worldRadius = rules?.MechanicalRules?.NuclearPlant.AuraRadius ?? 385.0;
+                caption = "核电光环范围（覆盖相邻建筑）";
                 tint = Color.FromHtml("#7ef7b8");
                 return true;
             case "h03L":
@@ -879,6 +1017,18 @@ public partial class BattleView : Control
             case "h056":
                 caption = "全场光环生效";
                 tint = Color.FromHtml("#ffe88a");
+                isGlobal = true;
+                return true;
+            case "h00Z":
+            case "h005":
+            case "h01M":
+            case "h047":
+            case "h048":
+            case "h03O":
+            case "h04K":
+            case "h04R":
+                caption = "全图战术技能";
+                tint = Color.FromHtml("#c49bff");
                 isGlobal = true;
                 return true;
             case "h012":
@@ -1293,6 +1443,8 @@ public partial class BattleView : Control
             return;
         }
 
+        from += VisualFlightOffsetFor(attack.AttackerInstanceId);
+        to += VisualFlightOffsetFor(attack.TargetInstanceId);
         from.Y -= VisualAltitudeFor(attack.AttackerInstanceId);
         to.Y -= VisualAltitudeFor(attack.TargetInstanceId);
         delta = to - from;
@@ -1387,8 +1539,8 @@ public partial class BattleView : Control
 
         var fromAlt = VisualAltitudeFor(attack.AttackerInstanceId);
         var targetAlt = VisualAltitudeFor(attack.TargetInstanceId);
-        var from = UiLayout.WorldToScreen(fromWorld);
-        var target = UiLayout.WorldToScreen(targetWorld);
+        var from = UiLayout.WorldToScreen(fromWorld) + VisualFlightOffsetFor(attack.AttackerInstanceId);
+        var target = UiLayout.WorldToScreen(targetWorld) + VisualFlightOffsetFor(attack.TargetInstanceId);
         var dirSign = target.X >= from.X ? 1f : -1f;
         from.Y -= fromAlt + (fromAlt > 12f ? 14f : 18f);
         if (fromAlt > 12f)
@@ -1802,56 +1954,113 @@ public partial class BattleView : Control
         }
     }
 
-    private void DrawUnitStatuses(BattleSimulation sim, UnitState unit, Vector2 center, float radius, Font font)
+    private void DrawUnitStatuses(BattleSimulation sim, UnitState unit, Vector2 center, float barY, float radius, Font font)
     {
-        var badges = new List<(string Glyph, Color Bg, Color Fg)>(4);
-        var hasStun = unit.StunTicksRemaining > 0;
-        var hasBurn = false;
-        foreach (var status in sim.GetStatuses(unit.InstanceId))
-        {
-            if (status.Kind == CombatStatusKind.Stun) hasStun = true;
-            else if (status.Kind == CombatStatusKind.Burn) hasBurn = true;
-        }
-
-        if (hasStun) badges.Add(("晕", Color.FromHtml("#734f00"), Color.FromHtml("#ffe055")));
-        if (unit.IsRooted) badges.Add(("定", Color.FromHtml("#144d2a"), Color.FromHtml("#7ef29a")));
-        if (unit.IsSlowed) badges.Add(("冰", Color.FromHtml("#103e5e"), Color.FromHtml("#7de2ff")));
-        if (unit.IsPoisoned) badges.Add(("毒", Color.FromHtml("#1f4d18"), Color.FromHtml("#98f56c")));
-        if (hasBurn) badges.Add(("燃", Color.FromHtml("#6b2608"), Color.FromHtml("#ff9b52")));
-        if (unit.IsWeakened) badges.Add(("弱", Color.FromHtml("#4b2048"), Color.FromHtml("#e8a6ff")));
-        if (unit.ShieldLevel > 0)
-        {
-            badges.Add(unit.ShieldLevel >= 2
-                ? ("红盾", Color.FromHtml("#6b1620"), Color.FromHtml("#ff8c94"))
-                : ("蓝盾", Color.FromHtml("#123c6b"), Color.FromHtml("#7cc8ff")));
-        }
-
+        var badges = sim.GetActiveStatusBadges(unit);
         if (badges.Count == 0)
         {
             return;
         }
 
-        var shown = Math.Min(badges.Count, 3);
-        const float pillH = 14f;
-        const float gap = 3f;
-        var totalW = 0f;
-        for (var i = 0; i < shown; i++)
+        // Layer 1: Diegetic body FX for high-impact states (readable without reading icons).
+        var t = (float)_animVisualSeconds;
+        foreach (var badge in badges)
         {
-            totalW += badges[i].Glyph.Length > 1 ? 26f : 15f;
+            switch (badge.Kind)
+            {
+                case StatusBadgeKind.Stun:
+                {
+                    // Orbiting golden stun stars above the unit's head.
+                    var orbitCenter = new Vector2(center.X, barY - 2f);
+                    for (var s = 0; s < 3; s++)
+                    {
+                        var ang = t * 5.2f + s * MathF.Tau / 3f;
+                        var sp = orbitCenter + new Vector2(MathF.Cos(ang) * 11f, MathF.Sin(ang) * 3.6f);
+                        DrawCircle(sp, 2.3f, Color.FromHtml("#ffe46b"));
+                        DrawCircle(sp, 1.1f, Colors.White);
+                    }
+
+                    break;
+                }
+                case StatusBadgeKind.Burn:
+                {
+                    for (var f = 0; f < 3; f++)
+                    {
+                        var phase = (t * 2.6f + f * 0.37f + (unit.InstanceId % 5) * 0.13f) % 1f;
+                        var fx = center.X + MathF.Sin(phase * MathF.Tau + f * 2.1f) * (radius * 0.55f);
+                        var fy = center.Y + 4f - phase * (radius * 1.4f);
+                        DrawCircle(new Vector2(fx, fy), 2.5f * (1f - phase * 0.5f), Fade(Color.FromHtml("#ff8c24"), 0.85f * (1f - phase)));
+                    }
+
+                    break;
+                }
+                case StatusBadgeKind.Poison:
+                {
+                    for (var p = 0; p < 3; p++)
+                    {
+                        var phase = (t * 1.9f + p * 0.33f + (unit.InstanceId % 7) * 0.11f) % 1f;
+                        var px = center.X + MathF.Cos(phase * MathF.Tau + p * 1.9f) * (radius * 0.50f);
+                        var py = center.Y + 6f - phase * (radius * 1.3f);
+                        DrawCircle(new Vector2(px, py), 2.2f, Fade(Color.FromHtml("#7cf55c"), 0.78f * (1f - phase)));
+                    }
+
+                    break;
+                }
+                case StatusBadgeKind.Slow:
+                {
+                    DrawArc(center, radius + 3.5f, 0f, MathF.Tau, 24, Fade(Color.FromHtml("#6ad8ff"), 0.42f), 1.6f, true);
+                    break;
+                }
+                case StatusBadgeKind.ShieldBlue:
+                case StatusBadgeKind.ShieldRed:
+                {
+                    var shieldColor = badge.Kind == StatusBadgeKind.ShieldRed
+                        ? Color.FromHtml("#ff6b7a")
+                        : Color.FromHtml("#5ec4ff");
+                    var pulse = 0.24f + 0.08f * MathF.Sin(t * 4.5f);
+                    DrawCircle(center, radius + 5f, Fade(shieldColor, pulse * 0.38f));
+                    DrawArc(center, radius + 5f, 0f, MathF.Tau, 28, Fade(shieldColor, 0.72f), 1.8f, true);
+                    break;
+                }
+            }
         }
 
-        totalW += (shown - 1) * gap;
+        // Layer 2: Compact 14x14 pixel icon chips neatly lined above the health bar (zero Chinese boxes).
+        var shown = Math.Min(badges.Count, 4);
+        const float chipSize = 14f;
+        const float gap = 2.5f;
+        var totalW = shown * chipSize + (shown - 1) * gap;
         var x = center.X - totalW * 0.5f;
-        var y = center.Y + radius * 0.72f + 4f;
+        var y = barY - chipSize - 3f;
+
         for (var i = 0; i < shown; i++)
         {
-            var (g, bg, fg) = badges[i];
-            var w = g.Length > 1 ? 26f : 15f;
-            var rect = new Rect2(x, y, w, pillH);
-            DrawRect(rect, Fade(bg, 0.88f));
-            DrawRect(rect, Fade(fg, 0.85f), false, 1f);
-            DrawString(font, new Vector2(x, y + 11f), g, HorizontalAlignment.Center, w, 10, fg);
-            x += w + gap;
+            var badge = badges[i];
+            var bg = badge.IsPositive ? Color.FromHtml("#0d2a3d") : Color.FromHtml("#36121b");
+            var border = badge.IsPositive ? Color.FromHtml("#5eead4") : Color.FromHtml("#ff758f");
+            var rect = new Rect2(x, y, chipSize, chipSize);
+            DrawRect(rect, Fade(bg, 0.90f));
+            DrawRect(rect, Fade(border, 0.88f), false, 1f);
+
+            var tex = PixelArtLibrary.GetUiIconThumb(badge.IconKey, 16);
+            if (tex is not null)
+            {
+                DrawTextureRect(tex, new Rect2(x + 1f, y + 1f, chipSize - 2f, chipSize - 2f), false, Colors.White);
+            }
+
+            // Bottom 1.5px remaining-duration bar for timed statuses.
+            if (badge.RemainingSeconds > 0.05f && badge.RemainingRatio < 0.99f)
+            {
+                var fillW = MathF.Max(1.5f, (chipSize - 2f) * badge.RemainingRatio);
+                DrawRect(new Rect2(x + 1f, y + chipSize - 2f, fillW, 1.5f), border);
+            }
+
+            if (badge.Stacks > 1)
+            {
+                DrawString(font, new Vector2(x + 5f, y + chipSize - 1f), badge.Stacks.ToString(), HorizontalAlignment.Right, 9f, 8, Colors.White);
+            }
+
+            x += chipSize + gap;
         }
     }
 
@@ -2833,8 +3042,13 @@ public partial class BattleView : Control
     private readonly Dictionary<long, float> _unitPrevGroundedBlend = new();
     private readonly Dictionary<long, float> _unitGroundedBlend = new();
     private readonly Dictionary<long, float> _unitLastHitFraction = new();
+    private readonly Dictionary<long, float> _unitLastHitFreezeTicks = new();
+    private readonly Dictionary<long, float> _unitLastAttackFreezeTicks = new();
     private readonly Dictionary<long, float> _unitVisualAltitudeById = new();
+    private readonly Dictionary<long, Vector2> _unitVisualFlightOffsetById = new();
     private readonly Dictionary<long, float> _unitVisualScaleById = new();
+    private readonly Dictionary<long, float> _unitInertiaX = new();
+    private readonly Dictionary<long, float> _unitTurnFlipScale = new();
     private readonly List<FootDustPuff> _footDustPuffs = new();
     private readonly Dictionary<long, UnitGhostSnap> _aliveSnapshot = new();
     private readonly List<UnitGhostSnap> _deathGhosts = new();
@@ -2877,8 +3091,13 @@ public partial class BattleView : Control
         _unitPrevGroundedBlend.Clear();
         _unitGroundedBlend.Clear();
         _unitLastHitFraction.Clear();
+        _unitLastHitFreezeTicks.Clear();
+        _unitLastAttackFreezeTicks.Clear();
         _unitVisualAltitudeById.Clear();
+        _unitVisualFlightOffsetById.Clear();
         _unitVisualScaleById.Clear();
+        _unitInertiaX.Clear();
+        _unitTurnFlipScale.Clear();
         _footDustPuffs.Clear();
         _aliveSnapshot.Clear();
         _deathGhosts.Clear();
@@ -2991,6 +3210,32 @@ public partial class BattleView : Control
         _animVisualSeconds += dt;
 
         var fdt = (float)dt;
+        // Relax smooth turn-flip compression and start/stop inertia at 60/144 FPS.
+        if (_unitTurnFlipScale.Count > 0)
+        {
+            var keys = new List<long>(_unitTurnFlipScale.Keys);
+            foreach (var k in keys)
+            {
+                var s = _unitTurnFlipScale[k];
+                if (s < 0.999f)
+                {
+                    s = MathF.Min(1f, s + fdt * 9.5f);
+                    _unitTurnFlipScale[k] = s;
+                }
+            }
+        }
+
+        if (_unitInertiaX.Count > 0)
+        {
+            var decay = MathF.Exp(-fdt * 11f);
+            var keys = new List<long>(_unitInertiaX.Keys);
+            foreach (var k in keys)
+            {
+                var v = _unitInertiaX[k] * decay;
+                _unitInertiaX[k] = MathF.Abs(v) < 0.08f ? 0f : v;
+            }
+        }
+
         for (var i = _footDustPuffs.Count - 1; i >= 0; i--)
         {
             var puff = _footDustPuffs[i];
@@ -3011,6 +3256,9 @@ public partial class BattleView : Control
 
     private float VisualAltitudeFor(long? instanceId) =>
         instanceId is long id && id > 0 && _unitVisualAltitudeById.TryGetValue(id, out var alt) ? alt : 0f;
+
+    private Vector2 VisualFlightOffsetFor(long? instanceId) =>
+        instanceId is long id && id > 0 && _unitVisualFlightOffsetById.TryGetValue(id, out var off) ? off : Vector2.Zero;
 
     private static float VisualScaleFor(UnitDefinition def)
     {
@@ -3052,7 +3300,8 @@ public partial class BattleView : Control
         {
             var alt = _unitVisualAltitudeById.TryGetValue(unit.InstanceId, out var cachedAlt)
                 ? cachedAlt
-                : (sim.IsGrounded(unit) ? 0f : 60f);
+                : (sim.IsGrounded(unit) ? 0f : 120f);
+            center += VisualFlightOffsetFor(unit.InstanceId);
             center.Y -= alt;
         }
 
@@ -3137,13 +3386,35 @@ public partial class BattleView : Control
         _lastAttackFxTick.Clear();
         _lastAttackDirById.Clear();
         _lastAttackFxStyle.Clear();
+        _unitLastAttackFreezeTicks.Clear();
+        var critAttackerTick = new HashSet<long>();
+        foreach (var popup in sim.RecentCombatPopups)
+        {
+            if (sim.Tick - popup.Tick <= 16 &&
+                popup.Kind is CombatPopupKind.Crit or CombatPopupKind.Bash or CombatPopupKind.Backstab)
+            {
+                critAttackerTick.Add(popup.Tick);
+            }
+        }
+
         foreach (var fx in sim.RecentAttackFx)
         {
             if (!_lastAttackFxTick.TryGetValue(fx.AttackerInstanceId, out var prev) || fx.Tick > prev)
             {
                 _lastAttackFxTick[fx.AttackerInstanceId] = fx.Tick;
                 _lastAttackDirById[fx.AttackerInstanceId] = (fx.ToX, fx.Tick);
-                _lastAttackFxStyle[fx.AttackerInstanceId] = AttackMotionStyleFor(fx.Profile.Kind);
+                var style = AttackMotionStyleFor(fx.Profile.Kind);
+                _lastAttackFxStyle[fx.AttackerInstanceId] = style;
+                if (style == UnitAnimationTiming.AttackMotionStyle.Melee)
+                {
+                    var isCritTick = critAttackerTick.Contains(fx.Tick);
+                    _unitLastAttackFreezeTicks[fx.AttackerInstanceId] =
+                        UnitAnimationTiming.ComputeUnitHitstopFreezeTicks(isCritTick ? 0.14f : 0.06f, isCritTick);
+                }
+                else
+                {
+                    _unitLastAttackFreezeTicks[fx.AttackerInstanceId] = 0f;
+                }
             }
         }
 
@@ -3200,6 +3471,20 @@ public partial class BattleView : Control
             var prevBlend = _unitMoveBlend.GetValueOrDefault(id);
             _unitPrevMoveBlend[id] = prevBlend;
             _unitMoveBlend[id] = moved ? MathF.Min(1f, prevBlend + 0.30f) : MathF.Max(0f, prevBlend - 0.28f);
+            // Subtle start/stop horizontal inertia pulse on state transitions.
+            if (SecondaryMotionEnabled && !unit.Definition.IsFlying)
+            {
+                var moveSign = dx >= 0.0 ? 1f : -1f;
+                if (moved && prevBlend < 0.12f)
+                {
+                    _unitInertiaX[id] = -moveSign * 3.8f; // slight launch drag
+                }
+                else if (!moved && prevBlend > 0.65f)
+                {
+                    var facingSign = _unitFacingLeft.GetValueOrDefault(id, unit.Owner != FactionId.Player) ? -1f : 1f;
+                    _unitInertiaX[id] = facingSign * 4.5f; // gentle braking forward lean
+                }
+            }
 
             var prevGroundBlend = _unitGroundedBlend.GetValueOrDefault(id);
             _unitPrevGroundedBlend[id] = prevGroundBlend;
@@ -3213,10 +3498,22 @@ public partial class BattleView : Control
             var walkDist = moved ? prevWalkDist + (float)stepDist : 0f;
             _unitWalkDist[id] = walkDist;
             var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.14f, 24f, 52f);
-            _walkIndexById[id] = UnitAnimationTiming.WalkFrameIndexByDistance(
-                walkDist,
-                stride,
-                PixelArtLibrary.GetUnitWalkFrameCount(unit.Definition.Id));
+            var walkFrameCount = PixelArtLibrary.GetUnitWalkFrameCount(unit.Definition.Id);
+            if (unit.Definition.IsFlying && !isGrounded)
+            {
+                _walkIndexById[id] = UnitAnimationTiming.ComputeFlyingWingFrameIndex(
+                    _animVisualSeconds,
+                    id,
+                    _unitMoveBlend[id],
+                    walkFrameCount);
+            }
+            else
+            {
+                _walkIndexById[id] = UnitAnimationTiming.WalkFrameIndexByDistance(
+                    walkDist,
+                    stride,
+                    walkFrameCount);
+            }
 
             // Spawn subtle footstep dust puffs on stride landings for cavalry & heavy brutes.
             if (SecondaryMotionEnabled && moved && !unit.Definition.IsFlying && _footDustPuffs.Count < MaxFootDustPuffs)
@@ -3248,27 +3545,42 @@ public partial class BattleView : Control
 
             // Facing direction: prefer recent attack target direction, else movement delta, else faction default.
             var defaultFlip = unit.Owner != FactionId.Player;
+            var hadFacing = _unitFacingLeft.TryGetValue(id, out var prevFacingLeft);
+            bool nextFacingLeft;
             if (_lastAttackDirById.TryGetValue(id, out var atkDir) && sim.Tick - atkDir.Tick < 18 &&
                 Math.Abs(atkDir.ToX - unit.X) > 8.0)
             {
-                _unitFacingLeft[id] = atkDir.ToX < unit.X;
+                nextFacingLeft = atkDir.ToX < unit.X;
             }
             else if (moved && Math.Abs(dx) > 0.5)
             {
-                _unitFacingLeft[id] = dx < 0.0;
+                nextFacingLeft = dx < 0.0;
             }
-            else if (!_unitFacingLeft.ContainsKey(id))
+            else if (hadFacing)
             {
-                _unitFacingLeft[id] = defaultFlip;
+                nextFacingLeft = prevFacingLeft;
+            }
+            else
+            {
+                nextFacingLeft = defaultFlip;
             }
 
-            // Hit flash & delayed white HP trail tracking.
+            if (hadFacing && nextFacingLeft != prevFacingLeft && SecondaryMotionEnabled)
+            {
+                _unitTurnFlipScale[id] = 0.36f;
+            }
+
+            _unitFacingLeft[id] = nextFacingLeft;
+
+            // Hit flash, micro-hitstop freeze & delayed white HP trail tracking.
             var hp = unit.Hp;
             var hpFrac = (float)unit.HealthFraction;
             if (_unitPrevHp.TryGetValue(id, out var prevHp) && hp < prevHp - 0.5)
             {
+                var dmgFrac = (float)((prevHp - hp) / Math.Max(1.0, unit.MaxHp));
                 _unitLastHitTick[id] = sim.Tick;
-                _unitLastHitFraction[id] = (float)((prevHp - hp) / Math.Max(1.0, unit.MaxHp));
+                _unitLastHitFraction[id] = dmgFrac;
+                _unitLastHitFreezeTicks[id] = UnitAnimationTiming.ComputeUnitHitstopFreezeTicks(dmgFrac, dmgFrac >= 0.14f);
             }
 
             _unitPrevHp[id] = hp;
@@ -3304,7 +3616,7 @@ public partial class BattleView : Control
                 continue;
             }
 
-            if (PixelArtLibrary.HasUnitDeath(snap.UnitId))
+            if (PixelArtLibrary.HasUnitDeath(snap.UnitId) || (snap.IsFlying && snap.StartAltitudePx > 12f))
             {
                 _deathGhosts.Add(snap with { StartTick = sim.Tick });
             }
@@ -3360,8 +3672,13 @@ public partial class BattleView : Control
         RemoveStaleAnimKeys(_unitPrevGroundedBlend, aliveIds);
         RemoveStaleAnimKeys(_unitGroundedBlend, aliveIds);
         RemoveStaleAnimKeys(_unitLastHitFraction, aliveIds);
+        RemoveStaleAnimKeys(_unitLastHitFreezeTicks, aliveIds);
+        RemoveStaleAnimKeys(_unitLastAttackFreezeTicks, aliveIds);
         RemoveStaleAnimKeys(_unitVisualAltitudeById, aliveIds);
+        RemoveStaleAnimKeys(_unitVisualFlightOffsetById, aliveIds);
         RemoveStaleAnimKeys(_unitVisualScaleById, aliveIds);
+        RemoveStaleAnimKeys(_unitInertiaX, aliveIds);
+        RemoveStaleAnimKeys(_unitTurnFlipScale, aliveIds);
     }
 
     private static void RemoveStaleAnimKeys<T>(Dictionary<long, T> map, HashSet<long> aliveIds)
@@ -3452,8 +3769,10 @@ public partial class BattleView : Control
     private Texture2D? SelectUnitSpriteFrame(
         UnitState unit,
         long simTick,
+        float continuousTick,
         bool flipX,
         int walkIndex,
+        float windupT,
         out bool isActionFrame,
         out UnitActionFrameKind actionKind,
         out int actionWindow)
@@ -3473,7 +3792,7 @@ public partial class BattleView : Control
         var attackWindow = UnitAnimationTiming.ComputeAdaptiveAttackWindowTicks(attackCooldown);
         actionWindow = attackWindow;
 
-        // Heavy single hits flash the first death frame as a flinch pose .
+        // Heavy single hits flash the first death frame as a flinch pose.
         if (SecondaryMotionEnabled &&
             _unitLastHitTick.TryGetValue(unit.InstanceId, out var hitTick) &&
             simTick - hitTick >= 0 &&
@@ -3490,12 +3809,21 @@ public partial class BattleView : Control
             }
         }
 
-        var kind = UnitAnimationTiming.SelectActionFrameAdaptive(
-            simTick,
-            PixelArtLibrary.HasUnitCast(id), hasCastEvent, lastCastTick,
-            PixelArtLibrary.HasUnitAttack(id), hasAttackEvent, lastAttackTick,
-            attackWindow,
-            out var frameIndex);
+        var atkFreeze = SecondaryMotionEnabled ? _unitLastAttackFreezeTicks.GetValueOrDefault(unit.InstanceId) : 0f;
+        var kind = SecondaryMotionEnabled
+            ? UnitAnimationTiming.SelectActionFrameFluid(
+                continuousTick,
+                PixelArtLibrary.HasUnitCast(id), hasCastEvent, lastCastTick,
+                PixelArtLibrary.HasUnitAttack(id), hasAttackEvent, lastAttackTick,
+                attackWindow,
+                atkFreeze,
+                out var frameIndex)
+            : UnitAnimationTiming.SelectActionFrameAdaptive(
+                simTick,
+                PixelArtLibrary.HasUnitCast(id), hasCastEvent, lastCastTick,
+                PixelArtLibrary.HasUnitAttack(id), hasAttackEvent, lastAttackTick,
+                attackWindow,
+                out frameIndex);
 
         if (kind == UnitActionFrameKind.Cast)
         {
@@ -3518,6 +3846,17 @@ public partial class BattleView : Control
             }
         }
 
+        // Predictive anticipation: coil into attack_0 right before the next strike fires.
+        if (SecondaryMotionEnabled && windupT > 0.01f && PixelArtLibrary.HasUnitAttack(id))
+        {
+            var windupFrame = PixelArtLibrary.GetUnitAttackFrame(id, 0, flipX);
+            if (windupFrame is not null)
+            {
+                isActionFrame = true;
+                return windupFrame;
+            }
+        }
+
         return PixelArtLibrary.GetUnitFrame(id, walkIndex, flipX);
     }
 
@@ -3536,10 +3875,25 @@ public partial class BattleView : Control
             return;
         }
 
-        var tex = PixelArtLibrary.GetUnitDeathFrame(ghost.UnitId, frame, ghost.Owner != FactionId.Player);
+        var flipX = ghost.Owner != FactionId.Player;
+        var hasDedicatedDeath = PixelArtLibrary.HasUnitDeath(ghost.UnitId);
+        var tex = hasDedicatedDeath
+            ? PixelArtLibrary.GetUnitDeathFrame(ghost.UnitId, frame, flipX)
+            : PixelArtLibrary.GetUnitFrame(ghost.UnitId, 0, flipX);
         if (tex is null)
         {
             return;
+        }
+
+        // Procedural crash-dive for flyers lacking dedicated death frames: fade shortly after impact.
+        if (!hasDedicatedDeath)
+        {
+            if (elapsedTicks > 24)
+            {
+                return;
+            }
+
+            alpha = elapsedTicks < 14 ? 1f : Math.Clamp(1f - (elapsedTicks - 14) / 10f, 0f, 1f);
         }
 
         var center = UnitGhostScreenCenter(ghost);
@@ -3561,7 +3915,22 @@ public partial class BattleView : Control
                 out var rotRad);
             var footX = center.X + ghost.SlideDir * slidePx;
             var footY = groundFootY + yOffsetPx;
-            var signedRot = ghost.SlideDir * rotRad;
+            // Spiral-tumble spin for procedural airborne crash-dives without death frames.
+            var extraSpin = !hasDedicatedDeath && wasAirborne ? MathF.Min(elapsedFloat, 12f) * 0.24f : 0f;
+            var signedRot = ghost.SlideDir * (rotRad + extraSpin);
+
+            // Trailing smoke puffs during high-altitude plummet.
+            if (wasAirborne && elapsedFloat < 12f)
+            {
+                for (var s = 1; s <= 3; s++)
+                {
+                    var backT = MathF.Max(0f, elapsedFloat - s * 1.4f);
+                    UnitAnimationTiming.ComputeDeathPhysicsFluid(backT, true, ghost.StartAltitudePx, out var sx, out var sy, out _);
+                    var puffPos = new Vector2(center.X + ghost.SlideDir * sx, groundFootY + sy - 16f);
+                    var puffR = (5f + s * 2.2f) * MathF.Min(scale, 1.3f);
+                    DrawCircle(puffPos, puffR, new Color(0.18f, 0.17f, 0.20f, 0.28f * (1f - s * 0.22f)));
+                }
+            }
 
             if (wasAirborne && elapsedFloat > 10.5f && elapsedFloat < 22f)
             {
@@ -3576,7 +3945,10 @@ public partial class BattleView : Control
                     28);
             }
 
-            DrawUnitSpriteWithMotion(tex, footX, footY, drawSize, anchorY, 1f, 1f, 0f, signedRot, new Color(1f, 1f, 1f, alpha));
+            var crashTint = !hasDedicatedDeath && wasAirborne
+                ? new Color(0.82f, 0.78f, 0.76f, alpha)
+                : new Color(1f, 1f, 1f, alpha);
+            DrawUnitSpriteWithMotion(tex, footX, footY, drawSize, anchorY, 1f, 1f, 0f, signedRot, crashTint);
         }
         else
         {
@@ -3699,6 +4071,7 @@ public partial class BattleView : Control
             var altitudePx = 0f;
             var wingScaleY = 1f;
             var flightPitchRad = 0f;
+            var flightOffset = Vector2.Zero;
             if (unit.Definition.IsFlying)
             {
                 var prevGBlend = _unitPrevGroundedBlend.GetValueOrDefault(unit.InstanceId, sim.IsGrounded(unit) ? 1f : 0f);
@@ -3713,9 +4086,24 @@ public partial class BattleView : Control
                     out wingScaleY,
                     out _,
                     out flightPitchRad);
+                if (SecondaryMotionEnabled)
+                {
+                    UnitAnimationTiming.ComputeAirborneFlightOffset(
+                        _animVisualSeconds,
+                        unit.InstanceId,
+                        smoothMoveBlend,
+                        smoothGBlend,
+                        out var offX,
+                        out var offY,
+                        out var bankRad);
+                    flightOffset = new Vector2(offX, offY);
+                    flightPitchRad += bankRad;
+                    center += flightOffset;
+                }
             }
 
             _unitVisualAltitudeById[unit.InstanceId] = altitudePx;
+            _unitVisualFlightOffsetById[unit.InstanceId] = flightOffset;
             var isAirborne = unit.Definition.IsFlying && altitudePx > 6f;
             var item = new VisibleUnitRenderItem(
                 unit, worldCenter, center, glyph, radius, scale, altitudePx, wingScaleY, flightPitchRad, isAirborne);
@@ -3775,25 +4163,16 @@ public partial class BattleView : Control
     private void DrawAirborneGroundShadow(VisibleUnitRenderItem item)
     {
         var groundFootY = item.Center.Y + item.Radius * 0.72f;
-        var altScale = Math.Clamp(1f - item.AltitudePx * 0.0042f, 0.62f, 0.90f);
-        var shadowRx = 17f * item.Scale * altScale;
-        var shadowRy = 4.4f * MathF.Min(item.Scale, 1.35f) * altScale;
-        var groundPos = new Vector2(item.Center.X, groundFootY - 1f);
-        DrawSoftEllipseShadow(groundPos, shadowRx, shadowRy, maxAlpha: 0.16f, layers: 5);
-
-        // Faint dashed ground footprint hint (never a hard ring pinning the flyer).
-        var isPlayer = item.Unit.Owner == FactionId.Player;
-        var teamTint = isPlayer ? Fade(PlayerBlue, 0.24f) : Fade(EnemyRed, 0.24f);
-        var ringRx = shadowRx * 0.92f;
-        var ringRy = shadowRy * 0.95f;
-        for (var seg = 0; seg < 6; seg++)
-        {
-            var a0 = seg * MathF.Tau / 6f;
-            var a1 = a0 + MathF.Tau / 14f;
-            var p0 = groundPos + new Vector2(MathF.Cos(a0) * ringRx, MathF.Sin(a0) * ringRy);
-            var p1 = groundPos + new Vector2(MathF.Cos(a1) * ringRx, MathF.Sin(a1) * ringRy);
-            DrawLine(p0, p1, teamTint, 1.2f, true);
-        }
+        var altScale = Math.Clamp(1f - item.AltitudePx * 0.0034f, 0.44f, 0.78f);
+        var shadowRx = 16.5f * item.Scale * altScale;
+        var shadowRy = 4.0f * MathF.Min(item.Scale, 1.35f) * altScale;
+        // Offset shadow slightly down-right along global sunlight direction so the
+        // flyer visually detaches from the ground lane instead of feeling pinned.
+        var sunShiftX = Math.Clamp(item.AltitudePx * 0.16f, 8f, 26f);
+        var sunShiftY = Math.Clamp(item.AltitudePx * 0.04f, 2f, 6f);
+        var groundPos = new Vector2(item.Center.X + sunShiftX, groundFootY - 1f + sunShiftY);
+        var shadowAlpha = Math.Clamp(0.16f - item.AltitudePx * 0.00035f, 0.085f, 0.14f);
+        DrawSoftEllipseShadow(groundPos, shadowRx, shadowRy, maxAlpha: shadowAlpha, layers: 5);
     }
 
     private void DrawSingleUnit(
@@ -3823,7 +4202,23 @@ public partial class BattleView : Control
         DrawAuraPlaceholders(unit, worldCenter, radius);
         var flipSprite = _unitFacingLeft.TryGetValue(unit.InstanceId, out var fl) ? fl : !isPlayer;
         var walkIndex = _walkIndexById.TryGetValue(unit.InstanceId, out var wIdx) ? wIdx : 0;
-        var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, flipSprite, walkIndex, out var isActionFrame, out var actionKind, out var actionWindow);
+
+        // Compute predictive anticipation windup when an engaged unit's cooldown
+        // enters the last 4 ticks before the next strike.
+        var windupT = 0f;
+        if (SecondaryMotionEnabled &&
+            unit.StunTicksRemaining <= 0 &&
+            !sim.IsSheeped(unit) &&
+            !unit.IsSpawnProtected &&
+            unit.AttackCooldownTicksRemaining is > 0 and <= UnitAnimationTiming.AttackWindupTicks &&
+            _unitMoveBlend.GetValueOrDefault(unit.InstanceId) < 0.35f &&
+            _lastAttackFxTick.TryGetValue(unit.InstanceId, out var recentAtkTick) &&
+            sim.Tick - recentAtkTick <= Math.Max(30, (int)Math.Ceiling((unit.Definition.Attacks.Count > 0 ? unit.Definition.Attacks[0].CooldownSeconds : 1.2) * 25.0) + 16))
+        {
+            windupT = UnitAnimationTiming.ComputeAttackWindupProgress(unit.AttackCooldownTicksRemaining, alpha);
+        }
+
+        var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, continuousTick, flipSprite, walkIndex, windupT, out var isActionFrame, out var actionKind, out var actionWindow);
         var spriteMode = unitTex is not null && !sim.IsSheeped(unit);
         var groundFootY = center.Y + radius * 0.72f;
         var spriteFootY = groundFootY - item.AltitudePx;
@@ -3859,21 +4254,27 @@ public partial class BattleView : Control
             var baseAlpha = unit.IsStealthed ? 0.45f : 1f;
             var hitFlash = 0f;
             var hitKnockPx = 0f;
+            var hitJitterPx = 0f;
             var hitSquashX = 1f;
             var hitSquashY = 1f;
+            var hitRecoilRot = 0f;
             if (_unitLastHitTick.TryGetValue(unit.InstanceId, out var lastHit))
             {
                 var hitFrac = _unitLastHitFraction.GetValueOrDefault(unit.InstanceId);
                 if (SecondaryMotionEnabled)
                 {
-                    UnitAnimationTiming.ComputeHitImpactFluid(
+                    var hitFreeze = _unitLastHitFreezeTicks.GetValueOrDefault(unit.InstanceId);
+                    UnitAnimationTiming.ComputeHitImpactSnappy(
                         continuousTick,
                         lastHit,
                         hitFrac,
+                        hitFreeze,
                         out hitKnockPx,
+                        out hitJitterPx,
                         out hitFlash,
                         out hitSquashX,
-                        out hitSquashY);
+                        out hitSquashY,
+                        out hitRecoilRot);
                 }
                 else
                 {
@@ -3946,9 +4347,11 @@ public partial class BattleView : Control
                     {
                         var style = _lastAttackFxStyle.GetValueOrDefault(unit.InstanceId, UnitAnimationTiming.AttackMotionStyle.Melee);
                         var atkElapsedFloat = MathF.Max(0f, continuousTick - atkTick);
-                        UnitAnimationTiming.ComputeAttackMotionFluid(
+                        var atkFreeze = _unitLastAttackFreezeTicks.GetValueOrDefault(unit.InstanceId);
+                        UnitAnimationTiming.ComputeAttackMotionSnappy(
                             atkElapsedFloat,
                             actionWindow,
+                            atkFreeze,
                             style,
                             isAirborne ? UnitAnimationTiming.UnitMotionArchetype.Flying : archetype,
                             out var fwdPx,
@@ -3970,6 +4373,24 @@ public partial class BattleView : Control
                         motionY += liftPx;
                         motionScaleY *= stretchY;
                         motionScaleX *= stretchX;
+                    }
+                    else if (windupT > 0.01f)
+                    {
+                        var style = _lastAttackFxStyle.GetValueOrDefault(unit.InstanceId, UnitAnimationTiming.AttackMotionStyle.Melee);
+                        UnitAnimationTiming.ComputeAttackWindupMotion(
+                            windupT,
+                            style,
+                            isAirborne ? UnitAnimationTiming.UnitMotionArchetype.Flying : archetype,
+                            out var wFwd,
+                            out var wLift,
+                            out var wSx,
+                            out var wSy,
+                            out var wRot);
+                        motionX += facingSign * wFwd;
+                        motionY += wLift;
+                        motionScaleX *= wSx;
+                        motionScaleY *= wSy;
+                        motionRot += facingSign * wRot;
                     }
                     else if (!isAirborne && smoothBlend > 0.005f)
                     {
@@ -4011,6 +4432,27 @@ public partial class BattleView : Control
                     if (hitKnockPx > 0.01f)
                     {
                         motionX += (flipSprite ? 1f : -1f) * hitKnockPx;
+                    }
+
+                    if (MathF.Abs(hitJitterPx) > 0.01f)
+                    {
+                        motionX += hitJitterPx;
+                    }
+
+                    if (MathF.Abs(hitRecoilRot) > 0.001f)
+                    {
+                        motionRot += facingSign * hitRecoilRot;
+                    }
+
+                    if (_unitInertiaX.TryGetValue(unit.InstanceId, out var inertiaX) && MathF.Abs(inertiaX) > 0.05f)
+                    {
+                        motionX += inertiaX;
+                        motionShear += inertiaX * 0.012f;
+                    }
+
+                    if (_unitTurnFlipScale.TryGetValue(unit.InstanceId, out var turnScale) && turnScale < 0.995f)
+                    {
+                        motionScaleX *= turnScale;
                     }
 
                     motionScaleX *= hitSquashX;
@@ -4123,7 +4565,7 @@ public partial class BattleView : Control
         }
 
         DrawUnitAbilityMarkers(sim, unit, visualCenter, radius * MathF.Min(scale, 1.25f));
-        DrawUnitStatuses(sim, unit, visualCenter, radius * MathF.Min(scale, 1.25f), font);
+        DrawUnitStatuses(sim, unit, visualCenter, barY, radius * MathF.Min(scale, 1.25f), font);
     }
 
     private void DrawUnitAbilityMarkers(BattleSimulation sim, UnitState unit, Vector2 center, float radius)

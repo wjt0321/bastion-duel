@@ -187,7 +187,8 @@ public sealed partial class BattleSimulation
             }
         }
 
-        return factor * MechanicalMovementFactor(unit) *
+        var hornMove = 1.0 + HornMoveSpeed(unit);
+        return factor * hornMove * MechanicalMovementFactor(unit) *
                ChaosMoveSpeedFactor(unit) * UndeadMoveSpeedFactor(unit) * FallenMoveSpeedFactor(unit);
     }
 
@@ -214,6 +215,9 @@ public sealed partial class BattleSimulation
     private double HornHaste(UnitState unit) =>
         unit.HasteExpiresAt > Tick ? SliceOf(unit.Owner).ProductionRules!.HornAttackSpeedBonus : 0.0;
 
+    private double HornMoveSpeed(UnitState unit) =>
+        unit.HasteExpiresAt > Tick ? SliceOf(unit.Owner).ProductionRules!.HornMoveSpeedBonus : 0.0;
+
     private void UpdateHorn(BuildingState horn)
     {
         var regen = (GetFaction(horn.Owner).HasItemAura("I00E") ? 1.0 + ManaRuneRegenBonus : 1.0) *
@@ -224,7 +228,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var cast = false;
+        var affected = 0;
         foreach (var unit in _units)
         {
             if (!unit.IsAlive || unit.Owner != horn.Owner || !unit.Definition.IsSapper)
@@ -237,14 +241,25 @@ public sealed partial class BattleSimulation
             if (dx * dx + dy * dy <= HornPulseRadius * HornPulseRadius)
             {
                 unit.HasteExpiresAt = Tick + ToTicks(HornBuffSeconds);
-                cast = true;
+                affected++;
             }
         }
 
-        if (cast)
+        if (affected > 0)
         {
             horn.Mana = Math.Max(0, horn.Mana - HornManaCost);
             horn.AttackCooldownTicksRemaining = ToTicks(1);
+            horn.FunctionalTriggerCount++;
+            horn.FunctionalUnitsAffected += affected;
+            horn.LastFunctionalTriggerTick = Tick;
+            RecordFactionAbilityFx(
+                AbilityFxKind.ChaosRoar,
+                horn.Owner,
+                horn.CenterX,
+                horn.CenterY,
+                horn.CenterX,
+                horn.CenterY,
+                HornPulseRadius);
         }
     }
 
@@ -863,38 +878,23 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
-                if (UpdateMechanicalFunctionalBuilding(building))
+                var cdBeforeFunc = building.AttackCooldownTicksRemaining;
+                var handledFunc =
+                    UpdateMechanicalFunctionalBuilding(building) ||
+                    UpdateNorthFunctionalBuilding(building) ||
+                    UpdateElfFunctionalBuilding(building) ||
+                    UpdateNagaFunctionalBuilding(building) ||
+                    UpdateChaosFunctionalBuilding(building) ||
+                    UpdateUndeadFunctionalBuilding(building) ||
+                    UpdateFallenFunctionalBuilding(building);
+                if (handledFunc)
                 {
-                    continue;
-                }
+                    if (cdBeforeFunc <= 0 && building.AttackCooldownTicksRemaining > 0)
+                    {
+                        building.FunctionalTriggerCount++;
+                        building.LastFunctionalTriggerTick = Tick;
+                    }
 
-                if (UpdateNorthFunctionalBuilding(building))
-                {
-                    continue;
-                }
-
-                if (UpdateElfFunctionalBuilding(building))
-                {
-                    continue;
-                }
-
-                if (UpdateNagaFunctionalBuilding(building))
-                {
-                    continue;
-                }
-
-                if (UpdateChaosFunctionalBuilding(building))
-                {
-                    continue;
-                }
-
-                if (UpdateUndeadFunctionalBuilding(building))
-                {
-                    continue;
-                }
-
-                if (UpdateFallenFunctionalBuilding(building))
-                {
                     continue;
                 }
 
@@ -1003,9 +1003,10 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        // Guard tower h008: chaos 1×36+44 every 1.5s, range 600,
-        // up to 3 targets (A015 DataC1=3 wins over the card's round figure 5).
+        // Chaos 1x36+44 every 1.5s across up to 3 targets inside GuardTowerRange.
         tower.AttackCooldownTicksRemaining = ToTicks(1.5);
+        tower.FunctionalTriggerCount++;
+        tower.LastFunctionalTriggerTick = Tick;
         foreach (var target in targets)
         {
             if (!target.IsAlive)
@@ -1023,7 +1024,10 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            DamageUnit(target, ApplyWeaponFlatDamageRule(target, scaled), tower.Owner);
+            var dealt = ApplyWeaponFlatDamageRule(target, scaled);
+            tower.FunctionalTotalDamage += dealt;
+            tower.FunctionalUnitsAffected++;
+            DamageUnit(target, dealt, tower.Owner);
         }
     }
 
@@ -1035,6 +1039,9 @@ public sealed partial class BattleSimulation
         cannon.AttackCooldownTicksRemaining = ToTicks(SliceOf(cannon.Owner).ProductionRules!.RemoteCannonCooldownSeconds);
         var rawCannon = (int)Math.Round((_rng.NextInt(1, 131) + 399) *
                                         (1.0 + MechanicalTowerDamageBonus(cannon)));
+        cannon.FunctionalTriggerCount++;
+        cannon.FunctionalTotalDamage += rawCannon;
+        cannon.LastFunctionalTriggerTick = Tick;
         _cannonShots.Add(new CannonShot(cannon.Owner, cannon.CenterX, cannon.CenterY,
             x, y, rawCannon, Tick, Tick + travel));
     }

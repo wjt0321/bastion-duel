@@ -78,21 +78,24 @@ public sealed partial class BattleSimulation
         var haste = 0.0;
         foreach (var rule in new[] { rules.PowerPlant, rules.NuclearPlant })
         {
-            var active = false;
+            BuildingState? activePlant = null;
             foreach (var plant in CompletedMechanicalBuildings(faction, rule.BuildingId))
             {
                 if (WithinRadius(plant.CenterX, plant.CenterY, producer.CenterX, producer.CenterY, rule.AuraRadius))
                 {
-                    active = true;
+                    activePlant = plant;
                     break;
                 }
             }
 
-            if (!active)
+            if (activePlant is null)
             {
                 continue;
             }
 
+            activePlant.FunctionalTriggerCount++;
+            activePlant.FunctionalUnitsAffected++;
+            activePlant.LastFunctionalTriggerTick = Tick;
             hp = Math.Max(hp, rule.SpawnHpBonus);
             armor += rule.SpawnArmorBonus;
             damage += rule.SpawnDamageBonus;
@@ -392,9 +395,50 @@ public sealed partial class BattleSimulation
         if (TryCastEnergyShield(building, rule, shieldLevel))
         {
             building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
+            building.FunctionalUnitsAffected++;
         }
 
         return true;
+    }
+
+    /// <summary>Read-only count of allied non-destroyed buildings inside a power/nuclear plant aura.</summary>
+    public int CountBuildingsInPowerPlantAura(BuildingState plant)
+    {
+        var rules = MechanicalRulesOf(plant.Owner);
+        if (rules is null)
+        {
+            return 0;
+        }
+
+        double radius;
+        if (plant.Definition.Id == rules.PowerPlant.BuildingId)
+        {
+            radius = rules.PowerPlant.AuraRadius;
+        }
+        else if (plant.Definition.Id == rules.NuclearPlant.BuildingId)
+        {
+            radius = rules.NuclearPlant.AuraRadius;
+        }
+        else
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var other in GetFaction(plant.Owner).Slots)
+        {
+            if (other is null || other.IsDestroyed || ReferenceEquals(other, plant))
+            {
+                continue;
+            }
+
+            if (WithinRadius(plant.CenterX, plant.CenterY, other.CenterX, other.CenterY, radius))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private bool TryCastEnergyShield(BuildingState building, ShieldGeneratorRule rule, int shieldLevel)

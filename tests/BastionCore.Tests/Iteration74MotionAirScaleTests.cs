@@ -102,7 +102,7 @@ public sealed class Iteration74MotionAirScaleTests
             1.35f, 1.0, 42, groundedBlend: 1f, moveBlend: 1f,
             out var wingGround, out _, out var pitchGround);
 
-        Assert.InRange(altAir, 52f, 84f);
+        Assert.InRange(altAir, 112f, 165f);
         Assert.True(altMid > 10f && altMid < altAir);
         Assert.Equal(0f, altGround, 4);
         Assert.Equal(1f, wingGround, 4);

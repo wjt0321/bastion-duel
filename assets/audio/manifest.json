@@ -5,27 +5,27 @@
   "bgm": {
     "Menu": {
       "file": "bgm/menu.ogg",
-      "gain": 0.86
+      "gain": 0.92
     },
     "March": {
       "file": "bgm/march.ogg",
-      "gain": 0.9
+      "gain": 0.96
     },
     "Battle": {
       "file": "bgm/battle.ogg",
-      "gain": 0.94
+      "gain": 1.0
     },
     "Endgame": {
       "file": "bgm/endgame.ogg",
-      "gain": 1.0
+      "gain": 1.05
     }
   },
   "sfx": {
     "MeleeHit": {
       "layer": "combat",
       "priority": 1,
-      "gain": 0.55,
-      "cooldownMs": 140,
+      "gain": 0.44,
+      "cooldownMs": 210,
       "pitchJitter": 0.06,
       "maxVoices": 3,
       "files": [
@@ -38,10 +38,10 @@
     "RangedShot": {
       "layer": "combat",
       "priority": 1,
-      "gain": 0.55,
-      "cooldownMs": 160,
+      "gain": 0.42,
+      "cooldownMs": 230,
       "pitchJitter": 0.06,
-      "maxVoices": 3,
+      "maxVoices": 2,
       "files": [
         "sfx/ranged_shot_0.wav",
         "sfx/ranged_shot_1.wav",
@@ -51,8 +51,8 @@
     "MagicShot": {
       "layer": "combat",
       "priority": 1,
-      "gain": 0.55,
-      "cooldownMs": 160,
+      "gain": 0.44,
+      "cooldownMs": 240,
       "pitchJitter": 0.05,
       "maxVoices": 2,
       "files": [
@@ -64,10 +64,10 @@
     "Explosion": {
       "layer": "combat",
       "priority": 2,
-      "gain": 0.9,
-      "cooldownMs": 140,
+      "gain": 0.72,
+      "cooldownMs": 220,
       "pitchJitter": 0.05,
-      "maxVoices": 3,
+      "maxVoices": 2,
       "files": [
         "sfx/explosion_0.wav",
         "sfx/explosion_1.wav",
@@ -77,10 +77,10 @@
     "SpellCast": {
       "layer": "spell",
       "priority": 2,
-      "gain": 0.75,
-      "cooldownMs": 180,
+      "gain": 0.6,
+      "cooldownMs": 260,
       "pitchJitter": 0.04,
-      "maxVoices": 3,
+      "maxVoices": 2,
       "files": [
         "sfx/spell_cast_0.wav",
         "sfx/spell_cast_1.wav",
@@ -139,10 +139,10 @@
     "GoldPayout": {
       "layer": "economy",
       "priority": 2,
-      "gain": 0.65,
-      "cooldownMs": 500,
+      "gain": 0.5,
+      "cooldownMs": 1200,
       "pitchJitter": 0.03,
-      "maxVoices": 2,
+      "maxVoices": 1,
       "files": [
         "sfx/gold_payout_0.wav",
         "sfx/gold_payout_1.wav",
@@ -177,8 +177,8 @@
     "CastleAlert": {
       "layer": "alert",
       "priority": 4,
-      "gain": 0.9,
-      "cooldownMs": 1500,
+      "gain": 0.78,
+      "cooldownMs": 10000,
       "pitchJitter": 0.0,
       "maxVoices": 1,
       "files": [

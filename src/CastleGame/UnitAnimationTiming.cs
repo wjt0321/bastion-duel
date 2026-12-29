@@ -765,15 +765,38 @@ public static class UnitAnimationTiming
             return 0f;
         }
 
-        var baseAlt = Math.Clamp(58f + (visualScale - 1.0f) * 26f, 54f, 76f);
-        var freq = 3.6f + (instanceId % 5) * 0.22f;
+        var baseAlt = Math.Clamp(122f + (visualScale - 1.0f) * 44f, 112f, 154f);
+        var freq = 3.8f + (instanceId % 5) * 0.24f;
         var phase = (instanceId % 13) * 0.91f;
         var sinVal = MathF.Sin((float)timeSeconds * freq + phase);
         var cosVal = MathF.Cos((float)timeSeconds * freq + phase);
-        hoverWavePx = sinVal * 6.5f * airFactor;
-        wingScaleY = 1f + 0.042f * cosVal * airFactor;
-        flightPitchRad = (0.095f * Math.Clamp(moveBlend, 0f, 1f) + 0.032f * cosVal) * airFactor;
+        hoverWavePx = sinVal * 8.5f * airFactor;
+        wingScaleY = 1f + 0.055f * cosVal * airFactor;
+        flightPitchRad = (0.105f * Math.Clamp(moveBlend, 0f, 1f) + 0.036f * cosVal) * airFactor;
         return MathF.Max(0f, baseAlt * airFactor + hoverWavePx);
+    }
+
+    /// <summary>
+    /// Continuous-time wingbeat frame selector for airborne units (iteration 78).
+    /// Decouples wing flapping from ground horizontal distance so hovering or
+    /// attacking flyers keep flapping smoothly instead of freezing on walk_0.
+    /// </summary>
+    public static int ComputeFlyingWingFrameIndex(
+        double timeSeconds,
+        long instanceId,
+        float moveBlend,
+        int frameCount)
+    {
+        if (frameCount <= 1)
+        {
+            return 0;
+        }
+
+        var blend = Math.Clamp(moveBlend, 0f, 1f);
+        var rateHz = 6.2 + 2.4 * blend + (instanceId % 5) * 0.14;
+        var phaseOffset = (instanceId % 17) * 0.37;
+        var step = (long)Math.Floor(Math.Max(0.0, timeSeconds) * rateHz + phaseOffset);
+        return (int)((step % frameCount + frameCount) % frameCount);
     }
 
     /// <summary>
@@ -908,5 +931,462 @@ public static class UnitAnimationTiming
         var worldUnderCursor = (cursorScreenX - viewportWidth * 0.5f) / MathF.Max(0.05f, currentZoom) + currentCenterX;
         var rawCenter = worldUnderCursor - (cursorScreenX - viewportWidth * 0.5f) / clampedZoom;
         newCenterX = ClampCameraCenterX(rawCenter, clampedZoom, viewportWidth, arenaWidth);
+    }
+
+    // ---------------------------------------------------------------------
+    // Iteration 78: Pure Godot-free spatial & crowd SFX mixing math.
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Computes viewport-based culling, zoom attenuation, and gentle stereo pan
+    /// for battlefield SFX so off-screen skirmishes do not clutter the mix.
+    /// Returns false when the sound is too far outside the active viewport.
+    /// </summary>
+    public static bool ComputeSpatialSfxMix(
+        double worldX,
+        double cameraCenterX,
+        float worldScaleX,
+        float viewportWidth,
+        float minZoom,
+        float maxZoom,
+        bool highImportance,
+        out float gainMultiplier,
+        out float pan)
+    {
+        var safeZoom = MathF.Max(0.05f, worldScaleX);
+        var halfVisible = Math.Max(120.0, viewportWidth / (2.0 * safeZoom));
+        var deltaX = worldX - cameraCenterX;
+        var absDelta = Math.Abs(deltaX);
+        var outside = Math.Max(0.0, absDelta - halfVisible);
+        var cullMargin = highImportance ? 900.0 : 420.0;
+
+        if (outside > cullMargin)
+        {
+            gainMultiplier = 0f;
+            pan = 0f;
+            return false;
+        }
+
+        // Smooth edge attenuation once outside the visible frame.
+        var edgeAtten = outside <= 0.0
+            ? 1f
+            : (float)(1.0 - 0.82 * (outside / cullMargin));
+
+        // Zoomed-out overview gently softens routine combat hits so the
+        // orchestra stays clear; zoomed-in tactical view restores punch.
+        var zoomRange = MathF.Max(0.05f, maxZoom - minZoom);
+        var zoomT = Math.Clamp((safeZoom - minZoom) / zoomRange, 0f, 1f);
+        var zoomAtten = highImportance
+            ? 0.84f + 0.16f * zoomT
+            : 0.62f + 0.38f * zoomT;
+
+        gainMultiplier = Math.Clamp(edgeAtten * zoomAtten, 0.12f, 1f);
+        pan = Math.Clamp((float)(deltaX / (halfVisible * 1.15)), -0.55f, 0.55f);
+        return true;
+    }
+
+    /// <summary>
+    /// Scales down routine combat SFX gain as concurrent combat voices pile up,
+    /// keeping dense clashes cohesive instead of harsh.
+    /// </summary>
+    public static float ComputeCrowdSfxGain(int activeCombatVoices)
+    {
+        if (activeCombatVoices <= 2)
+        {
+            return 1f;
+        }
+
+        var extra = activeCombatVoices - 2;
+        return Math.Clamp(MathF.Pow(0.84f, extra), 0.42f, 1f);
+    }
+
+    /// <summary>
+    /// Dynamically widens per-cue combat cooldown under heavy voice load.
+    /// </summary>
+    public static ulong ComputeCrowdCooldownMs(ulong baseCooldownMs, int activeCombatVoices)
+    {
+        if (baseCooldownMs == 0 || activeCombatVoices <= 3)
+        {
+            return baseCooldownMs;
+        }
+
+        var factor = Math.Clamp(1.0 + (activeCombatVoices - 3) * 0.14, 1.0, 1.65);
+        return (ulong)Math.Round(baseCooldownMs * factor);
+    }
+
+    // ---------------------------------------------------------------------
+    // Iteration 79: Predictive anticipation windup, per-unit micro-hitstop,
+    // snappy asymmetric attack/hit curves, and airborne strafing/orbiting.
+    // ---------------------------------------------------------------------
+
+    /// <summary>Default anticipation lead window in sim ticks (4 ticks = 0.16s).</summary>
+    public const int AttackWindupTicks = 4;
+
+    /// <summary>
+    /// Computes continuous anticipation progress in [0, 1] as an engaged unit's
+    /// weapon cooldown counts down through its final windup ticks before impact.
+    /// Returns 0 when not winding up.
+    /// </summary>
+    public static float ComputeAttackWindupProgress(
+        int cooldownTicksRemaining,
+        float renderAlpha,
+        int windupTicks = AttackWindupTicks)
+    {
+        if (windupTicks <= 0 || cooldownTicksRemaining <= 0 || cooldownTicksRemaining > windupTicks)
+        {
+            return 0f;
+        }
+
+        var remaining = MathF.Max(0f, cooldownTicksRemaining - Math.Clamp(renderAlpha, 0f, 1f));
+        return Math.Clamp(1f - remaining / windupTicks, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Pull-back anticipation pose (negative forward travel, slight backward
+    /// tilt and coiled squash; flyers rear upward before diving) shown on
+    /// attack_0 right before the damage tick fires.
+    /// </summary>
+    public static void ComputeAttackWindupMotion(
+        float windupT,
+        AttackMotionStyle style,
+        UnitMotionArchetype archetype,
+        out float forwardPx,
+        out float liftPx,
+        out float scaleX,
+        out float scaleY,
+        out float rotationRad)
+    {
+        var t = Math.Clamp(windupT, 0f, 1f);
+        // Smooth ease-in-out coil so the pull-back gathers tension toward t=1.
+        var coil = t * t * (3f - 2f * t);
+
+        if (archetype == UnitMotionArchetype.Flying)
+        {
+            // Flyers rear back & lift their wings slightly before diving forward.
+            forwardPx = -5.5f * coil;
+            liftPx = -10.5f * coil;
+            scaleX = 1f - 0.045f * coil;
+            scaleY = 1f + 0.075f * coil;
+            rotationRad = -0.14f * coil;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Siege || archetype == UnitMotionArchetype.SiegeMachine)
+        {
+            forwardPx = -3.0f * coil;
+            liftPx = 1.0f * coil;
+            scaleX = 1f + 0.035f * coil;
+            scaleY = 1f - 0.035f * coil;
+            rotationRad = -0.03f * coil;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Ranged)
+        {
+            // Draw bow / brace rifle slightly back and steady.
+            forwardPx = -4.5f * coil;
+            liftPx = 0.8f * coil;
+            scaleX = 1f + 0.04f * coil;
+            scaleY = 1f - 0.04f * coil;
+            rotationRad = -0.065f * coil;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Magic)
+        {
+            forwardPx = -3.2f * coil;
+            liftPx = -3.5f * coil;
+            scaleX = 1f - 0.04f * coil;
+            scaleY = 1f + 0.065f * coil;
+            rotationRad = -0.06f * coil;
+            return;
+        }
+
+        // Melee anticipation coil: visibly pull weapon arm back before snapping forward.
+        var (pullPx, leanBack, squashY, stretchX) = archetype switch
+        {
+            UnitMotionArchetype.HeavyBrute => (-8.5f, -0.155f, -0.095f, 0.085f),
+            UnitMotionArchetype.CavalryFast => (-7.5f, -0.135f, -0.075f, 0.075f),
+            _ => (-6.5f, -0.125f, -0.075f, 0.070f),
+        };
+        forwardPx = pullPx * coil;
+        liftPx = 1.6f * coil;
+        scaleX = 1f + stretchX * coil;
+        scaleY = 1f + squashY * coil;
+        rotationRad = leanBack * coil;
+    }
+
+    /// <summary>
+    /// Per-unit micro-hitstop duration in ticks (44-72ms) for heavy blows or crits.
+    /// Keeps mass battles 60/144 FPS smooth while giving individual hits crisp weight.
+    /// </summary>
+    public static float ComputeUnitHitstopFreezeTicks(float damageFraction, bool isHeavyOrCrit)
+    {
+        if (isHeavyOrCrit)
+        {
+            return Math.Clamp(1.35f + damageFraction * 3.0f, 1.35f, 1.85f);
+        }
+
+        if (damageFraction >= 0.05f)
+        {
+            return Math.Clamp(0.95f + (damageFraction - 0.05f) * 4.5f, 0.95f, 1.65f);
+        }
+
+        return 0f;
+    }
+
+    /// <summary>
+    /// Continuous-time action frame selection with hitstop freeze and proper
+    /// 1 -&gt; 2 -&gt; 3 strike/follow-through cadence (attack_0 is now reserved for
+    /// predictive anticipation windup instead of awkwardly reappearing at the end).
+    /// </summary>
+    public static UnitActionFrameKind SelectActionFrameFluid(
+        float continuousTick,
+        bool hasCastFrames,
+        bool hasCastEvent,
+        long lastCastTick,
+        bool hasAttackFrames,
+        bool hasAttackEvent,
+        long lastAttackTick,
+        int attackWindowTicks,
+        float hitstopFreezeTicks,
+        out int frameIndex)
+    {
+        var castElapsed = continuousTick - lastCastTick;
+        var castActive = hasCastFrames && hasCastEvent && castElapsed >= 0f && castElapsed < CastWindowTicks;
+        var effectiveAtkWindow = Math.Clamp(attackWindowTicks, 8, 22);
+        var atkElapsed = continuousTick - lastAttackTick;
+        var atkActive = hasAttackFrames && hasAttackEvent && atkElapsed >= 0f && atkElapsed < effectiveAtkWindow;
+
+        frameIndex = 0;
+        if (!castActive && !atkActive)
+        {
+            return UnitActionFrameKind.None;
+        }
+
+        var chooseCast = castActive && (!atkActive || lastCastTick >= lastAttackTick);
+        if (chooseCast)
+        {
+            var castRatio = Math.Clamp(castElapsed / CastWindowTicks, 0f, 0.999f);
+            frameIndex = Math.Clamp((int)(castRatio * 4f), 0, 3);
+            return UnitActionFrameKind.Cast;
+        }
+
+        // Freeze the strike pose briefly right after impact for crisp hitstop feel.
+        var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
+        var effectiveElapsed = atkElapsed <= 0.35f
+            ? atkElapsed
+            : atkElapsed < 0.35f + freeze
+                ? 0.35f
+                : atkElapsed - freeze;
+        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, effectiveAtkWindow - freeze), 0f, 1f);
+        // 1 (impact strike) -> 2 (full extension) -> 3 (follow-through recovery)
+        frameIndex = ratio < 0.28f ? 1 : ratio < 0.62f ? 2 : 3;
+        return UnitActionFrameKind.Attack;
+    }
+
+    /// <summary>
+    /// Snappy asymmetric attack motion: fast EaseOutExpo snap from anticipation
+    /// into peak extension, brief hitstop hold on contact, then deliberate
+    /// cushioned recovery with subtle settle overshoot.
+    /// </summary>
+    public static void ComputeAttackMotionSnappy(
+        float atkElapsedFloat,
+        int windowTicks,
+        float hitstopFreezeTicks,
+        AttackMotionStyle style,
+        UnitMotionArchetype archetype,
+        out float forwardPx,
+        out float liftPx,
+        out float scaleX,
+        out float scaleY,
+        out float rotationRad)
+    {
+        var window = MathF.Max(4f, windowTicks);
+        var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
+        var effectiveElapsed = atkElapsedFloat <= 0.55f
+            ? atkElapsedFloat
+            : atkElapsedFloat < 0.55f + freeze
+                ? 0.55f
+                : atkElapsedFloat - freeze;
+        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, window - freeze), 0f, 1f);
+
+        // Asymmetric strike curve: explosive snap (0..0.16), peak hold (0.16..0.34),
+        // damped return with slight negative rebound (0.34..1.0).
+        float travel;
+        float smear;
+        if (ratio < 0.16f)
+        {
+            var u = ratio / 0.16f;
+            var snap = 1f - MathF.Pow(2f, -8f * u);
+            travel = -0.16f + 1.16f * snap;
+            smear = 1.0f * snap;
+        }
+        else if (ratio < 0.34f)
+        {
+            var u = (ratio - 0.16f) / 0.18f;
+            travel = 1.0f - 0.06f * u;
+            smear = 1.0f - 0.45f * u;
+        }
+        else
+        {
+            var u = (ratio - 0.34f) / 0.66f;
+            var easeBack = 1f - (1f - u) * (1f - u);
+            travel = 0.94f * (1f - easeBack) - 0.06f * MathF.Sin(MathF.PI * u) * (1f - u);
+            smear = 0.55f * (1f - easeBack) - 0.18f * MathF.Sin(MathF.PI * u);
+        }
+
+        if (archetype == UnitMotionArchetype.Flying)
+        {
+            // Flyers dive sharply downward/forward on strike, then climb back smoothly.
+            forwardPx = (style == AttackMotionStyle.Ranged ? 10.5f : 15.5f) * travel;
+            liftPx = 24f * MathF.Max(-0.25f, travel); // positive Y = downward swoop dive
+            scaleX = 1f + 0.11f * smear;
+            scaleY = 1f - 0.08f * smear;
+            rotationRad = 0.18f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Siege || archetype == UnitMotionArchetype.SiegeMachine)
+        {
+            forwardPx = -13.0f * travel;
+            liftPx = -2.4f * smear;
+            scaleX = 1f - 0.11f * smear;
+            scaleY = 1f + 0.09f * smear;
+            rotationRad = -0.095f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Ranged)
+        {
+            forwardPx = -7.0f * travel;
+            liftPx = -1.4f * MathF.Max(0f, smear);
+            scaleX = 1f - 0.065f * smear;
+            scaleY = 1f + 0.06f * smear;
+            rotationRad = -0.08f * travel;
+            return;
+        }
+
+        if (style == AttackMotionStyle.Magic)
+        {
+            forwardPx = 6.5f * travel;
+            liftPx = -5.5f * travel;
+            scaleX = 1f + 0.065f * smear;
+            scaleY = 1f + 0.085f * travel;
+            rotationRad = 0.06f * travel;
+            return;
+        }
+
+        var (peakFwd, peakStretchX, peakSquashY, peakRot, peakHop) = archetype switch
+        {
+            UnitMotionArchetype.CavalryFast => (18.5f, 0.145f, -0.11f, 0.145f, -5.0f),
+            UnitMotionArchetype.HeavyBrute => (16.5f, 0.135f, -0.12f, 0.175f, -3.5f),
+            _ => (14.5f, 0.125f, -0.10f, 0.130f, -3.0f),
+        };
+
+        forwardPx = peakFwd * travel;
+        liftPx = peakHop * MathF.Max(0f, smear);
+        scaleX = 1f + peakStretchX * smear;
+        scaleY = 1f + peakSquashY * smear;
+        rotationRad = peakRot * travel;
+    }
+
+    /// <summary>
+    /// Enhanced hit reaction with micro-hitstop horizontal tremor and backward
+    /// recoil tilt on top of flash, knockback, and squash.
+    /// </summary>
+    public static void ComputeHitImpactSnappy(
+        float continuousTick,
+        long lastHitTick,
+        float damageFraction,
+        float hitstopFreezeTicks,
+        out float knockbackPx,
+        out float jitterPx,
+        out float flashStrength,
+        out float squashScaleX,
+        out float squashScaleY,
+        out float recoilRotRad)
+    {
+        ComputeHitImpactFluid(
+            continuousTick,
+            lastHitTick,
+            damageFraction,
+            out knockbackPx,
+            out flashStrength,
+            out squashScaleX,
+            out squashScaleY);
+        jitterPx = 0f;
+        recoilRotRad = 0f;
+
+        if (lastHitTick < 0)
+        {
+            return;
+        }
+
+        var elapsed = continuousTick - lastHitTick;
+        if (elapsed < 0f || elapsed >= 5.5f)
+        {
+            return;
+        }
+
+        var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
+        if (freeze > 0.1f && elapsed < freeze)
+        {
+            // High-frequency horizontal impact rattle during the freeze frames.
+            jitterPx = MathF.Sin(elapsed * 26f) * (1.8f + MathF.Min(1.4f, damageFraction * 10f));
+            flashStrength = MathF.Max(flashStrength, 0.95f);
+        }
+
+        if (elapsed < 4.5f)
+        {
+            var rt = MathF.Sin(MathF.PI * (elapsed / 4.5f));
+            var rotAmp = Math.Clamp(0.08f + damageFraction * 0.75f, 0.08f, 0.20f);
+            recoilRotRad = -rotAmp * rt; // negative = lean backward away from attacker
+        }
+    }
+
+    /// <summary>
+    /// Presentation-only aerial flight offset (zero sim impact):
+    /// - While cruising (high moveBlend): sweeping S-curve vertical lane weave
+    ///   (up to +/-34px Y) that visually breaks free of the narrow infantry strip.
+    /// - While hovering in combat (low moveBlend): gentle figure-8 / elliptical
+    ///   airborne orbit (+/-16px X, +/-11px Y) so flyers feel suspended in air.
+    /// </summary>
+    public static void ComputeAirborneFlightOffset(
+        double timeSeconds,
+        long instanceId,
+        float moveBlend,
+        float groundedBlend,
+        out float offsetX,
+        out float offsetY,
+        out float bankRad)
+    {
+        var airFactor = Math.Clamp(1f - groundedBlend, 0f, 1f);
+        if (airFactor <= 0.001f)
+        {
+            offsetX = 0f;
+            offsetY = 0f;
+            bankRad = 0f;
+            return;
+        }
+
+        var move = Math.Clamp(moveBlend, 0f, 1f);
+        var hover = 1f - move;
+        var phase = (instanceId % 23) * 0.618f * MathF.Tau;
+        var freq = 1.05f + (instanceId % 7) * 0.09f;
+        var t = (float)timeSeconds * freq + phase;
+
+        // Wide cruising lane weave (breaks out of ground troop queue).
+        var laneBias = (((instanceId % 5) - 2) * 9.5f);
+        var cruiseY = laneBias + MathF.Sin(t * 0.95f) * 26f;
+        var cruiseX = MathF.Cos(t * 0.65f) * 6f;
+
+        // Figure-8 hover orbit while holding position in combat.
+        var orbitX = MathF.Sin(t * 1.45f) * 16f;
+        var orbitY = laneBias * 0.55f + MathF.Sin(t * 2.9f) * 11f;
+
+        offsetX = (cruiseX * move + orbitX * hover) * airFactor;
+        offsetY = (cruiseY * move + orbitY * hover) * airFactor;
+        bankRad = (MathF.Cos(t * 0.95f) * 0.085f * move + MathF.Cos(t * 1.45f) * 0.065f * hover) * airFactor;
     }
 }
