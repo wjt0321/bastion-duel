@@ -1007,6 +1007,176 @@ public partial class BattleView : Control
         }
     }
 
+    private enum AbilityFxDrawMode
+    {
+        Burst,
+        Aoe,
+        TidalWave,
+        Beam,
+    }
+
+    private bool DrawFxTexture(
+        string key,
+        Vector2 center,
+        float width,
+        float height,
+        int frameIndex,
+        float alpha = 1f,
+        float rotation = 0f,
+        bool flipH = false)
+    {
+        if (!PixelArtLibrary.IsLoaded ||
+            !PixelArtLibrary.TryGetFx(key, out var set) ||
+            set.Frames.Length == 0)
+        {
+            return false;
+        }
+
+        var tex = set.Frames[Math.Clamp(frameIndex, 0, set.Frames.Length - 1)];
+        var tint = new Color(1f, 1f, 1f, Math.Clamp(alpha, 0f, 1f));
+        if (MathF.Abs(rotation) > 1e-4f || flipH)
+        {
+            DrawSetTransform(center, rotation, new Vector2(flipH ? -1f : 1f, 1f));
+            DrawTextureRect(tex, new Rect2(-width * 0.5f, -height * 0.5f, width, height), false, tint);
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        }
+        else
+        {
+            DrawTextureRect(tex, new Rect2(center.X - width * 0.5f, center.Y - height * 0.5f, width, height), false, tint);
+        }
+
+        return true;
+    }
+
+    private static int ComputeOneShotFxFrame(long elapsedTicks, int animWindowTicks, int frameCount)
+    {
+        if (frameCount <= 1)
+        {
+            return 0;
+        }
+
+        var ratio = (float)Math.Max(0L, elapsedTicks) / Math.Max(1, animWindowTicks);
+        return Math.Clamp((int)(ratio * frameCount), 0, frameCount - 1);
+    }
+
+    private static int ComputeLoopFxFrame(long tick, int ticksPerFrame, int frameCount)
+    {
+        if (frameCount <= 1)
+        {
+            return 0;
+        }
+
+        return (int)((Math.Max(0L, tick) / Math.Max(1, ticksPerFrame)) % frameCount);
+    }
+
+    /// <summary>
+    /// Presentation-only projectile silhouette routing across all 81 ranged units.
+    /// Separates arrows, physical gun/cannon/rocket shells, and magic orbs strictly
+    /// by visual silhouette without altering BastionCore physics or balance.
+    /// </summary>
+    private static string ResolveProjectileVisualKey(string unitId, AttackFxKind fallbackKind) => unitId switch
+    {
+        // Guns & rapid-fire mechanical weapons (fixes hrif rifleman arrow mismatch).
+        "hrif" or "h05C" or "h06R" or "h06Q" or "n01T" or "o009" => "proj_bullet",
+        // Siege artillery & mortars.
+        "hmtm" or "o001" or "n01E" or "n01F" or "n02E" or "n007" or "n02X" => "proj_mortar",
+        // Tanks & heavy cannons.
+        "h002" or "h099" or "h06T" or "h06S" or "h0A2" => "proj_cannon",
+        // Crossbow bolt siege.
+        "e005" => "proj_bolt",
+        // Fire magic orbs.
+        "h013" or "n001" or "n02H" => "orb_fire",
+        // Frost magic orbs.
+        "o00A" or "n015" or "o00C" or "o00D" or "n02M" or "n010" or "u000" or "n02J" or "n02L" => "orb_frost",
+        // Shadow / void / undead magic orbs.
+        "u005" or "u001" or "u00D" or "u009" or "n005" or "h04I" or "n01B" or "n019" or "n01A" or "n01D" or "n02C" or "h06U" or "o00E" or "n008" => "orb_shadow",
+        // Lightning / arcane-energy orbs.
+        "h016" or "h00Y" or "h01H" or "n00H" or "o003" or "h07B" or "h02M" or "h00W" or "h00U" => "orb_lightning",
+        // Nature / druid orbs.
+        "e007" or "e00J" or "e00I" or "e000" or "n02G" or "n004" => "orb_nature",
+        // Chaos / naga magic orbs.
+        "n00A" or "n02D" or "n00S" or "n01P" or "z001" => "orb_chaos",
+        // Bows / archers / throwers.
+        "e004" or "n01Z" or "u00H" or "e001" or "n022" or "n00V" or "z000" or "o00B" or "e002" or "o008" or "n020" or "n01O" or "n023" or "e003" or "n01Y" or "n02Y" => "proj_arrow",
+        _ => fallbackKind switch
+        {
+            AttackFxKind.RifleShot => "proj_bullet",
+            AttackFxKind.Fireball => "orb_fire",
+            AttackFxKind.FrostBolt => "orb_frost",
+            AttackFxKind.ShadowOrb => "orb_shadow",
+            AttackFxKind.GryphonBolt or AttackFxKind.EnergyBeam => "orb_lightning",
+            AttackFxKind.MortarShell => "proj_mortar",
+            AttackFxKind.Rocket => "proj_rocket",
+            _ => "proj_arrow",
+        },
+    };
+
+    private static float ResolveProjectileDrawSize(string projKey) => projKey switch
+    {
+        "proj_arrow" or "proj_bolt" => 48f,
+        "proj_bullet" => 34f,
+        "proj_mortar" or "proj_cannon" or "proj_rocket" => 46f,
+        _ => 40f,
+    };
+
+    private static string? ResolveMuzzleVisualKey(string projKey) => projKey switch
+    {
+        "proj_bullet" or "proj_mortar" or "proj_cannon" or "proj_rocket" => "muzzle_flash",
+        "proj_arrow" or "proj_bolt" => null,
+        _ => "cast_spark",
+    };
+
+    private static (string Key, float Size) ResolveImpactVisualKey(string projKey) => projKey switch
+    {
+        "proj_arrow" or "proj_bolt" => ("impact_pierce", 46f),
+        "proj_bullet" => ("impact_spark", 44f),
+        "proj_mortar" or "proj_cannon" or "proj_rocket" => ("impact_blast", 104f),
+        _ => ("impact_magic", 86f),
+    };
+
+    private static (string Key, int AnimTicks, AbilityFxDrawMode Mode, float BaseSize) ResolveAbilityFxVisual(
+        AbilityFxKind kind) => kind switch
+    {
+        AbilityFxKind.InnerFire => ("holy_flame", 36, AbilityFxDrawMode.Burst, 98f),
+        AbilityFxKind.AutoHeal => ("heal_light", 36, AbilityFxDrawMode.Burst, 98f),
+        AbilityFxKind.HealWard => ("heal_ward_burst", 36, AbilityFxDrawMode.Burst, 118f),
+        AbilityFxKind.HexWard => ("hex_ward_burst", 36, AbilityFxDrawMode.Burst, 118f),
+        AbilityFxKind.VoodooHex => ("hex_vortex", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.Berserk => ("rage_burst", 36, AbilityFxDrawMode.Burst, 108f),
+        AbilityFxKind.Grounding => ("ground_net", 36, AbilityFxDrawMode.Burst, 106f),
+        AbilityFxKind.FrostArmor => ("ice_shield", 36, AbilityFxDrawMode.Burst, 110f),
+        AbilityFxKind.FrostNova => ("frost_nova", 48, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.Howl => ("warcry_ring", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.Stomp => ("stomp_dust", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.FrostFreeze => ("freeze_crystal", 36, AbilityFxDrawMode.Burst, 106f),
+        AbilityFxKind.HealingWave => ("heal_wave", 36, AbilityFxDrawMode.Burst, 112f),
+        AbilityFxKind.SunStrike => ("sun_pillar", 48, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.FaerieFire => ("spirit_fire", 36, AbilityFxDrawMode.Burst, 98f),
+        AbilityFxKind.Sleep => ("sleep_mist", 36, AbilityFxDrawMode.Burst, 104f),
+        AbilityFxKind.PhoenixMark => ("phoenix_rune", 48, AbilityFxDrawMode.Burst, 116f),
+        AbilityFxKind.PhaseShift => ("phase_ring", 36, AbilityFxDrawMode.Burst, 102f),
+        AbilityFxKind.Sheep => ("morph_swirl", 36, AbilityFxDrawMode.Burst, 102f),
+        AbilityFxKind.Beam => ("light_beam", 36, AbilityFxDrawMode.Beam, 128f),
+        AbilityFxKind.GraceRevive => ("revive_pillar", 48, AbilityFxDrawMode.Burst, 122f),
+        AbilityFxKind.NagaPurge => ("naga_purge", 36, AbilityFxDrawMode.Burst, 108f),
+        AbilityFxKind.NagaSummon => ("summon_sigil", 36, AbilityFxDrawMode.Burst, 116f),
+        AbilityFxKind.NagaManaShield => ("mana_bubble", 36, AbilityFxDrawMode.Burst, 108f),
+        AbilityFxKind.NagaCarapaceOrb => ("sea_orb_ward", 36, AbilityFxDrawMode.Burst, 108f),
+        AbilityFxKind.NagaPyramid => ("quake_ring", 48, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.NagaTidalWave => ("tidal_wave", 48, AbilityFxDrawMode.TidalWave, 160f),
+        AbilityFxKind.NagaCharm => ("charm_swirl", 36, AbilityFxDrawMode.Burst, 112f),
+        AbilityFxKind.ChaosSpell => ("chaos_rift_burst", 48, AbilityFxDrawMode.Burst, 118f),
+        AbilityFxKind.ChaosSummon => ("chaos_sigil", 36, AbilityFxDrawMode.Burst, 116f),
+        AbilityFxKind.ChaosRoar => ("chaos_roar", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.UndeadRaise => ("necro_sigil", 36, AbilityFxDrawMode.Burst, 114f),
+        AbilityFxKind.UndeadSpell => ("necro_blast", 36, AbilityFxDrawMode.Burst, 110f),
+        AbilityFxKind.UndeadRot => ("rot_miasma", 36, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.FallenImpale => ("spike_impale", 48, AbilityFxDrawMode.Aoe, 128f),
+        AbilityFxKind.FallenIncinerate => ("incinerate_burst", 36, AbilityFxDrawMode.Burst, 112f),
+        AbilityFxKind.FallenCorruption => ("corrupt_blight", 36, AbilityFxDrawMode.Aoe, 128f),
+        _ => ("necro_blast", 36, AbilityFxDrawMode.Burst, 100f),
+    };
+
     private void DrawMeleeFx(BattleSimulation sim, AttackFxEvent attack)
     {
         var fromWorld = new Vector2((float)attack.FromX, (float)attack.FromY);
@@ -1041,6 +1211,14 @@ public partial class BattleView : Control
         if (age <= duration)
         {
             var progress = Math.Clamp(age / duration, 0f, 1f);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("slash_melee", out var slashSet))
+            {
+                var frame = ComputeOneShotFxFrame(sim.Tick - attack.Tick, Math.Max(1, attack.Profile.DurationTicks(worldDistance)), slashSet.Frames.Length);
+                var slashPos = from.Lerp(to, 0.56f);
+                DrawFxTexture("slash_melee", slashPos, 78f, 78f, frame, alpha: 1f - progress * 0.45f, rotation: angle);
+                return;
+            }
+
             var radius = 31f + progress * 8f;
             var swing = -0.78f + progress * 0.38f;
             var fade = 1f - progress * 0.72f;
@@ -1127,6 +1305,7 @@ public partial class BattleView : Control
 
         var (core, glow, trailWidth, headRadius, trailFraction) = ProjectileLook(attack.Profile.Kind);
         var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        var projKey = ResolveProjectileVisualKey(attack.UnitId, attack.Profile.Kind);
         if (age <= duration)
         {
             var progress = Math.Clamp(age / duration, 0f, 1f);
@@ -1136,6 +1315,36 @@ public partial class BattleView : Control
             var positionOffset = new Vector2(0f, -MathF.Sin(MathF.PI * progress) * lift);
             var trailStart = from.Lerp(target, trailProgress) + trailOffset;
             var position = from.Lerp(target, progress) + positionOffset;
+
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(projKey, out var projSet))
+            {
+                var nextP = MathF.Min(1f, progress + 0.04f);
+                var nextPos = from.Lerp(target, nextP) + new Vector2(0f, -MathF.Sin(MathF.PI * nextP) * lift);
+                var tangent = nextPos - position;
+                var rot = tangent.LengthSquared() > 1e-4f
+                    ? MathF.Atan2(tangent.Y, tangent.X)
+                    : MathF.Atan2(delta.Y, delta.X);
+                if (trailProgress < progress && projKey.StartsWith("orb_", StringComparison.Ordinal))
+                {
+                    DrawLine(trailStart.Lerp(position, 0.35f), position, Fade(glow, 0.24f), MathF.Max(2f, trailWidth));
+                }
+
+                var frame = ComputeLoopFxFrame(sim.Tick + attack.EventId, 2, projSet.Frames.Length);
+                var drawSize = ResolveProjectileDrawSize(projKey);
+                DrawFxTexture(projKey, position, drawSize, drawSize, frame, alpha: 1f, rotation: rot);
+
+                if (progress < 0.24f)
+                {
+                    var muzzleKey = ResolveMuzzleVisualKey(projKey);
+                    if (muzzleKey is not null && PixelArtLibrary.TryGetFx(muzzleKey, out var muzzleSet))
+                    {
+                        var mFrame = ComputeOneShotFxFrame((long)(progress / 0.24f * 100f), 100, muzzleSet.Frames.Length);
+                        DrawFxTexture(muzzleKey, from, 40f, 40f, mFrame, alpha: 1f - progress / 0.24f * 0.4f);
+                    }
+                }
+
+                return;
+            }
 
             if (trailProgress < progress)
             {
@@ -1187,6 +1396,14 @@ public partial class BattleView : Control
         }
 
         var impactProgress = Math.Clamp((age - duration) / 0.13f, 0f, 1f);
+        var (impactKey, impactSize) = ResolveImpactVisualKey(projKey);
+        if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(impactKey, out var impactSet))
+        {
+            var iFrame = Math.Clamp((int)(impactProgress * impactSet.Frames.Length), 0, impactSet.Frames.Length - 1);
+            DrawFxTexture(impactKey, target, impactSize, impactSize, iFrame, alpha: 1f - impactProgress * 0.25f);
+            return;
+        }
+
         DrawProjectileImpact(target, attack.Profile.Kind, impactProgress);
     }
 
@@ -1254,6 +1471,14 @@ public partial class BattleView : Control
             var to = UiLayout.WorldPoint(shot.X, shot.Y);
             var progress = (float)(sim.Tick - shot.FiredAt) / (shot.ImpactAt - shot.FiredAt);
             var position = from.Lerp(to, progress);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("proj_cannon", out var cannonSet))
+            {
+                var rot = MathF.Atan2(to.Y - from.Y, to.X - from.X);
+                var frame = ComputeLoopFxFrame(sim.Tick, 2, cannonSet.Frames.Length);
+                DrawFxTexture("proj_cannon", position, 44f, 44f, frame, alpha: 1f, rotation: rot);
+                continue;
+            }
+
             DrawLine(from.Lerp(to, Mathf.Max(0f, progress - 0.12f)), position, UiPalette.Accent, 3f);
             DrawCircle(position, 6f, ProjectileCore);
         }
@@ -1261,6 +1486,13 @@ public partial class BattleView : Control
         foreach (var projectile in sim.Projectiles)
         {
             var center = UiLayout.WorldPoint(projectile.X, projectile.Y);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("orb_arcane", out var arcaneSet))
+            {
+                var frame = ComputeLoopFxFrame(sim.Tick, 2, arcaneSet.Frames.Length);
+                DrawFxTexture("orb_arcane", center, 34f, 34f, frame, alpha: 1f);
+                continue;
+            }
+
             var rim = projectile.Owner == FactionId.Player ? PlayerUnitRim : EnemyUnitRim;
             DrawCircle(center, 9f, ProjectileGlow);
             DrawCircle(center, 5.5f, rim);
@@ -1284,6 +1516,15 @@ public partial class BattleView : Control
             var progress = Math.Clamp(ageTicks / (float)BattleSimulation.NuclearBlastFxTicks, 0f, 1f);
             var center = UiLayout.WorldPoint(blast.X, blast.Y);
             var fade = 1f - progress;
+            var outerRx = (float)BattleSimulation.NuclearBlastOuterRadius * UiLayout.WorldScaleX;
+            var outerRy = (float)BattleSimulation.NuclearBlastOuterRadius;
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("nuclear_blast", out var nukeSet))
+            {
+                var nFrame = ComputeOneShotFxFrame(ageTicks, BattleSimulation.NuclearBlastFxTicks, nukeSet.Frames.Length);
+                var scale = 0.35f + 0.65f * progress;
+                DrawFxTexture("nuclear_blast", center, outerRx * 2f * scale, outerRy * 2f * scale, nFrame, alpha: 1f - progress * 0.4f);
+                continue;
+            }
             var radii = new[]
             {
                 (float)BattleSimulation.NuclearBlastOuterRadius,
@@ -3146,6 +3387,14 @@ public partial class BattleView : Control
             var color = ward.IsHex ? HexWardColor : HealWardColor;
             var outerX = (float)ward.OuterRadius * UiLayout.WorldScaleX;
             var outerY = (float)ward.OuterRadius;
+            var wardKey = ward.IsHex ? "ward_hex_loop" : "ward_heal_loop";
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(wardKey, out var wardSet))
+            {
+                var wFrame = ComputeLoopFxFrame(sim.Tick, 5, wardSet.Frames.Length);
+                DrawFxTexture(wardKey, center, outerX * 2f, outerY * 2f, wFrame, alpha: 0.45f + 0.40f * remaining);
+                continue;
+            }
+
             DrawEllipseDisc(center, outerX, outerY, Fade(color, 0.055f + 0.035f * remaining));
             DrawEllipseArc(
                 center,
@@ -3192,6 +3441,48 @@ public partial class BattleView : Control
             var alpha = 1f - progress * progress;
             var from = UiLayout.WorldPoint(fx.FromX, fx.FromY);
             var to = UiLayout.WorldPoint(fx.ToX, fx.ToY);
+            var elapsedTicks = Math.Max(0L, sim.Tick - fx.Tick);
+            var (fxKey, animTicks, drawMode, baseSize) = ResolveAbilityFxVisual(fx.Kind);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx(fxKey, out var fxSet))
+            {
+                var frame = ComputeOneShotFxFrame(elapsedTicks, animTicks, fxSet.Frames.Length);
+                var fxAlpha = elapsedTicks <= animTicks
+                    ? 1f
+                    : Math.Clamp(1f - (elapsedTicks - animTicks) / MathF.Max(1f, 75f - animTicks), 0f, 1f);
+                switch (drawMode)
+                {
+                    case AbilityFxDrawMode.Aoe:
+                    {
+                        var rx = MathF.Max(52f, (float)fx.Radius * UiLayout.WorldScaleX * 1.15f);
+                        var ry = Math.Clamp(rx * 0.56f, 48f, 152f);
+                        DrawFxTexture(fxKey, to, rx * 2f, ry * 2f, frame, fxAlpha);
+                        break;
+                    }
+                    case AbilityFxDrawMode.TidalWave:
+                    {
+                        var waveW = MathF.Max(160f, (float)fx.Radius * UiLayout.WorldScaleX * 2.4f);
+                        var waveH = Math.Clamp(waveW * 0.6f, 110f, 154f);
+                        DrawFxTexture(fxKey, to, waveW, waveH, frame, fxAlpha, flipH: to.X < from.X);
+                        break;
+                    }
+                    case AbilityFxDrawMode.Beam:
+                    {
+                        var delta = to - from;
+                        var len = MathF.Max(48f, delta.Length());
+                        var mid = from.Lerp(to, 0.5f);
+                        var rot = MathF.Atan2(delta.Y, delta.X);
+                        DrawFxTexture(fxKey, mid, len, 56f, frame, fxAlpha, rotation: rot);
+                        break;
+                    }
+                    default:
+                        DrawFxTexture(fxKey, to, baseSize, baseSize, frame, fxAlpha);
+                        break;
+                }
+
+                // Hide DrawAbilityLabel when dedicated FX sprite renders (FX spec).
+                continue;
+            }
+
             var (color, label) = fx.Kind switch
             {
                 AbilityFxKind.InnerFire => (InnerFireRing, "心灵之火"),
@@ -3365,8 +3656,16 @@ public partial class BattleView : Control
         var abilities = unit.Definition.Abilities;
         if (abilities.VisualOnlyAbilityIds.Count > 0)
         {
-            DrawArc(center, radius + 9f, 0f, Mathf.Tau, 40, VisualAuraRing, 2f, true);
-            DrawArc(center, radius + 15f, 0f, Mathf.Tau, 40, VisualAuraGlow, 1.5f, true);
+            if (PixelArtLibrary.IsLoaded && PixelArtLibrary.TryGetFx("aura_soft_ring", out var auraSet))
+            {
+                var aFrame = ComputeLoopFxFrame((long)(_animVisualSeconds * 25.0) + unit.InstanceId, 5, auraSet.Frames.Length);
+                DrawFxTexture("aura_soft_ring", center, (radius + 16f) * 2f, (radius + 16f) * 1.1f, aFrame, alpha: 0.42f);
+            }
+            else
+            {
+                DrawArc(center, radius + 9f, 0f, Mathf.Tau, 40, VisualAuraRing, 2f, true);
+                DrawArc(center, radius + 15f, 0f, Mathf.Tau, 40, VisualAuraGlow, 1.5f, true);
+            }
         }
 
         if (abilities.ArmorAura is { } aura)

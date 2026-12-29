@@ -31,12 +31,22 @@ public static class PixelArtLibrary
         public float ContentTopRatio = 0.08f;
     }
 
+    public sealed class FxTextureSet
+    {
+        public string Kind { get; init; } = string.Empty;
+        public string Anchor { get; init; } = "center";
+        public int FrameWidth { get; init; } = 64;
+        public int FrameHeight { get; init; } = 64;
+        public Texture2D[] Frames { get; init; } = Array.Empty<Texture2D>();
+    }
+
     private static readonly Dictionary<string, UnitEntry> UnitMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> BuildingMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> BuildingIconMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string?> BuildingUnitMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> CastleMap = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> UiIconMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, FxTextureSet> FxMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<(Texture2D Source, int Size, bool TrimBottom, bool Grayscale), Texture2D> CardThumbCache = new();
 
     public static bool IsLoaded { get; private set; }
@@ -55,6 +65,7 @@ public static class PixelArtLibrary
         BuildingUnitMap.Clear();
         CastleMap.Clear();
         UiIconMap.Clear();
+        FxMap.Clear();
         CardThumbCache.Clear();
         BackgroundTexture = null;
         IsLoaded = false;
@@ -247,6 +258,58 @@ public static class PixelArtLibrary
                 }
             }
 
+            if (root.TryGetProperty("fx", out var fxEl) && fxEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in fxEl.EnumerateObject())
+                {
+                    if (!prop.Value.TryGetProperty("frames", out var fxFramesEl) ||
+                        fxFramesEl.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    var kind = prop.Value.TryGetProperty("kind", out var kEl) && kEl.ValueKind == JsonValueKind.String
+                        ? kEl.GetString() ?? string.Empty
+                        : string.Empty;
+                    var anchor = prop.Value.TryGetProperty("anchor", out var aEl) && aEl.ValueKind == JsonValueKind.String
+                        ? aEl.GetString() ?? "center"
+                        : "center";
+                    var fxW = prop.Value.TryGetProperty("frameWidth", out var fwEl) && fwEl.ValueKind == JsonValueKind.Number
+                        ? fwEl.GetInt32()
+                        : 64;
+                    var fxH = prop.Value.TryGetProperty("frameHeight", out var fhEl) && fhEl.ValueKind == JsonValueKind.Number
+                        ? fhEl.GetInt32()
+                        : 64;
+
+                    var loadedFrames = new List<Texture2D>();
+                    foreach (var item in fxFramesEl.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.String)
+                        {
+                            continue;
+                        }
+
+                        var tex = LoadTextureFromFile(rootDir, item.GetString());
+                        if (tex is not null)
+                        {
+                            loadedFrames.Add(tex);
+                        }
+                    }
+
+                    if (loadedFrames.Count > 0)
+                    {
+                        FxMap[prop.Name] = new FxTextureSet
+                        {
+                            Kind = kind,
+                            Anchor = anchor,
+                            FrameWidth = fxW,
+                            FrameHeight = fxH,
+                            Frames = loadedFrames.ToArray(),
+                        };
+                    }
+                }
+            }
+
             if (root.TryGetProperty("background", out var bgProp) && bgProp.ValueKind == JsonValueKind.String)
             {
                 BackgroundTexture = LoadTextureFromFile(rootDir, bgProp.GetString());
@@ -271,6 +334,10 @@ public static class PixelArtLibrary
 
             IsLoaded = loadedUnits > 0 || BuildingMap.Count > 0 || BackgroundTexture is not null;
             GD.Print($"[BastionDuel] pixel art loaded: units={UnitMap.Count} buildings={BuildingMap.Count} background={(BackgroundTexture is not null)} from {rootDir}");
+            if (FxMap.Count > 0)
+            {
+                GD.Print($"[BastionDuel] fx art loaded: count={FxMap.Count} from {rootDir}");
+            }
             return IsLoaded ? null : "manifest produced zero textures";
         }
         catch (Exception ex)
@@ -677,6 +744,17 @@ public static class PixelArtLibrary
 
         return GetOrCreateThumb(tex, sizePx, trimBottom: false);
     }
+
+    public static bool HasFx(string? key) =>
+        !string.IsNullOrWhiteSpace(key) &&
+        FxMap.TryGetValue(key, out var set) &&
+        set.Frames.Length > 0;
+
+    public static Texture2D[] GetFxFrames(string key) =>
+        FxMap.TryGetValue(key, out var set) ? set.Frames : Array.Empty<Texture2D>();
+
+    public static bool TryGetFx(string key, out FxTextureSet set) =>
+        FxMap.TryGetValue(key, out set!);
 
     private static readonly IReadOnlyDictionary<string, string> CastleTextureKeyByRace = new Dictionary<string, string>(StringComparer.Ordinal)
     {
