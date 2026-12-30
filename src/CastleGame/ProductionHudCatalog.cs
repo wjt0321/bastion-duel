@@ -112,18 +112,18 @@ public static class ProductionHudCatalog
         "h059" => "恩",
         "h00Z" => "羊",
         "h005" => "光",
-        "h00H" => "建成后每 10 秒一次训练 2 只鱼人（双出）：近战普通攻击，10% 暴击。可升级为鱼人营地。",
-        "h020" => "由鱼人小屋升级（需科技 1 级）：每 13 秒一次训练 2 只鱼人战士（诱捕、重击、15% 暴击、10% 闪避）。可继续升级为鱼人要塞。",
-        "h022" => "由鱼人营地升级（需科技 3 级），传说建筑占 1 食物：基础每 22 秒一次训练 2 只鱼人泰坦（科技限制开启时木耗降低且周期缩短至 15 秒）。泰坦带天罗地网、30% 暴击、30% 重击、30% 闪避、扩散、法力反馈与法术减伤。",
-        "h00J" => "建成后每 10 秒产出 1 只毒蜥蜴：远程普通攻击（可攻击空中与地面），毒素降低攻击速度并持续伤害。可二选一升级为沼泽潭或勒奈喷泉（分支互斥）。",
-        "h02X" => "由沼泽塘升级：每 13 秒产出 1 只赤蛇，核心输出为攻击触发的锥形音浪法术伤害，并带法力护盾吸收伤害。",
-        "h05F" => "由沼泽塘升级（需科技 3 级），传说建筑占 1 食物：基础每 24 秒产出 1 只远古九头蛇（科技限制开启时木耗降低且周期缩短至 15 秒）。远古九头蛇等级 6、混乱溅射、强力攻速毒素、死亡分裂为 2 只九头蛇；建筑自身每秒回复 4 生命。",
-        "h01B" => "需科技 1 级：每 11 秒产出 1 只龙龟（550 射程攻城攻击、硬壳只承受 80% 伤害、15% 重击）。可升级为海龟神殿。",
-        "h02W" => "由龙龟池升级（需科技 1 级）：每 13 秒产出 1 只深海巨龟（硬壳承受 70% 伤害并加 2 护甲、海波石眩晕、20% 重击）。",
-        "h00F" => "需科技 1 级：每 10 秒产出 1 名娜迦守护者（近战穿刺前排、35% 扩散攻击）。可升级为皇家产卵场。",
-        "h032" => "由产卵场升级（需科技 3 级）：每 13 秒产出 1 名娜迦皇家卫队（1100 生命、9 护甲、10% 暴击、50% 扩散攻击）。",
-        "h01Z" => "需科技 2 级：每 12 秒产出 1 名娜迦皇后（375 射程混乱攻击，自动净化减速敌人并召唤限时龙虾助战）。",
-        "h01Y" => "需科技 1 级：每 10 秒产出 1 只翼蛇（飞行单位、420 射程魔法攻击，一次弹跳最多 3 个目标、每跳衰减 30%）。",
+        "h00H" => "鱼",
+        "h020" => "营",
+        "h022" => "坦",
+        "h00J" => "蜥",
+        "h02X" => "蛇",
+        "h05F" => "九",
+        "h01B" => "龟",
+        "h02W" => "巨",
+        "h00F" => "卫",
+        "h032" => "皇",
+        "h01Z" => "后",
+        "h01Y" => "翼",
         "h00G" => "珊",
         "h00I" => "塔",
         "h00N" => "潮",
@@ -374,7 +374,7 @@ public static class ProductionHudCatalog
         var production = slice.ProductionRules;
         var rows = new List<HudRow>
         {
-            new("造价/施工", $"{CostText(definition)} · 施工 {definition.BuildTimeSeconds:0.#} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
+            new("造价/施工", $"{CostText(definition)} · 施工 {HudMechanismText.FormatSecondsFromTicks(sim.GetEffectiveBuildTimeTicks(definition))} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
         };
 
         var ecoParts = new List<string>();
@@ -431,20 +431,22 @@ public static class ProductionHudCatalog
 
         var sections = new List<HudSection>
         {
-            new("定位与机制", MechanismFor(buildingId)),
+            new("定位与机制", ZhHans.Simplify(HudMechanismText.CleanCycleText(MechanismFor(buildingId)))),
         };
 
         if (definition.SpawnUnitId is string unitId)
         {
             var unit = data.GetUnit(unitId);
-            var spawnSeconds = production is not null &&
-                production.SpawnIntervalSecondsByBuildingId.TryGetValue(definition.Id, out var overrideSeconds) &&
-                overrideSeconds > 0
-                ? overrideSeconds
-                : unit.SpawnIntervalSeconds;
+            var intervalTicks = sim.GetEffectiveSpawnIntervalTicks(definition, FactionId.Player);
+            var firstSpawnNote = slice.SpawnImmediatelyOnCompletion ? "完工立即出首兵" : "完工后满周期出首兵";
             sections.Add(new HudSection(
                 $"产出兵种：{ZhHans.Simplify(unit.Name)}",
-                $"{UnitStatsLine(unit)} · 周期 {spawnSeconds:0.#} 秒 · 赏金 {unit.BountyGold} 金\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}"));
+                $"{UnitStatsLine(unit)} · 周期 {HudMechanismText.FormatSecondsFromTicks(intervalTicks)} 秒（{firstSpawnNote}） · 赏金 {unit.BountyGold} 金\n{UnitAttackLine(unit)}\n{UnitSkillsLine(unit)}"));
+            var counterLines = CounterAdviceLogic.BuildProductionCardLines(sim, definition);
+            if (counterLines.Count > 0)
+            {
+                sections.Add(new HudSection("克制提示", string.Join("\n", counterLines)));
+            }
         }
 
         var buildingIcon = PixelArtLibrary.GetCardUnitTexture(buildingId, definition.SpawnUnitId, 0, 40)
@@ -1491,7 +1493,7 @@ public static class ProductionHudCatalog
     }
 
     /// <summary>Hover card for any living unit on the battlefield (ally or enemy).</summary>
-    public static HoverHudContent BuildWorldUnit(BattleSimulation sim, UnitState unit)
+    public static HoverHudContent BuildWorldUnit(BattleSimulation sim, UnitState unit, Func<int, string>? hotkeyLabelForAction = null)
     {
         var isPlayer = unit.Owner == FactionId.Player;
         var def = unit.Definition;
@@ -1556,6 +1558,16 @@ public static class ProductionHudCatalog
 
         var skillItems = BuildUnitSkillItems(def);
         var sections = new List<HudSection>();
+        if (isPlayer)
+        {
+            rows.Add(new HudRow("对敌判断", string.Join("\n", CounterAdviceLogic.BuildOwnFieldUnitLines(sim, unit))));
+        }
+        else
+        {
+            var enemyLines = CounterAdviceLogic.BuildEnemyCounterLines(sim, unit, hotkeyLabelForAction ?? (_ => string.Empty));
+            var detail = enemyLines.Count > 1 ? enemyLines.Skip(1).ToList() : enemyLines;
+            rows.Add(new HudRow("克制建议", string.Join("\n", detail), Color.FromHtml("#ffe3a1")));
+        }
 
         var unitName = ZhHans.Simplify(def.Name);
         var badgeText = unitName.Length > 0 ? unitName[..1] : "兵";
@@ -1567,7 +1579,7 @@ public static class ProductionHudCatalog
             rows,
             sections,
             "悬停场上其他单位或建筑可随时查看情报。",
-            410f,
+            490f,
             Icon: PixelArtLibrary.GetUnitThumb(def.Id, 40),
             StatusChips: statusChips.Count > 0 ? statusChips : null,
             SkillItems: skillItems.Count > 0 ? skillItems : null);
@@ -1643,17 +1655,16 @@ public static class ProductionHudCatalog
         var isPlayer = building.Owner == FactionId.Player;
         var def = building.Definition;
         var accent = isPlayer ? UiPalette.Blue : UiPalette.Red;
+        var trainingState = sim.GetProducerTrainingState(building);
         var stateText = building.IsDestroyed
             ? "已摧毁"
-            : building.IsUnderConstruction
-                ? $"施工中 {Math.Clamp((int)Math.Floor(building.ConstructionFraction * 20.0) * 5, 0, 95)}%"
-                : building.IsNorthFrozen
-                    ? "被冻结（暂停出兵）"
-                    : def.SpawnUnitId is null
-                        ? "功能建筑（运行中）"
-                        : building.IsAutoSpawnEnabled
-                            ? $"自动出兵（剩余 {Math.Max(1, (int)Math.Ceiling(building.SpawnRemainingTicks * SimConstants.SecondsPerTick))} 秒）"
-                            : "已暂停出兵";
+            : def.SpawnUnitId is { Length: > 0 }
+                ? HudMechanismText.ProducerStateText(trainingState, building, building.SpawnIntervalTicks)
+                : building.IsUnderConstruction
+                    ? HudMechanismText.ProducerStateText(ProducerTrainingState.UnderConstruction, building, 0)
+                    : building.IsNorthFrozen
+                        ? "被冻结（暂停功能触发）"
+                        : "功能建筑（运行中）";
 
         var rows = new List<HudRow>
         {
@@ -1698,9 +1709,12 @@ public static class ProductionHudCatalog
         var sections = new List<HudSection>();
         if (def.SpawnUnitId is { Length: > 0 } unitId && sim.Data.Units.TryGetValue(unitId, out var spawned))
         {
+            var intervalTicks = building.SpawnIntervalTicks > 0
+                ? building.SpawnIntervalTicks
+                : sim.GetEffectiveSpawnIntervalTicks(def, building.Owner);
             sections.Add(new(
                 $"产出：{ZhHans.Simplify(spawned.Name)}",
-                $"生命 {spawned.MaxHp:0} · 移速 {spawned.MoveSpeed:0} · {UnitSkillsLine(spawned)}"));
+                $"训练周期 {HudMechanismText.FormatSecondsFromTicks(intervalTicks)} 秒 · 生命 {spawned.MaxHp:0} · 移速 {spawned.MoveSpeed:0} · {UnitSkillsLine(spawned)}"));
         }
         else
         {

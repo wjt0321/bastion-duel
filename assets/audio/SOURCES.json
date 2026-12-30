@@ -16,6 +16,18 @@
       "truePeakDb": -6.3
     },
     {
+      "path": "bgm/bridge_flames.wav",
+      "sha256": "9ef44d8483d3ef1e5d010880704667b4c568834bdb051cb4f14331260bdc29fe",
+      "bytes": 4459400,
+      "seconds": 23.226,
+      "channels": 2,
+      "peakDbfs": -4.76,
+      "rmsDbfs": -19.33,
+      "recipe": "In-house ACE-Step 1.5 Turbo lossless 48 kHz stereo FLAC master (bridge_flames.flac sha256 376f1d80164c372b..., seed 834202, prompt in tools/build_bgm_alternates_83.py, CC0) -> natural-phrase loop 12 bars at 124 BPM from 40.2097s with 0.35s equal-power adjacent-source-sample seam crossfade, 25 Hz high-pass, fixed gain -7.567 dB (no LRA crush), lossless 48 kHz 16-bit stereo PCM WAV; 《桥上烽火》",
+      "integratedLufs": -18.0,
+      "truePeakDb": -4.8
+    },
+    {
       "path": "bgm/endgame.wav",
       "sha256": "e19d0667cd519b0775d811e219599a7f69dd5d915f96a4b51f31de15e0d92dbe",
       "bytes": 4065928,
@@ -40,6 +52,18 @@
       "truePeakDb": -3.7
     },
     {
+      "path": "bgm/march_before_river.wav",
+      "sha256": "57cc2bcd85315c4993371a0c69a879948027ffd95dbf48df1ad4c83b22f8e09f",
+      "bytes": 5316968,
+      "seconds": 27.692,
+      "channels": 2,
+      "peakDbfs": -5.4,
+      "rmsDbfs": -20.66,
+      "recipe": "In-house ACE-Step 1.5 Turbo lossless 48 kHz stereo FLAC master (march_before_river.flac sha256 1b8ce9a4fa566da6..., seed 834101, prompt in tools/build_bgm_alternates_83.py, CC0) -> natural-phrase loop 12 bars at 104 BPM from 37.2692s with 0.7s equal-power adjacent-source-sample seam crossfade, 25 Hz high-pass, fixed gain -5.546 dB (no LRA crush), lossless 48 kHz 16-bit stereo PCM WAV; 《过河前》",
+      "integratedLufs": -18.0,
+      "truePeakDb": -5.4
+    },
+    {
       "path": "bgm/menu.wav",
       "sha256": "9bc2619928bf9d4ca48d194f0ca6684faa6177dc7ffae55b8c3a57e226287023",
       "bytes": 4189136,
@@ -50,6 +74,42 @@
       "recipe": "ACE-Step 1.5 lossless 48 kHz stereo FLAC (pinned sha256) -> natural-phrase loop 8 bars at 88 BPM from 34.26s with 0.7s equal-power seam crossfade (adjacent-source-sample loop point, main menu orchestral theme, natural chorus phrase), 25 Hz high-pass, fixed gain -5.106 dB (no LRA crush), lossless 16-bit PCM WAV",
       "integratedLufs": -18.0,
       "truePeakDb": -3.9
+    },
+    {
+      "path": "sfx/arrow_soft_hit_0.wav",
+      "sha256": "9239df3508027d30a9e58a5db6648ca281cf642654b00592842e4fdf69131206",
+      "bytes": 16802,
+      "seconds": 0.19,
+      "channels": 1,
+      "peakDbfs": -3.49,
+      "rmsDbfs": -16.59,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ArrowSoftHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/arrow_soft_hit_1.wav",
+      "sha256": "67a9b2765b3d05b74f57cb5f6c4418077efb9d951676ce7a3fc2a5d8c1d6cb17",
+      "bytes": 16802,
+      "seconds": 0.19,
+      "channels": 1,
+      "peakDbfs": -3.47,
+      "rmsDbfs": -16.59,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ArrowSoftHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/arrow_soft_hit_2.wav",
+      "sha256": "a6c592be18fa93bd04b38dbf607c9c96ac0731ad1280593a182d5d81323a5f2e",
+      "bytes": 16802,
+      "seconds": 0.19,
+      "channels": 1,
+      "peakDbfs": -3.47,
+      "rmsDbfs": -16.6,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ArrowSoftHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
     },
     {
       "path": "sfx/build_0.wav",
@@ -73,6 +133,42 @@
       "rmsDbfs": -17.64,
       "recipe": "Stable Audio 3 Small SFX (build_1), onset-trimmed mono PCM (78-remaster RMS-matched & tail-trimmed)",
       "integratedLufs": -21.0,
+      "truePeakDb": -3.3
+    },
+    {
+      "path": "sfx/bullet_chassis_hit_0.wav",
+      "sha256": "5d638e5563334367c21e24805e90534e0f2a9561e55f08a08008eaebc90d26e0",
+      "bytes": 20330,
+      "seconds": 0.23,
+      "channels": 1,
+      "peakDbfs": -3.41,
+      "rmsDbfs": -19.47,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): BulletChassisHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/bullet_chassis_hit_1.wav",
+      "sha256": "2c7e7aaa3665a29eafdf7cfde931a9f09d8debd3298c29381ee51ffd4e096128",
+      "bytes": 20330,
+      "seconds": 0.23,
+      "channels": 1,
+      "peakDbfs": -3.41,
+      "rmsDbfs": -19.53,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): BulletChassisHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.3
+    },
+    {
+      "path": "sfx/bullet_chassis_hit_2.wav",
+      "sha256": "fc2df56f35577ea27331e62bac68ec9139a0e1935f07600d926c97e3e348df19",
+      "bytes": 20330,
+      "seconds": 0.23,
+      "channels": 1,
+      "peakDbfs": -3.41,
+      "rmsDbfs": -19.53,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): BulletChassisHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
       "truePeakDb": -3.3
     },
     {
@@ -256,6 +352,42 @@
       "truePeakDb": -3.5
     },
     {
+      "path": "sfx/melee_armor_hit_0.wav",
+      "sha256": "c8b997ddb8c07469e69ad7aeb4f18adfdcefd8e6aa88cec1f1a2d6f3f7efae9b",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.43,
+      "rmsDbfs": -18.68,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeArmorHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/melee_armor_hit_1.wav",
+      "sha256": "23edc36a71a363e7fb54632cdf1e1f66e131ee55fa598d99830345dcb2b739f6",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.42,
+      "rmsDbfs": -18.71,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeArmorHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/melee_armor_hit_2.wav",
+      "sha256": "409288600c4e1ad157358cac835b4a360b5c983b67d39694fb606be03e62230c",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.42,
+      "rmsDbfs": -18.7,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeArmorHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
       "path": "sfx/melee_hit_0.wav",
       "sha256": "e97dafbd59fba78e7f8e04a9019498e57e4f2b9c4da857a3254dd98b6330365e",
       "bytes": 22976,
@@ -304,6 +436,42 @@
       "truePeakDb": -3.5
     },
     {
+      "path": "sfx/melee_soft_hit_0.wav",
+      "sha256": "48a3f5366c1b16f03909588c57e09bd7c142330373e17b9fc5357ec9fc7fc9db",
+      "bytes": 18566,
+      "seconds": 0.21,
+      "channels": 1,
+      "peakDbfs": -3.42,
+      "rmsDbfs": -15.57,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeSoftHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/melee_soft_hit_1.wav",
+      "sha256": "4f7f341d0b55c015b3f9d81100e0280a65d0921c6dc02d7b2dc9738f34b89498",
+      "bytes": 18566,
+      "seconds": 0.21,
+      "channels": 1,
+      "peakDbfs": -3.53,
+      "rmsDbfs": -15.56,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeSoftHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/melee_soft_hit_2.wav",
+      "sha256": "966fbf65982f3a3955702bf7ccc8274b0dd52316b65d58781121f1da17ff2b2e",
+      "bytes": 18566,
+      "seconds": 0.21,
+      "channels": 1,
+      "peakDbfs": -3.53,
+      "rmsDbfs": -15.56,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): MeleeSoftHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
       "path": "sfx/ranged_shot_0.wav",
       "sha256": "e67ebc085fd6fc84bc02988c1f429d6097845d76217a90e5d7ac8f5de9ff8be1",
       "bytes": 13372,
@@ -336,6 +504,114 @@
       "peakDbfs": -4.74,
       "rmsDbfs": -17.94,
       "recipe": "Stable Audio 3 Small SFX (ranged_shot_2), onset-trimmed mono PCM (78-remaster RMS-matched & tail-trimmed)",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/shell_stone_hit_0.wav",
+      "sha256": "f5d526009b98bbd4dbda0b80e3e7c356c6354801f48c2b1b0c166bde90dc8603",
+      "bytes": 33560,
+      "seconds": 0.38,
+      "channels": 1,
+      "peakDbfs": -3.42,
+      "rmsDbfs": -14.39,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShellStoneHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/shell_stone_hit_1.wav",
+      "sha256": "5c8a40e63deb083dff03021918400d5e0363f923a52c91dd02e8aa8e604af8d5",
+      "bytes": 33560,
+      "seconds": 0.38,
+      "channels": 1,
+      "peakDbfs": -3.41,
+      "rmsDbfs": -14.42,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShellStoneHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/shell_stone_hit_2.wav",
+      "sha256": "57b0ca927155d666ba2aefc99d55df571a32bc81fc17bedb08e3e72945cb387b",
+      "bytes": 33560,
+      "seconds": 0.38,
+      "channels": 1,
+      "peakDbfs": -3.53,
+      "rmsDbfs": -14.34,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShellStoneHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/shield_absorb_hit_0.wav",
+      "sha256": "054ecbc030e5c6389a003403b305b8e504e0ec9aa808bd8373daec8de062e569",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.57,
+      "rmsDbfs": -14.56,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldAbsorbHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.6
+    },
+    {
+      "path": "sfx/shield_absorb_hit_1.wav",
+      "sha256": "06ed646d65c943f0845762dfe67828b69bc0de7c58412a2a844321897a6740e7",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.54,
+      "rmsDbfs": -14.6,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldAbsorbHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/shield_absorb_hit_2.wav",
+      "sha256": "ee8b5e6ff41232c7a7a0b948b3e864ca09242613153a561523868a72bc1bb70f",
+      "bytes": 22094,
+      "seconds": 0.25,
+      "channels": 1,
+      "peakDbfs": -3.51,
+      "rmsDbfs": -14.61,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldAbsorbHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/shield_break_hit_0.wav",
+      "sha256": "538461a6e3fa2e3cb50757bd356079bf7d6d146c74e688d857e95f8a14a708c4",
+      "bytes": 27386,
+      "seconds": 0.31,
+      "channels": 1,
+      "peakDbfs": -3.77,
+      "rmsDbfs": -22.58,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldBreakHit v0 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.5
+    },
+    {
+      "path": "sfx/shield_break_hit_1.wav",
+      "sha256": "5f9049362f9d25d143a3bb002bf36d4e851cbb8b980522bcd5a35b186e8bb0eb",
+      "bytes": 27386,
+      "seconds": 0.31,
+      "channels": 1,
+      "peakDbfs": -3.49,
+      "rmsDbfs": -22.59,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldBreakHit v1 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
+      "integratedLufs": -70.0,
+      "truePeakDb": -3.4
+    },
+    {
+      "path": "sfx/shield_break_hit_2.wav",
+      "sha256": "5f017d89ace115506c2e3ad17cc969b72c8a0388d553f5f0e823ab0b70f92894",
+      "bytes": 27386,
+      "seconds": 0.31,
+      "channels": 1,
+      "peakDbfs": -3.64,
+      "rmsDbfs": -22.57,
+      "recipe": "Procedural modal/envelope synthesis (Python numpy, fixed seed, no external samples, CC0-1.0): ShieldBreakHit v2 -> 28 Hz HP, soft-knee limiter, TP=-3.5 dBTP & 120ms RMS aligned",
       "integratedLufs": -70.0,
       "truePeakDb": -3.5
     },

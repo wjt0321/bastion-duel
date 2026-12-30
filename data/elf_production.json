@@ -461,6 +461,9 @@
       },
       "h03F": {
         "gold_cost": 225
+      },
+      "h08Y": {
+        "gold_cost": 228
       }
     },
     "spawn_interval_seconds_by_building_id": {

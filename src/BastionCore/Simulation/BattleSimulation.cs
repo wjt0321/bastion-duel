@@ -511,6 +511,11 @@ public sealed partial class BattleSimulation
     private long _nextTechCompletedEventId;
     private readonly List<BuildingCompletedEvent> _buildingCompletedEvents = new();
     private long _nextBuildingCompletedEventId;
+    private readonly List<LaneOwnerChangedEvent> _laneOwnerChangedEvents = new();
+    private readonly List<LaneIncomeSettledEvent> _laneIncomeSettledEvents = new();
+    private long _nextLaneOwnerEventId;
+    private long _nextLaneIncomeEventId;
+    private readonly int[] _totalLaneBonusGold = new int[2];
     private readonly List<TacticalStrikeState> _tacticalStrikes = new();
     private long _nextCombatPopupId;
     private long _nextTacticalStrikeId;
@@ -534,6 +539,12 @@ public sealed partial class BattleSimulation
 
     /// <summary>Read-only building completion presentation stream (45 tick retention, snapshot coords).</summary>
     public IReadOnlyList<BuildingCompletedEvent> RecentBuildingCompletedEvents => _buildingCompletedEvents;
+
+    /// <summary>Read-only lane ownership flip stream (45 tick retention, presentation only).</summary>
+    public IReadOnlyList<LaneOwnerChangedEvent> RecentLaneOwnerChangedEvents => _laneOwnerChangedEvents;
+
+    /// <summary>Read-only per-faction income settlement stream with exact lane bonus delta (45 tick retention).</summary>
+    public IReadOnlyList<LaneIncomeSettledEvent> RecentLaneIncomeSettledEvents => _laneIncomeSettledEvents;
     private const int MaxCombatPopups = 32;
     private readonly double[] _totalUnitDamageDealt = new double[2];
     private readonly double[] _totalCastleDamageDealt = new double[2];
@@ -762,6 +773,25 @@ public sealed partial class BattleSimulation
             ? 1.0 + SliceOf(faction).LaneEconomy.DominanceIncomeBonus
             : 1.0;
 
+    /// <summary>Claim band bounds from active slice config (HUD never hardcodes 2200/4200).</summary>
+    public double LaneClaimLeft => _slice.LaneEconomy.ClaimCenterX - _slice.LaneEconomy.ClaimHalfWidth;
+    public double LaneClaimRight => _slice.LaneEconomy.ClaimCenterX + _slice.LaneEconomy.ClaimHalfWidth;
+    public double LaneClaimCenter => _slice.LaneEconomy.ClaimCenterX;
+    public double GetLaneDominanceBonusRatio(FactionId faction) => SliceOf(faction).LaneEconomy.DominanceIncomeBonus;
+    public int IncomeIntervalTicks => _incomeIntervalTicks;
+    public int GetTotalLaneBonusGold(FactionId faction) => _totalLaneBonusGold[(int)faction];
+    public int GetNextIncomeGoldWithoutLaneBonus(FactionState faction) => ComputeIncomeGold(faction, 1.0);
+
+    /// <summary>
+    /// Estimated lane bonus for the next payout using the current owner. Unsettled preview only;
+    /// the actual paid difference is reported in <see cref="RecentLaneIncomeSettledEvents"/>.
+    /// </summary>
+    public int GetNextLaneBonusPreviewGold(FactionId faction)
+    {
+        var state = GetFaction(faction);
+        return Math.Max(0, ComputeIncomeGold(state, GetIncomeMultiplier(faction)) - ComputeIncomeGold(state, 1.0));
+    }
+
     // Treasury income lookup. Values 0..9 are the audited table; every
     // subsequent completed vault adds the flat 0.0625 step. Do not replace
     // this with repeated percentage compounding from the card text.
@@ -794,6 +824,77 @@ public sealed partial class BattleSimulation
 
     public bool IsCastleInvulnerable(FactionId faction) =>
         Tick < (faction == FactionId.Player ? _playerInvulnerabilityTicks : _invulnerabilityTicks);
+
+    /// <summary>
+    /// Team-level public visibility for HUD/minimap/counter cards: friendly units and non-stealthed
+    /// enemies are visible; stealthed enemies require a living allied detector in radius on the same lane.
+    /// Read-only; never alters targeting rules.
+    /// </summary>
+    public bool IsUnitVisibleToFaction(FactionId viewerFaction, UnitState candidate)
+    {
+        if (!candidate.IsAlive)
+        {
+            return false;
+        }
+
+        if (candidate.Owner == viewerFaction || !candidate.IsStealthed)
+        {
+            return true;
+        }
+
+        foreach (var ally in _units)
+        {
+            if (!ally.IsAlive || ally.Owner != viewerFaction || ally.Lane != candidate.Lane)
+            {
+                continue;
+            }
+
+            if (ally.Definition.Abilities.Detection is { } detection)
+            {
+                var dx = candidate.X - ally.X;
+                var dy = candidate.Y - ally.Y;
+                if (dx * dx + dy * dy <= detection.Radius * detection.Radius + 1e-9)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Effective spawn interval in ticks for this match (tech overrides + expedition factor applied).</summary>
+    public int GetEffectiveSpawnIntervalTicks(BuildingDefinition definition, FactionId owner) =>
+        IntervalTicksFor(definition, owner);
+
+    /// <summary>Effective build duration in ticks at 25 Hz rounding.</summary>
+    public int GetEffectiveBuildTimeTicks(BuildingDefinition definition) =>
+        ToTicks(definition.BuildTimeSeconds);
+
+    /// <summary>Read-only reason a placed producer is advancing or holding its spawn timer.</summary>
+    public ProducerTrainingState GetProducerTrainingState(BuildingState building)
+    {
+        if (building.IsDestroyed) return ProducerTrainingState.Destroyed;
+        if (building.Definition.SpawnUnitId is not { Length: > 0 }) return ProducerTrainingState.NotProducer;
+        if (building.IsUnderConstruction) return ProducerTrainingState.UnderConstruction;
+        if (!building.IsAutoSpawnEnabled) return ProducerTrainingState.PausedByPlayer;
+        if (building.NorthFrozenTicksRemaining > 0) return ProducerTrainingState.Frozen;
+        if (building.SpawnIntervalTicks <= 0) return ProducerTrainingState.NotProducer;
+
+        var maxAliveUnits = GetMaxAliveUnits(building.Owner);
+        if (maxAliveUnits > 0 && GetAliveUnitCount(building.Owner) >= maxAliveUnits)
+        {
+            return ProducerTrainingState.PopulationFull;
+        }
+
+        var gateWave = SliceOf(building.Owner).ProductionRules?.GateWave;
+        if (gateWave is { Enabled: true } && IsGateUnderPressure(building.Owner, gateWave.Radius))
+        {
+            return ProducerTrainingState.GateWaveHolding;
+        }
+
+        return ProducerTrainingState.Training;
+    }
 
     public IReadOnlyList<StatusSnapshot> GetStatuses(long unitInstanceId) =>
         _statuses.GetStatuses(unitInstanceId);
@@ -885,7 +986,10 @@ public sealed partial class BattleSimulation
     }
 
     /// <summary>Gold that would be paid if the next income tick happened now.</summary>
-    public int GetNextIncomeGold(FactionState faction)
+    public int GetNextIncomeGold(FactionState faction) =>
+        ComputeIncomeGold(faction, GetIncomeMultiplier(faction.Id));
+
+    private int ComputeIncomeGold(FactionState faction, double control)
     {
         var slice = SliceOf(faction.Id);
         var incomeRate = slice.BaseIncomeRate;
@@ -911,7 +1015,6 @@ public sealed partial class BattleSimulation
         }
 
         var baseGold = (int)Math.Floor(incomeRate * slice.IncomeIntervalSeconds + 1e-9);
-        var control = GetIncomeMultiplier(faction.Id);
         if (!slice.IsProduction)
         {
             return (int)Math.Floor(baseGold * control + 1e-9);
@@ -1441,7 +1544,9 @@ public sealed partial class BattleSimulation
             FullyAbsorbedByShield: context.FullyAbsorbedByShield,
             ImpactDelayTicks: Math.Max(0, context.ImpactDelayTicks),
             AttackFxEventId: context.AttackFxEventId,
-            Element: context.Element));
+            Element: context.Element,
+            TargetMaterial: HitMaterialCatalog.ResolveForUnit(target.Definition),
+            ShieldAbsorbedAmount: Math.Max(0.0, context.ShieldAbsorbedAmount)));
     }
 
     private void RecordBuildingHitFx(
@@ -1529,6 +1634,8 @@ public sealed partial class BattleSimulation
         _buildingHitFx.RemoveAll(ev => Tick - ev.ImpactTick > HitFxCatalog.MaxEventAgeTicks);
         _techCompletedEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
         _buildingCompletedEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
+        _laneOwnerChangedEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
+        _laneIncomeSettledEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
         RegenerateCastles();
 
         if (Tick % _incomeIntervalTicks == 0)
@@ -1596,7 +1703,23 @@ public sealed partial class BattleSimulation
 
     private void PayIncome(FactionState faction)
     {
-        faction.Gold += GetNextIncomeGold(faction);
+        var control = GetIncomeMultiplier(faction.Id);
+        var payout = ComputeIncomeGold(faction, control);
+        var payoutWithoutLane = ComputeIncomeGold(faction, 1.0);
+        var bonusGold = payout - payoutWithoutLane;
+        faction.Gold += payout;
+        if (bonusGold > 0)
+        {
+            _totalLaneBonusGold[(int)faction.Id] += bonusGold;
+        }
+
+        _laneIncomeSettledEvents.Add(new LaneIncomeSettledEvent(
+            ++_nextLaneIncomeEventId,
+            Tick,
+            faction.Id,
+            GetLaneOwner(),
+            payout,
+            bonusGold));
     }
 
     private void UpdateLaneOwners()
@@ -1638,7 +1761,13 @@ public sealed partial class BattleSimulation
                 : null;
             if (claimant is not null && _laneOwners[laneIndex] != claimant)
             {
+                var previousOwner = _laneOwners[laneIndex];
                 _laneOwners[laneIndex] = claimant;
+                _laneOwnerChangedEvents.Add(new LaneOwnerChangedEvent(
+                    ++_nextLaneOwnerEventId,
+                    Tick,
+                    previousOwner,
+                    claimant.Value));
             }
         }
     }
@@ -3227,15 +3356,17 @@ public sealed partial class BattleSimulation
         }
 
         // Naga ANms mana shield: active shield absorbs damage using mana first.
+        var shieldAbsorbed = 0.0;
         if (target.ManaShieldActive)
         {
-            AbsorbWithNagaManaShield(target, ref damage);
+            AbsorbWithNagaManaShield(target, ref damage, out shieldAbsorbed);
             if (damage <= 1e-9)
             {
                 // Naga Mana Shield absorbed the entire blow: shield ripple, never flesh flash.
                 RecordUnitHitFx(target, 0.0, 0.0, killer, new HitFeedbackContext(UnitHitCategory.Shield)
                 {
                     FullyAbsorbedByShield = true,
+                    ShieldAbsorbedAmount = shieldAbsorbed,
                     ImpactDelayTicks = context?.ImpactDelayTicks ?? 0,
                     AttackFxEventId = context?.AttackFxEventId ?? 0,
                     Element = HitElementKind.Frost,
@@ -3266,12 +3397,18 @@ public sealed partial class BattleSimulation
         if (effectiveDamage > 0)
         {
             // Emit before re-entrant death callbacks so EventId order follows causality.
+            var hitContext = context ?? new HitFeedbackContext(UnitHitCategory.Spell);
+            if (shieldAbsorbed > 0.0)
+            {
+                hitContext = hitContext with { ShieldAbsorbedAmount = shieldAbsorbed };
+            }
+
             RecordUnitHitFx(
                 target,
                 effectiveDamage,
                 effectiveDamage / Math.Max(1.0, target.MaxHp),
                 killer,
-                context ?? new HitFeedbackContext(UnitHitCategory.Spell));
+                hitContext);
         }
         if (target.Hp > 0)
         {

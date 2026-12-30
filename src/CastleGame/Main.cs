@@ -78,15 +78,25 @@ public partial class Main : Control
     private long _audioLastPopupId;
     private long _lastNotifiedEnemyStrikeId;
     private BgmState _audioBgmStage = BgmState.None;
+    private bool _audioFirstBattleFallbackConsumed;
+    private bool _useAlternateMusic;
     private double _audioLastBgmSwitchGameSeconds;
     private double _audioLastAttackActivityGameSeconds;
     private long _audioBgmLastAttackFxId;
     private bool _audioOutcomeSfxPlayed;
     private long _audioLastTechCompletedEventId;
     private long _audioLastBuildingCompletedEventId;
+    private long _laneLastOwnerEventId;
+    private double _laneLastFlipSoundGameSeconds = -10.0;
+    private OnboardingGuideState _onboardingGuide = new();
+    private OnboardingHud _onboardingHud = null!;
+    private Panel _guideCardOutline = null!;
+    private int _onboardingLastSavedMask;
+    private bool _onboardingLastSavedDone;
     private double _audioLastBuildDoneSoundGameSeconds = -10.0;
     private long _audioLastEnqueuedHitFxId;
     private readonly List<UnitHitFxEvent> _audioPendingHitQueue = new();
+    private readonly List<UnitHitFxEvent> _audioDueHitBuffer = new();
     private readonly Dictionary<long, AttackFxEvent> _audioAttackFxCache = new();
     private readonly List<long> _audioAttackFxCleanupKeys = new();
     private readonly HashSet<long> _audioImpactedAttackFxIds = new();
@@ -139,6 +149,7 @@ public partial class Main : Control
     private bool _smokeRequested;
     private bool _captureMode;
     private string? _captureDirectory;
+    private string? _backgroundCliOverride;
     private Vector2I? _captureWindowSize;
     private float? _captureZoomOverride;
     private ulong _nextSeed = FirstSeed;
@@ -212,6 +223,9 @@ public partial class Main : Control
             }
         }
 
+        _backgroundCliOverride = ParseBackgroundArg(args);
+        ApplyBattlefieldBackground(_backgroundCliOverride ?? BackgroundPreferenceStore.Load());
+
         // Long map stays on the full 2880-wide arena view by default (user decision:
         // keep current map). Square sprite textures are drawn in screen pixels so
         // they never squash horizontally. --pixel-camera opts into close-up follow.
@@ -237,7 +251,17 @@ public partial class Main : Control
         _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
         _perfMode = perfRequested;
         _soakMode = soakRequested;
-        _captureMode = _captureDirectory is not null;
+        _actionShowcaseDirectory = ParseModeDirectory(args, "--action-showcase=", out var showcaseRequested, out _);
+        _backgroundShowcaseDirectory = ParseModeDirectory(args, "--background-showcase=", out var bgShowcaseRequested, out _);
+        _actionExtShowcaseDirectory = ParseModeDirectory(args, "--action-ext-showcase=", out var extShowcaseRequested, out _);
+        _bgmShowcaseDirectory = ParseModeDirectory(args, "--bgm-showcase=", out var bgmShowcaseRequested, out _);
+        if ((showcaseRequested || bgShowcaseRequested || extShowcaseRequested || bgmShowcaseRequested) && _captureDirectory is null)
+        {
+            _captureMode = true;
+        }
+
+        _captureMode = _captureMode || _actionShowcaseDirectory is not null || _backgroundShowcaseDirectory is not null ||
+            _actionExtShowcaseDirectory is not null || _bgmShowcaseDirectory is not null;
         _cardHudCaptureRequested = args.Contains("--card-hud-capture", StringComparer.Ordinal);
         // Camera trauma shake is presentation-only and must stay deterministic (zero) for capture/smoke/perf/soak/probe/shot/demo runs.
         _cameraShakeEnabled = !args.Any(arg =>
@@ -352,6 +376,22 @@ public partial class Main : Control
         if (_smokeRequested)
         {
             GetTree().Quit(0);
+        }
+        else if (_actionShowcaseDirectory is not null)
+        {
+            _ = RunActionShowcaseAsync();
+        }
+        else if (_backgroundShowcaseDirectory is not null)
+        {
+            _ = RunBackgroundShowcaseAsync();
+        }
+        else if (_actionExtShowcaseDirectory is not null)
+        {
+            _ = RunActionExtShowcaseAsync();
+        }
+        else if (_bgmShowcaseDirectory is not null)
+        {
+            _ = RunBgmShowcaseAsync();
         }
         else if (_captureDirectory is not null)
         {
@@ -871,6 +911,7 @@ public partial class Main : Control
         }
 
         UpdateHoverHud();
+        UpdateOnboardingHud();
         var perfNowUs = _perfMode && !_perfFinished ? (long)Time.GetTicksUsec() : 0;
         if (_screen != AppScreen.Battle || _sim is null || _view is null)
         {
@@ -898,6 +939,9 @@ public partial class Main : Control
         UpdateButtons();
         SyncPlacementOverlay();
         _view.QueueRedraw();
+        // 83.2: pump hit audio AFTER view Paused/RenderAlpha are set for this frame, sharing the exact same
+        // continuous presentation clock and DrainDueEvents rule as BattleView's hit visual consumption.
+        PumpUnitHitAudioSynced();
         if (_perfMode)
         {
             AfterPerfProcessFrame(perfNowUs, delta);
@@ -939,6 +983,7 @@ public partial class Main : Control
         if (steps > 0)
         {
             PumpBattleAudio();
+            PumpLaneAudioEvents();
         }
 
         _lastAdvanceSteps = steps;
@@ -1570,16 +1615,43 @@ public partial class Main : Control
                 _pixelDemoDirectory is not null || _uiIconShotDirectory is not null,
             UseAssetFiles = _audioAssetsEnabled,
         };
-        PlayerProfileStore.WritesDisabled = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null;
+        PlayerProfileStore.WritesDisabled = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null ||
+            _pixelDemoDirectory is not null || _uiIconShotDirectory is not null || _perfMode || _soakMode;
         AddChild(_audio);
+        _useAlternateMusic = MusicVariantPreferenceStore.Load() == BattleBgmLogic.AlternateMusicKey;
         _settingsPanel.AudioSettingsChanged += () =>
         {
             _audio.ApplySettings(_settingsPanel.CurrentAudioSettings);
+            if (_backgroundCliOverride is null)
+            {
+                ApplyBattlefieldBackground(_settingsPanel.PendingBackgroundKey);
+            }
+
+            var newUseAlt = _settingsPanel.PendingMusicVariantKey == BattleBgmLogic.AlternateMusicKey;
+            if (newUseAlt != _useAlternateMusic)
+            {
+                _useAlternateMusic = newUseAlt;
+                if (_audioBgmStage is BgmState.Menu or BgmState.March or BgmState.Battle or BgmState.Endgame)
+                {
+                    ApplyLogicalBgmStage(ToLogicBgmStage(_audioBgmStage), "music_variant_changed");
+                }
+            }
         };
         _settingsPanel.PreviewSfxRequested += () =>
         {
             var pendingAudio = _settingsPanel.CurrentAudioSettings;
             _audio.PreviewSfx(pendingAudio.SfxVolume);
+        };
+        _settingsPanel.PreviewMusicRequested += () =>
+        {
+            var previewAlt = _settingsPanel.PendingMusicVariantKey == BattleBgmLogic.AlternateMusicKey;
+            // On the menu screen audition the march theme pair; during battle audition the current logical stage.
+            var previewLogical = _screen == AppScreen.Menu
+                ? BgmLogicStage.March
+                : (_audioBgmStage is BgmState.March or BgmState.Battle ? ToLogicBgmStage(_audioBgmStage) : BgmLogicStage.March);
+            var track = ResolveEngineTrack(previewLogical, previewAlt);
+            GD.Print($"[BastionDuel] bgm preview request: logical={previewLogical} track={track} variant={(previewAlt ? "alternate" : "classic")}");
+            _audio.SetBgmState(track);
         };
         _menuPanel = AddPanel(new MenuPanel
         {
@@ -1596,6 +1668,29 @@ public partial class Main : Control
         _itemShopPanel = AddPanel(new ItemShopPanel { Name = "ItemShopPanel" });
         _hoverHud = new HoverHud { Name = "HoverHud", Visible = false };
         AddChild(_hoverHud);
+        _guideCardOutline = new Panel
+        {
+            Name = "GuideCardOutline",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            ZIndex = 50,
+        };
+        _guideCardOutline.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(1f, 0.88f, 0.38f, 0.0f),
+            BorderColor = new Color(1f, 0.88f, 0.45f, 0.92f),
+            BorderWidthLeft = 3,
+            BorderWidthRight = 3,
+            BorderWidthTop = 3,
+            BorderWidthBottom = 3,
+            CornerRadiusTopLeft = 6,
+            CornerRadiusTopRight = 6,
+            CornerRadiusBottomLeft = 6,
+            CornerRadiusBottomRight = 6,
+        });
+        AddChild(_guideCardOutline);
+        _onboardingHud = new OnboardingHud { Name = "OnboardingHud", Visible = false };
+        AddChild(_onboardingHud);
 
         _menuPanel.StartRequested += () =>
         {
@@ -1616,6 +1711,14 @@ public partial class Main : Control
         _menuPanel.SettingsRequested += ShowDisplaySettings;
         _menuPanel.QuitRequested += QuitGame;
         _helpPanel.BackRequested += ShowMenuRoot;
+        _helpPanel.OnboardingResetRequested += () =>
+        {
+            PlayUiClick();
+            _onboardingGuide.ResetAllForReplay();
+            _onboardingLastSavedMask = -1;
+            PersistOnboardingProgress();
+            _helpPanel.ResetOnboardingButton.Text = "新手提示已重置";
+        };
         _encyclopediaPanel.BackRequested += ShowMenuRoot;
         _settingsPanel.BackRequested += ShowMenuRoot;
         HookPanelUiClickSounds(_menuPanel);
@@ -1836,7 +1939,7 @@ public partial class Main : Control
     /// <summary>Main menu. Returning here always starts from a brand-new battle state.</summary>
     public void ShowMenu()
     {
-        ResetBattle();
+        ResetBattle(deferBgmSwitch: true);
         _screen = AppScreen.Menu;
         _hoverHud?.Dismiss();
         _blessingPanel.Visible = false;
@@ -1852,7 +1955,7 @@ public partial class Main : Control
         _view.Paused = false;
         _view.QueueRedraw();
         _audio?.ResetBattleAudio();
-        _audio?.SetBgmState(BgmState.Menu);
+        ApplyLogicalBgmStage(BgmLogicStage.Menu, "show_menu");
     }
 
     private void StartDailyChallenge()
@@ -1977,6 +2080,7 @@ public partial class Main : Control
         _settingsPanel.Visible = false;
         _encyclopediaPanel.Visible = false;
         _menuPanel.Visible = false;
+        _helpPanel.ResetOnboardingButton.Text = "重开新手提示";
         _helpPanel.Visible = true;
     }
 
@@ -2124,7 +2228,7 @@ public partial class Main : Control
     }
 
     /// <summary>Creates a fresh BattleSimulation and clears all per-battle host state.</summary>
-    private void ResetBattle()
+    private void ResetBattle(bool deferBgmSwitch = false)
     {
         var activeStage = _expeditionRun?.GetCurrentStage();
         var activeDaily = _activeDailyChallenge;
@@ -2164,18 +2268,39 @@ public partial class Main : Control
         _audioOutcomeSfxPlayed = false;
         _audioLastBgmSwitchGameSeconds = 0.0;
         _audioLastAttackActivityGameSeconds = 0.0;
+        _audioFirstBattleFallbackConsumed = false;
         _audioLastTechCompletedEventId = 0;
         _audioLastBuildingCompletedEventId = 0;
+        _laneLastOwnerEventId = 0;
+        _laneLastFlipSoundGameSeconds = -10.0;
+        if (PlayerProfileStore.WritesDisabled)
+        {
+            _onboardingGuide = new OnboardingGuideState();
+        }
+        else
+        {
+            var onboardingProfile = PlayerProfileStore.Load();
+            _onboardingGuide = new OnboardingGuideState(onboardingProfile.OnboardingCompletedMask, onboardingProfile.OnboardingDone);
+        }
+        _onboardingLastSavedMask = _onboardingGuide.CompletedMask;
+        _onboardingLastSavedDone = _onboardingGuide.Done;
+        _onboardingHud.HideTip();
+        _guideCardOutline.Visible = false;
+        _view.GuideHighlightBridgeBadge = false;
         _audioLastBuildDoneSoundGameSeconds = -10.0;
         _audioLastEnqueuedHitFxId = 0;
         _audioPendingHitQueue.Clear();
+        _audioDueHitBuffer.Clear();
         _audioAttackFxCache.Clear();
         _audioImpactedAttackFxIds.Clear();
         _audio?.ResetBattleAudio();
         _audio?.SetGameAudioPaused(false);
         _audio?.SetAudioTimeScale((float)SpeedSteps[_speedIndex]);
         _audioBgmStage = !_captureMode && !_smokeRequested ? BgmState.March : BgmState.None;
-        _audio?.SetBgmState(_audioBgmStage);
+        if (!deferBgmSwitch)
+        {
+            ApplyLogicalBgmStage(ToLogicBgmStage(_audioBgmStage), "reset_battle");
+        }
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -3795,11 +3920,18 @@ public partial class Main : Control
                 !_resultPanel.Visible &&
                 _sim.Outcome == BattleOutcome.Ongoing &&
                 _mapInputMode == MapInputMode.None &&
-                !_leftHeldOnMap &&
-                _hoverPointer.Y > UiLayout.TopHudHeight &&
-                _hoverPointer.Y < EffectiveBottomPanelTopPx())
+                !_leftHeldOnMap)
             {
-                if (TryBuildWorldHover(out var worldContent, out var worldAnchor))
+                if (UiLayout.TopBridgeBadgeRect.HasPoint(_hoverPointer))
+                {
+                    _hoverHud.ShowContent(BuildLaneBadgeHoverContent(), UiLayout.TopBridgeBadgeRect, UiLayout.Width, UiLayout.Height);
+                    return;
+                }
+
+                if (_hoverPointer.Y > UiLayout.TopHudHeight &&
+                    !UiLayout.MinimapRect.Grow(3f).HasPoint(_hoverPointer) &&
+                    _hoverPointer.Y < EffectiveBottomPanelTopPx() &&
+                    TryBuildWorldHover(out var worldContent, out var worldAnchor))
                 {
                     _hoverHud.ShowContent(worldContent, worldAnchor, UiLayout.Width, UiLayout.Height);
                     return;
@@ -3896,7 +4028,7 @@ public partial class Main : Control
         Vector2 bestCenter = default;
         foreach (var unit in _sim.Units)
         {
-            if (!unit.IsAlive || (unit.IsStealthed && unit.Owner != FactionId.Player))
+            if (!_sim.IsUnitVisibleToFaction(FactionId.Player, unit))
             {
                 continue;
             }
@@ -3913,7 +4045,7 @@ public partial class Main : Control
 
         if (bestUnit is not null)
         {
-            content = ProductionHudCatalog.BuildWorldUnit(_sim, bestUnit);
+            content = ProductionHudCatalog.BuildWorldUnit(_sim, bestUnit, HotkeyLabelForAction);
             anchor = new Rect2(bestCenter.X - 18f, bestCenter.Y - 28f, 36f, 56f);
             return true;
         }
@@ -3944,6 +4076,203 @@ public partial class Main : Control
         }
 
         return false;
+    }
+
+    private void PumpLaneAudioEvents()
+    {
+        if (_sim is null || _sim.Outcome != BattleOutcome.Ongoing)
+        {
+            return;
+        }
+
+        foreach (var ev in _sim.RecentLaneOwnerChangedEvents)
+        {
+            if (ev.EventId <= _laneLastOwnerEventId)
+            {
+                continue;
+            }
+
+            _laneLastOwnerEventId = ev.EventId;
+            // Repeated flips within 3s only update ownership text/icons without restacking alerts.
+            if (_sim.ElapsedSeconds - _laneLastFlipSoundGameSeconds < 3.0)
+            {
+                continue;
+            }
+
+            _laneLastFlipSoundGameSeconds = _sim.ElapsedSeconds;
+            if (ev.NewOwner == FactionId.Player)
+            {
+                _audio.PlaySfx(SoundCue.TechComplete, pitchScale: 1.22f, cooldownGroup: "lane_flip", customCooldownMs: 2500.0, gainMultiplier: 0.42f);
+            }
+            else
+            {
+                _audio.PlaySfx(SoundCue.Build, pitchScale: 0.60f, cooldownGroup: "lane_flip", customCooldownMs: 2500.0, gainMultiplier: 0.55f);
+            }
+        }
+    }
+
+    private void PersistOnboardingProgress()
+    {
+        if (PlayerProfileStore.WritesDisabled)
+        {
+            return;
+        }
+
+        if (_onboardingGuide.CompletedMask != _onboardingLastSavedMask || _onboardingGuide.Done != _onboardingLastSavedDone)
+        {
+            _onboardingLastSavedMask = _onboardingGuide.CompletedMask;
+            _onboardingLastSavedDone = _onboardingGuide.Done;
+            PlayerProfileStore.SaveOnboarding(_onboardingGuide.CompletedMask, _onboardingGuide.Done);
+        }
+    }
+
+    private void UpdateOnboardingHud()
+    {
+        if (_onboardingHud is null)
+        {
+            return;
+        }
+
+        var inBattle = _screen == AppScreen.Battle &&
+            _battleLayer.Visible &&
+            _sim is not null &&
+            _sim.Outcome == BattleOutcome.Ongoing &&
+            !_paused &&
+            !_itemShopOpen &&
+            !_resultPanel.Visible &&
+            !_helpPanel.Visible &&
+            !_blessingPanel.Visible;
+
+        if (!inBattle)
+        {
+            _onboardingHud.HideTip();
+            _guideCardOutline.Visible = false;
+            if (_view is not null)
+            {
+                _view.GuideHighlightBridgeBadge = false;
+            }
+            return;
+        }
+
+        var sim = _sim!;
+        var frame = new GuideFrameContext(
+            OnboardingGuideState.IsMainBaseAlertActive(sim, _audioLastCastleAlertSeconds),
+            _cardDragActive || _leftHeldOnMap || _mapInputMode != MapInputMode.None || _minimapDragging || _cameraPanDragging,
+            SuppressedByOverlay: false);
+        var tip = _onboardingGuide.Evaluate(sim, frame, HotkeyLabelForAction);
+        PersistOnboardingProgress();
+
+        if (tip is null)
+        {
+            _onboardingHud.HideTip();
+            _guideCardOutline.Visible = false;
+            _view.GuideHighlightBridgeBadge = false;
+            return;
+        }
+
+        _view.GuideHighlightBridgeBadge = tip.HighlightBridgeBadge;
+
+        Rect2? highlightCard = null;
+        if (tip.HighlightActionIndex is int hi && hi >= 0 && hi < _actionButtons.Length)
+        {
+            highlightCard = _actionButtons[hi].GetGlobalRect();
+        }
+
+        if (highlightCard is Rect2 crOutline &&
+            (tip.AnchorKind == OnboardingAnchorKind.Card || tip.Step == OnboardingStep.AirCounter))
+        {
+            var outlineRect = crOutline.Grow(3f);
+            _guideCardOutline.Position = outlineRect.Position;
+            _guideCardOutline.Size = outlineRect.Size;
+            _guideCardOutline.Visible = true;
+        }
+        else
+        {
+            _guideCardOutline.Visible = false;
+        }
+
+        Rect2 anchor;
+        switch (tip.AnchorKind)
+        {
+            case OnboardingAnchorKind.Card when highlightCard is Rect2 cr:
+                anchor = cr;
+                break;
+            case OnboardingAnchorKind.WorldBuilding when tip.TargetSlotIndex is int slot &&
+                slot >= 0 && slot < sim.Player.Slots.Count && sim.Player.Slots[slot] is { } b:
+            {
+                var placement = sim.Data.Slice.BuildingPlacement;
+                anchor = UiLayout.WorldRect(
+                    b.CenterX - placement.Width * 0.5,
+                    b.CenterY - placement.Height * 0.5,
+                    placement.Width,
+                    placement.Height);
+                break;
+            }
+            case OnboardingAnchorKind.TopBridgeBadge:
+                anchor = new Rect2(UiLayout.TopBridgeBadgeRect.GetCenter().X - 2f, 152f, 4f, 0f);
+                break;
+            case OnboardingAnchorKind.WorldUnit when tip.TargetUnitInstanceId is long targetUid:
+            {
+                var target = sim.Units.FirstOrDefault(u => u.InstanceId == targetUid && u.IsAlive);
+                if (target is null)
+                {
+                    anchor = new Rect2(960f, 190f, 0f, 0f);
+                }
+                else
+                {
+                    var pos = _view.GetRenderedUnitScreenCenter(sim, target);
+                    anchor = new Rect2(pos.X - 18f, pos.Y - 30f, 36f, 60f);
+                }
+                break;
+            }
+            default:
+                anchor = new Rect2(960f, 190f, 0f, 0f);
+                break;
+        }
+
+        Rect2? avoid = _hoverHud.Visible ? _hoverHud.GetGlobalRect().Grow(12f) : null;
+        var bottomSafe = Math.Max(320f, EffectiveBottomPanelTopPx() - 8f);
+        _onboardingHud.PresentTip(
+            $"新手提示 · 第 {tip.StepNumber}/5 步",
+            tip.Text,
+            anchor,
+            avoid,
+            minTopY: 154f,
+            maxBottomY: bottomSafe);
+    }
+
+    private HoverHudContent BuildLaneBadgeHoverContent()
+    {
+        var snap = LaneStatusViewLogic.Create(_sim);
+        var accent = snap.Owner switch
+        {
+            FactionId.Player => UiPalette.Blue,
+            FactionId.Enemy => UiPalette.Red,
+            _ => UiPalette.Accent,
+        };
+        var intervalSec = (_sim.IncomeIntervalTicks * SimConstants.SecondsPerTick).ToString("0.##");
+        var rows = new List<HudRow>
+        {
+            new("当前归属", snap.StatusPhrase, accent),
+            new("下次发钱", $"{_sim.TimeUntilNextIncomeSeconds:0.0} 秒后（每 {intervalSec} 秒结算，只加金币不加木材）"),
+            new("本局累计", $"中场额外金币 {snap.TotalLaneBonusGold} 金"),
+        };
+        var sections = new List<HudSection>
+        {
+            new("本次结算与预计", snap.LastSettlementLine),
+            new(
+                "判定规则",
+                $"判定区 {_sim.LaneClaimLeft:0}–{_sim.LaneClaimRight:0}（界碑位置）。仅存活地面兵计入；空军不能夺点；双方都有或都无地面兵时保留原主。每周期先按原归属发钱，再更新归属，同 tick 易主从下次结算生效。"),
+        };
+        return new HoverHudContent(
+            "中场古桥与周期收益",
+            snap.StatusPhrase,
+            "桥",
+            accent,
+            rows,
+            sections,
+            "争夺图标只依据可见地面兵 · 归属以核心结算为准",
+            Width: 470f);
     }
 
     /// <summary>Heavier units sound heavier: pitch drops with max HP.</summary>
@@ -3983,9 +4312,9 @@ public partial class Main : Control
             if (!_audioOutcomeSfxPlayed)
             {
                 _audioOutcomeSfxPlayed = true;
-                // FadeOutBgm(1.0s) via SetBgmState(None); Victory/Defeat trigger their own -10 dB smooth duck inside AudioEngine.
+                _audioBgmStage = BgmState.None;
                 _audio.SetBgmState(BgmState.None);
-                _audio.FadeOutBgm(1.0);
+                GD.Print($"[BastionDuel] bgm switch: logical=None track=None reason=outcome_{_sim.Outcome} t={_sim.ElapsedSeconds:0.0}");
                 _audio.PlaySfx(_sim.Outcome == BattleOutcome.PlayerWin ? SoundCue.Victory : SoundCue.Defeat, cooldownGroup: "outcome_stinger");
             }
 
@@ -3994,7 +4323,7 @@ public partial class Main : Control
 
         if (!_audio.IsSuppressed)
         {
-            // Track recent attack activity for Battle -> March hysteresis (game clock, respects speed/pause).
+            // Track recent attack activity (game clock, respects speed/pause); only new EventIds count.
             foreach (var fx in _sim.RecentAttackFx)
             {
                 if (fx.EventId > _audioBgmLastAttackFxId)
@@ -4004,45 +4333,32 @@ public partial class Main : Control
                 }
             }
 
-            // Endgame latches and holds until match end (explicit design choice: stable endgame score, no flip-flopping).
-            var enterEndgame = _sim.IsEndgameAccelerationActive ||
-                               _sim.Player.CastleHp <= _sim.Player.CastleMaxHp * 0.65 ||
-                               _sim.Enemy.CastleHp <= _sim.Enemy.CastleMaxHp * 0.65;
-            if (_audioBgmStage != BgmState.Endgame && enterEndgame)
-            {
-                _audioBgmStage = BgmState.Endgame;
-                _audio.PlaySfx(SoundCue.EndgameHorn, cooldownGroup: "endgame_horn");
-                _audio.SetBgmState(BgmState.Endgame);
-            }
-            else if (_audioBgmStage != BgmState.Endgame)
-            {
-                // Two-way hysteresis: March <-> Battle, minimum 12s dwell between non-endgame track switches.
-                const double minNonEndgameDwellSeconds = 12.0;
-                var dwellOk = _sim.ElapsedSeconds - _audioLastBgmSwitchGameSeconds >= minNonEndgameDwellSeconds;
-                if (dwellOk)
-                {
-                    var nextStage = _audioBgmStage;
-                    if (_audioBgmStage != BgmState.Battle &&
-                        (_sim.ElapsedSeconds >= 40.0 || _sim.Units.Count >= 8 || _sim.RecentAttackFx.Count > 0))
-                    {
-                        nextStage = BgmState.Battle;
-                    }
-                    else if (_audioBgmStage == BgmState.Battle &&
-                             _sim.ElapsedSeconds - _audioLastAttackActivityGameSeconds >= 8.0 &&
-                             _sim.Player.CastleHp > _sim.Player.CastleMaxHp * 0.65 &&
-                             _sim.Enemy.CastleHp > _sim.Enemy.CastleMaxHp * 0.65)
-                    {
-                        // Battle cools back down to March after 8s without new attacks and both castles healthy.
-                        nextStage = BgmState.March;
-                    }
+            var logical = ToLogicBgmStage(_audioBgmStage);
+            var decision = BattleBgmLogic.EvaluateStage(new BgmStageInput(
+                logical,
+                _sim.ElapsedSeconds,
+                _sim.ElapsedSeconds - _audioLastBgmSwitchGameSeconds,
+                _audioBgmLastAttackFxId > 0 ? _audioLastAttackActivityGameSeconds : null,
+                _sim.Units.Count,
+                _sim.Player.CastleHp / Math.Max(1.0, _sim.Player.CastleMaxHp),
+                _sim.Enemy.CastleHp / Math.Max(1.0, _sim.Enemy.CastleMaxHp),
+                _sim.IsEndgameAccelerationActive,
+                _audioFirstBattleFallbackConsumed));
 
-                    if (nextStage != _audioBgmStage && nextStage is BgmState.March or BgmState.Battle)
-                    {
-                        _audioBgmStage = nextStage;
-                        _audioLastBgmSwitchGameSeconds = _sim.ElapsedSeconds;
-                        _audio.SetBgmState(nextStage);
-                    }
+            _audioFirstBattleFallbackConsumed = decision.NextFirstBattleFallbackConsumed;
+            if (decision.TargetStage != logical)
+            {
+                if (decision.TargetStage == BgmLogicStage.Endgame)
+                {
+                    _audio.PlaySfx(SoundCue.EndgameHorn, cooldownGroup: "endgame_horn");
                 }
+
+                if (decision.TargetStage is BgmLogicStage.March or BgmLogicStage.Battle or BgmLogicStage.Endgame)
+                {
+                    _audioLastBgmSwitchGameSeconds = _sim.ElapsedSeconds;
+                }
+
+                ApplyLogicalBgmStage(decision.TargetStage, decision.Reason);
             }
         }
 
@@ -4111,7 +4427,6 @@ public partial class Main : Control
             _audioAttackFxCache.TryAdd(fx.EventId, fx);
         }
 
-        PumpUnitHitAudio();
 
         // Tech completion chime only for player tech level gains (non-positional PlaySfx: tech campus has no slot X/Y,
         // SFX_Alert bus is centered for maximum intelligibility, independent cooldownGroup "tech_done").
@@ -4203,7 +4518,8 @@ public partial class Main : Control
             {
                 // Crit/Backstab/Bash accents are played from UnitHitFxEvent flags (no popup cooldown self-eating).
                 case CombatPopupKind.ShieldBreak:
-                    _audio.PlaySfxWorld(SoundCue.MagicShot, popup.X, 1.32f, cooldownGroup: "shield_break", customCooldownMs: 180.0);
+                    // Dedicated crystal-shield shatter cue (83.2), distinct from warm shield-absorb thud.
+                    _audio.PlaySfxWorld(SoundCue.ShieldBreakHit, popup.X, 1.0f, cooldownGroup: "shield_break", customCooldownMs: 180f, gainMultiplier: 1.0f);
                     break;
             }
         }
@@ -4219,7 +4535,7 @@ public partial class Main : Control
         }
     }
 
-    private void PumpUnitHitAudio()
+    private void PumpUnitHitAudioSynced()
     {
         if (_sim is null || _audio is null)
         {
@@ -4245,7 +4561,7 @@ public partial class Main : Control
             }
         }
 
-        // Enqueue newly seen hit events; do NOT advance past not-yet-due events without remembering them.
+        // Enqueue newly seen hit events by monotonic EventId cursor.
         foreach (var ev in _sim.RecentUnitHitFx)
         {
             if (ev.EventId > _audioLastEnqueuedHitFxId)
@@ -4255,125 +4571,91 @@ public partial class Main : Control
             }
         }
 
-        // Consume at impact tick in arrival order (melee ImpactDelayTicks==0 fires immediately).
-        var simTick = _sim.Tick;
-        for (var i = 0; i < _audioPendingHitQueue.Count; i++)
+        var sharedClock = _view is not null ? _view.ContinuousPresentationTick : _sim.Tick;
+        ImpactMaterialLogic.DrainDueEvents(_audioPendingHitQueue, _audioDueHitBuffer, e => e.ImpactTick, sharedClock);
+        foreach (var ev in _audioDueHitBuffer)
         {
-            var ev = _audioPendingHitQueue[i];
-            if (ev.ImpactTick > simTick)
-            {
-                continue;
-            }
-
-            _audioPendingHitQueue.RemoveAt(i);
-            i--;
             PlayHitImpactAudio(ev);
         }
     }
 
     private void PlayHitImpactAudio(UnitHitFxEvent ev)
     {
-        // Evaded hits never play flesh impact sounds; DoT ticks never play impact hits.
-        if (ev.WasEvaded || ev.Category == UnitHitCategory.Dot)
+        // Single-source material & shield routing (83.2). Evaded / DoT are muted inside ResolveImpactAudio.
+        _audioAttackFxCache.TryGetValue(ev.AttackFxEventId, out var atkFx);
+        var profile = atkFx?.Profile;
+        var isMelee = profile is not null && (profile.IsMelee || profile.Kind == AttackFxKind.MeleeSlash);
+        var isBullet = profile?.Kind == AttackFxKind.RifleShot;
+
+        if (ev.AttackFxEventId > 0 &&
+            ev.Category == UnitHitCategory.Splash &&
+            _audioImpactedAttackFxIds.Contains(ev.AttackFxEventId))
+        {
+            // Primary target of this projectile already produced its impact sound (no duplicate body per splash).
+            return;
+        }
+
+        var decision = ImpactMaterialLogic.ResolveImpactAudio(ev, profile, isMelee, isBullet);
+        if (decision.Kind is ImpactAudioKind.None)
         {
             return;
         }
 
-        if (ev.FullyAbsorbedByShield || ev.Category == UnitHitCategory.Shield)
+        if (ev.AttackFxEventId > 0 && decision.Kind is not (ImpactAudioKind.LegacyFallback or ImpactAudioKind.LegacySpellHit))
         {
-            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.5f, cooldownGroup: "shield_absorb", customCooldownMs: 180.0, gainMultiplier: 0.35f);
-            return;
+            _audioImpactedAttackFxIds.Add(ev.AttackFxEventId);
         }
 
-        if (ev.Category == UnitHitCategory.Reflect)
+        var sizePitch = atkFx is not null ? UnitSizePitch(atkFx.UnitId) : 1.0f;
+        switch (decision.Kind)
         {
-            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.32f, cooldownGroup: "reflect_hit", customCooldownMs: 180.0, gainMultiplier: 0.75f);
-            return;
+            case ImpactAudioKind.MeleeArmor:
+                _audio!.PlaySfxWorld(SoundCue.MeleeArmorHit, ev.TargetX, sizePitch * decision.PitchScale, highImportance: decision.HighImportance, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                PlayMeleeAccentLayers(ev);
+                return;
+            case ImpactAudioKind.MeleeSoft:
+                _audio!.PlaySfxWorld(SoundCue.MeleeSoftHit, ev.TargetX, sizePitch * decision.PitchScale, highImportance: decision.HighImportance, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                PlayMeleeAccentLayers(ev);
+                return;
+            case ImpactAudioKind.ArrowSoft:
+                _audio!.PlaySfxWorld(SoundCue.ArrowSoftHit, ev.TargetX, decision.PitchScale, highImportance: false, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.BulletChassis:
+                _audio!.PlaySfxWorld(SoundCue.BulletChassisHit, ev.TargetX, decision.PitchScale, highImportance: false, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.ShellStone:
+                _audio!.PlaySfxWorld(SoundCue.ShellStoneHit, ev.TargetX, decision.PitchScale, highImportance: decision.HighImportance, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.ShieldAbsorb:
+                _audio!.PlaySfxWorld(SoundCue.ShieldAbsorbHit, ev.TargetX, decision.PitchScale, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.LegacyMagicImpact:
+                _audio!.PlaySfxWorld(SoundCue.Explosion, ev.TargetX, decision.PitchScale, highImportance: false, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.LegacyReflect:
+                _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, decision.PitchScale, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            case ImpactAudioKind.LegacySpellHit:
+                _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, decision.PitchScale, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+            default:
+                // Cache-miss fallback: quiet generic physical tap so hits never feel silent.
+                _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, decision.PitchScale, cooldownGroup: decision.CooldownGroup, customCooldownMs: decision.CooldownMs, gainMultiplier: decision.GainMultiplier);
+                return;
+        }
+    }
+
+    private void PlayMeleeAccentLayers(UnitHitFxEvent ev)
+    {
+        // Heavy accents complement (never repeat) the primary material blow: crit glint accent, bash low-frequency weight.
+        if (ev.IsCrit || ev.IsBackstab)
+        {
+            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.45f, cooldownGroup: "crit", customCooldownMs: 140.0, gainMultiplier: 0.5f);
         }
 
-        // Attack-linked hits (weapon / splash / bash bonus / crit accent).
-        if (ev.AttackFxEventId > 0)
+        if (ev.IsBash)
         {
-            if (_audioImpactedAttackFxIds.Contains(ev.AttackFxEventId) && ev.Category == UnitHitCategory.Splash)
-            {
-                // Primary target of this attack already produced its impact sound.
-                return;
-            }
-
-            if (!_audioAttackFxCache.TryGetValue(ev.AttackFxEventId, out var atkFx))
-            {
-                // Fallback for attack events not cached (e.g. pure splash mechanics with no launch FX):
-                // light generic physical tap at target so hits never feel silent.
-                _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 1.2f, cooldownGroup: "melee_fallback", customCooldownMs: 180.0, gainMultiplier: 0.5f);
-                return;
-            }
-
-            if (atkFx.Profile.IsMelee || atkFx.ImpactDelayTicks == 0 && atkFx.Profile.Kind == AttackFxKind.MeleeSlash)
-            {
-                var sizePitch = UnitSizePitch(atkFx.UnitId);
-                // Base flesh blow on every non-evaded melee hit; accents layer ON TOP via independent cooldown groups.
-                _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, sizePitch, highImportance: true, cooldownGroup: "melee_base", customCooldownMs: 65.0);
-
-                if (ev.IsCrit || ev.IsBackstab)
-                {
-                    // High metallic accent layer ~4 dB below base (MagicShot variant pitched up, independent group).
-                    _audio.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.45f, cooldownGroup: "crit", customCooldownMs: 140.0, gainMultiplier: 0.63f);
-                }
-
-                if (ev.IsBash)
-                {
-                    // Low-end heavy hammer accent, independent group (never swallowed by base 210ms cooldown).
-                    _audio.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 0.78f, cooldownGroup: "bash", customCooldownMs: 160.0, gainMultiplier: 0.9f);
-                }
-
-                _audioImpactedAttackFxIds.Add(ev.AttackFxEventId);
-                return;
-            }
-
-            // Ranged / siege projectile: one impact sound per AttackFxEventId (Splash siblings suppressed).
-            if (!_audioImpactedAttackFxIds.Add(ev.AttackFxEventId))
-            {
-                return;
-            }
-
-            switch (atkFx.Profile.Kind)
-            {
-                case AttackFxKind.MortarShell:
-                case AttackFxKind.Rocket:
-                {
-                    // Mortar/rocket explosion driven strictly by ImpactTick — aligned ±1 frame at any speed, never orphaned.
-                    var impactX = atkFx.ToX;
-                    _audio!.PlaySfxWorld(SoundCue.Explosion, impactX, 1f, highImportance: true, cooldownGroup: "siege_explosion", customCooldownMs: 200.0);
-                    return;
-                }
-                case AttackFxKind.Fireball:
-                case AttackFxKind.FrostBolt:
-                case AttackFxKind.ShadowOrb:
-                case AttackFxKind.EnergyBeam:
-                {
-                    var magicPitch = atkFx.Profile.Kind switch
-                    {
-                        AttackFxKind.Fireball => 0.9f,
-                        AttackFxKind.FrostBolt => 1.25f,
-                        AttackFxKind.ShadowOrb => 0.85f,
-                        _ => 1.4f,
-                    };
-                    _audio!.PlaySfxWorld(SoundCue.Explosion, ev.TargetX, magicPitch, highImportance: false, cooldownGroup: "magic_impact", customCooldownMs: 200.0, gainMultiplier: 0.55f);
-                    return;
-                }
-                default:
-                {
-                    // Arrows / bolts / rifle bullets: quiet high-pitched short impact tick at real TargetX.
-                    _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 1.3f, highImportance: false, cooldownGroup: "arrow_impact", customCooldownMs: 90.0, gainMultiplier: 0.75f);
-                    return;
-                }
-            }
-        }
-
-        // Non-weapon Spell direct damage with significant chunk: faint arcane impact accent (guarded by cooldownGroup).
-        if (ev.Category == UnitHitCategory.Spell && ev.DamageFraction >= 0.05)
-        {
-            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.1f, cooldownGroup: "spell_hit", customCooldownMs: 240.0, gainMultiplier: 0.4f);
+            _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 0.78f, cooldownGroup: "bash", customCooldownMs: 160.0, gainMultiplier: 0.9f);
         }
     }
 
@@ -4908,6 +5190,74 @@ public partial class Main : Control
         return null;
     }
 
+    private void ApplyBattlefieldBackground(string? key)
+    {
+        var active = PixelArtLibrary.SetBackground(key);
+        GD.Print($"[BastionDuel] battlefield background={active} name={BackgroundThemeLogic.DisplayName(active)}");
+    }
+
+    private static BgmLogicStage ToLogicBgmStage(BgmState state) => state switch
+    {
+        BgmState.Menu => BgmLogicStage.Menu,
+        BgmState.March => BgmLogicStage.March,
+        BgmState.Battle => BgmLogicStage.Battle,
+        BgmState.Endgame => BgmLogicStage.Endgame,
+        _ => BgmLogicStage.None,
+    };
+
+    private static BgmState ToEngineBgmState(BgmTrackChoice track) => track switch
+    {
+        BgmTrackChoice.Menu => BgmState.Menu,
+        BgmTrackChoice.March => BgmState.March,
+        BgmTrackChoice.MarchAlt => BgmState.MarchAlt,
+        BgmTrackChoice.Battle => BgmState.Battle,
+        BgmTrackChoice.BattleAlt => BgmState.BattleAlt,
+        BgmTrackChoice.Endgame => BgmState.Endgame,
+        _ => BgmState.None,
+    };
+
+    private static BgmState ResolveEngineTrack(BgmLogicStage stage, bool useAlternateMusic) =>
+        ToEngineBgmState(BattleBgmLogic.ResolveTrack(stage, useAlternateMusic));
+
+    private void ApplyLogicalBgmStage(BgmLogicStage stage, string reason)
+    {
+        _audioBgmStage = stage switch
+        {
+            BgmLogicStage.Menu => BgmState.Menu,
+            BgmLogicStage.March => BgmState.March,
+            BgmLogicStage.Battle => BgmState.Battle,
+            BgmLogicStage.Endgame => BgmState.Endgame,
+            _ => BgmState.None,
+        };
+        var track = ResolveEngineTrack(stage, _useAlternateMusic);
+        if (_audio is null)
+        {
+            return;
+        }
+
+        var prevTrack = _audio.CurrentBgmState;
+        _audio.SetBgmState(track);
+        GD.Print($"[BastionDuel] bgm switch: logical={stage} track={track} variant={(_useAlternateMusic ? "alternate" : "classic")} reason={reason} prevTrack={prevTrack} t={(_sim?.ElapsedSeconds ?? 0):0.0}");
+    }
+
+    private static string? ParseBackgroundArg(string[] args)
+    {
+        const string prefix = "--background=";
+        foreach (var source in new[] { args, OS.GetCmdlineArgs() })
+        {
+            foreach (var arg in source)
+            {
+                if (arg.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    var value = arg[prefix.Length..].Trim();
+                    return string.IsNullOrWhiteSpace(value) ? null : value;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static float? ParseCaptureZoomArg(string[] args)
     {
         const string prefix = "--capture-zoom=";
@@ -5109,8 +5459,8 @@ public partial class Main : Control
                 GD.Print(
                     "[BastionDuel] production capture complete | frames=00-menu,00b-menu-tech-on,00b-menu-hover,00c-encyclopedia," +
                     "00d-help,01-start,02-item-shop,03-nuclear-warning,04-nuclear-missile,05-nuclear-blast," +
-                    "06-production-select,06b-production-hover,07-production-placed,08-scroll-preview,09-scroll-cast," +
-                    "10-staff-preview,11-shop-stock,12-shop-unaffordable,13-shop-affordable,14-human-combat,15-tech-mode-battle");
+                    "06-production-select,06b-production-hover,06c-producer-counter-hover,07-production-placed,08-scroll-preview,09-scroll-cast," +
+                    "10-staff-preview,11-shop-stock,12-shop-unaffordable,13-shop-affordable,14-human-combat,15-tech-mode-battle,15b-enemy-counter-hover,15c-bridge-badge-hover");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 GetTree().Quit(0);
                 return;
@@ -8248,6 +8598,15 @@ public partial class Main : Control
             _hoverHud.CurrentTitle.Contains("英雄神殿"),
             $"hovering the disabled shrine cell must show its floating HUD, got '{_hoverHud.CurrentTitle}'.");
         await CaptureFrameAsync(directory, "06b-production-hover");
+        var producerHoverIndex = ActionIndexForBuildingId("h003");
+        if (producerHoverIndex >= 0)
+        {
+            await HoverControlAsync(_actionButtons[producerHoverIndex]);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent && _hoverHud.CurrentTitle.Length > 0,
+                "hovering a producer card must show its floating HUD with counter section.");
+            await CaptureFrameAsync(directory, "06c-producer-counter-hover");
+        }
         GD.Print("[BastionDuel] production ui probe hover_ok=True disabled_hover=True");
         await MovePointerAsync(new Vector2(960, 300));
         Require(!_hoverHud.Visible, "floating hover HUD must dismiss after leaving the bottom bar.");
@@ -8775,6 +9134,28 @@ public partial class Main : Control
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "15-tech-mode-battle");
         await CaptureFrameWithZoomAsync(directory, "15-tech-mode-battle", ComputeFrontlineWorldX());
+
+        // Iteration 83.1: verify enemy counter card and top bridge badge settlement hover visually.
+        var hoverEnemy = sim.Units
+            .Where(u => u.IsAlive && u.Owner == FactionId.Enemy && sim.IsUnitVisibleToFaction(FactionId.Player, u))
+            .OrderBy(u => Math.Abs(u.X - sim.LaneClaimCenter))
+            .FirstOrDefault();
+        if (hoverEnemy is not null)
+        {
+            var enemyScreen = _view.GetRenderedUnitScreenCenter(sim, hoverEnemy);
+            await MovePointerAsync(enemyScreen);
+            Require(
+                _hoverHud.Visible && _hoverHud.HasContent,
+                "hovering an enemy unit must show its counter card.");
+            await CaptureFrameAsync(directory, "15b-enemy-counter-hover");
+        }
+
+        await MovePointerAsync(UiLayout.TopBridgeBadgeRect.GetCenter());
+        Require(
+            _hoverHud.Visible && _hoverHud.CurrentTitle.Contains("中场"),
+            "hovering the top bridge badge must show lane settlement details.");
+        await CaptureFrameAsync(directory, "15c-bridge-badge-hover");
+        await MovePointerAsync(new Vector2(960, 240));
         GD.Print(
             $"[BastionDuel] tech battle probe techLevel={sim.Player.TechLevel} placedHighRoots={placedHigh} " +
             $"upgrades={upgradedIds.Count} maxTierEver={maxTierEver} maxAliveTierNow={maxAliveTierNow} " +

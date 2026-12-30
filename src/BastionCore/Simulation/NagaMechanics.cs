@@ -265,8 +265,9 @@ public sealed partial class BattleSimulation
         return dx * dx + dy * dy;
     }
 
-    private void AbsorbWithNagaManaShield(UnitState target, ref double damage)
+    private void AbsorbWithNagaManaShield(UnitState target, ref double damage, out double absorbedAmount)
     {
+        absorbedAmount = 0.0;
         var absorbPerMana = target.Definition.ProductionAbilities.ManaShield?.DamageAbsorbPerMana ?? 0.0;
         if (absorbPerMana <= 0 || target.Mana <= 0)
         {
@@ -274,12 +275,19 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        var manaBefore = target.Mana;
         var absorb = Math.Min(damage, target.Mana * absorbPerMana);
+        absorbedAmount = absorb;
         target.Mana = Math.Max(0.0, target.Mana - absorb / absorbPerMana);
         damage -= absorb;
         if (target.Mana <= 1e-6)
         {
             target.ManaShieldActive = false;
+            // Presentation-only shield-break cue when mana depletes from an active shield (no RNG/damage side effects).
+            if (manaBefore > 0.0)
+            {
+                RecordCombatPopup(target.Owner, CombatPopupKind.ShieldBreak, target.X, target.Y, 1);
+            }
         }
     }
 

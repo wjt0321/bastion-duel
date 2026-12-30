@@ -14,6 +14,8 @@ public sealed class PlayerProfile
     public HashSet<string> ClearedRaces { get; } = new(StringComparer.Ordinal);
     public HashSet<string> ClearedDailyDates { get; } = new(StringComparer.Ordinal);
     public bool HasClearedDailyDate(string dateKey) => ClearedDailyDates.Contains(dateKey);
+    public bool OnboardingDone { get; set; }
+    public int OnboardingCompletedMask { get; set; }
 }
 
 public static class PlayerProfileStore
@@ -34,6 +36,13 @@ public static class PlayerProfileStore
 
         profile.TotalWins = Math.Max(0, config.GetValue(Section, "total_wins", 0).AsInt32());
         profile.TotalLosses = Math.Max(0, config.GetValue(Section, "total_losses", 0).AsInt32());
+        // Veterans with prior finished matches default to counter-summary only (guide off)
+        // unless they explicitly reopen it from Help.
+        var hasSavedOnboarding = config.HasSectionKey(Section, "onboarding_done");
+        profile.OnboardingDone = hasSavedOnboarding
+            ? config.GetValue(Section, "onboarding_done", false).AsBool()
+            : profile.TotalWins + profile.TotalLosses > 0;
+        profile.OnboardingCompletedMask = Math.Max(0, config.GetValue(Section, "onboarding_completed_mask", 0).AsInt32());
         profile.ExpeditionClears = Math.Max(0, config.GetValue(Section, "expedition_clears", 0).AsInt32());
         profile.DailyChallengeClears = Math.Max(0, config.GetValue(Section, "daily_clears", 0).AsInt32());
         profile.BestDailySeconds = Math.Max(0.0, config.GetValue(Section, "best_daily_seconds", 0.0).AsDouble());
@@ -113,6 +122,9 @@ public static class PlayerProfileStore
             .OrderBy(d => d, StringComparer.Ordinal);
 
         var config = new ConfigFile();
+        _ = config.Load(DefaultProfilePath); // preserve onboarding preference keys
+        config.SetValue(Section, "onboarding_done", profile.OnboardingDone);
+        config.SetValue(Section, "onboarding_completed_mask", profile.OnboardingCompletedMask);
         config.SetValue(Section, "total_wins", profile.TotalWins);
         config.SetValue(Section, "total_losses", profile.TotalLosses);
         config.SetValue(Section, "expedition_clears", profile.ExpeditionClears);
@@ -121,6 +133,20 @@ public static class PlayerProfileStore
         config.SetValue(Section, "last_daily_date_cleared", profile.LastDailyDateCleared);
         config.SetValue(Section, "cleared_daily_dates", string.Join(",", recentDailyDates));
         config.SetValue(Section, "cleared_races", string.Join(",", profile.ClearedRaces.OrderBy(r => r, StringComparer.Ordinal)));
+        _ = config.Save(DefaultProfilePath);
+    }
+
+    public static void SaveOnboarding(int completedMask, bool done)
+    {
+        if (WritesDisabled)
+        {
+            return;
+        }
+
+        var config = new ConfigFile();
+        _ = config.Load(DefaultProfilePath);
+        config.SetValue(Section, "onboarding_done", done);
+        config.SetValue(Section, "onboarding_completed_mask", completedMask);
         _ = config.Save(DefaultProfilePath);
     }
 

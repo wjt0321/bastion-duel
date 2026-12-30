@@ -18,6 +18,14 @@
     "Endgame": {
       "file": "bgm/endgame.wav",
       "gain": 1.0
+    },
+    "MarchAlt": {
+      "file": "bgm/march_before_river.wav",
+      "gain": 1.0
+    },
+    "BattleAlt": {
+      "file": "bgm/bridge_flames.wav",
+      "gain": 1.0
     }
   },
   "sfx": {
@@ -217,6 +225,97 @@
       "maxVoices": 1,
       "files": [
         "sfx/defeat_0.wav"
+      ]
+    },
+    "MeleeArmorHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.1,
+      "cooldownMs": 65,
+      "pitchJitter": 0.05,
+      "maxVoices": 7,
+      "files": [
+        "sfx/melee_armor_hit_0.wav",
+        "sfx/melee_armor_hit_1.wav",
+        "sfx/melee_armor_hit_2.wav"
+      ]
+    },
+    "MeleeSoftHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.15,
+      "cooldownMs": 65,
+      "pitchJitter": 0.05,
+      "maxVoices": 7,
+      "files": [
+        "sfx/melee_soft_hit_0.wav",
+        "sfx/melee_soft_hit_1.wav",
+        "sfx/melee_soft_hit_2.wav"
+      ]
+    },
+    "ArrowSoftHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.05,
+      "cooldownMs": 85,
+      "pitchJitter": 0.05,
+      "maxVoices": 6,
+      "files": [
+        "sfx/arrow_soft_hit_0.wav",
+        "sfx/arrow_soft_hit_1.wav",
+        "sfx/arrow_soft_hit_2.wav"
+      ]
+    },
+    "BulletChassisHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.0,
+      "cooldownMs": 80,
+      "pitchJitter": 0.05,
+      "maxVoices": 6,
+      "files": [
+        "sfx/bullet_chassis_hit_0.wav",
+        "sfx/bullet_chassis_hit_1.wav",
+        "sfx/bullet_chassis_hit_2.wav"
+      ]
+    },
+    "ShellStoneHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.05,
+      "cooldownMs": 180,
+      "pitchJitter": 0.04,
+      "maxVoices": 5,
+      "files": [
+        "sfx/shell_stone_hit_0.wav",
+        "sfx/shell_stone_hit_1.wav",
+        "sfx/shell_stone_hit_2.wav"
+      ]
+    },
+    "ShieldAbsorbHit": {
+      "layer": "combat",
+      "priority": 3,
+      "gain": 1.0,
+      "cooldownMs": 140,
+      "pitchJitter": 0.04,
+      "maxVoices": 4,
+      "files": [
+        "sfx/shield_absorb_hit_0.wav",
+        "sfx/shield_absorb_hit_1.wav",
+        "sfx/shield_absorb_hit_2.wav"
+      ]
+    },
+    "ShieldBreakHit": {
+      "layer": "combat",
+      "priority": 4,
+      "gain": 1.05,
+      "cooldownMs": 180,
+      "pitchJitter": 0.03,
+      "maxVoices": 4,
+      "files": [
+        "sfx/shield_break_hit_0.wav",
+        "sfx/shield_break_hit_1.wav",
+        "sfx/shield_break_hit_2.wav"
       ]
     }
   }

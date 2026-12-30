@@ -8,7 +8,11 @@ public partial class HelpPanel : Control
     [Signal]
     public delegate void BackRequestedEventHandler();
 
+    [Signal]
+    public delegate void OnboardingResetRequestedEventHandler();
+
     public Button BackButton { get; private set; } = null!;
+    public Button ResetOnboardingButton { get; private set; } = null!;
 
     public int OpeningGold { get; set; }
     public int OpeningLumber { get; set; }
@@ -125,6 +129,11 @@ public partial class HelpPanel : Control
         BackButton.CustomMinimumSize = new Vector2(260, 54);
         BackButton.Pressed += () => EmitSignal(SignalName.BackRequested);
         footer.AddChild(BackButton);
+
+        ResetOnboardingButton = UiKit.CreateButton("ResetOnboardingButton", "重开新手提示", 20, accent: false);
+        ResetOnboardingButton.CustomMinimumSize = new Vector2(240, 54);
+        ResetOnboardingButton.Pressed += () => EmitSignal(SignalName.OnboardingResetRequested);
+        footer.AddChild(ResetOnboardingButton);
 
         var hint = UiKit.CreateLabel(
             "FooterHint",

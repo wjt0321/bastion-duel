@@ -1,3 +1,5 @@
+using BastionDuel.Core.Data;
+
 namespace BastionDuel.Core.Simulation;
 
 /// <summary>
@@ -25,6 +27,45 @@ public enum HitElementKind
     Poison,
     Frost,
     Arcane,
+}
+
+/// <summary>
+/// Physical surface struck on impact (iteration 83.2 material feedback). Four physical
+/// classes per doc 83 §08; shield absorb/break are a separate barrier state layer.
+/// Purely cosmetic: never used by damage, armor or targeting rules.
+/// </summary>
+public enum HitMaterialKind
+{
+    SoftFlesh,
+    MetalArmor,
+    MechChassis,
+    StoneGround,
+}
+
+/// <summary>
+/// Resolves target surface material from emission-time definition snapshot so hits on
+/// targets that die before projectile impact still report the correct material.
+/// Never relies on ArmorType alone (infantry is Large armor yet flesh/shield, hmtm is Small).
+/// </summary>
+public static class HitMaterialCatalog
+{
+    // Documented shield-bearing / plate-armored melee infantry archetypes (hfoo shield infantry etc.).
+    private static readonly HashSet<string> MetalArmorUnitIds = new(StringComparer.Ordinal)
+    {
+        "hfoo", "h03C", "h03A", "h03B", "h027", "h028",
+    };
+
+    public static HitMaterialKind ResolveForUnit(UnitDefinition definition)
+    {
+        if (definition.IsMechanical)
+        {
+            return HitMaterialKind.MechChassis;
+        }
+
+        return MetalArmorUnitIds.Contains(definition.Id) ? HitMaterialKind.MetalArmor : HitMaterialKind.SoftFlesh;
+    }
+
+    public static HitMaterialKind StoneSurface => HitMaterialKind.StoneGround;
 }
 
 public static class HitFxCatalog
@@ -58,7 +99,9 @@ public sealed record UnitHitFxEvent(
     bool FullyAbsorbedByShield,
     int ImpactDelayTicks,
     long AttackFxEventId = 0,
-    HitElementKind Element = HitElementKind.Physical)
+    HitElementKind Element = HitElementKind.Physical,
+    HitMaterialKind TargetMaterial = HitMaterialKind.SoftFlesh,
+    double ShieldAbsorbedAmount = 0.0)
 {
     public long ImpactTick => Tick + ImpactDelayTicks;
 }
@@ -98,6 +141,7 @@ public sealed record HitFeedbackContext(UnitHitCategory Category)
     public int ImpactDelayTicks { get; init; }
     public long AttackFxEventId { get; init; }
     public HitElementKind Element { get; init; } = HitElementKind.Physical;
+    public double ShieldAbsorbedAmount { get; init; }
     public long? SourceInstanceId { get; init; }
     public double? SourceX { get; init; }
     public double? SourceY { get; init; }

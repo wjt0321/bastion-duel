@@ -28,7 +28,81 @@
         "units/hfoo/death_1.png",
         "units/hfoo/death_2.png",
         "units/hfoo/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "infantry_slash",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/hfoo/action/move_0.png",
+              "units/hfoo/action/move_1.png",
+              "units/hfoo/action/move_2.png",
+              "units/hfoo/action/move_3.png",
+              "units/hfoo/action/move_4.png",
+              "units/hfoo/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/hfoo/action/attack_0.png",
+              "units/hfoo/action/attack_1.png",
+              "units/hfoo/action/attack_2.png",
+              "units/hfoo/action/attack_3.png",
+              "units/hfoo/action/attack_4.png",
+              "units/hfoo/action/attack_5.png",
+              "units/hfoo/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.7,
+              1.35,
+              1.0,
+              0.85,
+              1.1
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": [
+              52,
+              52
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/hfoo/action/hit_0.png",
+              "units/hfoo/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h03A": {
       "nameZh": "守護者",
@@ -94,7 +168,88 @@
         "units/hrif/death_1.png",
         "units/hrif/death_2.png",
         "units/hrif/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "rifleman_shoot",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "attackAir": {
+            "frames": [
+              "units/hrif/action/attackAir_0.png",
+              "units/hrif/action/attackAir_1.png",
+              "units/hrif/action/attackAir_2.png",
+              "units/hrif/action/attackAir_3.png",
+              "units/hrif/action/attackAir_4.png",
+              "units/hrif/action/attackAir_5.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              1.0,
+              0.9,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 2,
+            "recoverIndex": 4,
+            "muzzle": [
+              82,
+              44
+            ],
+            "mount": [
+              50,
+              52
+            ]
+          },
+          "attackGround": {
+            "frames": [
+              "units/hrif/action/attackGround_0.png",
+              "units/hrif/action/attackGround_1.png",
+              "units/hrif/action/attackGround_2.png",
+              "units/hrif/action/attackGround_3.png",
+              "units/hrif/action/attackGround_4.png",
+              "units/hrif/action/attackGround_5.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              1.0,
+              0.9,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 2,
+            "recoverIndex": 4,
+            "muzzle": [
+              84,
+              49
+            ],
+            "mount": [
+              52,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/hrif/action/hit_0.png",
+              "units/hrif/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h0A2": {
       "nameZh": "重砲手",
@@ -194,7 +349,73 @@
         "units/h03C/death_1.png",
         "units/h03C/death_2.png",
         "units/h03C/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "paladin_cast",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "cast": {
+            "frames": [
+              "units/h03C/action/cast_0.png",
+              "units/h03C/action/cast_1.png",
+              "units/h03C/action/cast_2.png",
+              "units/h03C/action/cast_3.png",
+              "units/h03C/action/cast_4.png",
+              "units/h03C/action/cast_5.png",
+              "units/h03C/action/cast_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.8,
+              0.8,
+              0.7,
+              1.25,
+              0.85,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 4,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              72,
+              38
+            ]
+          },
+          "castInterrupt": {
+            "frames": [
+              "units/h03C/action/castInterrupt_0.png",
+              "units/h03C/action/castInterrupt_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.2
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          },
+          "hit": {
+            "frames": [
+              "units/h03C/action/hit_0.png",
+              "units/h03C/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h016": {
       "nameZh": "狮鹫骑士",
@@ -270,7 +491,63 @@
         "units/hmtm/death_1.png",
         "units/hmtm/death_2.png",
         "units/hmtm/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "mortar_reload",
+        "disableBodySquash": true,
+        "separateRotor": false,
+        "clips": {
+          "attack": {
+            "frames": [
+              "units/hmtm/action/attack_0.png",
+              "units/hmtm/action/attack_1.png",
+              "units/hmtm/action/attack_2.png",
+              "units/hmtm/action/attack_3.png",
+              "units/hmtm/action/attack_4.png",
+              "units/hmtm/action/attack_5.png",
+              "units/hmtm/action/attack_6.png",
+              "units/hmtm/action/attack_7.png"
+            ],
+            "weights": [
+              0.75,
+              0.8,
+              0.8,
+              0.85,
+              1.35,
+              0.9,
+              0.85,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 4,
+            "recoverIndex": 6,
+            "muzzle": [
+              66,
+              31
+            ],
+            "mount": [
+              48,
+              56
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/hmtm/action/hit_0.png",
+              "units/hmtm/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n005": {
       "nameZh": "術士",
@@ -398,7 +675,84 @@
         "units/n022/death_1.png",
         "units/n022/death_2.png",
         "units/n022/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "ranged_shot",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n022/action/move_0.png",
+              "units/n022/action/move_1.png",
+              "units/n022/action/move_2.png",
+              "units/n022/action/move_3.png",
+              "units/n022/action/move_4.png",
+              "units/n022/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n022/action/attack_0.png",
+              "units/n022/action/attack_1.png",
+              "units/n022/action/attack_2.png",
+              "units/n022/action/attack_3.png",
+              "units/n022/action/attack_4.png",
+              "units/n022/action/attack_5.png",
+              "units/n022/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": [
+              77,
+              38
+            ],
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n022/action/hit_0.png",
+              "units/n022/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n023": {
       "nameZh": "精靈神射手",
@@ -464,7 +818,81 @@
         "units/n006/death_1.png",
         "units/n006/death_2.png",
         "units/n006/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n006/action/move_0.png",
+              "units/n006/action/move_1.png",
+              "units/n006/action/move_2.png",
+              "units/n006/action/move_3.png",
+              "units/n006/action/move_4.png",
+              "units/n006/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n006/action/attack_0.png",
+              "units/n006/action/attack_1.png",
+              "units/n006/action/attack_2.png",
+              "units/n006/action/attack_3.png",
+              "units/n006/action/attack_4.png",
+              "units/n006/action/attack_5.png",
+              "units/n006/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n006/action/hit_0.png",
+              "units/n006/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n00Y": {
       "nameZh": "精靈長老戰士",
@@ -618,7 +1046,84 @@
         "units/e001/death_1.png",
         "units/e001/death_2.png",
         "units/e001/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "ranged_shot",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/e001/action/move_0.png",
+              "units/e001/action/move_1.png",
+              "units/e001/action/move_2.png",
+              "units/e001/action/move_3.png",
+              "units/e001/action/move_4.png",
+              "units/e001/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/e001/action/attack_0.png",
+              "units/e001/action/attack_1.png",
+              "units/e001/action/attack_2.png",
+              "units/e001/action/attack_3.png",
+              "units/e001/action/attack_4.png",
+              "units/e001/action/attack_5.png",
+              "units/e001/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": [
+              77,
+              47
+            ],
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/e001/action/hit_0.png",
+              "units/e001/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "e003": {
       "nameZh": "遊俠",
@@ -812,7 +1317,81 @@
         "units/e00B/death_1.png",
         "units/e00B/death_2.png",
         "units/e00B/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/e00B/action/move_0.png",
+              "units/e00B/action/move_1.png",
+              "units/e00B/action/move_2.png",
+              "units/e00B/action/move_3.png",
+              "units/e00B/action/move_4.png",
+              "units/e00B/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/e00B/action/attack_0.png",
+              "units/e00B/action/attack_1.png",
+              "units/e00B/action/attack_2.png",
+              "units/e00B/action/attack_3.png",
+              "units/e00B/action/attack_4.png",
+              "units/e00B/action/attack_5.png",
+              "units/e00B/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/e00B/action/hit_0.png",
+              "units/e00B/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "e00A": {
       "nameZh": "山地巨人",
@@ -986,7 +1565,130 @@
         "units/h06Q/attack_1.png",
         "units/h06Q/attack_2.png",
         "units/h06Q/attack_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "blackhawk_flight",
+        "disableBodySquash": true,
+        "separateRotor": true,
+        "clips": {
+          "rotor": {
+            "frames": [
+              "units/h06Q/action/rotor_0.png",
+              "units/h06Q/action/rotor_1.png",
+              "units/h06Q/action/rotor_2.png",
+              "units/h06Q/action/rotor_3.png",
+              "units/h06Q/action/rotor_4.png",
+              "units/h06Q/action/rotor_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attackAir": {
+            "frames": [
+              "units/h06Q/action/attackAir_0.png",
+              "units/h06Q/action/attackAir_1.png",
+              "units/h06Q/action/attackAir_2.png",
+              "units/h06Q/action/attackAir_3.png",
+              "units/h06Q/action/attackAir_4.png"
+            ],
+            "weights": [
+              0.8,
+              1.2,
+              0.85,
+              0.85,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 1,
+            "recoverIndex": 3,
+            "muzzle": [
+              72,
+              60
+            ],
+            "mount": [
+              48,
+              73
+            ]
+          },
+          "attackGround": {
+            "frames": [
+              "units/h06Q/action/attackGround_0.png",
+              "units/h06Q/action/attackGround_1.png",
+              "units/h06Q/action/attackGround_2.png",
+              "units/h06Q/action/attackGround_3.png",
+              "units/h06Q/action/attackGround_4.png"
+            ],
+            "weights": [
+              0.8,
+              1.2,
+              0.85,
+              0.85,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 1,
+            "recoverIndex": 3,
+            "muzzle": [
+              62,
+              78
+            ],
+            "mount": [
+              48,
+              74
+            ]
+          },
+          "crash": {
+            "frames": [
+              "units/h06Q/action/crash_0.png",
+              "units/h06Q/action/crash_1.png",
+              "units/h06Q/action/crash_2.png",
+              "units/h06Q/action/crash_3.png",
+              "units/h06Q/action/crash_4.png",
+              "units/h06Q/action/crash_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "hit": {
+            "frames": [
+              "units/h06Q/action/hit_0.png",
+              "units/h06Q/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h06R": {
       "nameZh": "阿帕契直升機",
@@ -1126,7 +1828,84 @@
         "units/h01H/attack_1.png",
         "units/h01H/attack_2.png",
         "units/h01H/attack_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "railgun_tank",
+        "disableBodySquash": true,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/h01H/action/move_0.png",
+              "units/h01H/action/move_1.png",
+              "units/h01H/action/move_2.png",
+              "units/h01H/action/move_3.png",
+              "units/h01H/action/move_4.png",
+              "units/h01H/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/h01H/action/attack_0.png",
+              "units/h01H/action/attack_1.png",
+              "units/h01H/action/attack_2.png",
+              "units/h01H/action/attack_3.png",
+              "units/h01H/action/attack_4.png",
+              "units/h01H/action/attack_5.png",
+              "units/h01H/action/attack_6.png"
+            ],
+            "weights": [
+              0.85,
+              0.75,
+              0.75,
+              0.75,
+              0.95,
+              1.35,
+              0.9
+            ],
+            "loop": false,
+            "contactIndex": 5,
+            "recoverIndex": 6,
+            "muzzle": [
+              82,
+              70
+            ],
+            "mount": [
+              48,
+              70
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/h01H/action/hit_0.png",
+              "units/h01H/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "o002": {
       "nameZh": "戰士",
@@ -1148,7 +1927,81 @@
         "units/o002/death_1.png",
         "units/o002/death_2.png",
         "units/o002/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/o002/action/move_0.png",
+              "units/o002/action/move_1.png",
+              "units/o002/action/move_2.png",
+              "units/o002/action/move_3.png",
+              "units/o002/action/move_4.png",
+              "units/o002/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/o002/action/attack_0.png",
+              "units/o002/action/attack_1.png",
+              "units/o002/action/attack_2.png",
+              "units/o002/action/attack_3.png",
+              "units/o002/action/attack_4.png",
+              "units/o002/action/attack_5.png",
+              "units/o002/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/o002/action/hit_0.png",
+              "units/o002/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "o004": {
       "nameZh": "進階戰士",
@@ -1268,7 +2121,84 @@
         "units/o003/death_1.png",
         "units/o003/death_2.png",
         "units/o003/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "ranged_shot",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/o003/action/move_0.png",
+              "units/o003/action/move_1.png",
+              "units/o003/action/move_2.png",
+              "units/o003/action/move_3.png",
+              "units/o003/action/move_4.png",
+              "units/o003/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/o003/action/attack_0.png",
+              "units/o003/action/attack_1.png",
+              "units/o003/action/attack_2.png",
+              "units/o003/action/attack_3.png",
+              "units/o003/action/attack_4.png",
+              "units/o003/action/attack_5.png",
+              "units/o003/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": [
+              68,
+              44
+            ],
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/o003/action/hit_0.png",
+              "units/o003/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h06U": {
       "nameZh": "古爾丹",
@@ -1416,7 +2346,81 @@
         "units/n017/attack_1.png",
         "units/n017/attack_2.png",
         "units/n017/attack_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n017/action/move_0.png",
+              "units/n017/action/move_1.png",
+              "units/n017/action/move_2.png",
+              "units/n017/action/move_3.png",
+              "units/n017/action/move_4.png",
+              "units/n017/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n017/action/attack_0.png",
+              "units/n017/action/attack_1.png",
+              "units/n017/action/attack_2.png",
+              "units/n017/action/attack_3.png",
+              "units/n017/action/attack_4.png",
+              "units/n017/action/attack_5.png",
+              "units/n017/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n017/action/hit_0.png",
+              "units/n017/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n018": {
       "nameZh": "北极熊",
@@ -1476,7 +2480,81 @@
         "units/n012/death_1.png",
         "units/n012/death_2.png",
         "units/n012/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n012/action/move_0.png",
+              "units/n012/action/move_1.png",
+              "units/n012/action/move_2.png",
+              "units/n012/action/move_3.png",
+              "units/n012/action/move_4.png",
+              "units/n012/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n012/action/attack_0.png",
+              "units/n012/action/attack_1.png",
+              "units/n012/action/attack_2.png",
+              "units/n012/action/attack_3.png",
+              "units/n012/action/attack_4.png",
+              "units/n012/action/attack_5.png",
+              "units/n012/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n012/action/hit_0.png",
+              "units/n012/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n013": {
       "nameZh": "古代雪人",
@@ -1768,7 +2846,81 @@
         "units/n003/death_1.png",
         "units/n003/death_2.png",
         "units/n003/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n003/action/move_0.png",
+              "units/n003/action/move_1.png",
+              "units/n003/action/move_2.png",
+              "units/n003/action/move_3.png",
+              "units/n003/action/move_4.png",
+              "units/n003/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n003/action/attack_0.png",
+              "units/n003/action/attack_1.png",
+              "units/n003/action/attack_2.png",
+              "units/n003/action/attack_3.png",
+              "units/n003/action/attack_4.png",
+              "units/n003/action/attack_5.png",
+              "units/n003/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n003/action/hit_0.png",
+              "units/n003/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n00I": {
       "nameZh": "魚人戰士",
@@ -1914,7 +3066,81 @@
         "units/n002/death_1.png",
         "units/n002/death_2.png",
         "units/n002/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n002/action/move_0.png",
+              "units/n002/action/move_1.png",
+              "units/n002/action/move_2.png",
+              "units/n002/action/move_3.png",
+              "units/n002/action/move_4.png",
+              "units/n002/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n002/action/attack_0.png",
+              "units/n002/action/attack_1.png",
+              "units/n002/action/attack_2.png",
+              "units/n002/action/attack_3.png",
+              "units/n002/action/attack_4.png",
+              "units/n002/action/attack_5.png",
+              "units/n002/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n002/action/hit_0.png",
+              "units/n002/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n00X": {
       "nameZh": "娜迦皇家衛隊",
@@ -2122,7 +3348,81 @@
         "units/n009/death_1.png",
         "units/n009/death_2.png",
         "units/n009/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n009/action/move_0.png",
+              "units/n009/action/move_1.png",
+              "units/n009/action/move_2.png",
+              "units/n009/action/move_3.png",
+              "units/n009/action/move_4.png",
+              "units/n009/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n009/action/attack_0.png",
+              "units/n009/action/attack_1.png",
+              "units/n009/action/attack_2.png",
+              "units/n009/action/attack_3.png",
+              "units/n009/action/attack_4.png",
+              "units/n009/action/attack_5.png",
+              "units/n009/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n009/action/hit_0.png",
+              "units/n009/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n00Z": {
       "nameZh": "混沌冠軍",
@@ -2238,7 +3538,81 @@
         "units/n029/attack_1.png",
         "units/n029/attack_2.png",
         "units/n029/attack_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n029/action/move_0.png",
+              "units/n029/action/move_1.png",
+              "units/n029/action/move_2.png",
+              "units/n029/action/move_3.png",
+              "units/n029/action/move_4.png",
+              "units/n029/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n029/action/attack_0.png",
+              "units/n029/action/attack_1.png",
+              "units/n029/action/attack_2.png",
+              "units/n029/action/attack_3.png",
+              "units/n029/action/attack_4.png",
+              "units/n029/action/attack_5.png",
+              "units/n029/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n029/action/hit_0.png",
+              "units/n029/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n02W": {
       "nameZh": "混沌狂人",
@@ -2608,7 +3982,81 @@
         "units/h01U/death_1.png",
         "units/h01U/death_2.png",
         "units/h01U/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/h01U/action/move_0.png",
+              "units/h01U/action/move_1.png",
+              "units/h01U/action/move_2.png",
+              "units/h01U/action/move_3.png",
+              "units/h01U/action/move_4.png",
+              "units/h01U/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/h01U/action/attack_0.png",
+              "units/h01U/action/attack_1.png",
+              "units/h01U/action/attack_2.png",
+              "units/h01U/action/attack_3.png",
+              "units/h01U/action/attack_4.png",
+              "units/h01U/action/attack_5.png",
+              "units/h01U/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/h01U/action/hit_0.png",
+              "units/h01U/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h05H": {
       "nameZh": "吸血鬼武士",
@@ -2740,7 +4188,81 @@
         "units/n00E/death_1.png",
         "units/n00E/death_2.png",
         "units/n00E/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n00E/action/move_0.png",
+              "units/n00E/action/move_1.png",
+              "units/n00E/action/move_2.png",
+              "units/n00E/action/move_3.png",
+              "units/n00E/action/move_4.png",
+              "units/n00E/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n00E/action/attack_0.png",
+              "units/n00E/action/attack_1.png",
+              "units/n00E/action/attack_2.png",
+              "units/n00E/action/attack_3.png",
+              "units/n00E/action/attack_4.png",
+              "units/n00E/action/attack_5.png",
+              "units/n00E/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n00E/action/hit_0.png",
+              "units/n00E/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "u001": {
       "nameZh": "女妖",
@@ -3032,7 +4554,81 @@
         "units/n01I/death_1.png",
         "units/n01I/death_2.png",
         "units/n01I/death_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n01I/action/move_0.png",
+              "units/n01I/action/move_1.png",
+              "units/n01I/action/move_2.png",
+              "units/n01I/action/move_3.png",
+              "units/n01I/action/move_4.png",
+              "units/n01I/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n01I/action/attack_0.png",
+              "units/n01I/action/attack_1.png",
+              "units/n01I/action/attack_2.png",
+              "units/n01I/action/attack_3.png",
+              "units/n01I/action/attack_4.png",
+              "units/n01I/action/attack_5.png",
+              "units/n01I/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n01I/action/hit_0.png",
+              "units/n01I/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "n01H": {
       "nameZh": "墮落樹人",
@@ -3228,7 +4824,81 @@
         "units/n01G/attack_1.png",
         "units/n01G/attack_2.png",
         "units/n01G/attack_3.png"
-      ]
+      ],
+      "actionSet": {
+        "version": 1,
+        "template": "melee_strike",
+        "disableBodySquash": false,
+        "separateRotor": false,
+        "clips": {
+          "move": {
+            "frames": [
+              "units/n01G/action/move_0.png",
+              "units/n01G/action/move_1.png",
+              "units/n01G/action/move_2.png",
+              "units/n01G/action/move_3.png",
+              "units/n01G/action/move_4.png",
+              "units/n01G/action/move_5.png"
+            ],
+            "weights": [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "loop": true,
+            "contactIndex": 0,
+            "recoverIndex": 5,
+            "muzzle": null,
+            "mount": null
+          },
+          "attack": {
+            "frames": [
+              "units/n01G/action/attack_0.png",
+              "units/n01G/action/attack_1.png",
+              "units/n01G/action/attack_2.png",
+              "units/n01G/action/attack_3.png",
+              "units/n01G/action/attack_4.png",
+              "units/n01G/action/attack_5.png",
+              "units/n01G/action/attack_6.png"
+            ],
+            "weights": [
+              0.8,
+              0.9,
+              0.85,
+              1.4,
+              1.0,
+              0.9,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 3,
+            "recoverIndex": 6,
+            "muzzle": null,
+            "mount": [
+              48,
+              50
+            ]
+          },
+          "hit": {
+            "frames": [
+              "units/n01G/action/hit_0.png",
+              "units/n01G/action/hit_1.png"
+            ],
+            "weights": [
+              1.0,
+              1.0
+            ],
+            "loop": false,
+            "contactIndex": 0,
+            "recoverIndex": 1,
+            "muzzle": null,
+            "mount": null
+          }
+        }
+      }
     },
     "h04I": {
       "nameZh": "暗影領主",
@@ -5268,5 +6938,11 @@
         "fx/corrupt_blight/frame_5.png"
       ]
     }
+  },
+  "backgrounds": {
+    "meadow": "backgrounds/lane_meadow.png",
+    "snowgorge": "backgrounds/lane_snowgorge.png",
+    "forgeworks": "backgrounds/lane_forgeworks.png",
+    "tidalcourt": "backgrounds/lane_tidalcourt.png"
   }
 }

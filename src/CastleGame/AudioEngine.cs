@@ -56,6 +56,13 @@ public enum SoundCue
     Victory,
     Defeat,
     UiClick,
+    MeleeArmorHit,
+    MeleeSoftHit,
+    ArrowSoftHit,
+    BulletChassisHit,
+    ShellStoneHit,
+    ShieldAbsorbHit,
+    ShieldBreakHit,
 }
 
 /// <summary>Background-music states; the engine crossfades between them.</summary>
@@ -66,6 +73,8 @@ public enum BgmState
     March = 2,
     Battle = 3,
     Endgame = 4,
+    MarchAlt = 5,
+    BattleAlt = 6,
 }
 
 /// <summary>
@@ -742,7 +751,9 @@ public partial class AudioEngine : Node
         AudioMixingMath.RetireFadeSeconds + 0.015f;
 
     private static bool IsCombatCue(SoundCue cue) =>
-        cue is SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot or SoundCue.Explosion or SoundCue.SpellCast;
+        cue is SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot or SoundCue.Explosion or SoundCue.SpellCast
+            or SoundCue.MeleeArmorHit or SoundCue.MeleeSoftHit or SoundCue.ArrowSoftHit or SoundCue.BulletChassisHit
+            or SoundCue.ShellStoneHit or SoundCue.ShieldAbsorbHit or SoundCue.ShieldBreakHit;
 
     private int CountActiveCombatVoices()
     {
@@ -1260,6 +1271,7 @@ public partial class AudioEngine : Node
         next.Stream = stream;
         next.VolumeDb = -80f;
         next.Play();
+        GD.Print($"[BastionDuel] bgm track play: state={_bgmState} length={stream.GetLength():0.00}s fade={duration:0.00}s smooth={smoothStepFade}");
         _bgmActive = new BgmActiveTrack
         {
             Player = next,
@@ -1682,7 +1694,7 @@ public partial class AudioEngine : Node
         }
 
         var loop = SynthGentleBgmLoop();
-        foreach (var state in new[] { BgmState.Menu, BgmState.March, BgmState.Battle, BgmState.Endgame })
+        foreach (var state in new[] { BgmState.Menu, BgmState.March, BgmState.Battle, BgmState.Endgame, BgmState.MarchAlt, BgmState.BattleAlt })
         {
             _bgmStreams[state] = loop;
             _bgmGains[state] = 1f;
@@ -1699,6 +1711,11 @@ public partial class AudioEngine : Node
         SoundCue.CastleAlert => 1500,
         SoundCue.GoldPayout => 500,
         SoundCue.UiClick => 45,
+        SoundCue.MeleeArmorHit or SoundCue.MeleeSoftHit => 65,
+        SoundCue.ArrowSoftHit or SoundCue.BulletChassisHit => 85,
+        SoundCue.ShellStoneHit => 180,
+        SoundCue.ShieldAbsorbHit => 140,
+        SoundCue.ShieldBreakHit => 180,
         _ => 60,
     };
 
@@ -1713,12 +1730,22 @@ public partial class AudioEngine : Node
         SoundCue.UiClick => 0.32f,
         SoundCue.CastleAlert => 0.55f,
         SoundCue.EndgameHorn => 0.65f,
+        SoundCue.MeleeArmorHit => 0.55f,
+        SoundCue.MeleeSoftHit => 0.55f,
+        SoundCue.ArrowSoftHit => 0.5f,
+        SoundCue.BulletChassisHit => 0.5f,
+        SoundCue.ShellStoneHit => 0.62f,
+        SoundCue.ShieldAbsorbHit => 0.48f,
+        SoundCue.ShieldBreakHit => 0.56f,
         _ => 0.58f,
     };
 
     private static float DefaultPitchJitter(SoundCue cue) => cue switch
     {
         SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot or SoundCue.Explosion => 0.06f,
+        SoundCue.MeleeArmorHit or SoundCue.MeleeSoftHit or SoundCue.ArrowSoftHit or SoundCue.BulletChassisHit
+            or SoundCue.ShellStoneHit => 0.05f,
+        SoundCue.ShieldAbsorbHit or SoundCue.ShieldBreakHit => 0.03f,
         _ => 0f,
     };
 
@@ -1727,6 +1754,9 @@ public partial class AudioEngine : Node
         SoundCue.Victory or SoundCue.Defeat => 5,
         SoundCue.CastleAlert or SoundCue.EndgameHorn => 4,
         SoundCue.UiClick or SoundCue.TechComplete => 3,
+        SoundCue.ShieldBreakHit => 4,
+        SoundCue.MeleeArmorHit or SoundCue.MeleeSoftHit or SoundCue.ArrowSoftHit
+            or SoundCue.BulletChassisHit or SoundCue.ShellStoneHit or SoundCue.ShieldAbsorbHit => 3,
         SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot => 1,
         _ => 2,
     };
@@ -1741,6 +1771,13 @@ public partial class AudioEngine : Node
         SoundCue.TechComplete => SynthSequence(new[] { (392.0, 0.09), (493.9, 0.09), (587.3, 0.09), (784.0, 0.20) }, WaveKind.Triangle, 0.7f),
         SoundCue.ShopBuy => SynthSequence(new[] { (523.3, 0.06), (659.3, 0.06), (784.0, 0.12) }, WaveKind.Sine, 0.7f),
         SoundCue.MeleeHit => SynthNoiseBurst(0.08, 0.5f, lowPass: 0.25f),
+        SoundCue.MeleeArmorHit => SynthSequence(new[] { (1180.0, 0.04), (1730.0, 0.07) }, WaveKind.Triangle, 0.55f),
+        SoundCue.MeleeSoftHit => SynthNoiseBurst(0.08, 0.5f, lowPass: 0.2f),
+        SoundCue.ArrowSoftHit => SynthTone(310, 130, 0.07, WaveKind.Triangle, 0.5f),
+        SoundCue.BulletChassisHit => SynthTone(2100, 1400, 0.05, WaveKind.Square, 0.35f),
+        SoundCue.ShellStoneHit => SynthNoiseBurst(0.3, 0.8f, lowPass: 0.13f),
+        SoundCue.ShieldAbsorbHit => SynthTone(190, 120, 0.12, WaveKind.Sine, 0.5f),
+        SoundCue.ShieldBreakHit => SynthSequence(new[] { (2900.0, 0.04), (4300.0, 0.09) }, WaveKind.Triangle, 0.5f),
         SoundCue.RangedShot => SynthTone(760, 290, 0.075, WaveKind.Triangle, 0.5f),
         SoundCue.MagicShot => SynthTone(520, 980, 0.14, WaveKind.Sine, 0.5f),
         SoundCue.Explosion => SynthNoiseBurst(0.32, 0.8f, lowPass: 0.14f),

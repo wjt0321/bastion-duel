@@ -100,6 +100,60 @@ public static class DisplaySettingsStore
         $"{(settings.Fullscreen ? "全屏" : "窗口")} · {settings.Width} × {settings.Height}";
 }
 
+/// <summary>Persistent battlefield background selection stored in the same user://settings.cfg (visual only).</summary>
+public static class BackgroundPreferenceStore
+{
+    public const string Section = "battlefield";
+    public const string Key = "background";
+
+    public static string Load()
+    {
+        var config = new ConfigFile();
+        if (config.Load(DisplaySettingsStore.SettingsPath) != Error.Ok)
+        {
+            return BackgroundThemeLogic.MeadowKey;
+        }
+
+        return BackgroundThemeLogic.NormalizeKey(config.GetValue(Section, Key, BackgroundThemeLogic.MeadowKey).AsString());
+    }
+
+    public static Error Save(string key)
+    {
+        var config = new ConfigFile();
+        // Preserve [display] and [audio] settings stored in the same file.
+        _ = config.Load(DisplaySettingsStore.SettingsPath);
+        config.SetValue(Section, Key, BackgroundThemeLogic.NormalizeKey(key));
+        return config.Save(DisplaySettingsStore.SettingsPath);
+    }
+}
+
+/// <summary>Persistent music variant (classic 4-track vs alternate march/battle pair) under [audio].</summary>
+public static class MusicVariantPreferenceStore
+{
+    public const string Section = "audio";
+    public const string Key = "music_variant";
+
+    public static string Load()
+    {
+        var config = new ConfigFile();
+        if (config.Load(DisplaySettingsStore.SettingsPath) != Error.Ok)
+        {
+            return BattleBgmLogic.ClassicMusicKey;
+        }
+
+        return BattleBgmLogic.NormalizeMusicVariant(config.GetValue(Section, Key, BattleBgmLogic.ClassicMusicKey).AsString());
+    }
+
+    public static Error Save(string key)
+    {
+        var config = new ConfigFile();
+        // Preserve [display], [battlefield] and other [audio] settings stored in the same file.
+        _ = config.Load(DisplaySettingsStore.SettingsPath);
+        config.SetValue(Section, Key, BattleBgmLogic.NormalizeMusicVariant(key));
+        return config.Save(DisplaySettingsStore.SettingsPath);
+    }
+}
+
 /// <summary>Display settings screen using real toggle Buttons and ConfigFile persistence.</summary>
 public partial class DisplaySettingsPanel : Control
 {
@@ -112,6 +166,9 @@ public partial class DisplaySettingsPanel : Control
     [Signal]
     public delegate void PreviewSfxRequestedEventHandler();
 
+    [Signal]
+    public delegate void PreviewMusicRequestedEventHandler();
+
     public Button WindowedButton { get; private set; } = null!;
     public Button FullscreenButton { get; private set; } = null!;
     public Button Resolution1280Button { get; private set; } = null!;
@@ -119,6 +176,16 @@ public partial class DisplaySettingsPanel : Control
     public Button Resolution1920Button { get; private set; } = null!;
     public Button ApplyButton { get; private set; } = null!;
     public Button BackButton { get; private set; } = null!;
+    public Button MeadowBackgroundButton { get; private set; } = null!;
+    public Button SnowGorgeBackgroundButton { get; private set; } = null!;
+    public Button ForgeCityBackgroundButton { get; private set; } = null!;
+    public Button TideCourtBackgroundButton { get; private set; } = null!;
+    public Button MusicClassicButton { get; private set; } = null!;
+    public Button MusicAlternateButton { get; private set; } = null!;
+    public string PendingMusicVariantKey => _pendingMusicVariantKey;
+    public string SavedMusicVariantKey => _savedMusicVariantKey;
+    public string PendingBackgroundKey => _pendingBackgroundKey;
+    public string SavedBackgroundKey => _savedBackgroundKey;
     public AudioSettings CurrentAudioSettings => new(_pendingMuted, _pendingSfxVolume, _pendingBgmVolume);
 
     /// <summary>The "已保存" state shown by the panel; advances only after a successful Save.</summary>
@@ -135,6 +202,10 @@ public partial class DisplaySettingsPanel : Control
     private bool _pendingMuted;
     private float _pendingSfxVolume = 0.70f;
     private float _pendingBgmVolume = 0.35f;
+    private string _pendingBackgroundKey = BackgroundThemeLogic.MeadowKey;
+    private string _savedBackgroundKey = BackgroundThemeLogic.MeadowKey;
+    private string _pendingMusicVariantKey = BattleBgmLogic.ClassicMusicKey;
+    private string _savedMusicVariantKey = BattleBgmLogic.ClassicMusicKey;
     private readonly List<(Button Btn, float Volume)> _sfxButtons = new();
     private readonly List<(Button Btn, float Volume)> _bgmButtons = new();
     private Button? _previewSfxButton;
@@ -152,6 +223,10 @@ public partial class DisplaySettingsPanel : Control
     {
         _saved = DisplaySettingsStore.Load();
         var audio = AudioSettingsStore.Load();
+        _savedBackgroundKey = BackgroundPreferenceStore.Load();
+        _pendingBackgroundKey = _savedBackgroundKey;
+        _savedMusicVariantKey = MusicVariantPreferenceStore.Load();
+        _pendingMusicVariantKey = _savedMusicVariantKey;
         LastApplySucceeded = false;
         _pendingFullscreen = _saved.Fullscreen;
         _pendingWidth = _saved.Width;
@@ -214,7 +289,7 @@ public partial class DisplaySettingsPanel : Control
         center.AddChild(card);
 
         var content = new VBoxContainer { Name = "SettingsContent" };
-        content.AddThemeConstantOverride("separation", 14);
+        content.AddThemeConstantOverride("separation", 11);
         card.AddChild(content);
 
         content.AddChild(UiKit.CreateLabel("WindowModeHeading", "窗口模式", 26, UiPalette.Blue));
@@ -266,7 +341,33 @@ public partial class DisplaySettingsPanel : Control
             UiPalette.DimText,
             wrap: true));
 
-        content.AddChild(UiKit.CreateLabel("AudioHeading", "音频设置（AI 交响配乐与分层立体声场音效）", 26, UiPalette.Blue));
+        var bgRow = new HBoxContainer { Name = "BackgroundRow" };
+        bgRow.AddThemeConstantOverride("separation", 12);
+        content.AddChild(bgRow);
+        var bgLabel = UiKit.CreateLabel("BackgroundLabel", "战场背景", 22, UiPalette.Blue);
+        bgLabel.CustomMinimumSize = new Vector2(120, 0);
+        bgLabel.VerticalAlignment = VerticalAlignment.Center;
+        bgRow.AddChild(bgLabel);
+        var bgGroup = new ButtonGroup();
+        Button MakeBgButton(string nodeName, string label, string key)
+        {
+            var btn = CreateToggleButton(nodeName, label, UiPalette.Blue, bgGroup);
+            btn.CustomMinimumSize = new Vector2(0, 46);
+            btn.Pressed += () =>
+            {
+                _pendingBackgroundKey = key;
+                RefreshToggles();
+                ShowPendingStatus();
+            };
+            bgRow.AddChild(btn);
+            return btn;
+        }
+        MeadowBackgroundButton = MakeBgButton("MeadowBackgroundButton", "草原古桥", BackgroundThemeLogic.MeadowKey);
+        SnowGorgeBackgroundButton = MakeBgButton("SnowGorgeBackgroundButton", "天门雪峡", BackgroundThemeLogic.SnowGorgeKey);
+        ForgeCityBackgroundButton = MakeBgButton("ForgeCityBackgroundButton", "熔冠铸城", BackgroundThemeLogic.ForgeCityKey);
+        TideCourtBackgroundButton = MakeBgButton("TideCourtBackgroundButton", "潮汐王庭", BackgroundThemeLogic.TideCourtKey);
+
+        content.AddChild(UiKit.CreateLabel("AudioHeading", "音频设置（交响配乐与分层立体声场音效）", 26, UiPalette.Blue));
         var sfxRow = new HBoxContainer { Name = "SfxRow" };
         sfxRow.AddThemeConstantOverride("separation", 12);
         content.AddChild(sfxRow);
@@ -319,6 +420,37 @@ public partial class DisplaySettingsPanel : Control
             bgmRow.AddChild(btn);
             _bgmButtons.Add((btn, captured));
         }
+
+        var musicVariantRow = new HBoxContainer { Name = "MusicVariantRow" };
+        musicVariantRow.AddThemeConstantOverride("separation", 12);
+        content.AddChild(musicVariantRow);
+        var musicVariantLabel = UiKit.CreateLabel("MusicVariantLabel", "配乐方案", 21, UiPalette.SoftText);
+        musicVariantLabel.CustomMinimumSize = new Vector2(120, 0);
+        musicVariantLabel.VerticalAlignment = VerticalAlignment.Center;
+        musicVariantRow.AddChild(musicVariantLabel);
+        var musicVariantGroup = new ButtonGroup();
+        MusicClassicButton = CreateToggleButton("MusicClassicButton", "经典配乐", UiPalette.Blue, musicVariantGroup);
+        MusicClassicButton.CustomMinimumSize = new Vector2(0, 48);
+        MusicClassicButton.Pressed += () =>
+        {
+            _pendingMusicVariantKey = BattleBgmLogic.ClassicMusicKey;
+            RefreshToggles();
+            ShowPendingStatus();
+        };
+        musicVariantRow.AddChild(MusicClassicButton);
+        MusicAlternateButton = CreateToggleButton("MusicAlternateButton", "原创备选", UiPalette.Blue, musicVariantGroup);
+        MusicAlternateButton.CustomMinimumSize = new Vector2(0, 48);
+        MusicAlternateButton.Pressed += () =>
+        {
+            _pendingMusicVariantKey = BattleBgmLogic.AlternateMusicKey;
+            RefreshToggles();
+            ShowPendingStatus();
+        };
+        musicVariantRow.AddChild(MusicAlternateButton);
+        var previewMusicButton = UiKit.CreateButton("PreviewMusicButton", "试听配乐", 20, accent: false);
+        previewMusicButton.CustomMinimumSize = new Vector2(140, 48);
+        previewMusicButton.Pressed += () => EmitSignal(SignalName.PreviewMusicRequested);
+        musicVariantRow.AddChild(previewMusicButton);
 
         _statusLabel = UiKit.CreateLabel("Status", string.Empty, 20, UiPalette.SoftText, wrap: true);
         content.AddChild(_statusLabel);
@@ -394,6 +526,21 @@ public partial class DisplaySettingsPanel : Control
         Resolution1280Button.ButtonPressed = _pendingWidth == 1280 && _pendingHeight == 720;
         Resolution1600Button.ButtonPressed = _pendingWidth == 1600 && _pendingHeight == 900;
         Resolution1920Button.ButtonPressed = _pendingWidth == 1920 && _pendingHeight == 1080;
+        if (MeadowBackgroundButton is not null && SnowGorgeBackgroundButton is not null)
+        {
+            MeadowBackgroundButton.ButtonPressed = _pendingBackgroundKey == BackgroundThemeLogic.MeadowKey;
+            SnowGorgeBackgroundButton.ButtonPressed = _pendingBackgroundKey == BackgroundThemeLogic.SnowGorgeKey;
+        }
+        if (ForgeCityBackgroundButton is not null && TideCourtBackgroundButton is not null)
+        {
+            ForgeCityBackgroundButton.ButtonPressed = _pendingBackgroundKey == BackgroundThemeLogic.ForgeCityKey;
+            TideCourtBackgroundButton.ButtonPressed = _pendingBackgroundKey == BackgroundThemeLogic.TideCourtKey;
+        }
+        if (MusicClassicButton is not null && MusicAlternateButton is not null)
+        {
+            MusicClassicButton.ButtonPressed = _pendingMusicVariantKey == BattleBgmLogic.ClassicMusicKey;
+            MusicAlternateButton.ButtonPressed = _pendingMusicVariantKey == BattleBgmLogic.AlternateMusicKey;
+        }
         foreach (var (btn, vol) in _sfxButtons)
         {
             btn.ButtonPressed = MathF.Abs(_pendingSfxVolume - vol) < 0.06f;
@@ -412,7 +559,7 @@ public partial class DisplaySettingsPanel : Control
         var pending = new DisplaySettings(_pendingFullscreen, _pendingWidth, _pendingHeight);
         _statusLabel.AddThemeColorOverride("font_color", UiPalette.SoftText);
         _statusLabel.Text =
-            $"已保存：{DisplaySettingsStore.Describe(_saved)} · 待应用：{DisplaySettingsStore.Describe(pending)}（尚未生效）";
+            $"已保存：{DisplaySettingsStore.Describe(_saved)} · 待应用：{DisplaySettingsStore.Describe(pending)} · 战场 {BackgroundThemeLogic.DisplayName(_pendingBackgroundKey)} · 配乐 {BattleBgmLogic.MusicVariantDisplayName(_pendingMusicVariantKey)}（尚未生效）";
     }
 
     private void ApplyAndSave()
@@ -421,14 +568,22 @@ public partial class DisplaySettingsPanel : Control
         var error = DisplaySettingsStore.Save(settings);
         var audioSettings = CurrentAudioSettings;
         var audioError = error == Error.Ok ? AudioSettingsStore.Save(audioSettings) : error;
+        var bgError = error == Error.Ok && audioError == Error.Ok ? BackgroundPreferenceStore.Save(_pendingBackgroundKey) : error;
+        var musicError = error == Error.Ok && audioError == Error.Ok && bgError == Error.Ok ? MusicVariantPreferenceStore.Save(_pendingMusicVariantKey) : error;
+        if (error == Error.Ok)
+        {
+            error = audioError != Error.Ok ? audioError : (bgError != Error.Ok ? bgError : musicError);
+        }
         DisplaySettingsStore.Apply(settings, GetWindow());
-        LastApplySucceeded = error == Error.Ok && audioError == Error.Ok;
+        LastApplySucceeded = error == Error.Ok && audioError == Error.Ok && bgError == Error.Ok && musicError == Error.Ok;
         EmitSignal(SignalName.AudioSettingsChanged);
         if (LastApplySucceeded)
         {
             _saved = settings;
+            _savedBackgroundKey = BackgroundPreferenceStore.Load();
+            _savedMusicVariantKey = MusicVariantPreferenceStore.Load();
             _statusLabel.AddThemeColorOverride("font_color", UiPalette.Green);
-            _statusLabel.Text = $"已应用并保存：{DisplaySettingsStore.Describe(settings)} · 音效 {audioSettings.SfxVolume * 100:0}% · 音乐 {audioSettings.BgmVolume * 100:0}%";
+            _statusLabel.Text = $"已应用并保存：{DisplaySettingsStore.Describe(settings)} · 音效 {audioSettings.SfxVolume * 100:0}% · 音乐 {audioSettings.BgmVolume * 100:0}% · 战场 {BackgroundThemeLogic.DisplayName(_savedBackgroundKey)} · 配乐 {BattleBgmLogic.MusicVariantDisplayName(_savedMusicVariantKey)}";
         }
         else
         {
@@ -441,6 +596,8 @@ public partial class DisplaySettingsPanel : Control
             _statusLabel.Text =
                 $"已应用到本次窗口，但写入 {DisplaySettingsStore.DefaultSettingsPath} 失败：{error}；" +
                 $"已保存仍为 {DisplaySettingsStore.Describe(_saved)}（与磁盘一致），可修正后重试“应用并保存”。";
+            _savedBackgroundKey = BackgroundPreferenceStore.Load();
+            _savedMusicVariantKey = MusicVariantPreferenceStore.Load();
         }
     }
 }

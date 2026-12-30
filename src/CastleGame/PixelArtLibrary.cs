@@ -28,6 +28,9 @@ public static class PixelArtLibrary
         public Texture2D[] CastFlippedFrames = Array.Empty<Texture2D>();
         public Texture2D[] DeathFrames = Array.Empty<Texture2D>();
         public Texture2D[] DeathFlippedFrames = Array.Empty<Texture2D>();
+        public UnitActionSetSpec? ActionSpec;
+        public Dictionary<string, Texture2D[]> ActionNormal = new(StringComparer.Ordinal);
+        public Dictionary<string, Texture2D[]> ActionFlipped = new(StringComparer.Ordinal);
         public float ContentTopRatio = 0.08f;
         public float ContentHeightRatio = 0.72f;
         public float ContentWidthRatio = 0.62f;
@@ -58,6 +61,10 @@ public static class PixelArtLibrary
     public static int BuildingCanvasSize { get; private set; } = 128;
     public static float BuildingFootAnchorRatio { get; private set; } = 121f / 128f;
     public static Texture2D? BackgroundTexture { get; private set; }
+    public static string BackgroundKey { get; private set; } = BackgroundThemeLogic.MeadowKey;
+    private static string? _backgroundRootDir;
+    private static string _meadowBackgroundPath = "backgrounds/lane_meadow.png";
+    private static readonly Dictionary<string, string> BackgroundPaths = new(StringComparer.Ordinal);
 
     public static void Reset()
     {
@@ -69,7 +76,16 @@ public static class PixelArtLibrary
         UiIconMap.Clear();
         FxMap.Clear();
         CardThumbCache.Clear();
+        if (BackgroundTexture is not null)
+        {
+            BackgroundTexture.Dispose();
+        }
+
         BackgroundTexture = null;
+        BackgroundKey = BackgroundThemeLogic.MeadowKey;
+        _backgroundRootDir = null;
+        _meadowBackgroundPath = "backgrounds/lane_meadow.png";
+        BackgroundPaths.Clear();
         IsLoaded = false;
         FrameWidth = 96;
         FrameHeight = 96;
@@ -91,6 +107,7 @@ public static class PixelArtLibrary
         Reset();
         try
         {
+            _backgroundRootDir = rootDir;
             var manifestPath = CombinePath(rootDir, "manifest.json");
             if (!Godot.FileAccess.FileExists(manifestPath))
             {
@@ -174,6 +191,34 @@ public static class PixelArtLibrary
                         deathNormal = LoadTextureArray(rootDir, deathEl, out deathFlipped, out _, out _, out _);
                     }
 
+                    UnitActionSetSpec? actionSpec = null;
+                    var actionNormal = new Dictionary<string, Texture2D[]>(StringComparer.Ordinal);
+                    var actionFlipped = new Dictionary<string, Texture2D[]>(StringComparer.Ordinal);
+                    if (prop.Value.TryGetProperty("actionSet", out var asEl) && asEl.ValueKind == JsonValueKind.Object)
+                    {
+                        actionSpec = UnitActionSetSpec.FromJson(asEl);
+                        if (actionSpec is not null)
+                        {
+                            foreach (var kv in actionSpec.Clips)
+                            {
+                                var (norm, flip) = LoadFramePaths(rootDir, kv.Value.FramePaths);
+                                if (norm.Length == kv.Value.FrameCount)
+                                {
+                                    actionNormal[kv.Key] = norm;
+                                    actionFlipped[kv.Key] = flip;
+                                }
+                                else
+                                {
+                                    // Missing frames must never produce a partially-shifted pose table: drop the whole action set to fallback.
+                                    actionSpec = null;
+                                    actionNormal.Clear();
+                                    actionFlipped.Clear();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
                     if (normal.Length > 0)
                     {
                         var minTop = Math.Min(walkTop, Math.Min(atkTop, castTop));
@@ -188,6 +233,9 @@ public static class PixelArtLibrary
                             CastFlippedFrames = castFlipped,
                             DeathFrames = deathNormal,
                             DeathFlippedFrames = deathFlipped,
+                            ActionSpec = actionSpec,
+                            ActionNormal = actionNormal,
+                            ActionFlipped = actionFlipped,
                             ContentTopRatio = contentTop,
                             ContentHeightRatio = walkHeightRatio,
                             ContentWidthRatio = walkWidthRatio,
@@ -320,10 +368,29 @@ public static class PixelArtLibrary
                 }
             }
 
-            if (root.TryGetProperty("background", out var bgProp) && bgProp.ValueKind == JsonValueKind.String)
+            if (root.TryGetProperty("backgrounds", out var bgsProp) && bgsProp.ValueKind == JsonValueKind.Object)
             {
-                BackgroundTexture = LoadTextureFromFile(rootDir, bgProp.GetString());
+                foreach (var bgEntry in bgsProp.EnumerateObject())
+                {
+                    if (bgEntry.Value.ValueKind == JsonValueKind.String && bgEntry.Value.GetString() is { Length: > 0 } bgRel)
+                    {
+                        BackgroundPaths[bgEntry.Name] = bgRel;
+                    }
+                }
             }
+
+            if (root.TryGetProperty("background", out var bgProp) && bgProp.ValueKind == JsonValueKind.String && bgProp.GetString() is { Length: > 0 } legacyBg)
+            {
+                _meadowBackgroundPath = legacyBg;
+                BackgroundPaths[BackgroundThemeLogic.MeadowKey] = legacyBg;
+            }
+            else if (BackgroundPaths.TryGetValue(BackgroundThemeLogic.MeadowKey, out var dictMeadow))
+            {
+                _meadowBackgroundPath = dictMeadow;
+            }
+
+            BackgroundTexture = LoadTextureFromFile(rootDir, _meadowBackgroundPath);
+            BackgroundKey = BackgroundThemeLogic.MeadowKey;
 
             if (BackgroundTexture is null)
             {
@@ -389,6 +456,52 @@ public static class PixelArtLibrary
     {
         var bytes = ReadFileBytes(path);
         return bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
+    }
+
+    private static (Texture2D[] Normal, Texture2D[] Flipped) LoadFramePaths(string rootDir, IReadOnlyList<string> relPaths)
+    {
+        var normal = new List<Texture2D>(relPaths.Count);
+        var flip = new List<Texture2D>(relPaths.Count);
+        foreach (var rel in relPaths)
+        {
+            var img = LoadImageFromFile(rootDir, rel);
+            if (img is null)
+            {
+                continue;
+            }
+
+            normal.Add(ImageTexture.CreateFromImage(img));
+            img.FlipX();
+            flip.Add(ImageTexture.CreateFromImage(img));
+            img.Dispose();
+        }
+
+        return (normal.ToArray(), flip.ToArray());
+    }
+
+    public static UnitActionSetSpec? GetUnitActionSetSpec(string? unitId) =>
+        unitId is not null && UnitMap.TryGetValue(unitId, out var entry) ? entry.ActionSpec : null;
+
+    public static Texture2D? GetUnitActionFrame(string? unitId, string clipKey, int frameIndex, bool flipX = false)
+    {
+        if (unitId is null || !UnitMap.TryGetValue(unitId, out var entry) || entry.ActionSpec is null)
+        {
+            return null;
+        }
+
+        if (!entry.ActionNormal.TryGetValue(clipKey, out var normal))
+        {
+            return null;
+        }
+
+        var frames = flipX ? entry.ActionFlipped[clipKey] : normal;
+        if (frames.Length == 0)
+        {
+            return null;
+        }
+
+        var idx = ((frameIndex % frames.Length) + frames.Length) % frames.Length;
+        return frames[idx];
     }
 
     private static Texture2D[] LoadTextureArray(
@@ -500,6 +613,53 @@ public static class PixelArtLibrary
     /// <summary>Returns measured opaque width ratio of walk frame 0 in [0, 1].</summary>
     public static float GetUnitContentWidthRatio(string unitId) =>
         UnitMap.TryGetValue(unitId, out var entry) ? entry.ContentWidthRatio : 0.62f;
+
+    public static bool HasBackgroundEntry(string key) => BackgroundPaths.ContainsKey(key);
+
+    public static string? GetBackgroundPath(string key) => BackgroundPaths.TryGetValue(key, out var p) ? p : null;
+
+    /// <summary>
+    /// Switch only the battlefield background texture (never reloads unit/building atlases, never touches battle RNG).
+    /// Disposes the previous owned background texture so switching themes does not leak GPU textures.
+    /// Missing key or missing texture falls back to meadow; if meadow is unavailable too, keeps geometric fallback.
+    /// </summary>
+    public static string SetBackground(string? key)
+    {
+        var norm = BackgroundThemeLogic.NormalizeKey(key);
+        var rootDir = _backgroundRootDir;
+        if (rootDir is null)
+        {
+            return BackgroundKey;
+        }
+
+        if (BackgroundPaths.TryGetValue(norm, out var rel) &&
+            LoadTextureFromFile(rootDir, rel) is { } tex)
+        {
+            ReplaceOwnedBackground(tex, norm);
+            return BackgroundKey;
+        }
+
+        var meadowRel = BackgroundPaths.TryGetValue(BackgroundThemeLogic.MeadowKey, out var mRel) ? mRel : _meadowBackgroundPath;
+        if (LoadTextureFromFile(rootDir, meadowRel) is { } meadowTex)
+        {
+            ReplaceOwnedBackground(meadowTex, BackgroundThemeLogic.MeadowKey);
+        }
+
+        return BackgroundKey;
+    }
+
+    private static void ReplaceOwnedBackground(Texture2D next, string key)
+    {
+        var prev = BackgroundTexture;
+        BackgroundTexture = next;
+        BackgroundKey = key;
+        if (prev is not null && !ReferenceEquals(prev, next))
+        {
+            prev.Dispose();
+        }
+
+        GD.Print($"[BastionDuel] background switched: key={key} size={next.GetWidth()}x{next.GetHeight()}");
+    }
 
     private static Texture2D? LoadTextureFromFile(string rootDir, string? rel)
     {
