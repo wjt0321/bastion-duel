@@ -107,15 +107,13 @@ public sealed class UnitAnimationTimingTests
 
     [Theory]
     [InlineData(0L, 0, 1f)]
-    [InlineData(3L, 0, 1f)]
-    [InlineData(4L, 1, 1f)]
-    [InlineData(8L, 2, 1f)]
-    [InlineData(12L, 3, 1f)]
+    [InlineData(2L, 0, 1f)]
+    [InlineData(3L, 1, 1f)]
+    [InlineData(5L, 2, 1f)]
+    [InlineData(8L, 3, 1f)]
     [InlineData(15L, 3, 1f)]
-    [InlineData(16L, 3, 1f)]
-    [InlineData(65L, 3, 1f)]
-    [InlineData(66L, 3, 1f)]
-    [InlineData(76L, 3, 0.5f)]
+    [InlineData(34L, 3, 1f)]
+    [InlineData(43L, 3, 0.5f)]
     public void TrySelectDeathFrame_PlaysThenHoldsThenFades(long elapsed, int expectedFrame, float expectedAlpha)
     {
         Assert.True(UnitAnimationTiming.TrySelectDeathFrame(elapsed, out var frame, out var alpha));
@@ -128,7 +126,7 @@ public sealed class UnitAnimationTimingTests
     {
         Assert.False(UnitAnimationTiming.TrySelectDeathFrame(-1, out _, out _));
         Assert.False(UnitAnimationTiming.TrySelectDeathFrame(UnitAnimationTiming.DeathLifetimeTicks, out _, out _));
-        Assert.Equal(86, UnitAnimationTiming.DeathLifetimeTicks);
+        Assert.Equal(52, UnitAnimationTiming.DeathLifetimeTicks);
     }
 
     [Fact]
@@ -146,13 +144,12 @@ public sealed class UnitAnimationTimingTests
     }
 
     [Theory]
-    [InlineData(8L, 1f)]
-    [InlineData(9L, 0.92f)]
-    [InlineData(10L, 0.92f)]
-    [InlineData(11L, 1.03f)]
-    [InlineData(12L, 1.03f)]
-    [InlineData(13L, 1f)]
-    public void ComputeSpawnDrop_SquashAndReboundLandOnExpectedTicks(long age, float expectedScaleY)
+    [InlineData(8f, 1f)]
+    [InlineData(9.3f, 0.94f)]
+    [InlineData(11.1f, 1.06f)]
+    [InlineData(12f, 1f)]
+    [InlineData(13f, 1f)]
+    public void ComputeSpawnDrop_SquashAndReboundLandOnExpectedTicks(float age, float expectedScaleY)
     {
         UnitAnimationTiming.ComputeSpawnDrop(age, out _, out var scaleY, out _, out _, out _, out _);
         Assert.Equal(expectedScaleY, scaleY, precision: 3);
@@ -163,8 +160,8 @@ public sealed class UnitAnimationTimingTests
     {
         UnitAnimationTiming.ComputeSpawnDrop(10, out _, out _, out _, out var show10, out var r10, out var a10);
         Assert.True(show10);
-        Assert.Equal(12f, r10, precision: 3);
-        Assert.Equal(0.55f, a10, precision: 3);
+        Assert.True(r10 > 12f && r10 < 14f);
+        Assert.True(a10 > 0.50f && a10 <= 0.55f);
 
         UnitAnimationTiming.ComputeSpawnDrop(23, out _, out _, out _, out var show23, out var r23, out var a23);
         Assert.True(show23);

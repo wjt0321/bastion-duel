@@ -685,12 +685,14 @@ public sealed partial class BattleSimulation
                 victim.Definition.Abilities.Defense,
                 attack.Type);
             var multiplier = _data.GetDamageMultiplier(attack.Type, victim.Definition.ArmorType);
-            DamageUnit(
+            DamageUnitWithFeedback(
                 victim,
                 ApplyWeaponFlatDamageRule(
                     victim,
                     rawDamage * defenseFactor * multiplier * ArmorFactorFor(victim)),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Splash));
         }
     }
 
@@ -842,7 +844,10 @@ public sealed partial class BattleSimulation
                 var burnDamage = burned *
                     _data.GetDamageMultiplier(AttackType.Chaos, victim.Definition.ArmorType) *
                     ArmorFactorFor(victim);
-                DamageUnit(victim, burnDamage, grenade.Caster);
+                DamageUnitWithFeedback(victim, burnDamage, grenade.Caster.Owner, grenade.Caster, new HitFeedbackContext(UnitHitCategory.Spell)
+                {
+                    Element = HitElementKind.Fire,
+                });
             }
         }
     }

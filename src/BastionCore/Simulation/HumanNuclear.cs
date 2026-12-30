@@ -337,6 +337,7 @@ public sealed partial class BattleSimulation
         if (castleDamage > 0)
         {
             defender.CastleHp = Math.Max(0.0, defender.CastleHp - castleDamage);
+            RecordBuildingHitFx(defenderOwner, defender.Id == FactionId.Player ? BattleGeometry.PlayerCastleFrontX - 84.0 : BattleGeometry.EnemyCastleFrontX + 84.0, BattleGeometry.SingleLaneCenterY, 140.0, castleDamage, defender.CastleHp <= 0, isCastle: true);
             if (defender.CastleHp <= 0)
             {
                 Outcome = attackerOwner == FactionId.Player

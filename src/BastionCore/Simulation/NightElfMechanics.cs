@@ -125,7 +125,7 @@ public sealed partial class BattleSimulation
                     AbilityRules.DefenseWeaponFactor(victim.Definition.Abilities.Defense, AttackType.Normal) *
                     _data.GetDamageMultiplier(AttackType.Normal, victim.Definition.ArmorType) *
                     ArmorFactorFor(victim);
-                DamageUnit(victim, ApplyWeaponFlatDamageRule(victim, scaled), attacker);
+                DamageUnitWithFeedback(victim, ApplyWeaponFlatDamageRule(victim, scaled), attacker.Owner, attacker, new HitFeedbackContext(UnitHitCategory.Splash));
             }
         }
     }
@@ -182,7 +182,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            RecordAttackFx(attacker, victim, defender: null);
+            var extraAttackFx = RecordAttackFxWithFeedback(attacker, victim, defender: null, attack);
 
             var evaded = false;
             foreach (var evasion in victim.Definition.Abilities.Evasions)
@@ -197,7 +197,18 @@ public sealed partial class BattleSimulation
 
             if (evaded)
             {
-                RecordCombatPopup(victim.Owner, CombatPopupKind.Evade, victim.X, victim.Y, 0);
+                if (extraAttackFx is not null)
+                {
+                    extraAttackFx.Evaded = true;
+                }
+
+                RecordUnitHitFx(victim, 0.0, 0.0, attacker, new HitFeedbackContext(UnitHitCategory.Weapon)
+                {
+                    WasEvaded = true,
+                    ImpactDelayTicks = extraAttackFx?.ImpactDelayTicks ?? 0,
+                    AttackFxEventId = extraAttackFx?.EventId ?? 0,
+                });
+                RecordCombatPopup(victim.Owner, CombatPopupKind.Evade, victim.X, victim.Y, 0, extraAttackFx?.ImpactDelayTicks ?? 0);
                 continue;
             }
 
@@ -206,12 +217,18 @@ public sealed partial class BattleSimulation
                 victim.Definition.Abilities.Defense,
                 attack.Type);
             var multiplier = _data.GetDamageMultiplier(attack.Type, victim.Definition.ArmorType);
-            DamageUnit(
+            DamageUnitWithFeedback(
                 victim,
                 ApplyWeaponFlatDamageRule(
                     victim,
                     rawDamage * defenseFactor * multiplier * ArmorFactorFor(victim)),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Weapon)
+                {
+                    ImpactDelayTicks = extraAttackFx?.ImpactDelayTicks ?? 0,
+                    AttackFxEventId = extraAttackFx?.EventId ?? 0,
+                });
         }
     }
 
@@ -277,24 +294,34 @@ public sealed partial class BattleSimulation
 
             used.Add(next.InstanceId);
             _nextAttackFxId++;
+            var bounceProfile = AttackFxCatalog.ResolveForAttack(attacker.Definition, attack);
+            var bounceDelay = bounceProfile.ImpactDelayTicks(double.Hypot(next.X - previous.X, next.Y - previous.Y));
+            var bounceFxId = _nextAttackFxId;
             _attackFx.Add(new AttackFxEvent(
-                EventId: _nextAttackFxId,
+                EventId: bounceFxId,
                 Tick: Tick,
                 Owner: attacker.Owner,
                 AttackerInstanceId: attacker.InstanceId,
                 UnitId: attacker.Definition.Id,
-                Profile: AttackFxCatalog.Resolve(attacker.Definition),
+                Profile: bounceProfile,
                 TargetInstanceId: next.InstanceId,
                 FromX: previous.X,
                 FromY: previous.Y,
                 ToX: next.X,
-                ToY: next.Y));
+                ToY: next.Y,
+                Weapon: attack,
+                EffectiveCooldownSeconds: attack.CooldownSeconds,
+                ImpactDelayTicks: bounceDelay));
             factor *= 1.0 - attack.DamageLoss;
             var scaled = rawDamage * factor *
                 AbilityRules.DefenseWeaponFactor(next.Definition.Abilities.Defense, attack.Type) *
                 _data.GetDamageMultiplier(attack.Type, next.Definition.ArmorType) *
                 ArmorFactorFor(next);
-            DamageUnit(next, ApplyWeaponFlatDamageRule(next, scaled), attacker);
+            DamageUnitWithFeedback(next, ApplyWeaponFlatDamageRule(next, scaled), attacker.Owner, attacker, new HitFeedbackContext(UnitHitCategory.Weapon)
+            {
+                ImpactDelayTicks = bounceDelay,
+                AttackFxEventId = bounceFxId,
+            });
             previous = next;
         }
     }

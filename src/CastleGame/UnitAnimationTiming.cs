@@ -1,6 +1,18 @@
 using System;
+using BastionDuel.Core.Simulation;
 
 namespace BastionDuel.Game;
+
+public enum HitReactionTier
+{
+    None = 0,
+    Light = 1,
+    Medium = 2,
+    Heavy = 3,
+    Dot = 4,
+    Evaded = 5,
+    Shielded = 6,
+}
 
 public enum UnitActionFrameKind
 {
@@ -17,9 +29,18 @@ public static class UnitAnimationTiming
 {
     public const int AttackWindowTicks = 13;
     public const int CastWindowTicks = 15;
-    public const int DeathAnimTicks = 16;
-    public const int DeathHoldTicks = 50;
-    public const int DeathFadeTicks = 20;
+    public const int DeathAnimTicks = 10;
+    public const int DeathHoldTicks = 24;
+    public const int DeathFadeTicks = 18;
+    /// <summary>Shared freeze start for attack frame, attack body and hit curves during hitstop (iteration 82).</summary>
+    public const float AttackFreezeStartTicks = 0.35f;
+    /// <summary>
+    /// Contact strike ratio (inside the attack_2 extension band 0.20..0.58) where attack
+    /// frame and attack body curves freeze during hitstop so attackers hold attack_2.
+    /// </summary>
+    public const float AttackContactFreezeRatio = 0.24f;
+    public const int ImpactPoseHoldTicks = 2;
+    public const float MaxCameraShakePx = 6f;
     public const int DeathLifetimeTicks = DeathAnimTicks + DeathHoldTicks + DeathFadeTicks;
     public const int SpawnDropTicks = 12;
     public const int SpawnLandingRingEndTick = 24;
@@ -75,21 +96,27 @@ public static class UnitAnimationTiming
     }
 
     /// <summary>
-    /// Death ghost playback: frames 0..3 over 16 ticks, hold frame 3 for 50 ticks,
-    /// then linear fade to 0 over 20 ticks. Returns false once expired (or before start).
+    /// Death ghost playback: frames 0..3 over <see cref="DeathAnimTicks"/> ticks, hold frame 3 for
+    /// <see cref="DeathHoldTicks"/> ticks, then linear fade to 0 over <see cref="DeathFadeTicks"/> ticks.
+    /// Returns false once expired (or before start).
     /// </summary>
-    public static bool TrySelectDeathFrame(long elapsedTicks, out int frameIndex, out float alpha)
+    public static bool TrySelectDeathFrame(long elapsedTicks, out int frameIndex, out float alpha) =>
+        TrySelectDeathFrame((float)elapsedTicks, out frameIndex, out alpha);
+
+    /// <summary>Continuous-time death ghost playback overload (iteration 82).</summary>
+    public static bool TrySelectDeathFrame(float elapsedTicks, out int frameIndex, out float alpha)
     {
         frameIndex = 3;
         alpha = 0f;
-        if (elapsedTicks < 0 || elapsedTicks >= DeathLifetimeTicks)
+        if (elapsedTicks < 0f || elapsedTicks >= DeathLifetimeTicks)
         {
             return false;
         }
 
         if (elapsedTicks < DeathAnimTicks)
         {
-            frameIndex = (int)(elapsedTicks / 4);
+            var ratio = Math.Clamp(elapsedTicks / (float)DeathAnimTicks, 0f, 0.9999f);
+            frameIndex = Math.Clamp((int)(ratio * 4f), 0, 3);
             alpha = 1f;
             return true;
         }
@@ -106,12 +133,23 @@ public static class UnitAnimationTiming
         return true;
     }
 
-    /// <summary>
-    /// Zero-new-art spawn drop (12-tick fall + fade-in, ticks 9-10 squash, 11-12 rebound)
-    /// plus ground ring expansion during ticks 10..23.
-    /// </summary>
+    /// <summary>Continuous-time integer-tick compatible overload for spawn drop.</summary>
     public static void ComputeSpawnDrop(
         long age,
+        out float yOffset,
+        out float scaleY,
+        out float alpha,
+        out bool showRing,
+        out float ringRadius,
+        out float ringAlpha) =>
+        ComputeSpawnDrop((float)age, out yOffset, out scaleY, out alpha, out showRing, out ringRadius, out ringAlpha);
+
+    /// <summary>
+    /// Zero-new-art spawn drop (12-tick fall + fade-in, smooth sinusoidal squash &amp; rebound)
+    /// plus ground ring expansion. Continuous overload keeps the landing bounce free of tick steps.
+    /// </summary>
+    public static void ComputeSpawnDrop(
+        float age,
         out float yOffset,
         out float scaleY,
         out float alpha,
@@ -122,12 +160,16 @@ public static class UnitAnimationTiming
         var p = Math.Clamp(age / (float)SpawnDropTicks, 0f, 1f);
         yOffset = -80f * (1f - p) * (1f - p);
         alpha = Math.Clamp(p * 1.6f, 0f, 1f);
-        scaleY = age is >= 9 and <= 10 ? 0.92f : age is >= 11 and <= 12 ? 1.03f : 1f;
+        const float squashStart = 8.4f;
+        scaleY = age is > squashStart and < SpawnDropTicks
+            ? 1f - 0.06f * MathF.Sin((age - squashStart) / (SpawnDropTicks - squashStart) * MathF.Tau)
+            : 1f;
 
-        showRing = age >= 10 && age < SpawnLandingRingEndTick;
+        const float ringStart = 9.5f;
+        showRing = age >= ringStart && age < SpawnLandingRingEndTick;
         if (showRing)
         {
-            var t = (age - 10) / 14f;
+            var t = (age - ringStart) / (SpawnLandingRingEndTick - ringStart);
             ringRadius = 12f + (46f - 12f) * t;
             ringAlpha = 0.55f * (1f - t);
         }
@@ -155,14 +197,22 @@ public static class UnitAnimationTiming
     /// clamped to [8, 22] ticks so fast attackers do not stutter and slow siege
     /// units retain a steady recoil rhythm.
     /// </summary>
-    public static int ComputeAdaptiveAttackWindowTicks(double cooldownSeconds)
+    public static int ComputeAdaptiveAttackWindowTicks(double cooldownSeconds) =>
+        ComputeAdaptiveAttackWindowTicks(cooldownSeconds, 0.65);
+
+    /// <summary>
+    /// Adaptive attack window with configurable share of the weapon cooldown.
+    /// Air units use a smaller fraction (0.45) so wingbeat frames keep screen time.
+    /// </summary>
+    public static int ComputeAdaptiveAttackWindowTicks(double cooldownSeconds, double windowFraction)
     {
         if (cooldownSeconds <= 0.0 || double.IsNaN(cooldownSeconds) || double.IsInfinity(cooldownSeconds))
         {
             return AttackWindowTicks;
         }
 
-        var ticks = (int)Math.Round(cooldownSeconds * 25.0 * 0.65);
+        var safeFraction = Math.Clamp(windowFraction, 0.15, 0.85);
+        var ticks = (int)Math.Round(cooldownSeconds * 25.0 * safeFraction);
         return Math.Clamp(ticks, 8, 22);
     }
 
@@ -263,7 +313,7 @@ public static class UnitAnimationTiming
     public const float KnockbackDistancePx = 3f;
 
     /// <summary>Single-hit damage fraction (of max HP) that triggers the flinch frame.</summary>
-    public const float FlinchDamageFraction = 0.06f;
+    public const float FlinchDamageFraction = 0.10f;
 
     /// <summary>Ticks the flinch frame stays visible.</summary>
     public const int FlinchTicks = 2;
@@ -877,10 +927,11 @@ public static class UnitAnimationTiming
 
         if (wasAirborne && startAltitudePx > 4f)
         {
-            var fallT = Math.Clamp(elapsedFloat / 11f, 0f, 1f);
+            var landTicks = (float)DeathAnimTicks;
+            var fallT = Math.Clamp(elapsedFloat / landTicks, 0f, 1f);
             var gravityDrop = fallT * fallT; // accelerates downward
-            var impactBounce = elapsedFloat > 11f && elapsedFloat < 16f
-                ? -6.5f * MathF.Sin(MathF.PI * (elapsedFloat - 11f) / 5f)
+            var impactBounce = elapsedFloat > landTicks && elapsedFloat < landTicks + 5f
+                ? -6.5f * MathF.Sin(MathF.PI * (elapsedFloat - landTicks) / 5f)
                 : 0f;
             yOffsetPx = -startAltitudePx * (1f - gravityDrop) + impactBounce;
             slidePx = 22f * easeOut;
@@ -958,7 +1009,7 @@ public static class UnitAnimationTiming
         var deltaX = worldX - cameraCenterX;
         var absDelta = Math.Abs(deltaX);
         var outside = Math.Max(0.0, absDelta - halfVisible);
-        var cullMargin = highImportance ? 900.0 : 420.0;
+        var cullMargin = highImportance ? 800.0 : 360.0;
 
         if (outside > cullMargin)
         {
@@ -967,21 +1018,34 @@ public static class UnitAnimationTiming
             return false;
         }
 
-        // Smooth edge attenuation once outside the visible frame.
-        var edgeAtten = outside <= 0.0
-            ? 1f
-            : (float)(1.0 - 0.82 * (outside / cullMargin));
+        // Viewport depth curve (iteration 82 M7): full gain inside r<=0.6, smooth descent to 0.78 at frame edge
+        // (r=1), then continuous decay to 0.08 floor at cullMargin — no step at the viewport border.
+        var r = absDelta / halfVisible;
+        float depthGain;
+        if (r <= 0.6)
+        {
+            depthGain = 1f;
+        }
+        else if (outside <= 0.0)
+        {
+            var edgeT = (float)Math.Clamp((r - 0.6) / 0.4, 0.0, 1.0);
+            var smooth = edgeT * edgeT * (3f - 2f * edgeT);
+            depthGain = 1f - 0.22f * smooth;
+        }
+        else
+        {
+            depthGain = (float)(0.78 - (0.78 - 0.08) * (outside / cullMargin));
+        }
 
-        // Zoomed-out overview gently softens routine combat hits so the
-        // orchestra stays clear; zoomed-in tactical view restores punch.
+        // Zoomed-out overview gently softens routine combat hits (floor raised from 0.62 to 0.78 with M2 levels).
         var zoomRange = MathF.Max(0.05f, maxZoom - minZoom);
         var zoomT = Math.Clamp((safeZoom - minZoom) / zoomRange, 0f, 1f);
         var zoomAtten = highImportance
             ? 0.84f + 0.16f * zoomT
-            : 0.62f + 0.38f * zoomT;
+            : 0.78f + 0.22f * zoomT;
 
-        gainMultiplier = Math.Clamp(edgeAtten * zoomAtten, 0.12f, 1f);
-        pan = Math.Clamp((float)(deltaX / (halfVisible * 1.15)), -0.55f, 0.55f);
+        gainMultiplier = Math.Clamp(depthGain * zoomAtten, 0.06f, 1f);
+        pan = Math.Clamp((float)(deltaX / (halfVisible * 1.15)), -0.6f, 0.6f);
         return true;
     }
 
@@ -997,7 +1061,7 @@ public static class UnitAnimationTiming
         }
 
         var extra = activeCombatVoices - 2;
-        return Math.Clamp(MathF.Pow(0.84f, extra), 0.42f, 1f);
+        return Math.Clamp(MathF.Pow(0.88f, extra), 0.60f, 1f);
     }
 
     /// <summary>
@@ -1039,6 +1103,37 @@ public static class UnitAnimationTiming
 
         var remaining = MathF.Max(0f, cooldownTicksRemaining - Math.Clamp(renderAlpha, 0f, 1f));
         return Math.Clamp(1f - remaining / windupTicks, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Predictive windup blend for the current engaged state (iteration 82 F2):
+    /// does not require any historical attack event, so the very first clash gets
+    /// its coil pose. Weighted down by movement blend so walking units do not flicker.
+    /// </summary>
+    public static float ComputeWindupBlend(
+        int cooldownTicksRemaining,
+        float renderAlpha,
+        int stunTicksRemaining,
+        bool isSheeped,
+        bool isSpawnProtected,
+        float smoothMoveBlend,
+        bool hasLockedTarget,
+        int windupTicks = AttackWindupTicks)
+    {
+        if (windupTicks <= 0 || cooldownTicksRemaining <= 0 || cooldownTicksRemaining > windupTicks ||
+            stunTicksRemaining > 0 || isSheeped || isSpawnProtected)
+        {
+            return 0f;
+        }
+
+        var move = Math.Clamp(smoothMoveBlend, 0f, 1f);
+        if (!hasLockedTarget && move >= 0.25f)
+        {
+            return 0f;
+        }
+
+        var progress = ComputeAttackWindupProgress(cooldownTicksRemaining, renderAlpha, windupTicks);
+        return Math.Clamp(progress * (1f - move), 0f, 1f);
     }
 
     /// <summary>
@@ -1122,17 +1217,75 @@ public static class UnitAnimationTiming
     /// </summary>
     public static float ComputeUnitHitstopFreezeTicks(float damageFraction, bool isHeavyOrCrit)
     {
-        if (isHeavyOrCrit)
+        if (!isHeavyOrCrit && damageFraction < 0.05f)
         {
-            return Math.Clamp(1.35f + damageFraction * 3.0f, 1.35f, 1.85f);
+            return 0f;
         }
 
-        if (damageFraction >= 0.05f)
+        if (damageFraction >= 0.12f)
         {
-            return Math.Clamp(0.95f + (damageFraction - 0.05f) * 4.5f, 0.95f, 1.65f);
+            return ComputeHitstopFreezeTicks(HitReactionTier.Heavy, damageFraction, isBash: true);
         }
 
-        return 0f;
+        return ComputeHitstopFreezeTicks(HitReactionTier.Heavy, damageFraction);
+    }
+
+    /// <summary>
+    /// Three-tier local hitstop duration in ticks (iteration 82 A3, 25Hz ticks):
+    /// light/medium ordinary &lt;5% non-crit hits and DoT/evade/shield = 0;
+    /// medium heavy tier (crit / backstab / heavy hit &gt;=5%) = 1.1-1.4 ticks (44-56ms);
+    /// heavy tier (Bash / ultimate finisher / castle heavy smash) = 1.6-2.0 ticks (64-80ms).
+    /// Applied simultaneously to attacker and victim on the attack's ImpactTick.
+    /// </summary>
+    public static float ComputeHitstopFreezeTicks(
+        HitReactionTier tier,
+        float damageFraction,
+        bool isBash = false,
+        bool isUltimateOrKill = false)
+    {
+        if (tier != HitReactionTier.Heavy)
+        {
+            return 0f;
+        }
+
+        if (isBash || isUltimateOrKill)
+        {
+            return Math.Clamp(1.65f + damageFraction * 1.5f, 1.6f, 2.0f);
+        }
+
+        return Math.Clamp(1.15f + (damageFraction - 0.05f) * 2.0f, 1.1f, 1.4f);
+    }
+
+    /// <summary>
+    /// Shared hitstop time remapping using AttackFreezeStartTicks (hit / default curves).
+    /// </summary>
+    public static float ApplyHitstopFreeze(float elapsedTicks, float freezeTicks) =>
+        ApplyHitstopFreeze(elapsedTicks, freezeTicks, AttackFreezeStartTicks);
+
+    /// <summary>
+    /// Shared hitstop time remapping with explicit freeze origin: frame index, attack
+    /// body curve and hit reaction curve all use this single function (iteration 82 A3).
+    /// </summary>
+    public static float ApplyHitstopFreeze(float elapsedTicks, float freezeTicks, float freezeStartTicks)
+    {
+        var freeze = Math.Clamp(freezeTicks, 0f, 2.5f);
+        if (freeze <= 0f)
+        {
+            return elapsedTicks;
+        }
+
+        var start = MathF.Max(0f, freezeStartTicks);
+        if (elapsedTicks <= start)
+        {
+            return elapsedTicks;
+        }
+
+        if (elapsedTicks < start + freeze)
+        {
+            return start;
+        }
+
+        return elapsedTicks - freeze;
     }
 
     /// <summary>
@@ -1150,13 +1303,20 @@ public static class UnitAnimationTiming
         long lastAttackTick,
         int attackWindowTicks,
         float hitstopFreezeTicks,
-        out int frameIndex)
+        out int frameIndex,
+        float? preAppliedEffectiveElapsed = null)
     {
         var castElapsed = continuousTick - lastCastTick;
         var castActive = hasCastFrames && hasCastEvent && castElapsed >= 0f && castElapsed < CastWindowTicks;
-        var effectiveAtkWindow = Math.Clamp(attackWindowTicks, 8, 22);
+        var effectiveAtkWindow = (float)Math.Clamp(attackWindowTicks, 8, 22);
         var atkElapsed = continuousTick - lastAttackTick;
-        var atkActive = hasAttackFrames && hasAttackEvent && atkElapsed >= 0f && atkElapsed < effectiveAtkWindow;
+        var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
+        var freezeStart = effectiveAtkWindow * AttackContactFreezeRatio;
+        var effectiveElapsed = preAppliedEffectiveElapsed ?? ApplyHitstopFreeze(atkElapsed, freeze, freezeStart);
+        // Right edge covers the extended window (window + freeze) so attack_3 never gets cut off by hitstop.
+        var atkActive = hasAttackFrames && hasAttackEvent && atkElapsed >= 0f &&
+                        effectiveElapsed < effectiveAtkWindow &&
+                        (preAppliedEffectiveElapsed.HasValue || atkElapsed < effectiveAtkWindow + freeze);
 
         frameIndex = 0;
         if (!castActive && !atkActive)
@@ -1172,16 +1332,10 @@ public static class UnitAnimationTiming
             return UnitActionFrameKind.Cast;
         }
 
-        // Freeze the strike pose briefly right after impact for crisp hitstop feel.
-        var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
-        var effectiveElapsed = atkElapsed <= 0.35f
-            ? atkElapsed
-            : atkElapsed < 0.35f + freeze
-                ? 0.35f
-                : atkElapsed - freeze;
-        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, effectiveAtkWindow - freeze), 0f, 1f);
-        // 1 (impact strike) -> 2 (full extension) -> 3 (follow-through recovery)
-        frameIndex = ratio < 0.28f ? 1 : ratio < 0.62f ? 2 : 3;
+        // Denominator stays the full attack window (never window - freeze) so follow-through cadence is intact.
+        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, effectiveAtkWindow), 0f, 0.9999f);
+        // 1 (impact strike, brisk 20%) -> 2 (full extension) -> 3 (follow-through recovery)
+        frameIndex = ratio < 0.20f ? 1 : ratio < 0.58f ? 2 : 3;
         return UnitActionFrameKind.Attack;
     }
 
@@ -1200,27 +1354,26 @@ public static class UnitAnimationTiming
         out float liftPx,
         out float scaleX,
         out float scaleY,
-        out float rotationRad)
+        out float rotationRad,
+        float? preAppliedEffectiveElapsed = null)
     {
         var window = MathF.Max(4f, windowTicks);
         var freeze = Math.Clamp(hitstopFreezeTicks, 0f, 2.0f);
-        var effectiveElapsed = atkElapsedFloat <= 0.55f
-            ? atkElapsedFloat
-            : atkElapsedFloat < 0.55f + freeze
-                ? 0.55f
-                : atkElapsedFloat - freeze;
-        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, window - freeze), 0f, 1f);
+        var effectiveElapsed = preAppliedEffectiveElapsed ?? ApplyHitstopFreeze(atkElapsedFloat, freeze, window * AttackContactFreezeRatio);
+        var ratio = Math.Clamp(effectiveElapsed / MathF.Max(1f, window), 0f, 1f);
 
-        // Asymmetric strike curve: explosive snap (0..0.16), peak hold (0.16..0.34),
+        // Asymmetric strike curve: explosive snap (0..0.16) starting from travel(0)=0
+        // (anticipation coil already handled the pull-back), brief peak hold (0.16..0.34),
         // damped return with slight negative rebound (0.34..1.0).
         float travel;
         float smear;
         if (ratio < 0.16f)
         {
             var u = ratio / 0.16f;
-            var snap = 1f - MathF.Pow(2f, -8f * u);
-            travel = -0.16f + 1.16f * snap;
-            smear = 1.0f * snap;
+            var rawSnap = 1f - MathF.Pow(2f, -8f * u);
+            var snap = rawSnap / (1f - 1f / 256f);
+            travel = snap;
+            smear = snap;
         }
         else if (ratio < 0.34f)
         {
@@ -1389,4 +1542,327 @@ public static class UnitAnimationTiming
         offsetY = (cruiseY * move + orbitY * hover) * airFactor;
         bankRad = (MathF.Cos(t * 0.95f) * 0.085f * move + MathF.Cos(t * 1.45f) * 0.065f * hover) * airFactor;
     }
+
+    // ---------------------------------------------------------------------
+    // Iteration 82: Continuous frame stepping, popup scale, FX windows and
+    // ground walk leg index from the shared smooth distance.
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Continuous popup scale: p=0 -&gt; 0.7, eases out to a smooth 1.12 peak at p=0.18,
+    /// then returns smoothly to 1.0 by p=0.32 with zero-derivative joins (no 1.12-&gt;1 snap).
+    /// </summary>
+    public static float ComputePopupScale(float progress)
+    {
+        var p = Math.Clamp(progress, 0f, 1f);
+        if (p < 0.18f)
+        {
+            var t = p / 0.18f;
+            var inv = 1f - t;
+            return 0.7f + 0.42f * (1f - inv * inv * inv);
+        }
+
+        if (p < 0.32f)
+        {
+            var u = (p - 0.18f) / 0.14f;
+            var s = u * u * (3f - 2f * u);
+            return 1.12f - 0.12f * s;
+        }
+
+        return 1f;
+    }
+
+    /// <summary>
+    /// One-shot pixel FX frame from continuous elapsed ticks (never quantised to integer sim ticks).
+    /// The final frame holds until elapsedTicks reaches animWindowTicks.
+    /// </summary>
+    public static int ComputeOneShotFxFrame(long elapsedTicks, int animWindowTicks, int frameCount) =>
+        ComputeOneShotFxFrame((float)elapsedTicks, (float)animWindowTicks, frameCount);
+
+    public static int ComputeOneShotFxFrame(float elapsedTicks, float animWindowTicks, int frameCount)
+    {
+        if (frameCount <= 1)
+        {
+            return 0;
+        }
+
+        var ratio = Math.Clamp(MathF.Max(0f, elapsedTicks) / MathF.Max(0.001f, animWindowTicks), 0f, 0.9999f);
+        return Math.Clamp((int)(ratio * frameCount), 0, frameCount - 1);
+    }
+
+    /// <summary>Looping pixel FX frame (e.g. projectile spin) from continuous time.</summary>
+    public static int ComputeLoopFxFrame(long tick, int ticksPerFrame, int frameCount) =>
+        ComputeLoopFxFrame((float)tick, (float)ticksPerFrame, frameCount);
+
+    public static int ComputeLoopFxFrame(float continuousTick, float ticksPerFrame, int frameCount)
+    {
+        if (frameCount <= 1)
+        {
+            return 0;
+        }
+
+        var step = MathF.Floor(MathF.Max(0f, continuousTick) / MathF.Max(0.05f, ticksPerFrame));
+        return (int)(((long)step % frameCount + frameCount) % frameCount);
+    }
+
+    /// <summary>
+    /// Recommended playback &amp; clean alpha-fade windows for the 61 pixel FX sets
+    /// so bursts play near native cadence instead of 1s-per-frame slow paging.
+    /// </summary>
+    public static void ComputeSkillFxWindow(int frameCount, bool isAoe, out float animTicks, out float fadeTicks)
+    {
+        if (frameCount <= 4)
+        {
+            animTicks = 8f;
+            fadeTicks = 4f;
+        }
+        else if (isAoe || frameCount >= 8)
+        {
+            animTicks = 16f;
+            fadeTicks = 8f;
+        }
+        else
+        {
+            animTicks = 13f;
+            fadeTicks = 6f;
+        }
+    }
+
+    /// <summary>
+    /// Ground walk leg frame derived from the exact same smoothDist as the body bob curve,
+    /// so legs and body never drift apart. While slowing to a stop (moveBlend under 0.35),
+    /// eases back to contact stance frame 0 instead of snapping walkDist to zero.
+    /// </summary>
+    public static int ComputeGroundWalkFrame(float smoothDist, float stride, int walkCount, float moveBlend)
+    {
+        if (walkCount <= 1 || moveBlend < 0.35f)
+        {
+            return 0;
+        }
+
+        return WalkFrameIndexByDistance(smoothDist, stride, walkCount);
+    }
+
+    // ---------------------------------------------------------------------
+    // Iteration 82 A1/A3/A4: real hit classification, tier curves, camera trauma.
+    // Pure & Godot-free (and UnitHitCategory is a plain C# enum in BastionCore).
+    // ---------------------------------------------------------------------
+
+    public static HitReactionTier ClassifyHitReaction(UnitHitFxEvent ev) =>
+        ClassifyHitReaction(
+            ev.Category,
+            (float)ev.DamageFraction,
+            ev.IsCrit,
+            ev.IsBash,
+            ev.IsBackstab,
+            ev.WasEvaded,
+            ev.FullyAbsorbedByShield);
+
+    public static HitReactionTier ClassifyHitReaction(
+        UnitHitCategory category,
+        float damageFraction,
+        bool isCrit = false,
+        bool isBash = false,
+        bool isBackstab = false,
+        bool wasEvaded = false,
+        bool fullyAbsorbedByShield = false)
+    {
+        if (wasEvaded)
+        {
+            return HitReactionTier.Evaded;
+        }
+
+        if (fullyAbsorbedByShield || category == UnitHitCategory.Shield)
+        {
+            return HitReactionTier.Shielded;
+        }
+
+        if (category == UnitHitCategory.Dot)
+        {
+            return HitReactionTier.Dot;
+        }
+
+        var frac = MathF.Max(0f, damageFraction);
+        if (isCrit || isBash || isBackstab || frac >= 0.05f)
+        {
+            return HitReactionTier.Heavy;
+        }
+
+        if (frac >= 0.03f)
+        {
+            return HitReactionTier.Medium;
+        }
+
+        return frac > 0.0001f ? HitReactionTier.Light : HitReactionTier.None;
+    }
+
+    /// <summary>
+    /// Hit reaction pose from effective (already hitstop-remapped) elapsed ticks.
+    /// KnockbackPx is signed screen-space offset pointing away from the source
+    /// (directionSign = Sign(targetX - sourceX)); RecoilRotRad is screen-space radian
+    /// leaning the head back by inertia (opposite to push direction).
+    /// Dot/Evaded have zero knockback/squash/recoil/jitter; Light curves map from 0 with
+    /// no 0.55/0.08 floor so 1-point grazes do not snap a 4.6-degree tilt.
+    /// </summary>
+    public static HitImpactPose ComputeHitImpactReaction(
+        float effectiveElapsedTicks,
+        float damageFraction,
+        HitReactionTier tier,
+        float directionSign)
+    {
+        var dir = directionSign >= 0f ? 1f : -1f;
+        if (directionSign == 0f)
+        {
+            dir = 1f;
+        }
+
+        var e = MathF.Max(0f, effectiveElapsedTicks);
+        var frac = MathF.Max(0f, damageFraction);
+
+        if (tier is HitReactionTier.None or HitReactionTier.Evaded)
+        {
+            return new HitImpactPose(0f, 0f, 0f, 1f, 1f, 0f, false);
+        }
+
+        if (tier == HitReactionTier.Dot)
+        {
+            // 2-tick faint elemental glow; zero displacement/tilt/squash, never white flash.
+            var glow = e < 2.2f ? 0.45f * (1f - e / 2.2f) : 0f;
+            return new HitImpactPose(0f, 0f, glow, 1f, 1f, 0f, false);
+        }
+
+        if (tier == HitReactionTier.Shielded)
+        {
+            var ripple = e < 5.5f ? Math.Clamp(1f - e / 5.5f, 0f, 1f) : 0f;
+            return new HitImpactPose(0f, 0f, ripple, 1f, 1f, 0f, true);
+        }
+
+        if (tier == HitReactionTier.Light)
+        {
+            var strength = Math.Clamp(frac * 9f, 0f, 1.5f);
+            var knock = e < 5f ? dir * (9f * strength * (1f - e / 5f) * (1f - e / 5f)) : 0f;
+            var flash = e < 1.5f ? 0.48f * (1f - e / 1.5f) : 0f;
+            var st = e < 3.8f ? MathF.Sin(MathF.PI * (e / 3.8f)) : 0f;
+            var amp = Math.Clamp(frac * 1.2f, 0f, 0.08f) * st;
+            var rotAmp = Math.Clamp(frac * 0.7f, 0f, 0.08f);
+            var recoil = e < 4.5f ? -dir * rotAmp * MathF.Sin(MathF.PI * (e / 4.5f)) : 0f;
+            return new HitImpactPose(knock, 0f, flash, 1f - amp, 1f + amp * 0.85f, recoil, false);
+        }
+
+        if (tier == HitReactionTier.Medium)
+        {
+            var strength = Math.Clamp(frac * 9f, 0f, 2.2f);
+            var knock = e < 5f ? dir * (9.5f * strength * (1f - e / 5f) * (1f - e / 5f)) : 0f;
+            var flash = e < 3f ? 0.80f * (1f - e / 3f) : 0f;
+            var st = e < 3.8f ? MathF.Sin(MathF.PI * (e / 3.8f)) : 0f;
+            var amp = Math.Clamp(frac * 1.2f, 0f, 0.11f) * st;
+            var rotAmp = Math.Clamp(frac * 0.7f, 0f, 0.14f);
+            var recoil = e < 4.5f ? -dir * rotAmp * MathF.Sin(MathF.PI * (e / 4.5f)) : 0f;
+            return new HitImpactPose(knock, 0f, flash, 1f - amp, 1f + amp * 0.85f, recoil, false);
+        }
+
+        // Heavy: crit / backstab / bash / heavy blow >=5% -> bright flash + strong recoil.
+        var heavyStrength = Math.Clamp(frac * 10f, 0.9f, 2.6f);
+        var heavyKnock = e < 5f ? dir * (10f * heavyStrength * (1f - e / 5f) * (1f - e / 5f)) : 0f;
+        var heavyFlash = e < 3.5f ? Math.Clamp(1f - e / 3.5f, 0f, 1f) : 0f;
+        var heavySt = e < 3.8f ? MathF.Sin(MathF.PI * (e / 3.8f)) : 0f;
+        var heavyAmp = Math.Clamp(0.08f + frac * 0.6f, 0.08f, 0.16f) * heavySt;
+        var heavyRotAmp = Math.Clamp(0.10f + frac * 0.5f, 0.10f, 0.20f);
+        var heavyRecoil = e < 4.5f ? -dir * heavyRotAmp * MathF.Sin(MathF.PI * (e / 4.5f)) : 0f;
+        return new HitImpactPose(heavyKnock, 0f, heavyFlash, 1f - heavyAmp, 1f + heavyAmp * 0.85f, heavyRecoil, false);
+    }
+
+    public static HitImpactPose ComputeHitImpactReaction(
+        float rawElapsedTicks,
+        float freezeTicks,
+        float damageFraction,
+        HitReactionTier tier,
+        float directionSign)
+    {
+        var effective = ApplyHitstopFreeze(rawElapsedTicks, freezeTicks);
+        return ComputeHitImpactReaction(effective, damageFraction, tier, directionSign);
+    }
+
+    /// <summary>
+    /// Trauma-driven camera shake offset in screen pixels (iteration 82 A4):
+    /// amplitude = 6 * trauma^2 (max 6px), driven by continuous visualSeconds with
+    /// dual-frequency incommensurate sines. Never touches Engine.TimeScale.
+    /// </summary>
+    public static void ComputeCameraShakeOffset(
+        double visualSeconds,
+        float trauma,
+        out float offsetX,
+        out float offsetY)
+    {
+        var t = Math.Clamp(trauma, 0f, 1f);
+        if (t <= 0f)
+        {
+            offsetX = 0f;
+            offsetY = 0f;
+            return;
+        }
+
+        var amp = MaxCameraShakePx * t * t;
+        var s = (float)visualSeconds;
+        offsetX = amp * (0.68f * MathF.Sin(s * 47.3f) + 0.32f * MathF.Sin(s * 83.1f + 1.7f));
+        offsetY = amp * (0.68f * MathF.Sin(s * 53.9f + 2.3f) + 0.32f * MathF.Sin(s * 91.7f + 0.4f));
+    }
+
+    public static float ComputeCameraShakeDecay(float trauma, double dtSeconds) =>
+        Math.Clamp(trauma, 0f, 1f) * (float)Math.Exp(-Math.Max(0.0, dtSeconds) * 12.0);
+
+    /// <summary>
+    /// Advances camera trauma by exp(-dt*12) decay and adds clamped per-frame impulse
+    /// (single-frame sum capped at 1.0). When enabled=false (capture/smoke/probe) trauma
+    /// is always exactly 0.
+    /// </summary>
+    public static float StepCameraTrauma(
+        float currentTrauma,
+        double dtSeconds,
+        float frameImpulse,
+        bool enabled)
+    {
+        if (!enabled)
+        {
+            return 0f;
+        }
+
+        var decayed = ComputeCameraShakeDecay(currentTrauma, dtSeconds);
+        return Math.Clamp(decayed + Math.Clamp(frameImpulse, 0f, 1f), 0f, 1f);
+    }
+
+    /// <summary>
+    /// Viewport gating for camera shake impulses: full base amount at screen center,
+    /// linearly fading to 0 at 1.0x half visible world width; sources outside the
+    /// viewport contribute exactly 0 (off-screen brawls never shake the player's view).
+    /// </summary>
+    public static float ComputeViewportShakeContribution(
+        double sourceWorldX,
+        double cameraCenterWorldX,
+        float halfVisibleWorldWidth,
+        float baseAmount)
+    {
+        if (halfVisibleWorldWidth <= 0f || baseAmount <= 0f)
+        {
+            return 0f;
+        }
+
+        var dist = Math.Abs(sourceWorldX - cameraCenterWorldX);
+        if (dist >= halfVisibleWorldWidth)
+        {
+            return 0f;
+        }
+
+        var falloff = 1f - (float)(dist / halfVisibleWorldWidth);
+        return Math.Clamp(baseAmount * falloff, 0f, 1f);
+    }
 }
+
+public readonly record struct HitImpactPose(
+    float KnockbackPx,
+    float JitterPx,
+    float FlashStrength,
+    float SquashScaleX,
+    float SquashScaleY,
+    float RecoilRotRad,
+    bool ShieldRipple);

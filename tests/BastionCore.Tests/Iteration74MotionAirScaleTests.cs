@@ -114,8 +114,9 @@ public sealed class Iteration74MotionAirScaleTests
     public void DeathPhysicsFluid_AirbornePlummetsFromAltitudeToGround()
     {
         UnitAnimationTiming.ComputeDeathPhysicsFluid(0f, true, 64f, out _, out var yStart, out var rotStart);
-        UnitAnimationTiming.ComputeDeathPhysicsFluid(5.5f, true, 64f, out _, out var yMid, out _);
-        UnitAnimationTiming.ComputeDeathPhysicsFluid(11f, true, 64f, out var slideEnd, out var yLand, out _);
+        var landTicks = (float)UnitAnimationTiming.DeathAnimTicks;
+        UnitAnimationTiming.ComputeDeathPhysicsFluid(landTicks * 0.5f, true, 64f, out _, out var yMid, out _);
+        UnitAnimationTiming.ComputeDeathPhysicsFluid(landTicks, true, 64f, out var slideEnd, out var yLand, out _);
 
         Assert.Equal(-64f, yStart, 3);
         Assert.True(yMid > yStart && yMid < 0f);

@@ -109,6 +109,9 @@ public partial class DisplaySettingsPanel : Control
     [Signal]
     public delegate void AudioSettingsChangedEventHandler();
 
+    [Signal]
+    public delegate void PreviewSfxRequestedEventHandler();
+
     public Button WindowedButton { get; private set; } = null!;
     public Button FullscreenButton { get; private set; } = null!;
     public Button Resolution1280Button { get; private set; } = null!;
@@ -263,7 +266,7 @@ public partial class DisplaySettingsPanel : Control
             UiPalette.DimText,
             wrap: true));
 
-        content.AddChild(UiKit.CreateLabel("AudioHeading", "音频设置（复古程序化音效 & 柔和背景音乐）", 26, UiPalette.Blue));
+        content.AddChild(UiKit.CreateLabel("AudioHeading", "音频设置（AI 交响配乐与分层立体声场音效）", 26, UiPalette.Blue));
         var sfxRow = new HBoxContainer { Name = "SfxRow" };
         sfxRow.AddThemeConstantOverride("separation", 12);
         content.AddChild(sfxRow);
@@ -282,7 +285,6 @@ public partial class DisplaySettingsPanel : Control
                 _pendingSfxVolume = captured;
                 _pendingMuted = captured <= 0.001f && _pendingBgmVolume <= 0.001f;
                 RefreshToggles();
-                EmitSignal(SignalName.AudioSettingsChanged);
                 ShowPendingStatus();
             };
             sfxRow.AddChild(btn);
@@ -291,7 +293,7 @@ public partial class DisplaySettingsPanel : Control
 
         _previewSfxButton = UiKit.CreateButton("PreviewSfxButton", "试听音效", 20, accent: false);
         _previewSfxButton.CustomMinimumSize = new Vector2(140, 48);
-        _previewSfxButton.Pressed += () => EmitSignal(SignalName.AudioSettingsChanged);
+        _previewSfxButton.Pressed += () => EmitSignal(SignalName.PreviewSfxRequested);
         sfxRow.AddChild(_previewSfxButton);
 
         var bgmRow = new HBoxContainer { Name = "BgmRow" };
@@ -302,7 +304,7 @@ public partial class DisplaySettingsPanel : Control
         bgmLabel.VerticalAlignment = VerticalAlignment.Center;
         bgmRow.AddChild(bgmLabel);
         var bgmGroup = new ButtonGroup();
-        foreach (var (text, vol) in new[] { ("关闭", 0f), ("柔和", 0.35f), ("标准", 0.65f) })
+        foreach (var (text, vol) in new[] { ("关闭", 0f), ("柔和", 0.35f), ("标准", 0.80f) })
         {
             var btn = CreateToggleButton($"Bgm_{text}", text, UiPalette.Blue, bgmGroup);
             btn.CustomMinimumSize = new Vector2(0, 48);
@@ -312,7 +314,6 @@ public partial class DisplaySettingsPanel : Control
                 _pendingBgmVolume = captured;
                 _pendingMuted = captured <= 0.001f && _pendingSfxVolume <= 0.001f;
                 RefreshToggles();
-                EmitSignal(SignalName.AudioSettingsChanged);
                 ShowPendingStatus();
             };
             bgmRow.AddChild(btn);
@@ -400,7 +401,9 @@ public partial class DisplaySettingsPanel : Control
 
         foreach (var (btn, vol) in _bgmButtons)
         {
-            btn.ButtonPressed = MathF.Abs(_pendingBgmVolume - vol) < 0.06f;
+            // Standard tier moved to 0.80 (M8.2); legacy saved 0.65 still highlights the Standard button.
+            btn.ButtonPressed = MathF.Abs(_pendingBgmVolume - vol) < 0.06f ||
+                (vol >= 0.79f && _pendingBgmVolume >= 0.60f && _pendingBgmVolume <= 0.70f);
         }
     }
 

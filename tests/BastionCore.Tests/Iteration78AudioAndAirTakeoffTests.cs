@@ -66,8 +66,10 @@ public sealed class Iteration78AudioAndAirTakeoffTests
         UnitAnimationTiming.ComputeSpatialSfxMix(
             3200, 3200, 0.80f, 1920f, 0.30f, 0.85f, false, out var closeGain, out _);
 
-        Assert.True(overviewGain < closeGain - 0.25f,
-            $"overviewGain={overviewGain} should be noticeably softer than closeGain={closeGain}");
+        // Iteration 82 M7 raised overview zoom floor to 0.78 (was 0.62), so overview vs close gap is ~0.20.
+        Assert.True(overviewGain < closeGain - 0.12f,
+            $"overviewGain={overviewGain} should be softer than closeGain={closeGain}");
+        Assert.InRange(overviewGain, 0.70f, 0.85f);
     }
 
     [Fact]
@@ -76,7 +78,9 @@ public sealed class Iteration78AudioAndAirTakeoffTests
         Assert.Equal(1f, UnitAnimationTiming.ComputeCrowdSfxGain(0), 4);
         Assert.Equal(1f, UnitAnimationTiming.ComputeCrowdSfxGain(2), 4);
         var crowdedGain = UnitAnimationTiming.ComputeCrowdSfxGain(6);
-        Assert.InRange(crowdedGain, 0.42f, 0.60f);
+        // Iteration 82 M7 raised crowd floor from 0.42 to 0.60.
+        Assert.InRange(crowdedGain, 0.60f, 0.68f);
+        Assert.Equal(0.60f, UnitAnimationTiming.ComputeCrowdSfxGain(40), 4);
 
         Assert.Equal(200ul, UnitAnimationTiming.ComputeCrowdCooldownMs(200, 2));
         var crowdedCd = UnitAnimationTiming.ComputeCrowdCooldownMs(200, 7);

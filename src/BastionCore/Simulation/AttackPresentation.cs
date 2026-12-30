@@ -27,6 +27,22 @@ public sealed record AttackFxProfile(
 
     public int DurationTicks(double distance) =>
         Math.Max(1, (int)Math.Ceiling(TravelSeconds(distance) * SimConstants.TicksPerSecond - 1e-9));
+
+    /// <summary>
+    /// Presentation impact delay in ticks (iteration 82 A2): melee contacts at tick 0,
+    /// projectiles land at round(max(0.24, TravelSeconds) * 25). Uses world distance so
+    /// BastionCore and BattleView compute the exact same duration.
+    /// </summary>
+    public int ImpactDelayTicks(double worldDistance)
+    {
+        if (IsMelee)
+        {
+            return 0;
+        }
+
+        var durationSeconds = Math.Max(0.24, TravelSeconds(worldDistance));
+        return Math.Max(1, (int)Math.Round(durationSeconds * SimConstants.TicksPerSecond, MidpointRounding.AwayFromZero));
+    }
 }
 
 public enum AttackFxKind
@@ -84,9 +100,35 @@ public static class AttackFxCatalog
         _ => ResolveByTrait(unit),
     };
 
-    private static AttackFxProfile ResolveByTrait(UnitDefinition unit)
+    /// <summary>
+    /// Resolves the visual profile for the weapon actually used this swing (iteration 82 A2).
+    /// Leaves <see cref="Resolve"/> untouched for locked starter mappings; when the unit
+    /// fires a different attack (e.g. anti-air secondary weapon) it routes by that weapon.
+    /// </summary>
+    public static AttackFxProfile ResolveForAttack(UnitDefinition unit, AttackProfile? attack)
     {
-        var atk = unit.PrimaryAttack;
+        if (attack is null)
+        {
+            return Resolve(unit);
+        }
+
+        if (attack.Range <= 150.0)
+        {
+            return Slash;
+        }
+
+        var primary = unit.PrimaryAttack;
+        var sameTrait = Math.Abs(attack.Range - primary.Range) < 1e-6 &&
+                        attack.Type == primary.Type &&
+                        string.Equals(attack.WeaponKind, primary.WeaponKind, StringComparison.OrdinalIgnoreCase);
+        return sameTrait ? Resolve(unit) : ResolveByAttack(unit, attack);
+    }
+
+    private static AttackFxProfile ResolveByTrait(UnitDefinition unit) =>
+        ResolveByAttack(unit, unit.PrimaryAttack);
+
+    private static AttackFxProfile ResolveByAttack(UnitDefinition unit, AttackProfile atk)
+    {
         if (atk.Range <= 150.0)
         {
             return Slash;
@@ -141,4 +183,11 @@ public sealed record AttackFxEvent(
     double FromX,
     double FromY,
     double ToX,
-    double ToY);
+    double ToY,
+    AttackProfile? Weapon = null,
+    double EffectiveCooldownSeconds = 0,
+    int ImpactDelayTicks = 0)
+{
+    /// <summary>True when the weapon's primary target evaded; impact sparks/bursts must be suppressed.</summary>
+    public bool Evaded { get; internal set; }
+}

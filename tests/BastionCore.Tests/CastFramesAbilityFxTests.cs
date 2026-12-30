@@ -6,10 +6,11 @@ using Xunit;
 namespace BastionDuel.Core.Tests;
 
 /// <summary>
-/// Verifies that every unit we newly mounted castFrames onto can actually emit
-/// RecentAbilityFx with SourceInstanceId == its own InstanceId (BattleView's
-/// _lastCastFxTick lookup key). Units whose abilities never emit self-sourced
-/// RecentAbilityFx (e.g. n005, h013) must not be given dead castFrames.
+/// Verifies that every unit we mounted castFrames onto can actually emit
+/// DrivesCastAnimation=true self-sourced RecentAbilityFx (BattleView's
+/// _lastCastFxTick lookup key since iteration 82). Units whose abilities only
+/// emit passive on-attack / proc / phase-shift FX (e.g. n005, h013, n02U, n02H)
+/// must not be given dead castFrames that hijack normal swing poses.
 /// Uses a deterministic isolated sandbox (fixed seed, no AI economy): injured
 /// allies are placed BEHIND the caster so enemies engage the caster directly,
 /// and mana is topped up so ability triggers are not starved by OOM.
@@ -26,7 +27,7 @@ public class CastFramesAbilityFxTests
         foreach (var id in new[]
         {
             "h03C", "h03B", "h00W", "h02M", "h00U", "h07B",
-            "n02H", "n02U", "n01Y", "n02W", "n027", "n013",
+            "n01Y", "n02W", "n027", "n013",
         })
         {
             yield return new object[] { id };
@@ -72,7 +73,9 @@ public class CastFramesAbilityFxTests
 
         long maxEv = 0;
         var selfFxCount = 0;
+        var castDriveCount = 0;
         var kinds = new HashSet<AbilityFxKind>();
+        var driveKinds = new HashSet<AbilityFxKind>();
         var rng = new Random(12345);
         var spawnCounter = 0;
 
@@ -116,13 +119,20 @@ public class CastFramesAbilityFxTests
                 {
                     selfFxCount++;
                     kinds.Add(fx.Kind);
+                    if (fx.DrivesCastAnimation)
+                    {
+                        castDriveCount++;
+                        driveKinds.Add(fx.Kind);
+                    }
                 }
             }
         }
 
         Assert.True(
-            selfFxCount > 0,
-            $"{unitId} ({race}) emitted zero self-sourced RecentAbilityFx in 4000 ticks; castFrames would never play.");
+            castDriveCount > 0,
+            $"{unitId} ({race}) emitted zero DrivesCastAnimation self-sourced events in 4000 ticks " +
+            $"(selfFxCount={selfFxCount}, allKinds={string.Join(',', kinds)}, driveKinds={string.Join(',', driveKinds)}); " +
+            "passive cleave/orb FX alone would turn its swings into cast poses.");
     }
 
     private static string NativeRace(string uid)

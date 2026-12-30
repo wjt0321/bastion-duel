@@ -163,7 +163,7 @@ public sealed partial class BattleSimulation
             source.X,
             source.Y,
             target.X,
-            target.Y);
+            target.Y, drivesCastAnimation: true);
     }
 
     /// <summary>Aweb (A0F8) auto-cast: root the nearest airborne enemy in range.</summary>
@@ -284,7 +284,7 @@ public sealed partial class BattleSimulation
             caster.X,
             caster.Y,
             best.X,
-            best.Y);
+            best.Y, drivesCastAnimation: true);
     }
 
     /// <summary>
@@ -370,7 +370,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             healX,
             healY,
-            rule.HealWardRadius);
+            rule.HealWardRadius, drivesCastAnimation: true);
         RecordAbilityFx(
             AbilityFxKind.HexWard,
             caster,
@@ -379,7 +379,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             hexX,
             hexY,
-            rule.HexWardSlowRadius);
+            rule.HexWardSlowRadius, drivesCastAnimation: true);
     }
 
     /// <summary>
@@ -430,7 +430,10 @@ public sealed partial class BattleSimulation
 
                 foreach (var victim in victims)
                 {
-                    ApplySpellDamage(ward.Source, victim, ward.DamagePerSecond);
+                    ApplySpellDamageWithFeedback(ward.Source, victim, ward.DamagePerSecond, new HitFeedbackContext(UnitHitCategory.Dot)
+                    {
+                        Element = HitElementKind.Poison,
+                    });
                 }
             }
             else

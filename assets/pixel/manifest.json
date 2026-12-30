@@ -437,12 +437,6 @@
         "units/n02H/attack_2.png",
         "units/n02H/attack_3.png"
       ],
-      "castFrames": [
-        "units/n02H/cast_0.png",
-        "units/n02H/cast_1.png",
-        "units/n02H/cast_2.png",
-        "units/n02H/cast_3.png"
-      ],
       "deathFrames": [
         "units/n02H/death_0.png",
         "units/n02H/death_1.png",
@@ -530,12 +524,6 @@
         "units/n02U/attack_1.png",
         "units/n02U/attack_2.png",
         "units/n02U/attack_3.png"
-      ],
-      "castFrames": [
-        "units/n02U/cast_0.png",
-        "units/n02U/cast_1.png",
-        "units/n02U/cast_2.png",
-        "units/n02U/cast_3.png"
       ],
       "deathFrames": [
         "units/n02U/death_0.png",

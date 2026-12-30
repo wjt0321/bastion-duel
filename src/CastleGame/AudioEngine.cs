@@ -79,22 +79,31 @@ public enum BgmState
 public partial class AudioEngine : Node
 {
     private const int SampleRate = 22050;
-    private const int SfxPoolSize = 12;
-    private const float SfxTrim = 0.48f;
-    private const float BgmTrim = 0.48f;
-    private const double BgmCrossfadeSeconds = 2.0;
-    private const double BgmDuckHoldSeconds = 0.35;
-    private const double BgmDuckRecoverSeconds = 0.25;
-    private const float BgmDuckDb = -4.2f;
+    private const int SfxPoolSize = 20;
+    private const int ReservedVoiceSlots = 2;
+    private const int ReservedMinPriority = 4;
+    private const int MaxPendingSfx = 64;
+    private const int MaxBusyRetryCount = 4;
     private const int DuckPriority = 4;
-    private const float VoiceFadeOutSeconds = 0.025f;
+    private const double DefaultBgmCrossfadeSeconds = 3.5;
+    private const double ColdStartBgmFadeSeconds = 1.6;
+    private const double OutcomeBgmFadeSeconds = 1.0;
+    private const double CooldownZoneWidthWorld = 600.0;
     private const string AudioRoot = "res://assets/audio";
     private const string ManifestPath = AudioRoot + "/manifest.json";
     private const string SfxBusName = "SFX";
-    private const string SfxLeftBusName = "SFX_L";
-    private const string SfxCenterBusName = "SFX_C";
-    private const string SfxRightBusName = "SFX_R";
+    private const string SfxCombatBusName = "SFX_Combat";
+    private const string SfxBuildingBusName = "SFX_Building";
+    private const string SfxUiBusName = "SFX_UI";
+    private const string SfxAlertBusName = "SFX_Alert";
     private const string BgmBusName = "BGM";
+    private const string MasterBusName = "Master";
+
+    private static readonly string[] CombatPanBusNames =
+    {
+        "SFX_Combat_P0", "SFX_Combat_P1", "SFX_Combat_P2", "SFX_Combat_P3",
+        "SFX_Combat_P4", "SFX_Combat_P5", "SFX_Combat_P6",
+    };
 
     private sealed class CueEntry
     {
@@ -106,8 +115,13 @@ public partial class AudioEngine : Node
         public int MaxVoices = 4;
         public int Priority;
         public bool FromAssets;
+        public string Layer = "combat";
     }
 
+    /// <summary>
+    /// Fixed pool slot with its own AudioStreamPlayer. A retiring slot keeps IsRetiring=true until its
+    /// fade reaches 0 and Stop() runs, so its player is NEVER reused on the same frame it was stolen.
+    /// </summary>
     private sealed class Voice
     {
         public AudioStreamPlayer Player = null!;
@@ -115,37 +129,78 @@ public partial class AudioEngine : Node
         public int Priority;
         public ulong StartedMs;
         public float BaseVolumeDb;
+        public bool InUse;
+        public bool IsRetiring;
         public float FadeOutRemaining;
+        public float FadeOutDuration = AudioMixingMath.RetireFadeSeconds;
+        public float RetireStartLinear = 1f;
+        public double? WorldX;
+        public string Layer = "combat";
     }
 
-    private sealed record PendingSfx(SoundCue Cue, float PitchScale, ulong DueMs, double? WorldX = null, bool HighImportance = false);
+    private sealed class PendingSfx
+    {
+        public SoundCue Cue;
+        public float PitchScale;
+        public float RemainingGameSeconds;
+        public double? WorldX;
+        public bool HighImportance;
+        public string? CooldownGroup;
+        public double? CustomCooldownMs;
+        public float GainMultiplier;
+        public int RetryCount;
+    }
+
+    private sealed class BgmActiveTrack
+    {
+        public AudioStreamPlayer Player = null!;
+        public AudioStream Stream = null!;
+        public float TargetLinear;
+        public double Elapsed;
+        public double Duration = DefaultBgmCrossfadeSeconds;
+        public float CurrentLinear;
+        public bool SmoothStepFade;
+    }
+
+    private sealed class BgmFadeSlot
+    {
+        public AudioStreamPlayer Player = null!;
+        public float StartLinear;
+        public double Elapsed;
+        public double Duration = DefaultBgmCrossfadeSeconds;
+    }
 
     private sealed record BgmAsset(string File, float Gain);
 
-    private sealed record SfxAsset(string[] Files, float Gain, ulong CooldownMs, float PitchJitter, int MaxVoices, int Priority);
+    private sealed record SfxAsset(
+        string[] Files,
+        float Gain,
+        ulong CooldownMs,
+        float PitchJitter,
+        int MaxVoices,
+        int Priority,
+        string Layer);
 
     private sealed record AudioManifest(Dictionary<string, BgmAsset> Bgm, Dictionary<string, SfxAsset> Sfx);
 
     private readonly Dictionary<SoundCue, CueEntry> _cues = new();
-    private readonly Dictionary<SoundCue, ulong> _lastPlayMs = new();
+    private readonly Dictionary<(SoundCue Cue, string Group, int ZoneBucket), ulong> _lastPlayMs = new();
     private readonly List<Voice> _voices = new();
+    private readonly List<Voice> _retiring = new();
     private readonly List<PendingSfx> _pending = new();
     private readonly Dictionary<BgmState, AudioStream> _bgmStreams = new();
     private readonly Dictionary<BgmState, float> _bgmGains = new();
     private readonly Random _rng = new(0x5EEDC0DE);
 
-    private AudioStreamPlayer? _bgmA;
-    private AudioStreamPlayer? _bgmB;
-    private AudioStreamPlayer? _bgmCurrent;
-    private AudioStreamPlayer? _bgmFading;
-    private double _bgmFade = 1.0;
-    private float _bgmCurrentGain;
-    private float _bgmFadingGain;
-    private float _bgmDuckDb;
-    private ulong _bgmDuckStartMs;
+    private readonly List<AudioStreamPlayer> _bgmPlayers = new();
+    private BgmActiveTrack? _bgmActive;
+    private readonly List<BgmFadeSlot> _bgmFades = new();
     private BgmState _bgmState = BgmState.None;
     private bool _suppressed;
     private bool _disabled;
+    private bool _gameAudioPaused;
+    private bool _windowUnfocused;
+    private float _audioTimeScale = 1f;
     private AudioSettings _settings = AudioSettingsStore.Default;
     private bool _hasViewport;
     private double _viewCameraCenterX = 3200.0;
@@ -154,7 +209,33 @@ public partial class AudioEngine : Node
     private float _viewMinZoom = 0.30f;
     private float _viewMaxZoom = 0.85f;
 
+    // User volume dB and duck/pause/focus offsets are stored separately and summed on the bus.
+    private float _sfxUserTargetDb;
+    private float _sfxUserCurrentDb;
+    private float _bgmUserTargetDb;
+    private float _bgmUserCurrentDb;
+    private float _bgmPauseOffsetDb;
+    private float _bgmFocusOffsetDb;
+    private bool _volumesInitialized;
+
+    private float _bgmDuckDb;
+    private float _bgmDuckStartDb;
+    private float _bgmDuckTargetDb = -7f;
+    private double _bgmDuckAttack = 0.035;
+    private double _bgmDuckHold = 0.5;
+    private double _bgmDuckRelease = 0.7;
+    private double _bgmDuckElapsed;
+    private bool _bgmDuckActive;
+
     public AudioSettings CurrentSettings => _settings;
+
+    public BgmState CurrentBgmState => _bgmState;
+
+    public bool IsGameAudioPaused => _gameAudioPaused;
+
+    public float AudioTimeScale => _audioTimeScale;
+
+    public int PendingSfxCount => _pending.Count;
 
     /// <summary>False forces the synthesized fallback (--audio-assets=off).</summary>
     public bool UseAssetFiles { get; set; } = true;
@@ -173,8 +254,9 @@ public partial class AudioEngine : Node
             }
 
             _suppressed = value;
-            if (!_disabled && _bgmA is not null)
+            if (!_disabled && _bgmPlayers.Count > 0)
             {
+                ApplyVolumes();
                 RefreshBgmPlayback();
             }
         }
@@ -216,6 +298,29 @@ public partial class AudioEngine : Node
         RefreshBgmPlayback();
     }
 
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationApplicationFocusOut)
+        {
+            // Window lost focus: duck BGM smoothly to -24 dB over 200 ms and block new SFX.
+            _windowUnfocused = true;
+            if (!_disabled && _bgmPlayers.Count > 0)
+            {
+                ApplyVolumes();
+            }
+        }
+        else if (what == NotificationApplicationFocusIn)
+        {
+            // Focus restored: recover over 300 ms; manual mute still respected via bus mute.
+            _windowUnfocused = false;
+            if (!_disabled && _bgmPlayers.Count > 0)
+            {
+                ApplyVolumes();
+            }
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (_disabled)
@@ -223,74 +328,119 @@ public partial class AudioEngine : Node
             return;
         }
 
-        var now = Time.GetTicksMsec();
-        for (var i = 0; i < _voices.Count; i++)
-        {
-            var voice = _voices[i];
-            if (voice.FadeOutRemaining <= 0f)
-            {
-                continue;
-            }
-
-            voice.FadeOutRemaining -= (float)delta;
-            if (voice.FadeOutRemaining <= 0f)
-            {
-                voice.FadeOutRemaining = 0f;
-                voice.Player.Stop();
-            }
-            else
-            {
-                var t = Math.Clamp(voice.FadeOutRemaining / VoiceFadeOutSeconds, 0f, 1f);
-                voice.Player.VolumeDb = voice.BaseVolumeDb + LinearToDb(MathF.Max(0.01f, t));
-            }
-        }
-
-        if (_pending.Count > 0)
-        {
-            for (var i = _pending.Count - 1; i >= 0; i--)
-            {
-                if (_pending[i].DueMs > now)
-                {
-                    continue;
-                }
-
-                var pending = _pending[i];
-                _pending.RemoveAt(i);
-                if (pending.WorldX is double wx)
-                {
-                    PlaySfxWorld(pending.Cue, wx, pending.PitchScale, pending.HighImportance);
-                }
-                else
-                {
-                    PlaySfx(pending.Cue, pending.PitchScale);
-                }
-            }
-        }
-
-        if (_bgmFade < 1.0)
-        {
-            _bgmFade = Math.Min(1.0, _bgmFade + delta / BgmCrossfadeSeconds);
-            ApplyBgmFade();
-        }
-
-        UpdateBgmDuck(now);
+        var dt = Math.Max(0.0, delta);
+        SweepFinishedVoices();
+        UpdateRetiringVoices(dt);
+        UpdatePendingSfx(dt);
+        UpdateBgmCrossfades(dt);
+        UpdateDuck(dt);
+        UpdateSmoothBusVolumes(dt);
     }
 
     public void ApplySettings(AudioSettings settings)
     {
         _settings = settings;
-        ApplyVolumes();
-        RefreshBgmPlayback();
+        if (!_disabled)
+        {
+            ApplyVolumes();
+        }
     }
 
-    /// <summary>Switches the background music; the engine crossfades to the new state.</summary>
-    public void SetBgmState(BgmState state)
+    /// <summary>Switches background music with an equal-power crossfade (default 3.5 s for 88-136 BPM tracks).</summary>
+    public void SetBgmState(BgmState state, double crossfadeSeconds = DefaultBgmCrossfadeSeconds)
     {
         _bgmState = state;
-        if (!_disabled && _bgmA is not null)
+        if (_disabled || _bgmPlayers.Count == 0)
         {
-            RefreshBgmPlayback();
+            return;
         }
+
+        if (state == BgmState.None)
+        {
+            FadeOutBgm(OutcomeBgmFadeSeconds);
+        }
+        else
+        {
+            RefreshBgmPlayback(crossfadeSeconds);
+        }
+    }
+
+    /// <summary>
+    /// Game pause / item shop open: BGM eases to -10 dB over 200 ms, pending game-clock timers freeze,
+    /// and new combat SFX are not dispatched (UI clicks on the pause panel still work).
+    /// </summary>
+    public void SetGameAudioPaused(bool paused)
+    {
+        _gameAudioPaused = paused;
+    }
+
+    /// <summary>Synchronizes game speed multiplier (1.0 / 1.5 / 2.0) for delayed SFX timers.</summary>
+    public void SetAudioTimeScale(float scale)
+    {
+        _audioTimeScale = Math.Clamp(scale, 0.1f, 4f);
+    }
+
+    /// <summary>
+    /// Resets per-battle audio state: clears delayed queue and cooldown history, fades all active SFX
+    /// out within 40 ms (retiring list, never hard Stop), and clears ducking. Called on StartMatch / ShowMenu.
+    /// </summary>
+    public void ResetBattleAudio()
+    {
+        _pending.Clear();
+        _lastPlayMs.Clear();
+        foreach (var voice in _voices)
+        {
+            if (voice.InUse)
+            {
+                RetireVoice(voice, AudioMixingMath.ResetFadeSeconds);
+            }
+        }
+
+        _bgmDuckActive = false;
+        _bgmDuckDb = 0f;
+        _bgmDuckElapsed = 0.0;
+        if (!_disabled && _bgmPlayers.Count > 0)
+        {
+            ApplyBgmBusVolume();
+        }
+    }
+
+    /// <summary>
+    /// Auditions a representative combat sound at the requested (pending) SFX volume without changing
+    /// saved settings or muting state. Uses a self-cleaning one-shot player outside the combat voice pool.
+    /// </summary>
+    public void PreviewSfx(float previewSfxVolume, float pitchScale = 1f)
+    {
+        if (_disabled || _suppressed || !_cues.TryGetValue(SoundCue.MeleeHit, out var entry) || entry.Variants.Length == 0)
+        {
+            return;
+        }
+
+        var effectiveVol = Math.Clamp(previewSfxVolume, 0.05f, 1f);
+        var busMuted = _settings.Muted || _settings.SfxVolume <= 0.001f || _windowUnfocused;
+        float previewLinear;
+        if (busMuted)
+        {
+            previewLinear = AudioMixingMath.ComputeSfxGainFromVolume(effectiveVol) * entry.Gain;
+        }
+        else
+        {
+            // Compensate for the current (saved) SFX bus gain so the audition reflects pending volume.
+            var busGain = Math.Max(0.05f, AudioMixingMath.ComputeSfxGainFromVolume(_settings.SfxVolume));
+            previewLinear = AudioMixingMath.ComputeSfxGainFromVolume(effectiveVol) / busGain * entry.Gain;
+        }
+
+        var player = new AudioStreamPlayer
+        {
+            Name = "PreviewSfxOneShot",
+            Bus = busMuted ? MasterBusName : SfxUiBusName,
+            Stream = entry.Variants[NextVariant(entry)],
+            VolumeDb = AudioMixingMath.LinearToDb(Math.Clamp(previewLinear, 0.01f, 1.4f)),
+            PitchScale = Math.Clamp(pitchScale, 0.5f, 2f),
+        };
+        AddChild(player);
+        player.Finished += player.QueueFree;
+        player.Play();
     }
 
     /// <summary>Updates the active RTS camera viewport for spatial SFX culling and panning.</summary>
@@ -304,19 +454,51 @@ public partial class AudioEngine : Node
         _viewMaxZoom = maxZoom;
     }
 
-    public void PlaySfx(SoundCue cue, float pitchScale = 1f) =>
-        PlaySfxInternal(cue, pitchScale, gainMultiplier: 1f, pan: 0f);
+    public void PlaySfx(
+        SoundCue cue,
+        float pitchScale = 1f,
+        string? cooldownGroup = null,
+        double? customCooldownMs = null,
+        float gainMultiplier = 1f)
+    {
+        if (!PlaySfxInternal(cue, pitchScale, gainMultiplier, pan: 0f, worldX: null, highImportance: false, cooldownGroup, customCooldownMs))
+        {
+            QueueBusyRetry(cue, worldX: null, pitchScale, highImportance: false, cooldownGroup, customCooldownMs, gainMultiplier);
+        }
+    }
 
     /// <summary>
-    /// Plays a battlefield SFX positioned at a world X coordinate: culls
-    /// far off-screen noise, scales gain with zoom, and applies subtle stereo pan.
+    /// Plays a battlefield SFX positioned at a world X coordinate: culls far off-screen noise,
+    /// scales gain with viewport depth and zoom, and picks one of 7 pan sub-buses on SFX_Combat.
     /// </summary>
-    public void PlaySfxWorld(SoundCue cue, double worldX, float pitchScale = 1f, bool highImportance = false)
+    public void PlaySfxWorld(
+        SoundCue cue,
+        double worldX,
+        float pitchScale = 1f,
+        bool highImportance = false,
+        string? cooldownGroup = null,
+        double? customCooldownMs = null,
+        float gainMultiplier = 1f)
+    {
+        if (!TryPlaySfxWorld(cue, worldX, pitchScale, highImportance, cooldownGroup, customCooldownMs, gainMultiplier))
+        {
+            QueueBusyRetry(cue, worldX, pitchScale, highImportance, cooldownGroup, customCooldownMs, gainMultiplier);
+        }
+    }
+
+    /// <summary>Runs spatial culling/gain/pan then tries to play. Returns true only when pool is busy and a retry makes sense.</summary>
+    private bool TryPlaySfxWorld(
+        SoundCue cue,
+        double worldX,
+        float pitchScale,
+        bool highImportance,
+        string? cooldownGroup,
+        double? customCooldownMs,
+        float gainMultiplier)
     {
         if (!_hasViewport)
         {
-            PlaySfxInternal(cue, pitchScale, gainMultiplier: 1f, pan: 0f);
-            return;
+            return PlaySfxInternal(cue, pitchScale, gainMultiplier, pan: 0f, worldX: worldX, highImportance, cooldownGroup, customCooldownMs);
         }
 
         if (!UnitAnimationTiming.ComputeSpatialSfxMix(
@@ -330,66 +512,102 @@ public partial class AudioEngine : Node
                 out var spatialGain,
                 out var pan))
         {
-            return;
+            return false;
         }
 
-        PlaySfxInternal(cue, pitchScale, spatialGain, pan);
+        return PlaySfxInternal(cue, pitchScale, spatialGain * gainMultiplier, pan, worldX, highImportance, cooldownGroup, customCooldownMs);
     }
 
-    private void PlaySfxInternal(SoundCue cue, float pitchScale, float gainMultiplier, float pan)
+    /// <summary>Returns true only when the pool is momentarily busy/stealing (retry after retire fade is worthwhile).</summary>
+    private bool PlaySfxInternal(
+        SoundCue cue,
+        float pitchScale,
+        float gainMultiplier,
+        float pan,
+        double? worldX,
+        bool highImportance,
+        string? cooldownGroup,
+        double? customCooldownMs)
     {
-        if (_disabled || _suppressed || _settings.Muted || _settings.SfxVolume <= 0.01f)
+        if (_disabled || _suppressed || _settings.Muted || _settings.SfxVolume <= 0.001f || _windowUnfocused)
         {
-            return;
+            return false;
         }
 
         if (!_cues.TryGetValue(cue, out var entry) || entry.Variants.Length == 0 || _voices.Count == 0)
         {
-            return;
+            return false;
         }
 
-        var now = Time.GetTicksMsec();
-        var isRoutineCombat = entry.Priority <= 2 && IsCombatCue(cue);
-        var activeCombat = isRoutineCombat ? CountActiveCombatVoices() : 0;
-        var effectiveCooldown = isRoutineCombat
-            ? UnitAnimationTiming.ComputeCrowdCooldownMs(entry.CooldownMs, activeCombat)
-            : entry.CooldownMs;
-        if (effectiveCooldown > 0 && _lastPlayMs.TryGetValue(cue, out var last) && now - last < effectiveCooldown)
+        var isCombatLayer = entry.Layer is "combat" or "spell" || IsCombatCue(cue);
+        if (_gameAudioPaused && isCombatLayer)
         {
-            return;
+            return false;
         }
 
-        var voice = AcquireVoice(cue, entry, now);
+        var effectivePriority = highImportance ? Math.Max(2, entry.Priority) : entry.Priority;
+        var isRoutineCombat = effectivePriority <= 2 && IsCombatCue(cue);
+        var activeCombat = isRoutineCombat ? CountActiveCombatVoices() : 0;
+        var baseCooldownMs = (ulong)Math.Max(0.0, customCooldownMs ?? entry.CooldownMs);
+        // highImportance never widens cooldown via crowd pressure, but still obeys base/group cooldown.
+        var effectiveCooldown = isRoutineCombat && !highImportance
+            ? UnitAnimationTiming.ComputeCrowdCooldownMs(baseCooldownMs, activeCombat)
+            : baseCooldownMs;
+
+        var key = (cue, cooldownGroup ?? string.Empty, AudioMixingMath.ComputeCooldownZoneBucket(worldX, CooldownZoneWidthWorld));
+        var now = Time.GetTicksMsec();
+        if (effectiveCooldown > 0 && _lastPlayMs.TryGetValue(key, out var last) && now - last < effectiveCooldown)
+        {
+            return false;
+        }
+
+        var (voice, retryLater) = AcquireVoice(cue, entry, effectivePriority, isRoutineCombat);
         if (voice is null)
         {
-            return;
+            return retryLater;
         }
 
         var crowdGain = isRoutineCombat ? UnitAnimationTiming.ComputeCrowdSfxGain(activeCombat) : 1f;
-        var finalGain = Math.Clamp(entry.Gain * gainMultiplier * crowdGain, 0.02f, 1.5f);
-        var volumeDb = LinearToDb(finalGain);
+        var finalGain = Math.Clamp(entry.Gain * gainMultiplier * crowdGain, 0.01f, 1.5f);
+        var volumeDb = AudioMixingMath.LinearToDb(finalGain);
 
-        _lastPlayMs[cue] = now;
-        voice.FadeOutRemaining = 0f;
-        voice.Player.Bus = SelectPanBus(pan);
+        _lastPlayMs[key] = now;
+        voice.Player.Bus = SelectBusForEntry(entry, cue, pan);
         voice.Player.Stream = entry.Variants[NextVariant(entry)];
         voice.BaseVolumeDb = volumeDb;
         voice.Player.VolumeDb = volumeDb;
         var jitter = entry.PitchJitter <= 0f ? 1f : 1f + (float)(_rng.NextDouble() * 2.0 - 1.0) * entry.PitchJitter;
         voice.Player.PitchScale = Math.Clamp(pitchScale * jitter, 0.5f, 2f);
         voice.Cue = cue;
-        voice.Priority = entry.Priority;
+        voice.Priority = effectivePriority;
         voice.StartedMs = now;
+        voice.InUse = true;
+        voice.IsRetiring = false;
+        voice.FadeOutRemaining = 0f;
+        voice.WorldX = worldX;
+        voice.Layer = entry.Layer;
         voice.Player.Play();
 
-        if (entry.Priority >= DuckPriority)
+        if (cue is SoundCue.Victory or SoundCue.Defeat)
         {
-            DuckBgm(now);
+            StartDuck(-10f, attackSeconds: 0.08, holdSeconds: 1.5, releaseSeconds: 1.2);
         }
+        else if (entry.Priority >= DuckPriority || entry.Layer is "alert" or "stinger")
+        {
+            StartDuck(-7f, attackSeconds: 0.035, holdSeconds: 0.5, releaseSeconds: 0.7);
+        }
+
+        return false;
     }
 
-    /// <summary>Queues a cue to play after a delay (used for projectile impacts).</summary>
-    public void PlaySfxDelayed(SoundCue cue, double delaySeconds, float pitchScale = 1f)
+    /// <summary>Queues a cue in game seconds (follows 1.5x/2x speed and freezes while game-audio paused).</summary>
+    public void PlaySfxDelayed(
+        SoundCue cue,
+        double delaySeconds,
+        float pitchScale = 1f,
+        string? cooldownGroup = null,
+        double? customCooldownMs = null,
+        float gainMultiplier = 1f)
     {
         if (_disabled || _suppressed)
         {
@@ -398,15 +616,31 @@ public partial class AudioEngine : Node
 
         if (delaySeconds <= 0.0)
         {
-            PlaySfx(cue, pitchScale);
+            PlaySfx(cue, pitchScale, cooldownGroup, customCooldownMs, gainMultiplier);
             return;
         }
 
-        _pending.Add(new PendingSfx(cue, pitchScale, Time.GetTicksMsec() + (ulong)Math.Round(delaySeconds * 1000.0)));
+        _pending.Add(new PendingSfx
+        {
+            Cue = cue,
+            PitchScale = pitchScale,
+            RemainingGameSeconds = (float)delaySeconds,
+            CooldownGroup = cooldownGroup,
+            CustomCooldownMs = customCooldownMs,
+            GainMultiplier = gainMultiplier,
+        });
     }
 
-    /// <summary>Queues a world-positioned cue to play after a delay (projectile impact).</summary>
-    public void PlaySfxWorldDelayed(SoundCue cue, double worldX, double delaySeconds, float pitchScale = 1f, bool highImportance = false)
+    /// <summary>Queues a world-positioned cue in game seconds (projectile/mortar impact).</summary>
+    public void PlaySfxWorldDelayed(
+        SoundCue cue,
+        double worldX,
+        double delaySeconds,
+        float pitchScale = 1f,
+        bool highImportance = false,
+        string? cooldownGroup = null,
+        double? customCooldownMs = null,
+        float gainMultiplier = 1f)
     {
         if (_disabled || _suppressed)
         {
@@ -415,12 +649,97 @@ public partial class AudioEngine : Node
 
         if (delaySeconds <= 0.0)
         {
-            PlaySfxWorld(cue, worldX, pitchScale, highImportance);
+            PlaySfxWorld(cue, worldX, pitchScale, highImportance, cooldownGroup, customCooldownMs, gainMultiplier);
             return;
         }
 
-        _pending.Add(new PendingSfx(cue, pitchScale, Time.GetTicksMsec() + (ulong)Math.Round(delaySeconds * 1000.0), worldX, highImportance));
+        _pending.Add(new PendingSfx
+        {
+            Cue = cue,
+            PitchScale = pitchScale,
+            RemainingGameSeconds = (float)delaySeconds,
+            WorldX = worldX,
+            HighImportance = highImportance,
+            CooldownGroup = cooldownGroup,
+            CustomCooldownMs = customCooldownMs,
+            GainMultiplier = gainMultiplier,
+        });
     }
+
+    private void UpdatePendingSfx(double dt)
+    {
+        if (_pending.Count == 0)
+        {
+            return;
+        }
+
+        // FIFO order, game-clock timers: paused freezes countdown so pending never fire mid-pause.
+        for (var i = 0; i < _pending.Count; i++)
+        {
+            var pending = _pending[i];
+            pending.RemainingGameSeconds = AudioMixingMath.AdvancePendingGameSeconds(
+                pending.RemainingGameSeconds,
+                dt,
+                _audioTimeScale,
+                _gameAudioPaused || _windowUnfocused);
+            if (pending.RemainingGameSeconds > 0f)
+            {
+                continue;
+            }
+
+            bool retryLater;
+            if (pending.WorldX is double wx)
+            {
+                retryLater = TryPlaySfxWorld(pending.Cue, wx, pending.PitchScale, pending.HighImportance, pending.CooldownGroup, pending.CustomCooldownMs, pending.GainMultiplier);
+            }
+            else
+            {
+                retryLater = PlaySfxInternal(pending.Cue, pending.PitchScale, pending.GainMultiplier, pan: 0f, worldX: null, pending.HighImportance, pending.CooldownGroup, pending.CustomCooldownMs);
+            }
+
+            // Pool momentarily full (e.g. retiring fade in flight or a lower-priority victim fading out): retry shortly.
+            if (retryLater && pending.RetryCount < MaxBusyRetryCount && !_gameAudioPaused && !_windowUnfocused)
+            {
+                pending.RetryCount++;
+                pending.RemainingGameSeconds = ComputeBusyRetryGameSeconds();
+                continue;
+            }
+
+            _pending.RemoveAt(i);
+            i--;
+        }
+    }
+
+    private void QueueBusyRetry(
+        SoundCue cue,
+        double? worldX,
+        float pitchScale,
+        bool highImportance,
+        string? cooldownGroup,
+        double? customCooldownMs,
+        float gainMultiplier)
+    {
+        if (_pending.Count >= MaxPendingSfx || _gameAudioPaused || _windowUnfocused || _disabled || _suppressed)
+        {
+            return;
+        }
+
+        _pending.Add(new PendingSfx
+        {
+            Cue = cue,
+            PitchScale = pitchScale,
+            RemainingGameSeconds = ComputeBusyRetryGameSeconds(),
+            WorldX = worldX,
+            HighImportance = highImportance,
+            CooldownGroup = cooldownGroup,
+            CustomCooldownMs = customCooldownMs,
+            GainMultiplier = gainMultiplier,
+            RetryCount = 1,
+        });
+    }
+
+    private static float ComputeBusyRetryGameSeconds() =>
+        AudioMixingMath.RetireFadeSeconds + 0.015f;
 
     private static bool IsCombatCue(SoundCue cue) =>
         cue is SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot or SoundCue.Explosion or SoundCue.SpellCast;
@@ -428,110 +747,197 @@ public partial class AudioEngine : Node
     private int CountActiveCombatVoices()
     {
         var count = 0;
+        var halfVisible = _viewWidth / (2.0 * Math.Max(0.05, _viewWorldScaleX));
         for (var i = 0; i < _voices.Count; i++)
         {
             var voice = _voices[i];
-            if (voice.Player.Playing && voice.FadeOutRemaining <= 0f && IsCombatCue(voice.Cue))
+            if (!voice.InUse || !voice.Player.Playing || !IsCombatCue(voice.Cue))
             {
-                count++;
+                continue;
             }
+
+            // Only count voices within +-1.2x half-viewport so offscreen battles never dilute crowd gain.
+            if (_hasViewport && voice.WorldX is double wx && Math.Abs(wx - _viewCameraCenterX) > halfVisible * 1.2)
+            {
+                continue;
+            }
+
+            count++;
         }
 
         return count;
     }
 
-    private static string SelectPanBus(float pan) => pan switch
+    private static string SelectBusForEntry(CueEntry entry, SoundCue cue, float pan)
     {
-        < -0.18f => SfxLeftBusName,
-        > 0.18f => SfxRightBusName,
-        _ => SfxCenterBusName,
-    };
+        if (cue == SoundCue.TechComplete)
+        {
+            return SfxAlertBusName;
+        }
 
-    private Voice? AcquireVoice(SoundCue cue, CueEntry entry, ulong now)
+        switch (entry.Layer)
+        {
+            case "combat":
+            case "spell":
+            {
+                var bucket = AudioMixingMath.ResolvePanBucket(pan, out _);
+                return CombatPanBusNames[bucket];
+            }
+            case "ui":
+                return SfxUiBusName;
+            case "alert":
+            case "stinger":
+                return SfxAlertBusName;
+            default:
+                return SfxBuildingBusName;
+        }
+    }
+
+    private (Voice? Voice, bool RetryLater) AcquireVoice(SoundCue cue, CueEntry entry, int effectivePriority, bool isRoutineCombat)
     {
-        // Per-cue cap: for routine combat sounds, politely drop the overflow
-        // instead of hard-chopping an active tail (prevents clicky muddiness).
         var sameCue = 0;
         Voice? oldestSame = null;
+        var activeVoices = new List<Voice>(_voices.Count);
         foreach (var voice in _voices)
         {
-            if (!voice.Player.Playing || voice.FadeOutRemaining > 0f || voice.Cue != cue)
+            // Only genuinely sounding voices count toward maxVoices and stealing candidates; finished/zombie or
+            // mid-retire slots never enter candidates, keeping candidates and activeVoices index-aligned.
+            if (!AudioMixingMath.CountsAsActiveVoice(voice.InUse, voice.IsRetiring, voice.Player.Playing))
             {
                 continue;
             }
 
-            sameCue++;
-            if (oldestSame is null || voice.StartedMs < oldestSame.StartedMs)
+            activeVoices.Add(voice);
+            if (voice.Cue == cue)
             {
-                oldestSame = voice;
-            }
-        }
-
-        if (sameCue >= entry.MaxVoices)
-        {
-            if (entry.Priority <= 2 && IsCombatCue(cue))
-            {
-                return null;
-            }
-
-            if (oldestSame is not null)
-            {
-                // Fade out the old voice and grab a free slot if one exists.
-                oldestSame.FadeOutRemaining = VoiceFadeOutSeconds;
-                foreach (var free in _voices)
+                sameCue++;
+                if (oldestSame is null || voice.StartedMs < oldestSame.StartedMs)
                 {
-                    if (!free.Player.Playing)
-                    {
-                        return free;
-                    }
+                    oldestSame = voice;
                 }
-
-                oldestSame.Player.Stop();
-                oldestSame.FadeOutRemaining = 0f;
-                return oldestSame;
             }
         }
 
+        if (sameCue >= entry.MaxVoices && isRoutineCombat)
+        {
+            // Routine combat overflow politely drops instead of chopping an active tail.
+            return (null, false);
+        }
+
+        var candidates = new List<AudioMixingMath.VoiceCandidate>(activeVoices.Count);
+        foreach (var v in activeVoices)
+        {
+            candidates.Add(new AudioMixingMath.VoiceCandidate(v.Priority, v.StartedMs));
+        }
+
+        // Applies reserve-slot soft cap (priority >= ReservedMinPriority) and strict lower-priority stealing rules.
+        var decision = AudioMixingMath.DecideVoiceAllocation(
+            candidates,
+            SfxPoolSize,
+            ReservedVoiceSlots,
+            effectivePriority,
+            ReservedMinPriority);
+        if (!decision.CanPlay)
+        {
+            return (null, false);
+        }
+
+        // Prefer a truly free physical slot (neither active nor mid-retire). Never kill a healthy voice to free one.
+        var freeSlot = FindFreeSlot();
+        if (freeSlot is not null)
+        {
+            if (sameCue >= entry.MaxVoices && oldestSame is not null)
+            {
+                // Per-cue cap reached: fade oldest same-cue tail out over 30 ms on its own player while new plays on free slot.
+                RetireVoice(oldestSame, AudioMixingMath.RetireFadeSeconds);
+            }
+
+            return (freeSlot, false);
+        }
+
+        // No physical slot free right now. If stealing a strictly lower-priority victim is allowed, fade that victim out
+        // (never hard-cut, never reuse its player this frame) and signal the caller to retry after the fade instead of
+        // dropping both old and new sounds.
+        if (decision.VictimIndex >= 0 && decision.VictimIndex < activeVoices.Count)
+        {
+            RetireVoice(activeVoices[decision.VictimIndex], AudioMixingMath.RetireFadeSeconds);
+        }
+
+        return (null, true);
+    }
+
+    private void SweepFinishedVoices()
+    {
         foreach (var voice in _voices)
         {
-            if (!voice.Player.Playing)
+            if (AudioMixingMath.ShouldReleaseVoice(voice.InUse, voice.IsRetiring, voice.Player.Playing))
+            {
+                ReleaseVoiceSlot(voice);
+            }
+        }
+    }
+
+    private void ReleaseVoiceSlot(Voice voice)
+    {
+        if (voice.IsRetiring)
+        {
+            return;
+        }
+
+        voice.InUse = false;
+        voice.Player.VolumeDb = -80f;
+        voice.Priority = 0;
+        voice.WorldX = null;
+    }
+
+    private Voice? FindFreeSlot()
+    {
+        foreach (var voice in _voices)
+        {
+            if (!voice.InUse && !voice.IsRetiring)
             {
                 return voice;
             }
         }
 
-        // Pool exhausted: never cut off active sounds for a low-priority routine hit.
-        if (entry.Priority <= 1)
-        {
-            return null;
-        }
+        return null;
+    }
 
-        // Prefer stealing a voice already fading out, else lowest-priority oldest voice.
-        Voice? victim = null;
-        foreach (var voice in _voices)
+    private void RetireVoice(Voice voice, float durationSeconds)
+    {
+        var db = voice.Player.VolumeDb;
+        var currentLinear = db <= -79f ? 0f : MathF.Pow(10f, db / 20f);
+        voice.InUse = false;
+        voice.WorldX = null;
+        voice.RetireStartLinear = Math.Clamp(currentLinear, 0.0001f, 4f);
+        voice.FadeOutDuration = MathF.Max(0.005f, durationSeconds);
+        voice.FadeOutRemaining = voice.FadeOutDuration;
+        if (!voice.IsRetiring)
         {
-            if (voice.FadeOutRemaining > 0f)
+            voice.IsRetiring = true;
+            _retiring.Add(voice);
+        }
+    }
+
+    private void UpdateRetiringVoices(double dt)
+    {
+        for (var i = _retiring.Count - 1; i >= 0; i--)
+        {
+            var voice = _retiring[i];
+            voice.FadeOutRemaining -= (float)dt;
+            if (voice.FadeOutRemaining <= 0f)
             {
-                victim = voice;
-                break;
+                voice.Player.Stop();
+                voice.Player.VolumeDb = -80f;
+                voice.FadeOutRemaining = 0f;
+                voice.IsRetiring = false;
+                _retiring.RemoveAt(i);
+                continue;
             }
 
-            if (victim is null ||
-                voice.Priority < victim.Priority ||
-                (voice.Priority == victim.Priority && voice.StartedMs < victim.StartedMs))
-            {
-                victim = voice;
-            }
+            var amp = AudioMixingMath.ComputeRetireAmplitude(voice.FadeOutRemaining, voice.FadeOutDuration);
+            voice.Player.VolumeDb = AudioMixingMath.LinearToDb(MathF.Max(0.0001f, voice.RetireStartLinear * amp));
         }
-
-        if (victim is null || victim.Priority > entry.Priority)
-        {
-            return null;
-        }
-
-        victim.Player.Stop();
-        victim.FadeOutRemaining = 0f;
-        return victim;
     }
 
     private int NextVariant(CueEntry entry)
@@ -558,66 +964,150 @@ public partial class AudioEngine : Node
     {
         for (var i = 0; i < SfxPoolSize; i++)
         {
-            var player = new AudioStreamPlayer { Name = $"Sfx{i}", Bus = SfxCenterBusName };
+            var player = new AudioStreamPlayer { Name = $"Sfx{i}", Bus = SfxUiBusName, VolumeDb = -80f };
             AddChild(player);
-            _voices.Add(new Voice { Player = player });
+            var voice = new Voice { Player = player };
+            player.Finished += () =>
+            {
+                if (!voice.IsRetiring)
+                {
+                    ReleaseVoiceSlot(voice);
+                }
+            };
+            _voices.Add(voice);
         }
 
-        _bgmA = new AudioStreamPlayer { Name = "BgmA", Bus = BgmBusName, VolumeDb = -80f };
-        _bgmB = new AudioStreamPlayer { Name = "BgmB", Bus = BgmBusName, VolumeDb = -80f };
-        AddChild(_bgmA);
-        AddChild(_bgmB);
+        for (var i = 0; i < 4; i++)
+        {
+            var player = new AudioStreamPlayer { Name = $"Bgm{i}", Bus = BgmBusName, VolumeDb = -80f };
+            AddChild(player);
+            _bgmPlayers.Add(player);
+        }
     }
 
     private static void EnsureBuses()
     {
-        EnsureBus(SfxBusName, withDynamics: true);
-        EnsurePanSubBus(SfxLeftBusName, -0.42f);
-        EnsurePanSubBus(SfxCenterBusName, 0f);
-        EnsurePanSubBus(SfxRightBusName, 0.42f);
-        EnsureBus(BgmBusName, withDynamics: false);
-    }
-
-    private static void EnsureBus(string name, bool withDynamics)
-    {
-        if (AudioServer.GetBusIndex(name) >= 0)
+        // Master gets a final safety limiter at -1.0 dBFS so no combination of sub-buses clips output.
+        var masterIndex = AudioServer.GetBusIndex(MasterBusName);
+        if (masterIndex >= 0)
         {
-            return;
+            EnsureLimiter(masterIndex, -1.0f);
         }
 
-        AudioServer.AddBus();
-        var index = AudioServer.BusCount - 1;
-        AudioServer.SetBusName(index, name);
-        AudioServer.SetBusSend(index, "Master");
-        if (withDynamics)
+        // BGM masters are lossless -18 LUFS with natural dynamics; do NOT run a -18 dB / 2:1 compressor
+        // directly on them (it squeezed normal musical level, added pumping/grit, and dulled transients).
+        // Master -1.0 dB limiter remains as safety net for two-track crossfade overlap.
+        EnsureBus(BgmBusName, MasterBusName);
+
+        EnsureBus(SfxBusName, MasterBusName);
+        var combat = EnsureBus(SfxCombatBusName, SfxBusName);
+        EnsureCompressor(combat, threshold: -10f, ratio: 1.5f, attackUs: 15000f, releaseMs: 90f);
+        EnsureLimiter(combat, -1.5f);
+
+        for (var i = 0; i < CombatPanBusNames.Length && i < AudioMixingMath.PanBusCount; i++)
         {
-            // Gentle bus glue compression + safety limiter keeps dense clashes crisp without pumping.
-            AudioServer.AddBusEffect(index, new AudioEffectCompressor
+            var panBus = EnsureBus(CombatPanBusNames[i], SfxCombatBusName);
+            EnsurePanner(panBus, AudioMixingMath.PanBusValues[i]);
+        }
+
+        // Non-combat buses stay out of the combat compressor chain (centered, no reverb).
+        EnsureBus(SfxBuildingBusName, SfxBusName);
+        EnsureBus(SfxUiBusName, SfxBusName);
+        EnsureBus(SfxAlertBusName, SfxBusName);
+    }
+
+    private static int EnsureBus(string name, string send)
+    {
+        var index = AudioServer.GetBusIndex(name);
+        if (index < 0)
+        {
+            AudioServer.AddBus();
+            index = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(index, name);
+        }
+
+        // Idempotent even when bus already exists: verify send & base volume rather than returning early.
+        AudioServer.SetBusSend(index, send);
+        AudioServer.SetBusVolumeDb(index, 0f);
+        return index;
+    }
+
+    private static void EnsureCompressor(int index, float threshold, float ratio, float attackUs, float releaseMs)
+    {
+        AudioEffectCompressor? effect = null;
+        for (var i = 0; i < AudioServer.GetBusEffectCount(index); i++)
+        {
+            if (AudioServer.GetBusEffect(index, i) is AudioEffectCompressor existing)
             {
-                Threshold = -11f,
-                Ratio = 3.0f,
-                AttackUs = 4000f,
-                ReleaseMs = 110f,
-            });
-            AudioServer.AddBusEffect(index, new AudioEffectHardLimiter { CeilingDb = -0.8f });
+                effect = existing;
+                break;
+            }
+        }
+
+        effect ??= new AudioEffectCompressor();
+        effect.Threshold = threshold;
+        effect.Ratio = ratio;
+        effect.AttackUs = attackUs;
+        effect.ReleaseMs = releaseMs;
+        effect.Gain = 0f;
+        effect.Mix = 1f;
+        if (!BusHasEffectInstance(index, effect))
+        {
+            AudioServer.AddBusEffect(index, effect);
         }
     }
 
-    private static void EnsurePanSubBus(string name, float pan)
+    private static void EnsureLimiter(int index, float ceilingDb)
     {
-        if (AudioServer.GetBusIndex(name) >= 0)
+        AudioEffectHardLimiter? effect = null;
+        for (var i = 0; i < AudioServer.GetBusEffectCount(index); i++)
         {
-            return;
+            if (AudioServer.GetBusEffect(index, i) is AudioEffectHardLimiter existing)
+            {
+                effect = existing;
+                break;
+            }
         }
 
-        AudioServer.AddBus();
-        var index = AudioServer.BusCount - 1;
-        AudioServer.SetBusName(index, name);
-        AudioServer.SetBusSend(index, SfxBusName);
-        if (MathF.Abs(pan) > 0.01f)
+        effect ??= new AudioEffectHardLimiter();
+        effect.CeilingDb = ceilingDb;
+        if (!BusHasEffectInstance(index, effect))
         {
-            AudioServer.AddBusEffect(index, new AudioEffectPanner { Pan = pan });
+            AudioServer.AddBusEffect(index, effect);
         }
+    }
+
+    private static void EnsurePanner(int index, float pan)
+    {
+        AudioEffectPanner? effect = null;
+        for (var i = 0; i < AudioServer.GetBusEffectCount(index); i++)
+        {
+            if (AudioServer.GetBusEffect(index, i) is AudioEffectPanner existing)
+            {
+                effect = existing;
+                break;
+            }
+        }
+
+        effect ??= new AudioEffectPanner();
+        effect.Pan = pan;
+        if (!BusHasEffectInstance(index, effect))
+        {
+            AudioServer.AddBusEffect(index, effect);
+        }
+    }
+
+    private static bool BusHasEffectInstance(int busIndex, AudioEffect effect)
+    {
+        for (var i = 0; i < AudioServer.GetBusEffectCount(busIndex); i++)
+        {
+            if (ReferenceEquals(AudioServer.GetBusEffect(busIndex, i), effect))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void ApplyVolumes()
@@ -627,11 +1117,22 @@ public partial class AudioEngine : Node
             return;
         }
 
+        _sfxUserTargetDb = AudioMixingMath.LinearToDb(AudioMixingMath.ComputeSfxGainFromVolume(_settings.SfxVolume));
+        _bgmUserTargetDb = AudioMixingMath.LinearToDb(AudioMixingMath.ComputeBgmGainFromVolume(_settings.BgmVolume));
+        if (!_volumesInitialized)
+        {
+            _sfxUserCurrentDb = _sfxUserTargetDb;
+            _bgmUserCurrentDb = _bgmUserTargetDb;
+            _bgmPauseOffsetDb = _gameAudioPaused ? -10f : 0f;
+            _bgmFocusOffsetDb = _windowUnfocused ? -24f : 0f;
+            _volumesInitialized = true;
+        }
+
         var sfxIndex = AudioServer.GetBusIndex(SfxBusName);
         if (sfxIndex >= 0)
         {
-            AudioServer.SetBusMute(sfxIndex, _settings.Muted || _settings.SfxVolume <= 0.01f);
-            AudioServer.SetBusVolumeDb(sfxIndex, LinearToDb(_settings.SfxVolume * SfxTrim));
+            AudioServer.SetBusMute(sfxIndex, _settings.Muted || _settings.SfxVolume <= 0.001f || _suppressed || _windowUnfocused);
+            AudioServer.SetBusVolumeDb(sfxIndex, _sfxUserCurrentDb);
         }
 
         ApplyBgmBusVolume();
@@ -645,143 +1146,279 @@ public partial class AudioEngine : Node
             return;
         }
 
-        AudioServer.SetBusMute(index, _settings.Muted || _settings.BgmVolume <= 0.01f);
-        AudioServer.SetBusVolumeDb(index, LinearToDb(_settings.BgmVolume * BgmTrim) + _bgmDuckDb);
+        // Mute bus instead of stopping playback so unmuting resumes in the same bar.
+        AudioServer.SetBusMute(index, _settings.Muted || _settings.BgmVolume <= 0.001f || _suppressed);
+        AudioServer.SetBusVolumeDb(index, _bgmUserCurrentDb + _bgmDuckDb + _bgmPauseOffsetDb + _bgmFocusOffsetDb);
     }
 
-    private void RefreshBgmPlayback()
+    private void UpdateSmoothBusVolumes(double dt)
     {
-        if (_suppressed || _settings.Muted || _settings.BgmVolume <= 0.01f)
-        {
-            HardStopBgm();
-            return;
-        }
-
-        if (_bgmState == BgmState.None || !_bgmStreams.ContainsKey(_bgmState))
-        {
-            FadeOutBgm();
-            return;
-        }
-
-        var stream = _bgmStreams[_bgmState];
-        if (_bgmCurrent is not null && _bgmCurrent.Playing && ReferenceEquals(_bgmCurrent.Stream, stream))
+        if (_bgmPlayers.Count == 0)
         {
             return;
         }
 
-        StartBgm(stream, _bgmGains[_bgmState]);
+        _sfxUserCurrentDb = AudioMixingMath.StepVolumeDb(_sfxUserCurrentDb, _sfxUserTargetDb, dt, rampSeconds: 0.15);
+        _bgmUserCurrentDb = AudioMixingMath.StepVolumeDb(_bgmUserCurrentDb, _bgmUserTargetDb, dt, rampSeconds: 0.15);
+        _bgmPauseOffsetDb = AudioMixingMath.StepVolumeDb(
+            _bgmPauseOffsetDb, _gameAudioPaused ? -10f : 0f, dt, rampSeconds: 0.2);
+        _bgmFocusOffsetDb = AudioMixingMath.StepVolumeDb(
+            _bgmFocusOffsetDb, _windowUnfocused ? -24f : 0f, dt, rampSeconds: _windowUnfocused ? 0.2 : 0.3);
+
+        var sfxIndex = AudioServer.GetBusIndex(SfxBusName);
+        if (sfxIndex >= 0)
+        {
+            AudioServer.SetBusVolumeDb(sfxIndex, _sfxUserCurrentDb);
+        }
+
+        ApplyBgmBusVolume();
     }
 
-    private void FadeOutBgm()
+    private void RefreshBgmPlayback(double crossfadeSeconds = DefaultBgmCrossfadeSeconds)
     {
-        if (_bgmCurrent is null)
+        if (_bgmPlayers.Count == 0)
         {
             return;
         }
 
-        if (_bgmFading is not null)
+        if (_suppressed || _bgmState == BgmState.None || !_bgmStreams.TryGetValue(_bgmState, out var stream))
         {
-            _bgmFading.Stop();
-            _bgmFading = null;
-        }
-
-        _bgmFading = _bgmCurrent;
-        _bgmFadingGain = _bgmCurrentGain;
-        _bgmCurrent = null;
-        _bgmCurrentGain = 0f;
-        _bgmFade = 0.0;
-        ApplyBgmFade();
-    }
-
-    private void StartBgm(AudioStream stream, float gain)
-    {
-        var next = ReferenceEquals(_bgmCurrent, _bgmA) ? _bgmB! : _bgmA!;
-        if (_bgmFading is not null)
-        {
-            _bgmFading.Stop();
-            _bgmFading = null;
-        }
-
-        _bgmFading = _bgmCurrent;
-        _bgmFadingGain = _bgmCurrentGain;
-        _bgmCurrent = next;
-        _bgmCurrentGain = gain;
-        next.Stream = stream;
-        next.VolumeDb = -80f;
-        next.Play();
-        _bgmFade = 0.0;
-        ApplyBgmFade();
-    }
-
-    private void HardStopBgm()
-    {
-        _bgmA?.Stop();
-        _bgmB?.Stop();
-        _bgmCurrent = null;
-        _bgmFading = null;
-        _bgmFade = 1.0;
-    }
-
-    private void ApplyBgmFade()
-    {
-        var t = (float)_bgmFade;
-        if (_bgmCurrent is not null)
-        {
-            _bgmCurrent.VolumeDb = LinearToDb(Math.Max(0.0001f, _bgmCurrentGain * t));
-        }
-
-        if (_bgmFading is not null)
-        {
-            if (t >= 1f)
+            if (_bgmActive is not null)
             {
-                _bgmFading.Stop();
-                _bgmFading = null;
+                FadeOutBgm(OutcomeBgmFadeSeconds);
+            }
+
+            return;
+        }
+
+        var gain = _bgmGains.GetValueOrDefault(_bgmState, 1f);
+        if (_bgmActive is not null && _bgmActive.Player.Playing && ReferenceEquals(_bgmActive.Stream, stream))
+        {
+            // Already playing the right track (even if muted): keep position & gain.
+            _bgmActive.TargetLinear = gain;
+            return;
+        }
+
+        var coldStart = !IsAnyBgmSounding();
+        StartBgm(stream, gain, coldStart ? ColdStartBgmFadeSeconds : crossfadeSeconds, smoothStepFade: coldStart);
+    }
+
+    private bool IsAnyBgmSounding()
+    {
+        if (_bgmActive is not null && _bgmActive.Player.Playing)
+        {
+            return true;
+        }
+
+        foreach (var fade in _bgmFades)
+        {
+            if (fade.Player.Playing)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public void FadeOutBgm(double fadeSeconds = OutcomeBgmFadeSeconds)
+    {
+        if (_bgmActive is null)
+        {
+            return;
+        }
+
+        BeginFadeSlot(_bgmActive.Player, _bgmActive.CurrentLinear, Math.Max(0.05, fadeSeconds));
+        _bgmActive = null;
+    }
+
+    private void StartBgm(AudioStream stream, float targetLinearGain, double crossfadeSeconds, bool smoothStepFade = false)
+    {
+        var duration = Math.Max(0.05, crossfadeSeconds);
+        var next = PickUnusedBgmPlayer();
+        if (next is null)
+        {
+            return;
+        }
+
+        // Retire previous active track into an independent fade slot from its CURRENT actual linear gain;
+        // never Stop() an in-progress fade slot to make room (only reclaim in 4-track overflow).
+        if (_bgmActive is not null)
+        {
+            var prev = _bgmActive;
+            _bgmActive = null;
+            if (prev.Player.Playing)
+            {
+                BeginFadeSlot(prev.Player, prev.CurrentLinear, duration);
             }
             else
             {
-                _bgmFading.VolumeDb = LinearToDb(Math.Max(0.0001f, _bgmFadingGain * (1f - t)));
+                prev.Player.Stop();
             }
         }
-    }
 
-    private void DuckBgm(ulong now)
-    {
-        _bgmDuckStartMs = now;
-        SetBgmDuck(BgmDuckDb);
-    }
-
-    private void UpdateBgmDuck(ulong now)
-    {
-        if (_bgmDuckDb == 0f)
+        next.Stream = stream;
+        next.VolumeDb = -80f;
+        next.Play();
+        _bgmActive = new BgmActiveTrack
         {
-            return;
-        }
-
-        var elapsed = (now - _bgmDuckStartMs) / 1000.0;
-        if (elapsed < BgmDuckHoldSeconds)
-        {
-            return;
-        }
-
-        var t = (elapsed - BgmDuckHoldSeconds) / BgmDuckRecoverSeconds;
-        if (t >= 1.0)
-        {
-            SetBgmDuck(0f);
-            return;
-        }
-
-        SetBgmDuck(BgmDuckDb * (float)(1.0 - t));
-    }
-
-    private void SetBgmDuck(float db)
-    {
-        if (MathF.Abs(db - _bgmDuckDb) < 0.05f)
-        {
-            return;
-        }
-
-        _bgmDuckDb = db;
+            Player = next,
+            Stream = stream,
+            TargetLinear = targetLinearGain,
+            Elapsed = 0.0,
+            Duration = duration,
+            CurrentLinear = 0f,
+            SmoothStepFade = smoothStepFade,
+        };
         ApplyBgmBusVolume();
+    }
+
+    private AudioStreamPlayer? PickUnusedBgmPlayer()
+    {
+        foreach (var player in _bgmPlayers)
+        {
+            var usedByActive = _bgmActive is not null && ReferenceEquals(player, _bgmActive.Player);
+            if (usedByActive)
+            {
+                continue;
+            }
+
+            var usedByFade = false;
+            foreach (var fade in _bgmFades)
+            {
+                if (ReferenceEquals(player, fade.Player))
+                {
+                    usedByFade = true;
+                    break;
+                }
+            }
+
+            if (!usedByFade)
+            {
+                return player;
+            }
+        }
+
+        // 4 players all busy (1 active + 3 fades): reclaim the oldest fade only as a last resort.
+        if (_bgmFades.Count > 0)
+        {
+            var oldestIndex = 0;
+            for (var i = 1; i < _bgmFades.Count; i++)
+            {
+                if (_bgmFades[i].Elapsed > _bgmFades[oldestIndex].Elapsed)
+                {
+                    oldestIndex = i;
+                }
+            }
+
+            var oldest = _bgmFades[oldestIndex];
+            oldest.Player.Stop();
+            oldest.Player.VolumeDb = -80f;
+            _bgmFades.RemoveAt(oldestIndex);
+            return oldest.Player;
+        }
+
+        return null;
+    }
+
+    private void BeginFadeSlot(AudioStreamPlayer player, float startLinear, double duration)
+    {
+        // If this player was already fading (should not happen since we pick unused), merge cleanly.
+        for (var i = _bgmFades.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_bgmFades[i].Player, player))
+            {
+                _bgmFades.RemoveAt(i);
+            }
+        }
+
+        _bgmFades.Add(new BgmFadeSlot
+        {
+            Player = player,
+            StartLinear = Math.Max(0f, startLinear),
+            Elapsed = 0.0,
+            Duration = Math.Max(0.05, duration),
+        });
+    }
+
+    private void UpdateBgmCrossfades(double dt)
+    {
+        if (_bgmActive is not null)
+        {
+            _bgmActive.Elapsed += dt;
+            var u = Math.Clamp(_bgmActive.Elapsed / _bgmActive.Duration, 0.0, 1.0);
+            float gainB;
+            if (_bgmActive.SmoothStepFade)
+            {
+                gainB = AudioMixingMath.ComputeSmoothstep01(u);
+            }
+            else
+            {
+                AudioMixingMath.ComputeEqualPowerGains(u, out _, out gainB);
+            }
+
+            _bgmActive.CurrentLinear = _bgmActive.TargetLinear * gainB;
+            _bgmActive.Player.VolumeDb = AudioMixingMath.LinearToDb(Math.Max(0.0001f, _bgmActive.CurrentLinear));
+        }
+
+        for (var i = _bgmFades.Count - 1; i >= 0; i--)
+        {
+            var fade = _bgmFades[i];
+            fade.Elapsed += dt;
+            var u = Math.Clamp(fade.Elapsed / fade.Duration, 0.0, 1.0);
+            if (u >= 1.0)
+            {
+                fade.Player.Stop();
+                fade.Player.VolumeDb = -80f;
+                _bgmFades.RemoveAt(i);
+                continue;
+            }
+
+            AudioMixingMath.ComputeEqualPowerGains(u, out var gainA, out _);
+            var linear = fade.StartLinear * gainA;
+            fade.Player.VolumeDb = AudioMixingMath.LinearToDb(Math.Max(0.0001f, linear));
+        }
+    }
+
+    private void StartDuck(float targetDb, double attackSeconds, double holdSeconds, double releaseSeconds)
+    {
+        if (!_bgmDuckActive || targetDb <= _bgmDuckDb)
+        {
+            // Restart envelope from CURRENT smoothed dB (never jumps in one frame).
+            _bgmDuckStartDb = _bgmDuckDb;
+            _bgmDuckTargetDb = targetDb;
+            _bgmDuckAttack = attackSeconds;
+            _bgmDuckHold = holdSeconds;
+            _bgmDuckRelease = releaseSeconds;
+            _bgmDuckElapsed = 0.0;
+            _bgmDuckActive = true;
+            return;
+        }
+
+        // A deeper duck is already active: hold that deeper level longer instead of lifting it upward.
+        _bgmDuckElapsed = Math.Min(_bgmDuckElapsed, _bgmDuckAttack);
+        _bgmDuckHold = Math.Max(_bgmDuckHold, holdSeconds);
+    }
+
+    private void UpdateDuck(double dt)
+    {
+        if (!_bgmDuckActive)
+        {
+            _bgmDuckDb = 0f;
+            return;
+        }
+
+        _bgmDuckElapsed += dt;
+        var total = _bgmDuckAttack + _bgmDuckHold + _bgmDuckRelease;
+        if (_bgmDuckElapsed >= total)
+        {
+            _bgmDuckDb = 0f;
+            _bgmDuckActive = false;
+            return;
+        }
+
+        _bgmDuckDb = AudioMixingMath.ComputeDuckEnvelopeDb(
+            _bgmDuckElapsed, _bgmDuckStartDb, _bgmDuckTargetDb, _bgmDuckAttack, _bgmDuckHold, _bgmDuckRelease);
     }
 
     // ---------------------------------------------------------------------
@@ -846,13 +1483,15 @@ public partial class AudioEngine : Node
                         continue;
                     }
 
+                    var layer = ReadString(prop.Value, "layer");
                     sfx[prop.Name] = new SfxAsset(
                         files.ToArray(),
                         ReadFloat(prop.Value, "gain", 0.8f),
                         (ulong)Math.Clamp(ReadFloat(prop.Value, "cooldownMs", 60f), 0f, 10000f),
                         ReadFloat(prop.Value, "pitchJitter", 0f),
                         (int)ReadFloat(prop.Value, "maxVoices", 4f),
-                        (int)ReadFloat(prop.Value, "priority", 1f));
+                        (int)ReadFloat(prop.Value, "priority", 1f),
+                        layer.Length > 0 ? layer : "combat");
                 }
             }
 
@@ -936,6 +1575,7 @@ public partial class AudioEngine : Node
             entry.PitchJitter = Math.Clamp(asset.PitchJitter, 0f, 0.2f);
             entry.MaxVoices = Math.Clamp(asset.MaxVoices, 1, SfxPoolSize);
             entry.Priority = Math.Clamp(asset.Priority, 0, 9);
+            entry.Layer = asset.Layer;
             entry.FromAssets = true;
             loadedCues++;
         }
@@ -1032,9 +1672,8 @@ public partial class AudioEngine : Node
             _cues[cue] = new CueEntry
             {
                 Variants = new[] { SynthCue(cue) },
-                // The old engine applied these gains directly; scale them up so the
-                // shared SFX bus trim lands on the same loudness as before.
-                Gain = Math.Min(1.2f, DefaultGain(cue) / SfxTrim),
+                // Bus runs at calibrated 0 dB (no hidden SfxTrim): use DefaultGain directly so fallback never overdrives.
+                Gain = Math.Min(1.2f, DefaultGain(cue)),
                 CooldownMs = DefaultCooldownMs(cue),
                 PitchJitter = DefaultPitchJitter(cue),
                 Priority = DefaultPriority(cue),
@@ -1091,9 +1730,6 @@ public partial class AudioEngine : Node
         SoundCue.MeleeHit or SoundCue.RangedShot or SoundCue.MagicShot => 1,
         _ => 2,
     };
-
-    private static float LinearToDb(float linear) =>
-        linear <= 0.001f ? -80f : Math.Clamp(20f * MathF.Log10(linear), -60f, 6f);
 
     private static AudioStreamWav SynthCue(SoundCue cue) => cue switch
     {
@@ -1278,4 +1914,5 @@ public partial class AudioEngine : Node
 
         return BuildWav(buf, loop: true);
     }
+
 }

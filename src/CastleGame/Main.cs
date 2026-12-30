@@ -45,6 +45,7 @@ public partial class Main : Control
     private BattleSimulation _sim = null!;
     private BattleView _view = null!;
     private bool _secondaryMotionEnabled = true;
+    private bool _cameraShakeEnabled = true;
     private bool _audioAssetsEnabled = true;
     private Control _battleLayer = null!;
     private PlacementOverlayView _placementOverlay = null!;
@@ -76,9 +77,19 @@ public partial class Main : Control
     private long _audioLastAbilityFxId;
     private long _audioLastPopupId;
     private long _lastNotifiedEnemyStrikeId;
-    private bool _audioEndgamePlayed;
-    private bool _audioBattlePhaseEntered;
-    private bool _audioSiegePhaseEntered;
+    private BgmState _audioBgmStage = BgmState.None;
+    private double _audioLastBgmSwitchGameSeconds;
+    private double _audioLastAttackActivityGameSeconds;
+    private long _audioBgmLastAttackFxId;
+    private bool _audioOutcomeSfxPlayed;
+    private long _audioLastTechCompletedEventId;
+    private long _audioLastBuildingCompletedEventId;
+    private double _audioLastBuildDoneSoundGameSeconds = -10.0;
+    private long _audioLastEnqueuedHitFxId;
+    private readonly List<UnitHitFxEvent> _audioPendingHitQueue = new();
+    private readonly Dictionary<long, AttackFxEvent> _audioAttackFxCache = new();
+    private readonly List<long> _audioAttackFxCleanupKeys = new();
+    private readonly HashSet<long> _audioImpactedAttackFxIds = new();
     private bool _minimapDragging;
     private bool _cameraPanDragging;
     private float _cameraPanLastScreenX;
@@ -129,6 +140,7 @@ public partial class Main : Control
     private bool _captureMode;
     private string? _captureDirectory;
     private Vector2I? _captureWindowSize;
+    private float? _captureZoomOverride;
     private ulong _nextSeed = FirstSeed;
     private ulong _freshRngState;
     private int _battleGeneration;
@@ -161,6 +173,7 @@ public partial class Main : Control
         _smokeRequested = args.Contains("--smoke");
         _captureDirectory = ParseCaptureDirectory(args);
         _captureWindowSize = ParseCaptureSizeArg(args, out var captureSizeError);
+        _captureZoomOverride = ParseCaptureZoomArg(args);
         var cardHudError = ParseCardHudArgs(args, out _cardHudProbe, out _cardHudStyle);
         if (cardHudError is not null)
         {
@@ -226,6 +239,15 @@ public partial class Main : Control
         _soakMode = soakRequested;
         _captureMode = _captureDirectory is not null;
         _cardHudCaptureRequested = args.Contains("--card-hud-capture", StringComparer.Ordinal);
+        // Camera trauma shake is presentation-only and must stay deterministic (zero) for capture/smoke/perf/soak/probe/shot/demo runs.
+        _cameraShakeEnabled = !args.Any(arg =>
+            arg.StartsWith("--capture", StringComparison.Ordinal) ||
+            arg.StartsWith("--smoke", StringComparison.Ordinal) ||
+            arg.StartsWith("--perf", StringComparison.Ordinal) ||
+            arg.StartsWith("--soak", StringComparison.Ordinal) ||
+            arg.Contains("probe", StringComparison.OrdinalIgnoreCase) ||
+            arg.Contains("shot", StringComparison.OrdinalIgnoreCase) ||
+            arg.Contains("demo", StringComparison.OrdinalIgnoreCase));
         var developerModeFlags = (_captureMode ? 1 : 0) + (_perfMode ? 1 : 0) + (_soakMode ? 1 : 0);
         if (perfError is not null || soakError is not null || captureSizeError is not null || developerModeFlags > 1)
         {
@@ -842,6 +864,12 @@ public partial class Main : Control
 
     public override void _Process(double delta)
     {
+        if (_audio is not null)
+        {
+            _audio.SetAudioTimeScale((float)SpeedSteps[_speedIndex]);
+            _audio.SetGameAudioPaused(_screen == AppScreen.Battle && (_paused || _itemShopOpen));
+        }
+
         UpdateHoverHud();
         var perfNowUs = _perfMode && !_perfFinished ? (long)Time.GetTicksUsec() : 0;
         if (_screen != AppScreen.Battle || _sim is null || _view is null)
@@ -1371,6 +1399,7 @@ public partial class Main : Control
             UiFont = _uiFont,
             MouseFilter = MouseFilterEnum.Ignore,
             SecondaryMotionEnabled = _secondaryMotionEnabled,
+            CameraShakeEnabled = _cameraShakeEnabled,
         };
         _battleLayer.AddChild(_view);
         _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -1486,7 +1515,11 @@ public partial class Main : Control
             _itemShopButton = CreateToolCellButton(
                 "ItemShopButton", "店", UiPalette.Accent, "道具商店", "16项 · 卷轴/核弹/爆破",
                 0, accentStyle: true, "shop", iconKey: "icon_gem");
-            _itemShopButton.Pressed += OpenItemShop;
+            _itemShopButton.Pressed += () =>
+            {
+                PlayUiClick();
+                OpenItemShop();
+            };
             _autoSpawnButton = CreateToolCellButton(
                 "AutoSpawnButton", "兵", UiPalette.Blue, "自动出兵", "先选产兵建筑",
                 1, accentStyle: false, "autospawn", iconKey: "icon_swords");
@@ -1542,7 +1575,11 @@ public partial class Main : Control
         _settingsPanel.AudioSettingsChanged += () =>
         {
             _audio.ApplySettings(_settingsPanel.CurrentAudioSettings);
-            _audio.PlaySfx(SoundCue.UiClick);
+        };
+        _settingsPanel.PreviewSfxRequested += () =>
+        {
+            var pendingAudio = _settingsPanel.CurrentAudioSettings;
+            _audio.PreviewSfx(pendingAudio.SfxVolume);
         };
         _menuPanel = AddPanel(new MenuPanel
         {
@@ -1569,7 +1606,11 @@ public partial class Main : Control
         _menuPanel.ExpeditionRequested += StartNewExpedition;
         _menuPanel.DailyChallengeRequested += StartDailyChallenge;
         _itemShopPanel.BuyRequested += OnItemShopBuyRequested;
-        _itemShopPanel.CloseRequested += CloseItemShop;
+        _itemShopPanel.CloseRequested += () =>
+        {
+            PlayUiClick();
+            CloseItemShop();
+        };
         _menuPanel.HelpRequested += ShowHelp;
         _menuPanel.EncyclopediaRequested += ShowEncyclopedia;
         _menuPanel.SettingsRequested += ShowDisplaySettings;
@@ -1577,6 +1618,13 @@ public partial class Main : Control
         _helpPanel.BackRequested += ShowMenuRoot;
         _encyclopediaPanel.BackRequested += ShowMenuRoot;
         _settingsPanel.BackRequested += ShowMenuRoot;
+        HookPanelUiClickSounds(_menuPanel);
+        HookPanelUiClickSounds(_helpPanel);
+        HookPanelUiClickSounds(_encyclopediaPanel);
+        HookPanelUiClickSounds(_settingsPanel, "PreviewSfxButton");
+        HookPanelUiClickSounds(_pausePanel);
+        HookPanelUiClickSounds(_resultPanel);
+
         _pausePanel.ResumeRequested += OnResumeRequested;
         _pausePanel.RestartRequested += Restart;
         _pausePanel.MenuRequested += ShowMenu;
@@ -1803,6 +1851,7 @@ public partial class Main : Control
         _view.DailyChallengeBannerText = null;
         _view.Paused = false;
         _view.QueueRedraw();
+        _audio?.ResetBattleAudio();
         _audio?.SetBgmState(BgmState.Menu);
     }
 
@@ -1895,6 +1944,7 @@ public partial class Main : Control
         _enableNuclearMode = _menuPanel.NuclearModeEnabled;
         ApplySelectedRaces(_menuPanel.PlayerRace, _menuPanel.EnemyRace);
         ResetBattle();
+        _audio?.ResetBattleAudio();
         // Rebuild once the fresh simulation exists so tech-mode-only cost
         // overrides are reflected in the action bar subtitles.
         BuildActionBar();
@@ -2107,13 +2157,25 @@ public partial class Main : Control
         _audioLastCastleAlertSeconds = -100.0;
         _audioLastAlertCastleHp = _sim.Player.CastleHp;
         _audioLastAttackFxId = 0;
+        _audioBgmLastAttackFxId = 0;
         _audioLastAbilityFxId = 0;
         _audioLastPopupId = 0;
         _lastNotifiedEnemyStrikeId = 0;
-        _audioEndgamePlayed = false;
-        _audioBattlePhaseEntered = false;
-        _audioSiegePhaseEntered = false;
-        _audio?.SetBgmState(!_captureMode && !_smokeRequested ? BgmState.March : BgmState.None);
+        _audioOutcomeSfxPlayed = false;
+        _audioLastBgmSwitchGameSeconds = 0.0;
+        _audioLastAttackActivityGameSeconds = 0.0;
+        _audioLastTechCompletedEventId = 0;
+        _audioLastBuildingCompletedEventId = 0;
+        _audioLastBuildDoneSoundGameSeconds = -10.0;
+        _audioLastEnqueuedHitFxId = 0;
+        _audioPendingHitQueue.Clear();
+        _audioAttackFxCache.Clear();
+        _audioImpactedAttackFxIds.Clear();
+        _audio?.ResetBattleAudio();
+        _audio?.SetGameAudioPaused(false);
+        _audio?.SetAudioTimeScale((float)SpeedSteps[_speedIndex]);
+        _audioBgmStage = !_captureMode && !_smokeRequested ? BgmState.March : BgmState.None;
+        _audio?.SetBgmState(_audioBgmStage);
         _freshRngState = _sim.RngState;
         _nextSeed++;
         _battleGeneration++;
@@ -2194,6 +2256,7 @@ public partial class Main : Control
         }
 
         _view.GameSpeedMultiplier = (float)speed;
+        PlayUiClick();
         SetStatus($"对局速度已切换为 {speed:0.#}x（Tab 或 = 切换）。", isError: false);
         _view.QueueRedraw();
     }
@@ -2266,6 +2329,7 @@ public partial class Main : Control
             return;
         }
 
+        PlayUiClick();
         if (action.IsUpgrade)
         {
             BeginUpgradeSelection(action.BuildingId);
@@ -2294,6 +2358,7 @@ public partial class Main : Control
         {
             var enabled = !building.IsAutoSpawnEnabled;
             var ok = _sim.TrySetPlayerAutoSpawn(slot, enabled, out var message);
+            if (ok) PlayUiClick();
             SetStatus(message, isError: !ok);
             UpdateButtons();
             _view.QueueRedraw();
@@ -2319,6 +2384,7 @@ public partial class Main : Control
 
         var nextEnabled = !_sim.HasAnyPlayerAutoSpawnEnabled();
         var ok = _sim.TrySetAllPlayerAutoSpawn(nextEnabled, out var message);
+        if (ok) PlayUiClick();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2351,6 +2417,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerBuyFoodIncrease(out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message + $" 当前食物 {_sim.Player.FoodUsed}/{_sim.Player.FoodCap}。", isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2365,7 +2432,8 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerAdvanceTechnology(out var message);
-        if (ok) _audio?.PlaySfx(SoundCue.TechComplete);
+        // Research START plays a light Build sound; completion is announced from TechCompletedEvent stream.
+        if (ok) _audio?.PlaySfx(SoundCue.Build, pitchScale: 1.1f, cooldownGroup: "tech_start");
         SetStatus(message + $" 当前科技 {_sim.Player.TechLevel}/3。", isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2379,6 +2447,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerPurchaseWood(out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2392,6 +2461,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerUseLightningBall(out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2405,6 +2475,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerUseLightningJade(out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2418,6 +2489,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerBuyTimedAttackItem(itemId, out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2504,6 +2576,7 @@ public partial class Main : Control
             exclusiveItems.Any(item => string.Equals(item.Id, itemId, StringComparison.Ordinal)))
         {
             var exclusiveBought = _sim.TryPlayerBuyExclusiveShopItem(itemId, out var exclusiveMessage);
+            if (exclusiveBought) PlayShopBuy();
             SetStatus(exclusiveMessage, isError: !exclusiveBought);
             _itemShopPanel.UpdateView(_sim);
             UpdateButtons();
@@ -2550,6 +2623,7 @@ public partial class Main : Control
                 break;
         }
 
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         _itemShopPanel.UpdateView(_sim);
         UpdateButtons();
@@ -2598,6 +2672,7 @@ public partial class Main : Control
         }
 
         var ok = _sim.TryPlayerBuyPassiveItem(itemId, out var message);
+        if (ok) PlayShopBuy();
         SetStatus(message, isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
@@ -2902,7 +2977,7 @@ public partial class Main : Control
             var valid = _sim.CanPlacePlayerItem(_targetItemId, _pointerPosition.X, _pointerPosition.Y, out var hint);
             _view.ScrollPreview = new ScrollTargetPreview(
                 _pointerPosition.X, _pointerPosition.Y, 0, valid, _targetItemId, hint);
-            SetStatus($"{TargetItemName} · {hint}", isError: !valid);
+            SetStatus($"{TargetItemName} · {hint}", isError: !valid, playFeedback: false);
             _view.QueueRedraw();
             return;
         }
@@ -2918,13 +2993,15 @@ public partial class Main : Control
         {
             SetStatus(
                 $"治疗卷轴落点：半径{BattleSimulation.HealingScrollRadius:0}内没有己方存活单位；左键不会扣费，Esc 或右键取消。",
-                isError: true);
+                isError: true,
+                playFeedback: false);
         }
         else if (!canPay)
         {
             SetStatus(
                 $"治疗卷轴落点：半径{BattleSimulation.HealingScrollRadius:0}内{affected}个友方单位，但金币不足（需{BattleSimulation.HealingScrollGoldCost}金）；左键不会扣费。",
-                isError: true);
+                isError: true,
+                playFeedback: false);
         }
         else
         {
@@ -2949,6 +3026,7 @@ public partial class Main : Control
         SetStatus(message, isError: !ok);
         if (ok)
         {
+            PlayShopBuy();
             _mapInputMode = MapInputMode.None;
             _pendingBuildingId = null;
             _leftHeldOnMap = false;
@@ -3192,7 +3270,8 @@ public partial class Main : Control
                 placement.Valid
                     ? $"移动到{UiLayout.PlotName(plot)}建造区 · 松手确认；Esc 或右键取消。"
                     : placement.Reason,
-                isError: !placement.Valid);
+                isError: !placement.Valid,
+                playFeedback: false);
         }
 
         _view.QueueRedraw();
@@ -3245,7 +3324,8 @@ public partial class Main : Control
                 placement.Valid
                     ? $"落点 {UiLayout.PlotName(plot)}建造区{(isSnapped ? "（已自动吸附最近空位）" : "")} · 左键购买并建造；右键/Esc 取消（未落点前不扣费）。"
                     : placement.Reason,
-                isError: !placement.Valid);
+                isError: !placement.Valid,
+                playFeedback: false);
         }
 
         SyncPlacementOverlay();
@@ -3605,6 +3685,7 @@ public partial class Main : Control
 
         _pausePanel.Visible = _paused;
         _view.Paused = _paused;
+        _audio?.SetGameAudioPaused(_paused || _itemShopOpen);
         UpdateButtons();
         _view.QueueRedraw();
     }
@@ -3642,7 +3723,7 @@ public partial class Main : Control
         }
         else
         {
-            SetStatus("战败：你的主堡已被摧毁。点击“再来一局”或“返回主菜单”。", isError: true);
+            SetStatus("战败：你的主堡已被摧毁。点击“再来一局”或“返回主菜单”。", isError: true, playFeedback: false);
         }
 
         UpdateButtons();
@@ -3899,32 +3980,70 @@ public partial class Main : Control
 
         if (_sim.Outcome != BattleOutcome.Ongoing)
         {
-            _audio.SetBgmState(BgmState.None);
-            _audio.PlaySfx(_sim.Outcome == BattleOutcome.PlayerWin ? SoundCue.Victory : SoundCue.Defeat);
+            if (!_audioOutcomeSfxPlayed)
+            {
+                _audioOutcomeSfxPlayed = true;
+                // FadeOutBgm(1.0s) via SetBgmState(None); Victory/Defeat trigger their own -10 dB smooth duck inside AudioEngine.
+                _audio.SetBgmState(BgmState.None);
+                _audio.FadeOutBgm(1.0);
+                _audio.PlaySfx(_sim.Outcome == BattleOutcome.PlayerWin ? SoundCue.Victory : SoundCue.Defeat, cooldownGroup: "outcome_stinger");
+            }
+
             return;
         }
 
-        if (!_audioEndgamePlayed && _sim.IsEndgameAccelerationActive)
+        if (!_audio.IsSuppressed)
         {
-            _audioEndgamePlayed = true;
-            _audioSiegePhaseEntered = true;
-            _audioBattlePhaseEntered = true;
-            _audio.PlaySfx(SoundCue.EndgameHorn);
-            _audio.SetBgmState(BgmState.Endgame);
-        }
-        else if (!_audioSiegePhaseEntered &&
-                 (_sim.Player.CastleHp <= _sim.Player.CastleMaxHp * 0.65 ||
-                  _sim.Enemy.CastleHp <= _sim.Enemy.CastleMaxHp * 0.65))
-        {
-            _audioSiegePhaseEntered = true;
-            _audioBattlePhaseEntered = true;
-            _audio.SetBgmState(BgmState.Endgame);
-        }
-        else if (!_audioBattlePhaseEntered &&
-                 (_sim.ElapsedSeconds >= 40.0 || _sim.Units.Count >= 8 || _sim.RecentAttackFx.Count > 0))
-        {
-            _audioBattlePhaseEntered = true;
-            _audio.SetBgmState(BgmState.Battle);
+            // Track recent attack activity for Battle -> March hysteresis (game clock, respects speed/pause).
+            foreach (var fx in _sim.RecentAttackFx)
+            {
+                if (fx.EventId > _audioBgmLastAttackFxId)
+                {
+                    _audioBgmLastAttackFxId = fx.EventId;
+                    _audioLastAttackActivityGameSeconds = _sim.ElapsedSeconds;
+                }
+            }
+
+            // Endgame latches and holds until match end (explicit design choice: stable endgame score, no flip-flopping).
+            var enterEndgame = _sim.IsEndgameAccelerationActive ||
+                               _sim.Player.CastleHp <= _sim.Player.CastleMaxHp * 0.65 ||
+                               _sim.Enemy.CastleHp <= _sim.Enemy.CastleMaxHp * 0.65;
+            if (_audioBgmStage != BgmState.Endgame && enterEndgame)
+            {
+                _audioBgmStage = BgmState.Endgame;
+                _audio.PlaySfx(SoundCue.EndgameHorn, cooldownGroup: "endgame_horn");
+                _audio.SetBgmState(BgmState.Endgame);
+            }
+            else if (_audioBgmStage != BgmState.Endgame)
+            {
+                // Two-way hysteresis: March <-> Battle, minimum 12s dwell between non-endgame track switches.
+                const double minNonEndgameDwellSeconds = 12.0;
+                var dwellOk = _sim.ElapsedSeconds - _audioLastBgmSwitchGameSeconds >= minNonEndgameDwellSeconds;
+                if (dwellOk)
+                {
+                    var nextStage = _audioBgmStage;
+                    if (_audioBgmStage != BgmState.Battle &&
+                        (_sim.ElapsedSeconds >= 40.0 || _sim.Units.Count >= 8 || _sim.RecentAttackFx.Count > 0))
+                    {
+                        nextStage = BgmState.Battle;
+                    }
+                    else if (_audioBgmStage == BgmState.Battle &&
+                             _sim.ElapsedSeconds - _audioLastAttackActivityGameSeconds >= 8.0 &&
+                             _sim.Player.CastleHp > _sim.Player.CastleMaxHp * 0.65 &&
+                             _sim.Enemy.CastleHp > _sim.Enemy.CastleMaxHp * 0.65)
+                    {
+                        // Battle cools back down to March after 8s without new attacks and both castles healthy.
+                        nextStage = BgmState.March;
+                    }
+
+                    if (nextStage != _audioBgmStage && nextStage is BgmState.March or BgmState.Battle)
+                    {
+                        _audioBgmStage = nextStage;
+                        _audioLastBgmSwitchGameSeconds = _sim.ElapsedSeconds;
+                        _audio.SetBgmState(nextStage);
+                    }
+                }
+            }
         }
 
         // Only chime on meaningful gold jumps (periodic income payout / refunds / big bounties),
@@ -3936,15 +4055,16 @@ public partial class Main : Control
 
         _audioPrevGold = _sim.Player.Gold;
 
-        // Gate castle alerts by 10s cooldown or >= 5% HP drop so siege phases do not pump the BGM.
+        // Castle HP alert policy spacing (manifest cooldownMs is now 3500 physical anti-reentry only):
+        // normal chip damage every 12 s; crossing >=5% cumulative HP drop allowed after 4.5 s (78's 4 s branch now works).
         if (_audioPrevCastleHp >= 0.0 && _sim.Player.CastleHp < _audioPrevCastleHp - 1.0)
         {
             var elapsedSinceAlert = _sim.ElapsedSeconds - _audioLastCastleAlertSeconds;
             var dropSinceAlert = _audioLastAlertCastleHp - _sim.Player.CastleHp;
             var majorDrop = dropSinceAlert >= _sim.Player.CastleMaxHp * 0.05;
-            if (elapsedSinceAlert >= 10.0 || (majorDrop && elapsedSinceAlert >= 4.0))
+            if (elapsedSinceAlert >= 12.0 || (majorDrop && elapsedSinceAlert >= 4.5))
             {
-                _audio.PlaySfx(SoundCue.CastleAlert);
+                _audio.PlaySfx(SoundCue.CastleAlert, cooldownGroup: "castle_hp_alert");
                 _audioLastCastleAlertSeconds = _sim.ElapsedSeconds;
                 _audioLastAlertCastleHp = _sim.Player.CastleHp;
             }
@@ -3960,26 +4080,24 @@ public partial class Main : Control
             }
 
             _audioLastAttackFxId = fx.EventId;
+            _audioAttackFxCache[fx.EventId] = fx;
             var sizePitch = UnitSizePitch(fx.UnitId);
-            var hitX = (fx.FromX + fx.ToX) * 0.5;
             switch (fx.Profile.Kind)
             {
                 case AttackFxKind.MeleeSlash:
-                    _audio.PlaySfxWorld(SoundCue.MeleeHit, hitX, sizePitch);
+                    // Melee hit sound is emitted ONLY from UnitHitFxEvent at ImpactTick (never at launch).
                     break;
                 case AttackFxKind.MortarShell:
                 case AttackFxKind.Rocket:
-                    // Deep launch thump now, single explosion on impact (not two booms per shell).
-                    var flight = fx.Profile.TravelSeconds(
-                        Math.Sqrt((fx.ToX - fx.FromX) * (fx.ToX - fx.FromX) + (fx.ToY - fx.FromY) * (fx.ToY - fx.FromY)));
+                    // Deep launch thump now; explosion is driven by UnitHitFxEvent.ImpactTick (not fixed timers).
                     _audio.PlaySfxWorld(SoundCue.RangedShot, fx.FromX, 0.72f * sizePitch);
-                    _audio.PlaySfxWorldDelayed(SoundCue.Explosion, fx.ToX, flight, sizePitch, highImportance: true);
                     break;
                 case AttackFxKind.Fireball:
                 case AttackFxKind.FrostBolt:
                 case AttackFxKind.ShadowOrb:
                 case AttackFxKind.EnergyBeam:
-                    _audio.PlaySfxWorld(SoundCue.MagicShot, fx.FromX, sizePitch);
+                    // Launch whoosh only; impact Explosion is emitted on ImpactTick via magic_impact group.
+                    _audio.PlaySfxWorld(SoundCue.MagicShot, fx.FromX, sizePitch, cooldownGroup: "magic_launch");
                     break;
                 default:
                     _audio.PlaySfxWorld(SoundCue.RangedShot, fx.FromX, sizePitch);
@@ -3987,22 +4105,90 @@ public partial class Main : Control
             }
         }
 
+        // Catch late attack fx entering cache even when older than cursor (e.g. bounces spawning with lower id ordering).
+        foreach (var fx in _sim.RecentAttackFx)
+        {
+            _audioAttackFxCache.TryAdd(fx.EventId, fx);
+        }
+
+        PumpUnitHitAudio();
+
+        // Tech completion chime only for player tech level gains (non-positional PlaySfx: tech campus has no slot X/Y,
+        // SFX_Alert bus is centered for maximum intelligibility, independent cooldownGroup "tech_done").
+        foreach (var techEv in _sim.RecentTechCompletedEvents)
+        {
+            if (techEv.EventId <= _audioLastTechCompletedEventId)
+            {
+                continue;
+            }
+
+            _audioLastTechCompletedEventId = techEv.EventId;
+            if (techEv.Owner == FactionId.Player)
+            {
+                _audio.PlaySfx(SoundCue.TechComplete, cooldownGroup: "tech_done", customCooldownMs: 2000.0);
+            }
+        }
+
+        // New construction completion chime: player-owned brand-new buildings inside viewport, throttled >= 1.5 s.
+        foreach (var bEv in _sim.RecentBuildingCompletedEvents)
+        {
+            if (bEv.EventId <= _audioLastBuildingCompletedEventId)
+            {
+                continue;
+            }
+
+            _audioLastBuildingCompletedEventId = bEv.EventId;
+            var halfVisible = UiLayout.Width / (2.0 * Math.Max(0.05, UiLayout.WorldScaleX));
+            if (bEv.Owner == FactionId.Player &&
+                bEv.IsNewConstruction &&
+                Math.Abs(bEv.CenterX - UiLayout.CameraCenterWorldX) <= halfVisible &&
+                _sim.ElapsedSeconds - _audioLastBuildDoneSoundGameSeconds >= 1.5)
+            {
+                _audioLastBuildDoneSoundGameSeconds = _sim.ElapsedSeconds;
+                _audio.PlaySfxWorld(SoundCue.Build, bEv.CenterX, pitchScale: 1.25f, cooldownGroup: "build_done", customCooldownMs: 1500.0, gainMultiplier: 0.6f);
+            }
+        }
+
         foreach (var afx in _sim.RecentAbilityFx)
         {
-            if (afx.EventId > _audioLastAbilityFxId)
+            if (afx.EventId <= _audioLastAbilityFxId)
             {
-                _audioLastAbilityFxId = afx.EventId;
-                var (cue, highImp) = afx.Kind switch
-                {
-                    AbilityFxKind.SunStrike or AbilityFxKind.DeathExplosion or AbilityFxKind.MechGrenadeBlast or AbilityFxKind.MagicBurst => (SoundCue.Explosion, true),
-                    AbilityFxKind.AntiAirRocket or AbilityFxKind.GuardTowerBolt => (SoundCue.RangedShot, false),
-                    AbilityFxKind.ChainLightning or AbilityFxKind.NorthMushroomZap or AbilityFxKind.NorthFrostArrow or AbilityFxKind.LineSpillBeam or AbilityFxKind.BreathCone => (SoundCue.MagicShot, true),
-                    AbilityFxKind.Resurrect or AbilityFxKind.GraceRevive => (SoundCue.TechComplete, true),
-                    AbilityFxKind.CleaveArc or AbilityFxKind.PulverizeWave => (SoundCue.MeleeHit, false),
-                    _ => (SoundCue.SpellCast, true),
-                };
-                _audio.PlaySfxWorld(cue, afx.ToX, 1f, highImportance: highImp);
+                continue;
             }
+
+            _audioLastAbilityFxId = afx.EventId;
+            if (afx.Kind is AbilityFxKind.CleaveArc or AbilityFxKind.PulverizeWave)
+            {
+                // Covered by primary weapon impact audio — do not double-trigger MeleeHit or SpellCast.
+                continue;
+            }
+
+            if (afx.Kind is AbilityFxKind.SunStrike or AbilityFxKind.DeathExplosion or AbilityFxKind.MechGrenadeBlast or AbilityFxKind.MagicBurst)
+            {
+                _audio.PlaySfxWorld(SoundCue.Explosion, afx.ToX, 1f, highImportance: true);
+                continue;
+            }
+
+            if (afx.Kind is AbilityFxKind.AntiAirRocket or AbilityFxKind.GuardTowerBolt)
+            {
+                _audio.PlaySfxWorld(SoundCue.RangedShot, afx.ToX, 1f, highImportance: false);
+                continue;
+            }
+
+            if (afx.Kind is AbilityFxKind.ChainLightning or AbilityFxKind.NorthMushroomZap or AbilityFxKind.NorthFrostArrow or AbilityFxKind.LineSpillBeam or AbilityFxKind.BreathCone)
+            {
+                _audio.PlaySfxWorld(SoundCue.MagicShot, afx.ToX, 1f, highImportance: true);
+                continue;
+            }
+
+            if (afx.Kind is AbilityFxKind.Resurrect or AbilityFxKind.GraceRevive)
+            {
+                _audio.PlaySfxWorld(SoundCue.TechComplete, afx.ToX, 1.1f, highImportance: true, cooldownGroup: "revive");
+                continue;
+            }
+
+            var (group, pitch, cdMs) = ResolveSpellAudioBucket(afx.Kind);
+            _audio.PlaySfxWorld(SoundCue.SpellCast, afx.ToX, pitch, highImportance: false, cooldownGroup: group, customCooldownMs: cdMs);
         }
 
         foreach (var popup in _sim.RecentCombatPopups)
@@ -4015,16 +4201,9 @@ public partial class Main : Control
             _audioLastPopupId = popup.EventId;
             switch (popup.Kind)
             {
-                case CombatPopupKind.Crit:
-                case CombatPopupKind.Backstab:
-                    _audio.PlaySfxWorld(SoundCue.MeleeHit, popup.X, 1.24f);
-                    break;
-                case CombatPopupKind.Bash:
-                    _audio.PlaySfxWorld(SoundCue.MeleeHit, popup.X, 0.78f);
-                    break;
-                case CombatPopupKind.Reflect:
+                // Crit/Backstab/Bash accents are played from UnitHitFxEvent flags (no popup cooldown self-eating).
                 case CombatPopupKind.ShieldBreak:
-                    _audio.PlaySfxWorld(SoundCue.MagicShot, popup.X, 1.32f);
+                    _audio.PlaySfxWorld(SoundCue.MagicShot, popup.X, 1.32f, cooldownGroup: "shield_break", customCooldownMs: 180.0);
                     break;
             }
         }
@@ -4034,11 +4213,191 @@ public partial class Main : Control
             if (strike.Owner == FactionId.Enemy && strike.StrikeId > _lastNotifiedEnemyStrikeId)
             {
                 _lastNotifiedEnemyStrikeId = strike.StrikeId;
-                _audio.PlaySfx(SoundCue.CastleAlert);
-                SetStatus("警告：敌方已释放战术打击！", isError: true);
+                _audio.PlaySfx(SoundCue.CastleAlert, pitchScale: 0.86f, cooldownGroup: "enemy_strike_warning", customCooldownMs: 12000.0);
+                SetStatus("警告：敌方已释放战术打击！", isError: true, playFeedback: false);
             }
         }
     }
+
+    private void PumpUnitHitAudio()
+    {
+        if (_sim is null || _audio is null)
+        {
+            return;
+        }
+
+        // Prune attack FX cache entries older than 120 ticks (reuse buffer, no per-frame List alloc).
+        if (_audioAttackFxCache.Count > 0)
+        {
+            _audioAttackFxCleanupKeys.Clear();
+            foreach (var kv in _audioAttackFxCache)
+            {
+                if (_sim.Tick - kv.Value.Tick > 120)
+                {
+                    _audioAttackFxCleanupKeys.Add(kv.Key);
+                }
+            }
+
+            foreach (var key in _audioAttackFxCleanupKeys)
+            {
+                _audioAttackFxCache.Remove(key);
+                _audioImpactedAttackFxIds.Remove(key);
+            }
+        }
+
+        // Enqueue newly seen hit events; do NOT advance past not-yet-due events without remembering them.
+        foreach (var ev in _sim.RecentUnitHitFx)
+        {
+            if (ev.EventId > _audioLastEnqueuedHitFxId)
+            {
+                _audioLastEnqueuedHitFxId = ev.EventId;
+                _audioPendingHitQueue.Add(ev);
+            }
+        }
+
+        // Consume at impact tick in arrival order (melee ImpactDelayTicks==0 fires immediately).
+        var simTick = _sim.Tick;
+        for (var i = 0; i < _audioPendingHitQueue.Count; i++)
+        {
+            var ev = _audioPendingHitQueue[i];
+            if (ev.ImpactTick > simTick)
+            {
+                continue;
+            }
+
+            _audioPendingHitQueue.RemoveAt(i);
+            i--;
+            PlayHitImpactAudio(ev);
+        }
+    }
+
+    private void PlayHitImpactAudio(UnitHitFxEvent ev)
+    {
+        // Evaded hits never play flesh impact sounds; DoT ticks never play impact hits.
+        if (ev.WasEvaded || ev.Category == UnitHitCategory.Dot)
+        {
+            return;
+        }
+
+        if (ev.FullyAbsorbedByShield || ev.Category == UnitHitCategory.Shield)
+        {
+            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.5f, cooldownGroup: "shield_absorb", customCooldownMs: 180.0, gainMultiplier: 0.35f);
+            return;
+        }
+
+        if (ev.Category == UnitHitCategory.Reflect)
+        {
+            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.32f, cooldownGroup: "reflect_hit", customCooldownMs: 180.0, gainMultiplier: 0.75f);
+            return;
+        }
+
+        // Attack-linked hits (weapon / splash / bash bonus / crit accent).
+        if (ev.AttackFxEventId > 0)
+        {
+            if (_audioImpactedAttackFxIds.Contains(ev.AttackFxEventId) && ev.Category == UnitHitCategory.Splash)
+            {
+                // Primary target of this attack already produced its impact sound.
+                return;
+            }
+
+            if (!_audioAttackFxCache.TryGetValue(ev.AttackFxEventId, out var atkFx))
+            {
+                // Fallback for attack events not cached (e.g. pure splash mechanics with no launch FX):
+                // light generic physical tap at target so hits never feel silent.
+                _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 1.2f, cooldownGroup: "melee_fallback", customCooldownMs: 180.0, gainMultiplier: 0.5f);
+                return;
+            }
+
+            if (atkFx.Profile.IsMelee || atkFx.ImpactDelayTicks == 0 && atkFx.Profile.Kind == AttackFxKind.MeleeSlash)
+            {
+                var sizePitch = UnitSizePitch(atkFx.UnitId);
+                // Base flesh blow on every non-evaded melee hit; accents layer ON TOP via independent cooldown groups.
+                _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, sizePitch, highImportance: true, cooldownGroup: "melee_base", customCooldownMs: 65.0);
+
+                if (ev.IsCrit || ev.IsBackstab)
+                {
+                    // High metallic accent layer ~4 dB below base (MagicShot variant pitched up, independent group).
+                    _audio.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.45f, cooldownGroup: "crit", customCooldownMs: 140.0, gainMultiplier: 0.63f);
+                }
+
+                if (ev.IsBash)
+                {
+                    // Low-end heavy hammer accent, independent group (never swallowed by base 210ms cooldown).
+                    _audio.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 0.78f, cooldownGroup: "bash", customCooldownMs: 160.0, gainMultiplier: 0.9f);
+                }
+
+                _audioImpactedAttackFxIds.Add(ev.AttackFxEventId);
+                return;
+            }
+
+            // Ranged / siege projectile: one impact sound per AttackFxEventId (Splash siblings suppressed).
+            if (!_audioImpactedAttackFxIds.Add(ev.AttackFxEventId))
+            {
+                return;
+            }
+
+            switch (atkFx.Profile.Kind)
+            {
+                case AttackFxKind.MortarShell:
+                case AttackFxKind.Rocket:
+                {
+                    // Mortar/rocket explosion driven strictly by ImpactTick — aligned ±1 frame at any speed, never orphaned.
+                    var impactX = atkFx.ToX;
+                    _audio!.PlaySfxWorld(SoundCue.Explosion, impactX, 1f, highImportance: true, cooldownGroup: "siege_explosion", customCooldownMs: 200.0);
+                    return;
+                }
+                case AttackFxKind.Fireball:
+                case AttackFxKind.FrostBolt:
+                case AttackFxKind.ShadowOrb:
+                case AttackFxKind.EnergyBeam:
+                {
+                    var magicPitch = atkFx.Profile.Kind switch
+                    {
+                        AttackFxKind.Fireball => 0.9f,
+                        AttackFxKind.FrostBolt => 1.25f,
+                        AttackFxKind.ShadowOrb => 0.85f,
+                        _ => 1.4f,
+                    };
+                    _audio!.PlaySfxWorld(SoundCue.Explosion, ev.TargetX, magicPitch, highImportance: false, cooldownGroup: "magic_impact", customCooldownMs: 200.0, gainMultiplier: 0.55f);
+                    return;
+                }
+                default:
+                {
+                    // Arrows / bolts / rifle bullets: quiet high-pitched short impact tick at real TargetX.
+                    _audio!.PlaySfxWorld(SoundCue.MeleeHit, ev.TargetX, 1.3f, highImportance: false, cooldownGroup: "arrow_impact", customCooldownMs: 90.0, gainMultiplier: 0.75f);
+                    return;
+                }
+            }
+        }
+
+        // Non-weapon Spell direct damage with significant chunk: faint arcane impact accent (guarded by cooldownGroup).
+        if (ev.Category == UnitHitCategory.Spell && ev.DamageFraction >= 0.05)
+        {
+            _audio!.PlaySfxWorld(SoundCue.MagicShot, ev.TargetX, 1.1f, cooldownGroup: "spell_hit", customCooldownMs: 240.0, gainMultiplier: 0.4f);
+        }
+    }
+
+    private static (string Group, float Pitch, double CooldownMs) ResolveSpellAudioBucket(AbilityFxKind kind) => kind switch
+    {
+        // 1. Heal / buff / shield warm harmonic group (pitch 1.1-1.25).
+        AbilityFxKind.InnerFire or AbilityFxKind.AutoHeal or AbilityFxKind.HealWard or AbilityFxKind.Berserk or
+        AbilityFxKind.FrostArmor or AbilityFxKind.HealingWave or AbilityFxKind.PhoenixMark or AbilityFxKind.PhaseShift or
+        AbilityFxKind.NagaManaShield or AbilityFxKind.NagaCarapaceOrb or AbilityFxKind.MechShieldApply or
+        AbilityFxKind.NagaPurge => ("spell_heal", 1.15f, 320.0),
+        // 2. Frost / control / shatter cold group (pitch 1.2).
+        AbilityFxKind.Grounding or AbilityFxKind.FrostNova or AbilityFxKind.FrostFreeze or AbilityFxKind.Sleep or
+        AbilityFxKind.MechShieldBreak or AbilityFxKind.Beam => ("spell_frost", 1.2f, 320.0),
+        // 3. Heavy strike / warcry / seismic impact group (pitch ~0.85).
+        AbilityFxKind.Stomp or AbilityFxKind.Howl or AbilityFxKind.ChaosRoar or AbilityFxKind.UndeadRaise or
+        AbilityFxKind.NagaPyramid or AbilityFxKind.NagaTidalWave or AbilityFxKind.FallenImpale => ("spell_war", 0.85f, 380.0),
+        // 4. Morph / hex / curse / mana-burn eerie group (pitch 0.8-0.95).
+        AbilityFxKind.VoodooHex or AbilityFxKind.HexWard or AbilityFxKind.Sheep or AbilityFxKind.FaerieFire or
+        AbilityFxKind.ManaBurn or AbilityFxKind.NagaCharm or AbilityFxKind.ChaosSpell or AbilityFxKind.UndeadSpell or
+        AbilityFxKind.UndeadRot or AbilityFxKind.FallenCorruption or AbilityFxKind.FallenIncinerate => ("spell_hex", 0.88f, 360.0),
+        // 5. Summon spatial whoosh group.
+        AbilityFxKind.NagaSummon or AbilityFxKind.ChaosSummon => ("spell_summon", 1.05f, 420.0),
+        _ => ("spell_arcane", 1.0f, 350.0),
+    };
 
     private void UpdateButtons()
     {
@@ -4410,8 +4769,46 @@ public partial class Main : Control
         return hash.ToHashCode();
     }
 
-    private void SetStatus(string message, bool isError)
+    private void PlayUiClick() =>
+        _audio?.PlaySfx(SoundCue.UiClick, cooldownGroup: "ui_click");
+
+    private void PlayShopBuy() =>
+        _audio?.PlaySfx(SoundCue.ShopBuy, cooldownGroup: "shop_buy");
+
+    private void HookPanelUiClickSounds(Node root, params string[] excludeNames)
     {
+        foreach (var child in root.GetChildren())
+        {
+            if (child is Button button)
+            {
+                var excluded = false;
+                foreach (var name in excludeNames)
+                {
+                    if (button.Name == name)
+                    {
+                        excluded = true;
+                        break;
+                    }
+                }
+
+                if (!excluded)
+                {
+                    button.Pressed += PlayUiClick;
+                }
+            }
+
+            HookPanelUiClickSounds(child, excludeNames);
+        }
+    }
+
+    private void SetStatus(string message, bool isError, bool playFeedback = true)
+    {
+        // User-initiated failure feedback: short low-pitched click (<0.15s), 250ms cooldown. Tick/preview paths pass playFeedback:false.
+        if (isError && playFeedback)
+        {
+            _audio?.PlaySfx(SoundCue.UiClick, pitchScale: 0.62f, gainMultiplier: 1.1f, cooldownGroup: "ui_error", customCooldownMs: 250.0);
+        }
+
         _view.StatusText = ZhHans.Simplify(message);
         _view.StatusIsError = isError;
         _view.QueueRedraw();
@@ -4506,6 +4903,21 @@ public partial class Main : Control
 
             error = $"{prefix} expects WxH between {UiLayout.MinWindowWidth}x{UiLayout.MinWindowHeight} and 7680x4320.";
             return null;
+        }
+
+        return null;
+    }
+
+    private static float? ParseCaptureZoomArg(string[] args)
+    {
+        const string prefix = "--capture-zoom=";
+        foreach (var arg in args)
+        {
+            if (arg.StartsWith(prefix, StringComparison.Ordinal) &&
+                float.TryParse(arg[prefix.Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out var zoom))
+            {
+                return Math.Clamp(zoom, UiLayout.MinOverviewZoom, UiLayout.MaxCameraZoom);
+            }
         }
 
         return null;
@@ -4806,6 +5218,7 @@ public partial class Main : Control
                     if (activeFx.Count > 0)
                     {
                         await CaptureFrameAsync(directory, "03b-attack-trails");
+                        await CaptureFrameWithZoomAsync(directory, "03b-attack-trails", activeFx[0].Attack.ToX);
                         didAttackFxShot = true;
                         GD.Print(
                             $"[BastionDuel] attack fx capture | tick={_sim.Tick} " +
@@ -4825,6 +5238,7 @@ public partial class Main : Control
                     if (meleeFx.Count > 0)
                     {
                         await CaptureFrameAsync(directory, "03c-melee-slash");
+                        await CaptureFrameWithZoomAsync(directory, "03c-melee-slash", meleeFx[0].ToX);
                         didMeleeFxShot = true;
                         GD.Print(
                             $"[BastionDuel] melee fx capture | tick={_sim.Tick} " +
@@ -4860,6 +5274,7 @@ public partial class Main : Control
                 if (didUpgradedBothShot && !didLateShot && _sim.Tick >= lateTargetTick)
                 {
                     await CaptureFrameAsync(directory, "07-late");
+                    await CaptureFrameWithZoomAsync(directory, "07-late", ComputeFrontlineWorldX());
                     didLateShot = true;
                 }
             }
@@ -8183,6 +8598,7 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "14-human-combat");
+        await CaptureFrameWithZoomAsync(directory, "14-human-combat", ComputeFrontlineWorldX());
     }
 
     private async Task CaptureTechModeCombatAsync(string directory)
@@ -8358,6 +8774,7 @@ public partial class Main : Control
         UpdateButtons();
         _view.QueueRedraw();
         await CaptureFrameAsync(directory, "15-tech-mode-battle");
+        await CaptureFrameWithZoomAsync(directory, "15-tech-mode-battle", ComputeFrontlineWorldX());
         GD.Print(
             $"[BastionDuel] tech battle probe techLevel={sim.Player.TechLevel} placedHighRoots={placedHigh} " +
             $"upgrades={upgradedIds.Count} maxTierEver={maxTierEver} maxAliveTierNow={maxAliveTierNow} " +
@@ -9614,6 +10031,31 @@ public partial class Main : Control
         for (var i = 0; i < ticks && _sim.Outcome == BattleOutcome.Ongoing; i++)
         {
             _sim.Step();
+        }
+    }
+
+    private async Task CaptureFrameWithZoomAsync(string directory, string name, double focusWorldX)
+    {
+        if (_captureZoomOverride is not float captureZoom)
+        {
+            return;
+        }
+
+        var savedZoom = UiLayout.CameraZoom;
+        var savedTargetZoom = UiLayout.TargetCameraZoom;
+        var savedCenter = UiLayout.CameraCenterWorldX;
+        var savedTargetCenter = UiLayout.TargetCameraCenterWorldX;
+        UiLayout.SetCameraState(captureZoom, focusWorldX, immediate: true);
+        try
+        {
+            await CaptureFrameAsync(directory, $"{name}-z{Mathf.RoundToInt(captureZoom * 100f)}");
+        }
+        finally
+        {
+            UiLayout.SetCameraState(savedZoom, savedCenter, immediate: true);
+            UiLayout.TargetCameraZoom = savedTargetZoom;
+            UiLayout.TargetCameraCenterWorldX = savedTargetCenter;
+            UiLayout.CameraCenterWorldX = savedCenter;
         }
     }
 

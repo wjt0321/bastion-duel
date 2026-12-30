@@ -165,7 +165,7 @@ public sealed partial class BattleSimulation
             caster.X,
             caster.Y,
             best.X,
-            best.Y);
+            best.Y, drivesCastAnimation: true);
     }
 
     private void TryNagaSummon(UnitState caster, SummonRule rule)
@@ -215,7 +215,7 @@ public sealed partial class BattleSimulation
                 caster.X,
                 caster.Y,
                 lastSpawned.X,
-                lastSpawned.Y);
+                lastSpawned.Y, drivesCastAnimation: true);
         }
     }
 
@@ -255,7 +255,7 @@ public sealed partial class BattleSimulation
             unit.X,
             unit.Y,
             unit.X,
-            unit.Y);
+            unit.Y, drivesCastAnimation: true);
     }
 
     private static double DistanceSquared(UnitState left, UnitState right)

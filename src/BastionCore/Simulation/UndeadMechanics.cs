@@ -348,7 +348,7 @@ public sealed partial class BattleSimulation
                     lifetimeSeconds: life,
                     grantSpawnProtection: false,
                     inheritedTechTier: TechTierOf(unit));
-                RecordAbilityFx(AbilityFxKind.UndeadRaise, unit, spawned, unit.X, unit.Y, spawned.X, spawned.Y);
+                RecordAbilityFx(AbilityFxKind.UndeadRaise, unit, spawned, unit.X, unit.Y, spawned.X, spawned.Y, drivesCastAnimation: true);
             }
         }
     }
@@ -695,7 +695,7 @@ public sealed partial class BattleSimulation
                 Tick + ToTicks(duration),
                 1.0 - rule.MoveSpeedSlow,
                 1.0 - rule.AttackSpeedSlow);
-            RecordAbilityFx(AbilityFxKind.UndeadSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
+            RecordAbilityFx(AbilityFxKind.UndeadSpell, caster, best, caster.X, caster.Y, best.X, best.Y, drivesCastAnimation: true);
         }
     }
 
@@ -767,7 +767,7 @@ public sealed partial class BattleSimulation
                     }
                 }
 
-                RecordAbilityFx(AbilityFxKind.UndeadSpell, caster, candidates[0], caster.X, caster.Y, candidates[0].X, candidates[0].Y);
+                RecordAbilityFx(AbilityFxKind.UndeadSpell, caster, candidates[0], caster.X, caster.Y, candidates[0].X, candidates[0].Y, drivesCastAnimation: true);
             }
         }
     }

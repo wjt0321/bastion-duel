@@ -52,9 +52,11 @@ public sealed class Iteration79MotionHitstopAerialTests
         var lightFreeze = UnitAnimationTiming.ComputeUnitHitstopFreezeTicks(0.02f, false);
         var heavyFreeze = UnitAnimationTiming.ComputeUnitHitstopFreezeTicks(0.10f, false);
         var critFreeze = UnitAnimationTiming.ComputeUnitHitstopFreezeTicks(0.08f, true);
+        var bashFreeze = UnitAnimationTiming.ComputeHitstopFreezeTicks(HitReactionTier.Heavy, 0.08f, isBash: true);
         Assert.Equal(0f, lightFreeze);
-        Assert.InRange(heavyFreeze, 0.95f, 1.65f);
-        Assert.InRange(critFreeze, 1.35f, 1.85f);
+        Assert.InRange(heavyFreeze, 1.1f, 1.4f);
+        Assert.InRange(critFreeze, 1.1f, 1.4f);
+        Assert.InRange(bashFreeze, 1.6f, 2.0f);
 
         // With 1.5 tick freeze, frame stays locked on strike frame 1 through the freeze,
         // then advances strictly 1 -> 2 -> 3 without cycling back to attack_0.

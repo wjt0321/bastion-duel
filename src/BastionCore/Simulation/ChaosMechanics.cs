@@ -522,7 +522,10 @@ public sealed partial class BattleSimulation
                 {
                     // ApplySpellDamage runs spell matrix + AIsr resistance and calls
                     // DamageUnit with source as killer (credits bounty normally).
-                    ApplySpellDamage(source, victim, rule.Dps * 0.5);
+                    ApplySpellDamageWithFeedback(source, victim, rule.Dps * 0.5, new HitFeedbackContext(UnitHitCategory.Dot)
+                    {
+                        Element = HitElementKind.Fire,
+                    });
                 }
             }
         }
@@ -692,7 +695,7 @@ public sealed partial class BattleSimulation
         ArmChaosCooldown(caster.InstanceId, rule.AbilityId, rule.CooldownSeconds);
         _chaosParasites[best.InstanceId] = new ChaosParasiteState(
             caster.Owner, Tick + ToTicks(seconds), rule.SummonUnitId, rule.SummonCount, TechTierOf(caster));
-        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
+        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y, drivesCastAnimation: true);
     }
 
     private void TryChaosCurse(ChaosCurseRule rule, UnitState caster)
@@ -738,7 +741,7 @@ public sealed partial class BattleSimulation
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         ArmChaosCooldown(caster.InstanceId, rule.AbilityId, rule.CooldownSeconds);
         _chaosCurses[best.InstanceId] = new ChaosCurseState(rule.MissChance, Tick + ticks);
-        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
+        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y, drivesCastAnimation: true);
     }
 
     private void TryChaosBloodlust(ChaosBloodlustRule rule, UnitState caster)
@@ -783,7 +786,7 @@ public sealed partial class BattleSimulation
         ArmChaosCooldown(caster.InstanceId, rule.AbilityId, rule.CooldownSeconds);
         _chaosBloodlusts[best.InstanceId] = new ChaosBloodlustState(
             Tick + ToTicks(seconds), rule.AttackSpeedBonus, rule.MoveSpeedBonus);
-        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
+        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y, drivesCastAnimation: true);
     }
 
     private void TryChaosSupremeRoar(ChaosSupremeRoarRule rule, UnitState caster)
@@ -825,7 +828,7 @@ public sealed partial class BattleSimulation
                 Tick + durationTicks, rule.WeaponDamageBonus, rule.ArmorBonus);
         }
 
-        RecordAbilityFx(AbilityFxKind.ChaosRoar, caster, caster, caster.X, caster.Y, caster.X, caster.Y, rule.Radius);
+        RecordAbilityFx(AbilityFxKind.ChaosRoar, caster, caster, caster.X, caster.Y, caster.X, caster.Y, rule.Radius, drivesCastAnimation: true);
     }
 
     private void TryChaosSlowAutocast(ChaosSlowAutocastRule rule, UnitState caster)
@@ -870,7 +873,7 @@ public sealed partial class BattleSimulation
         ArmChaosCooldown(caster.InstanceId, rule.AbilityId, rule.CooldownSeconds);
         _chaosAutocastSlows[best.InstanceId] = new ChaosTimedSlow(
             Tick + ticks, rule.MoveSpeedFactor, rule.AttackSpeedFactor);
-        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y);
+        RecordAbilityFx(AbilityFxKind.ChaosSpell, caster, best, caster.X, caster.Y, best.X, best.Y, drivesCastAnimation: true);
     }
 
     private bool UpdateChaosFunctionalBuilding(BuildingState building)

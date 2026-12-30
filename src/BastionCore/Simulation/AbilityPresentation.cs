@@ -80,7 +80,8 @@ public sealed record AbilityFxEvent(
     double FromY,
     double ToX,
     double ToY,
-    double Radius);
+    double Radius,
+    bool DrivesCastAnimation = false);
 
 /// <summary>Read-only snapshot of one in-flight mechanical grenade.</summary>
 public sealed record MechGrenadeSnapshot(
@@ -125,7 +126,8 @@ public sealed partial class BattleSimulation
         double fromY,
         double toX,
         double toY,
-        double radius = 0.0)
+        double radius = 0.0,
+        bool drivesCastAnimation = false)
     {
         _nextAbilityFxId++;
         _abilityFx.Add(new AbilityFxEvent(
@@ -140,7 +142,8 @@ public sealed partial class BattleSimulation
             FromY: fromY,
             ToX: toX,
             ToY: toY,
-            Radius: radius));
+            Radius: radius,
+            DrivesCastAnimation: drivesCastAnimation));
     }
 
     private void RecordFactionAbilityFx(

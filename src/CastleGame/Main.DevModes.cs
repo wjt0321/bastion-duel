@@ -39,6 +39,9 @@ public partial class Main
     private long _perfLastUs;
     private int _perfFrameIndex;
     private long _perfMeasureStartTick;
+    private long _perfFromTick;
+    private long _perfWindowTicks;
+    private long _perfEndTick;
     private DateTimeOffset _perfStartedAt;
     private string _perfDirectoryPath = "";
     private readonly List<PerfFrame> _perfFrames = new();
@@ -155,6 +158,32 @@ public partial class Main
             }
 
             _scriptedScriptName = ParseTextArg(args, "--script=");
+
+            // Optional fixed-window perf probes for frame-time before/after comparisons.
+            var fromTickText = ParseTextArg(args, "--perf-from-tick=");
+            if (fromTickText is not null)
+            {
+                if (!long.TryParse(fromTickText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fromTick) || fromTick < 0)
+                {
+                    GD.PrintErr("[BastionDuel] --perf-from-tick requires a non-negative integer tick.");
+                    return false;
+                }
+
+                _perfFromTick = fromTick;
+            }
+
+            var secondsText = ParseTextArg(args, "--perf-seconds=");
+            if (secondsText is not null)
+            {
+                if (!double.TryParse(secondsText, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) ||
+                    !double.IsFinite(seconds) || seconds <= 0 || seconds > 600)
+                {
+                    GD.PrintErr("[BastionDuel] --perf-seconds requires seconds in (0, 600].");
+                    return false;
+                }
+
+                _perfWindowTicks = (long)Math.Round(seconds * SimConstants.TicksPerSecond);
+            }
         }
         else if (_soakMode)
         {
@@ -313,6 +342,23 @@ public partial class Main
         _perfDirectoryPath = _perfDirectory!;
         Directory.CreateDirectory(_perfDirectoryPath);
         _perfStartedAt = DateTimeOffset.UtcNow;
+        _perfEndTick = 0;
+        if (_perfFromTick > 0)
+        {
+            while (_sim.Tick < _perfFromTick && _sim.Outcome == BattleOutcome.Ongoing)
+            {
+                _sim.Step();
+                TryAdvanceScriptedPlan();
+            }
+        }
+
+        UiLayout.CameraAutoFollowFrontline = true;
+        UiLayout.SetCameraState(UiLayout.DefaultTacticalZoom, ComputeFrontlineWorldX(), immediate: true);
+        if (_perfWindowTicks > 0)
+        {
+            _perfEndTick = _sim.Tick + _perfWindowTicks;
+        }
+
         _perfWarmupRemaining = PerfWarmupFrameCount;
         _perfRecording = false;
         _perfFinished = false;
@@ -330,6 +376,8 @@ public partial class Main
             script = _scriptedScriptName,
             plan = _scriptedPlan,
             tickLimit = DevTickLimit,
+            perfFromTick = _perfFromTick,
+            perfWindowTicks = _perfWindowTicks,
             requestedWindow = new { width = DevWindowWidth, height = DevWindowHeight },
             actualWindow = new
             {
@@ -416,6 +464,17 @@ public partial class Main
                 delta * 1000.0);
             _perfFrames.Add(frame);
             _perfFrameIndex++;
+            if (_perfEndTick > 0)
+            {
+                if (_sim.Tick >= _perfEndTick || _sim.Outcome != BattleOutcome.Ongoing)
+                {
+                    FinalizePerf();
+                    return;
+                }
+
+                return;
+            }
+
             if (_sim.Outcome == BattleOutcome.Ongoing)
             {
                 if (_sim.Tick >= DevTickLimit)
@@ -448,7 +507,9 @@ public partial class Main
         var window = GetWindow();
         var windowOk = window.Size == new Vector2I(DevWindowWidth, DevWindowHeight);
         var settled = _sim.Outcome is BattleOutcome.PlayerWin or BattleOutcome.EnemyWin;
-        var pass = analysis.Pass && windowOk && settled;
+        var pass = _perfEndTick > 0
+            ? analysis.Pass && windowOk
+            : analysis.Pass && windowOk && settled;
         var directory = _perfDirectoryPath;
         var invariant = CultureInfo.InvariantCulture;
 

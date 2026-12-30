@@ -312,7 +312,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             best.X,
             best.Y,
-            rule.BounceRadius);
+            rule.BounceRadius, drivesCastAnimation: true);
 
         var bounceSquared = rule.BounceRadius * rule.BounceRadius + 1e-9;
         while (hit.Count < rule.MaxTargets)
@@ -354,7 +354,7 @@ public sealed partial class BattleSimulation
                 previous.Y,
                 next.X,
                 next.Y,
-                rule.BounceRadius);
+                rule.BounceRadius, drivesCastAnimation: true);
             hit.Add(next);
             previous = next;
         }
@@ -455,7 +455,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             castTarget.X,
             castTarget.Y,
-            rule.Radius);
+            rule.Radius, drivesCastAnimation: true);
 
         var count = Math.Min(victims.Count, rule.MaxTargets);
         for (var index = 0; index < count; index++)
@@ -534,7 +534,7 @@ public sealed partial class BattleSimulation
             caster.X,
             caster.Y,
             best.X,
-            best.Y);
+            best.Y, drivesCastAnimation: true);
     }
 
     // ------------------------------------------------------------------
@@ -571,7 +571,7 @@ public sealed partial class BattleSimulation
             attacker.X,
             attacker.Y,
             target.X,
-            target.Y);
+            target.Y, drivesCastAnimation: true);
     }
 
     /// <summary>
@@ -641,12 +641,14 @@ public sealed partial class BattleSimulation
             target.X,
             target.Y);
 
-        DamageUnit(
+        DamageUnitWithFeedback(
             target,
             ApplyWeaponFlatDamageRule(
                 target,
                 rule.BonusDamage * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor),
-            attacker);
+            attacker.Owner,
+            attacker,
+            new HitFeedbackContext(UnitHitCategory.Weapon));
     }
 
     /// <summary>

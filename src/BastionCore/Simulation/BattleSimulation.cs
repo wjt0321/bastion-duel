@@ -384,6 +384,10 @@ public sealed class UnitState
     /// uses this read-only state to distinguish a siege volley from a stall.
     /// </summary>
     public bool IsBombardingCastle { get; internal set; }
+    /// <summary>Read-only presentation mirror of the target selected on the latest tick (for predictive windup &amp; facing).</summary>
+    public long? CurrentTargetInstanceId { get; internal set; }
+    /// <summary>Read-only world X of the currently locked unit/castle target on the latest tick, null when not engaged.</summary>
+    public double? CurrentAttackTargetX { get; internal set; }
     public double EffectiveMoveSpeed =>
         Definition.MoveSpeed * (Definition.Abilities.Defense?.MoveSpeedFactor ?? 1.0);
     /// <summary>
@@ -499,6 +503,14 @@ public sealed partial class BattleSimulation
     private readonly List<AttackFxEvent> _attackFx = new();
     private readonly List<StepDamageEvent> _stepDamageEvents = new();
     private readonly List<CombatPopupEvent> _combatPopups = new();
+    private readonly List<UnitHitFxEvent> _unitHitFx = new();
+    private readonly List<BuildingHitFxEvent> _buildingHitFx = new();
+    private long _nextUnitHitFxId;
+    private long _nextBuildingHitFxId;
+    private readonly List<TechCompletedEvent> _techCompletedEvents = new();
+    private long _nextTechCompletedEventId;
+    private readonly List<BuildingCompletedEvent> _buildingCompletedEvents = new();
+    private long _nextBuildingCompletedEventId;
     private readonly List<TacticalStrikeState> _tacticalStrikes = new();
     private long _nextCombatPopupId;
     private long _nextTacticalStrikeId;
@@ -509,6 +521,19 @@ public sealed partial class BattleSimulation
     public IReadOnlyList<TacticalStrikeState> TacticalStrikes => _tacticalStrikes;
     public IReadOnlyList<CombatPopupEvent> RecentCombatPopups => _combatPopups;
     public const int CombatPopupLifetimeTicks = 30;
+    /// <summary>
+    /// Real hit/avoidance/shield presentation events (iteration 82 A1), pruned by
+    /// HitFxCatalog.MaxEventAgeTicks after impact time rather than cleared per Step.
+    /// </summary>
+    public IReadOnlyList<UnitHitFxEvent> RecentUnitHitFx => _unitHitFx;
+    public IReadOnlyList<UnitHitFxEvent> RecentHitFx => _unitHitFx;
+    public IReadOnlyList<BuildingHitFxEvent> RecentBuildingHitFx => _buildingHitFx;
+
+    /// <summary>Read-only tech completion presentation stream (45 tick retention, never feeds RNG).</summary>
+    public IReadOnlyList<TechCompletedEvent> RecentTechCompletedEvents => _techCompletedEvents;
+
+    /// <summary>Read-only building completion presentation stream (45 tick retention, snapshot coords).</summary>
+    public IReadOnlyList<BuildingCompletedEvent> RecentBuildingCompletedEvents => _buildingCompletedEvents;
     private const int MaxCombatPopups = 32;
     private readonly double[] _totalUnitDamageDealt = new double[2];
     private readonly double[] _totalCastleDamageDealt = new double[2];
@@ -805,7 +830,10 @@ public sealed partial class BattleSimulation
     /// take Adef's magic/spell factor and A0AH's spell-resistance factor
     /// multiplicatively. Production also applies the Spells / armor-type matrix.
     /// </summary>
-    public void ApplySpellDamage(UnitState source, UnitState target, double rawDamage)
+    public void ApplySpellDamage(UnitState source, UnitState target, double rawDamage) =>
+        ApplySpellDamageWithFeedback(source, target, rawDamage, null);
+
+    public void ApplySpellDamageWithFeedback(UnitState source, UnitState target, double rawDamage, HitFeedbackContext? hitContext)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
@@ -814,7 +842,36 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        DamageUnit(target, ResolveSpellDamage(target, rawDamage), source);
+        DamageUnitWithFeedback(target, ResolveSpellDamage(target, rawDamage), source.Owner, source, hitContext);
+    }
+
+    private void ApplyStatusDamageWithKind(UnitState source, UnitState target, double damage, string statusId)
+    {
+        ApplySpellDamageWithFeedback(source, target, damage, new HitFeedbackContext(UnitHitCategory.Dot)
+        {
+            Element = ResolveDotElement(statusId),
+        });
+    }
+
+    private static HitElementKind ResolveDotElement(string statusId)
+    {
+        if (statusId.StartsWith("venom:", StringComparison.Ordinal) ||
+            statusId.Contains("poison", StringComparison.OrdinalIgnoreCase))
+        {
+            return HitElementKind.Poison;
+        }
+
+        if (statusId.StartsWith("root:", StringComparison.Ordinal))
+        {
+            return HitElementKind.Poison;
+        }
+
+        if (statusId.StartsWith("voodoo:", StringComparison.Ordinal))
+        {
+            return HitElementKind.Arcane;
+        }
+
+        return HitElementKind.Fire;
     }
 
     private double ResolveSpellDamage(UnitState target, double rawDamage)
@@ -1328,7 +1385,13 @@ public sealed partial class BattleSimulation
         return false;
     }
 
-    private void RecordCombatPopup(FactionId owner, CombatPopupKind kind, double x, double y, int value)
+    private void RecordCombatPopup(
+        FactionId owner,
+        CombatPopupKind kind,
+        double x,
+        double y,
+        int value,
+        int impactDelayTicks = 0)
     {
         if (_combatPopups.Count >= MaxCombatPopups)
         {
@@ -1336,7 +1399,75 @@ public sealed partial class BattleSimulation
         }
 
         _nextCombatPopupId++;
-        _combatPopups.Add(new CombatPopupEvent(_nextCombatPopupId, Tick, owner, kind, x, y, value));
+        _combatPopups.Add(new CombatPopupEvent(_nextCombatPopupId, Tick, owner, kind, x, y, value, Math.Max(0, impactDelayTicks)));
+    }
+
+    /// <summary>
+    /// Read-only sidecar writer for UnitHitFxEvent (never calls RNG, never mutates damage/HP).
+    /// Direction is anchored so TargetX - SourceX always points away from the attacker.
+    /// </summary>
+    private void RecordUnitHitFx(
+        UnitState target,
+        double amount,
+        double damageFraction,
+        UnitState? killer,
+        HitFeedbackContext context)
+    {
+        _nextUnitHitFxId++;
+        var sx = context.SourceX ?? killer?.X ?? target.X;
+        var sy = context.SourceY ?? killer?.Y ?? target.Y;
+        if (Math.Abs(target.X - sx) < 1e-6)
+        {
+            var pushDir = target.Owner == FactionId.Player ? 1.0 : -1.0;
+            sx = target.X - pushDir * 16.0;
+        }
+
+        _unitHitFx.Add(new UnitHitFxEvent(
+            EventId: _nextUnitHitFxId,
+            Tick: Tick,
+            SourceInstanceId: context.SourceInstanceId ?? killer?.InstanceId,
+            SourceX: sx,
+            SourceY: sy,
+            TargetInstanceId: target.InstanceId,
+            TargetX: target.X,
+            TargetY: target.Y,
+            Amount: Math.Max(0.0, amount),
+            DamageFraction: Math.Max(0.0, damageFraction),
+            Category: context.Category,
+            IsCrit: context.IsCrit,
+            IsBash: context.IsBash,
+            IsBackstab: context.IsBackstab,
+            WasEvaded: context.WasEvaded,
+            FullyAbsorbedByShield: context.FullyAbsorbedByShield,
+            ImpactDelayTicks: Math.Max(0, context.ImpactDelayTicks),
+            AttackFxEventId: context.AttackFxEventId,
+            Element: context.Element));
+    }
+
+    private void RecordBuildingHitFx(
+        FactionId owner,
+        double centerX,
+        double centerY,
+        double radius,
+        double amount,
+        bool isDestroyed,
+        bool isCastle,
+        int impactDelayTicks = 0,
+        int slotIndex = -1)
+    {
+        _nextBuildingHitFxId++;
+        _buildingHitFx.Add(new BuildingHitFxEvent(
+            EventId: _nextBuildingHitFxId,
+            Tick: Tick,
+            Owner: owner,
+            TargetX: centerX,
+            TargetY: centerY,
+            Radius: radius,
+            Amount: Math.Max(0.0, amount),
+            IsDestroyed: isDestroyed,
+            IsCastle: isCastle,
+            ImpactDelayTicks: Math.Max(0, impactDelayTicks),
+            SlotIndex: slotIndex));
     }
 
     /// <summary>
@@ -1393,7 +1524,11 @@ public sealed partial class BattleSimulation
         _stepDamageEvents.Clear();
         _attackFx.RemoveAll(attack => Tick - attack.Tick > AttackFxCatalog.MaxEventAgeTicks);
         _abilityFx.RemoveAll(fx => Tick - fx.Tick > AbilityFxCatalog.MaxEventAgeTicks);
-        _combatPopups.RemoveAll(p => Tick - p.Tick > CombatPopupLifetimeTicks);
+        _combatPopups.RemoveAll(p => Tick - p.Tick > CombatPopupLifetimeTicks + p.ImpactDelayTicks);
+        _unitHitFx.RemoveAll(ev => Tick - ev.ImpactTick > HitFxCatalog.MaxEventAgeTicks);
+        _buildingHitFx.RemoveAll(ev => Tick - ev.ImpactTick > HitFxCatalog.MaxEventAgeTicks);
+        _techCompletedEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
+        _buildingCompletedEvents.RemoveAll(e => Tick - e.Tick > HitFxCatalog.MaxEventAgeTicks);
         RegenerateCastles();
 
         if (Tick % _incomeIntervalTicks == 0)
@@ -1427,7 +1562,7 @@ public sealed partial class BattleSimulation
         // return at the top for the same reason.
         if (Outcome == BattleOutcome.Ongoing)
         {
-            _statuses.Advance(_units, ApplySpellDamage);
+            _statuses.AdvanceWithKind(_units, ApplyStatusDamageWithKind);
             FireExplosiveStaves();
             UpdateOrcWards();
             UpdatePeriodicAbilities();
@@ -1791,6 +1926,17 @@ public sealed partial class BattleSimulation
         {
             SpawnUnitFromBuilding(building, faction);
         }
+
+        var isNewConstruction = definition.PreviousBuildingId is null && definition.Id != NuclearLauncherBuildingId;
+        _buildingCompletedEvents.Add(new BuildingCompletedEvent(
+            ++_nextBuildingCompletedEventId,
+            Tick,
+            faction.Id,
+            building.CenterX,
+            building.CenterY,
+            definition.PreviousBuildingId is not null,
+            isNewConstruction,
+            definition.Id));
     }
 
     private int IntervalTicksFor(BuildingDefinition definition, FactionId owner = FactionId.Enemy)
@@ -2019,6 +2165,8 @@ public sealed partial class BattleSimulation
             }
 
             unit.IsBombardingCastle = false;
+            unit.CurrentTargetInstanceId = null;
+            unit.CurrentAttackTargetX = null;
             if (Outcome != BattleOutcome.Ongoing)
             {
                 break;
@@ -2148,10 +2296,12 @@ public sealed partial class BattleSimulation
             var target = FindTargetUnit(unit, out var unitAttack);
             if (target is not null && unitAttack is not null)
             {
+                unit.CurrentTargetInstanceId = target.InstanceId;
+                unit.CurrentAttackTargetX = target.X;
                 if (unit.AttackCooldownTicksRemaining == 0)
                 {
-                    RecordAttackFx(unit, target, defender: null);
-                    ApplyAttackToUnit(unit, target, unitAttack);
+                    var unitAttackFx = RecordAttackFxWithFeedback(unit, target, defender: null, unitAttack);
+                    ApplyAttackToUnitWithFeedback(unit, target, unitAttack, unitAttackFx, unitAttackFx?.ImpactDelayTicks ?? 0);
                     StartWeaponCooldown(unit, unitAttack.CooldownSeconds);
                 }
 
@@ -2195,10 +2345,13 @@ public sealed partial class BattleSimulation
                 // position inside [MinRange, Range]. Publish that state so
                 // the HUD can distinguish this real siege from an idle unit.
                 unit.IsBombardingCastle = true;
+                unit.CurrentAttackTargetX = enemy.Id == FactionId.Player
+                    ? BattleGeometry.PlayerCastleFrontX - 84.0
+                    : BattleGeometry.EnemyCastleFrontX + 84.0;
                 if (unit.AttackCooldownTicksRemaining == 0 && !IsCastleInvulnerable(enemy.Id))
                 {
-                    RecordAttackFx(unit, target: null, defender: enemy);
-                    ApplyAttackToCastle(unit, enemy, castleAttack);
+                    var castleAttackFx = RecordAttackFxWithFeedback(unit, target: null, defender: enemy, castleAttack);
+                    ApplyAttackToCastleWithFeedback(unit, enemy, castleAttack, castleAttackFx, castleAttackFx?.ImpactDelayTicks ?? 0);
                     StartWeaponCooldown(unit, castleAttack.CooldownSeconds);
                 }
 
@@ -2219,10 +2372,14 @@ public sealed partial class BattleSimulation
             ? 0
             : _units.Count(unit => unit.IsAlive && unit.Owner == owner && unit.IsBombardingCastle);
 
-    private void RecordAttackFx(
+    private void RecordAttackFx(UnitState attacker, UnitState? target, FactionState? defender) =>
+        RecordAttackFxWithFeedback(attacker, target, defender, null);
+
+    private AttackFxEvent? RecordAttackFxWithFeedback(
         UnitState attacker,
         UnitState? target,
-        FactionState? defender)
+        FactionState? defender,
+        AttackProfile? attack = null)
     {
         double toX;
         double toY;
@@ -2243,22 +2400,30 @@ public sealed partial class BattleSimulation
         }
         else
         {
-            return;
+            return null;
         }
 
+        var profile = AttackFxCatalog.ResolveForAttack(attacker.Definition, attack);
+        var worldDistance = double.Hypot(toX - attacker.X, toY - attacker.Y);
+        var cooldownSeconds = attack?.CooldownSeconds ?? attacker.Definition.PrimaryAttack.CooldownSeconds;
         _nextAttackFxId++;
-        _attackFx.Add(new AttackFxEvent(
+        var fxEvent = new AttackFxEvent(
             EventId: _nextAttackFxId,
             Tick: Tick,
             Owner: attacker.Owner,
             AttackerInstanceId: attacker.InstanceId,
             UnitId: attacker.Definition.Id,
-            Profile: AttackFxCatalog.Resolve(attacker.Definition),
+            Profile: profile,
             TargetInstanceId: targetInstanceId,
             FromX: attacker.X,
             FromY: attacker.Y,
             ToX: toX,
-            ToY: toY));
+            ToY: toY,
+            Weapon: attack ?? attacker.Definition.PrimaryAttack,
+            EffectiveCooldownSeconds: cooldownSeconds,
+            ImpactDelayTicks: profile.ImpactDelayTicks(worldDistance));
+        _attackFx.Add(fxEvent);
+        return fxEvent;
     }
 
     private void UpdatePeriodicAbilities()
@@ -2519,7 +2684,15 @@ public sealed partial class BattleSimulation
         return Math.Sqrt(Math.Max(0.0, horizontalSquared));
     }
 
-    private void ApplyAttackToUnit(UnitState attacker, UnitState target, AttackProfile attack)
+    private void ApplyAttackToUnit(UnitState attacker, UnitState target, AttackProfile attack) =>
+        ApplyAttackToUnitWithFeedback(attacker, target, attack, null, 0);
+
+    private void ApplyAttackToUnitWithFeedback(
+        UnitState attacker,
+        UnitState target,
+        AttackProfile attack,
+        AttackFxEvent? fxEvent,
+        int impactDelayTicks)
     {
         // Wind walk breaks on the first launched weapon attack; the backstab
         // bonus is an additional weapon instance resolved after the main hit.
@@ -2534,10 +2707,22 @@ public sealed partial class BattleSimulation
         }
 
         var targetAbilities = target.Definition.Abilities;
+        var attackFxEventId = fxEvent?.EventId ?? 0;
 
         if (ChaosAttackMisses(attacker, target))
         {
-            RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0);
+            if (fxEvent is not null)
+            {
+                fxEvent.Evaded = true;
+            }
+
+            RecordUnitHitFx(target, 0.0, 0.0, attacker, new HitFeedbackContext(UnitHitCategory.Weapon)
+            {
+                WasEvaded = true,
+                ImpactDelayTicks = impactDelayTicks,
+                AttackFxEventId = attackFxEventId,
+            });
+            RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0, impactDelayTicks);
             return;
         }
 
@@ -2547,7 +2732,18 @@ public sealed partial class BattleSimulation
             if (evasion.AppliesTo(target.EffectiveTargetType) &&
                 AbilityRules.Evades(evasion.EvasionChance * 100.0, ref _rng))
             {
-                RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0);
+                if (fxEvent is not null)
+                {
+                    fxEvent.Evaded = true;
+                }
+
+                RecordUnitHitFx(target, 0.0, 0.0, attacker, new HitFeedbackContext(UnitHitCategory.Weapon)
+                {
+                    WasEvaded = true,
+                    ImpactDelayTicks = impactDelayTicks,
+                    AttackFxEventId = attackFxEventId,
+                });
+                RecordCombatPopup(target.Owner, CombatPopupKind.Evade, target.X, target.Y, 0, impactDelayTicks);
                 return;
             }
         }
@@ -2562,8 +2758,12 @@ public sealed partial class BattleSimulation
             AbilityRules.IsRangedPierce(attack) &&
             AbilityRules.Reflects(defense.RangedPierceReflectChancePercent, ref _rng))
         {
-            RecordCombatPopup(target.Owner, CombatPopupKind.Reflect, target.X, target.Y, (int)Math.Round(rawDamage));
-            DamageUnit(attacker, rawDamage, target);
+            RecordCombatPopup(target.Owner, CombatPopupKind.Reflect, target.X, target.Y, (int)Math.Round(rawDamage), impactDelayTicks);
+            DamageUnitWithFeedback(attacker, rawDamage, target.Owner, target, new HitFeedbackContext(UnitHitCategory.Reflect)
+            {
+                ImpactDelayTicks = impactDelayTicks,
+                AttackFxEventId = attackFxEventId,
+            });
             return;
         }
 
@@ -2610,21 +2810,51 @@ public sealed partial class BattleSimulation
         var defenseFactor = AbilityRules.DefenseWeaponFactor(defense, attack.Type);
         var armorFactor = ArmorFactorFor(target);
         var hpBeforeHit = target.Hp;
-        DamageUnit(target, ApplyWeaponFlatDamageRule(target, rawDamage * defenseFactor * multiplier * armorFactor), attacker);
+        DamageUnitWithFeedback(
+            target,
+            ApplyWeaponFlatDamageRule(target, rawDamage * defenseFactor * multiplier * armorFactor),
+            attacker.Owner,
+            attacker,
+            new HitFeedbackContext(UnitHitCategory.Weapon)
+            {
+                IsCrit = isCrit,
+                ImpactDelayTicks = impactDelayTicks,
+                AttackFxEventId = attackFxEventId,
+            });
         var dealt = hpBeforeHit - target.Hp;
         if (isCrit && dealt >= 1.0)
         {
-            RecordCombatPopup(attacker.Owner, CombatPopupKind.Crit, target.X, target.Y, (int)Math.Round(dealt));
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.Crit, target.X, target.Y, (int)Math.Round(dealt), impactDelayTicks);
         }
 
         ApplyElfLifesteal(attacker, target, dealt);
-        ApplyProductionCleave(attacker, target, attack, rawDamage);
+        ApplyProductionCleaveWithFeedback(attacker, target, attack, rawDamage, impactDelayTicks, attackFxEventId);
 
         if ((bashBonus > 0 || bashDurationSeconds > 0) && bashAbilityId is not null && target.IsAlive)
         {
             if (bashBonus > 0)
             {
-                DamageUnit(target, ApplyWeaponFlatDamageRule(target, bashBonus * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor), attacker);
+                DamageUnitWithFeedback(
+                    target,
+                    ApplyWeaponFlatDamageRule(target, bashBonus * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor),
+                    attacker.Owner,
+                    attacker,
+                    new HitFeedbackContext(UnitHitCategory.Weapon)
+                    {
+                        IsBash = true,
+                        ImpactDelayTicks = impactDelayTicks,
+                        AttackFxEventId = attackFxEventId,
+                    });
+            }
+            else if (bashDurationSeconds > 0)
+            {
+                // Pure stun bash still shows its signature ring even with zero bonus damage.
+                RecordUnitHitFx(target, 0.0, 0.0, attacker, new HitFeedbackContext(UnitHitCategory.Weapon)
+                {
+                    IsBash = true,
+                    ImpactDelayTicks = impactDelayTicks,
+                    AttackFxEventId = attackFxEventId,
+                });
             }
 
             if (target.IsAlive && bashDurationSeconds > 0)
@@ -2636,20 +2866,27 @@ public sealed partial class BattleSimulation
                     ToTicks(bashDurationSeconds));
             }
 
-            RecordCombatPopup(attacker.Owner, CombatPopupKind.Bash, target.X, target.Y, (int)Math.Round(bashBonus));
+            RecordCombatPopup(attacker.Owner, CombatPopupKind.Bash, target.X, target.Y, (int)Math.Round(bashBonus), impactDelayTicks);
         }
 
         if (backstabDamage > 0 && target.IsAlive)
         {
             var preBackstabHp = target.Hp;
-            DamageUnit(
+            DamageUnitWithFeedback(
                 target,
                 ApplyWeaponFlatDamageRule(target, backstabDamage * UnitWeaponDamageScale(attacker) * defenseFactor * multiplier * armorFactor),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Weapon)
+                {
+                    IsBackstab = true,
+                    ImpactDelayTicks = impactDelayTicks,
+                    AttackFxEventId = attackFxEventId,
+                });
             var backstabDealt = preBackstabHp - target.Hp;
             if (backstabDealt >= 1.0)
             {
-                RecordCombatPopup(attacker.Owner, CombatPopupKind.Backstab, target.X, target.Y, (int)Math.Round(backstabDealt));
+                RecordCombatPopup(attacker.Owner, CombatPopupKind.Backstab, target.X, target.Y, (int)Math.Round(backstabDealt), impactDelayTicks);
             }
         }
 
@@ -2676,7 +2913,7 @@ public sealed partial class BattleSimulation
         }
         else
         {
-            ApplySplashDamage(attacker, target, attack, rawDamage);
+            ApplySplashDamageWithFeedback(attacker, target, attack, rawDamage, impactDelayTicks, attackFxEventId);
         }
 
         if (attack.WeaponKind == "mline")
@@ -2858,7 +3095,16 @@ public sealed partial class BattleSimulation
         UnitState attacker,
         UnitState primaryTarget,
         AttackProfile attack,
-        double rawDamage)
+        double rawDamage) =>
+        ApplySplashDamageWithFeedback(attacker, primaryTarget, attack, rawDamage, 0, 0);
+
+    private void ApplySplashDamageWithFeedback(
+        UnitState attacker,
+        UnitState primaryTarget,
+        AttackProfile attack,
+        double rawDamage,
+        int impactDelayTicks,
+        long attackFxEventId)
     {
         if (attack.WeaponKind == "mbounce" ||
             attack.SplashTargets.Count == 0 ||
@@ -2919,15 +3165,21 @@ public sealed partial class BattleSimulation
             var defenseFactor = AbilityRules.DefenseWeaponFactor(
                 splashTarget.Definition.Abilities.Defense,
                 attack.Type);
-            DamageUnit(
+            DamageUnitWithFeedback(
                 splashTarget,
                 ApplyWeaponFlatDamageRule(splashTarget, rawDamage * factor * defenseFactor * multiplier * armorFactor),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Splash)
+                {
+                    ImpactDelayTicks = impactDelayTicks,
+                    AttackFxEventId = attackFxEventId,
+                });
         }
     }
 
     private void DamageUnit(UnitState target, double damage, UnitState attacker) =>
-        DamageUnit(target, damage, attacker.Owner, attacker);
+        DamageUnitCore(target, damage, attacker.Owner, killer: attacker, grantBounty: true);
 
     private void DamageUnit(UnitState target, double damage, FactionId attackerOwner) =>
         DamageUnitCore(target, damage, attackerOwner, killer: null, grantBounty: true);
@@ -2935,7 +3187,13 @@ public sealed partial class BattleSimulation
     private void DamageUnit(UnitState target, double damage, FactionId attackerOwner, UnitState? killer) =>
         DamageUnitCore(target, damage, attackerOwner, killer, grantBounty: true);
 
-    private void DamageUnitCore(UnitState target, double damage, FactionId attackerOwner, UnitState? killer = null, bool grantBounty = true)
+    private void DamageUnitWithFeedback(UnitState target, double damage, FactionId attackerOwner, UnitState? killer, HitFeedbackContext? context) =>
+        DamageUnitCoreWithFeedback(target, damage, attackerOwner, killer, grantBounty: true, context: context);
+
+    private void DamageUnitCore(UnitState target, double damage, FactionId attackerOwner, UnitState? killer = null, bool grantBounty = true) =>
+        DamageUnitCoreWithFeedback(target, damage, attackerOwner, killer, grantBounty, context: null);
+
+    private void DamageUnitCoreWithFeedback(UnitState target, double damage, FactionId attackerOwner, UnitState? killer, bool grantBounty, HitFeedbackContext? context)
     {
         if (!target.IsAlive || damage <= 0 || target.SpawnProtectionTicksRemaining > 0)
         {
@@ -2974,6 +3232,14 @@ public sealed partial class BattleSimulation
             AbsorbWithNagaManaShield(target, ref damage);
             if (damage <= 1e-9)
             {
+                // Naga Mana Shield absorbed the entire blow: shield ripple, never flesh flash.
+                RecordUnitHitFx(target, 0.0, 0.0, killer, new HitFeedbackContext(UnitHitCategory.Shield)
+                {
+                    FullyAbsorbedByShield = true,
+                    ImpactDelayTicks = context?.ImpactDelayTicks ?? 0,
+                    AttackFxEventId = context?.AttackFxEventId ?? 0,
+                    Element = HitElementKind.Frost,
+                });
                 return;
             }
         }
@@ -2996,6 +3262,16 @@ public sealed partial class BattleSimulation
                 target.Definition.Id,
                 TargetIsCastle: false,
                 effectiveDamage));
+        }
+        if (effectiveDamage > 0)
+        {
+            // Emit before re-entrant death callbacks so EventId order follows causality.
+            RecordUnitHitFx(
+                target,
+                effectiveDamage,
+                effectiveDamage / Math.Max(1.0, target.MaxHp),
+                killer,
+                context ?? new HitFeedbackContext(UnitHitCategory.Spell));
         }
         if (target.Hp > 0)
         {
@@ -3028,7 +3304,10 @@ public sealed partial class BattleSimulation
         ApplyDeathAreaDamage(target);
     }
 
-    private void ApplyAttackToCastle(UnitState attacker, FactionState defender, AttackProfile attack)
+    private void ApplyAttackToCastle(UnitState attacker, FactionState defender, AttackProfile attack) =>
+        ApplyAttackToCastleWithFeedback(attacker, defender, attack, null, 0);
+
+    private void ApplyAttackToCastleWithFeedback(UnitState attacker, FactionState defender, AttackProfile attack, AttackFxEvent? fxEvent, int impactDelayTicks)
     {
         // ANde pulverize (n02B A08R): weapon damage against structures is scaled.
         var rawDamage = RollOutgoingWeaponDamage(attacker, attack) * NorthStructureDamageFactor(attacker) *
@@ -3039,6 +3318,9 @@ public sealed partial class BattleSimulation
         var damage = rawDamage * multiplier * ArmorFormula.DamageFactor(castle.Armor);
         var effectiveDamage = Math.Min(damage, defender.CastleHp);
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - damage);
+        var castleFrontX = defender.Id == FactionId.Player ? BattleGeometry.PlayerCastleFrontX - 84.0 : BattleGeometry.EnemyCastleFrontX + 84.0;
+        var castleLaneY = fxEvent?.ToY ?? BattleGeometry.LaneCenterY(attacker.Lane);
+        RecordBuildingHitFx(defender.Id, castleFrontX, castleLaneY, 110.0, effectiveDamage, defender.CastleHp <= 0, isCastle: true, impactDelayTicks);
         if (effectiveDamage > 0)
         {
             _totalCastleDamageDealt[(int)attacker.Owner] += effectiveDamage;

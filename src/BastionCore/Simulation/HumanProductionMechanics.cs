@@ -506,7 +506,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             best.X,
             best.Y,
-            rule.Range);
+            rule.Range, drivesCastAnimation: true);
 
         // A03K issues Inner Fire on its heal target. Only A03I also carries
         // the paladin's blessing and resurrection trigger.
@@ -536,7 +536,7 @@ public sealed partial class BattleSimulation
             caster.X,
             caster.Y,
             best.X,
-            best.Y);
+            best.Y, drivesCastAnimation: true);
 
         if (fire.AbilityId == "A03I")
         {
@@ -609,7 +609,7 @@ public sealed partial class BattleSimulation
         };
         _units.Add(revived);
         GetFaction(caster.Owner).UnitsRevived++;
-        RecordAbilityFx(AbilityFxKind.Resurrect, caster, revived, caster.X, caster.Y, revived.X, revived.Y, 90.0);
+        RecordAbilityFx(AbilityFxKind.Resurrect, caster, revived, caster.X, caster.Y, revived.X, revived.Y, 90.0, drivesCastAnimation: true);
         RecordCombatPopup(caster.Owner, CombatPopupKind.Resurrect, revived.X, revived.Y, 1);
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.ResurrectionReadyAt = Tick + ToTicks(rule.CooldownSeconds);
@@ -654,7 +654,7 @@ public sealed partial class BattleSimulation
         caster.Mana = Math.Max(0.0, caster.Mana - rule.ManaCost);
         caster.AbilityCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
         caster.ManaBonusRestoredAt = Tick + ToTicks(BurstManaSuppressionSeconds);
-        RecordAbilityFx(AbilityFxKind.MagicBurst, caster, null, caster.X, caster.Y, caster.X, caster.Y, rule.Radius);
+        RecordAbilityFx(AbilityFxKind.MagicBurst, caster, null, caster.X, caster.Y, caster.X, caster.Y, rule.Radius, drivesCastAnimation: true);
         foreach (var victim in _units)
         {
             var dx = victim.X - caster.X;
@@ -671,11 +671,16 @@ public sealed partial class BattleSimulation
         }
     }
 
-    private void ApplyProductionCleave(
+    private void ApplyProductionCleave(UnitState attacker, UnitState primaryTarget, AttackProfile attack, double rawDamage) =>
+        ApplyProductionCleaveWithFeedback(attacker, primaryTarget, attack, rawDamage, 0, 0);
+
+    private void ApplyProductionCleaveWithFeedback(
         UnitState attacker,
         UnitState primaryTarget,
         AttackProfile attack,
-        double rawDamage)
+        double rawDamage,
+        int impactDelayTicks,
+        long attackFxEventId)
     {
         var cleave = attacker.Definition.ProductionAbilities.Cleave;
         if (cleave is null)
@@ -705,12 +710,18 @@ public sealed partial class BattleSimulation
             var defenseFactor = AbilityRules.DefenseWeaponFactor(
                 victim.Definition.Abilities.Defense,
                 attack.Type);
-            DamageUnit(
+            DamageUnitWithFeedback(
                 victim,
                 ApplyWeaponFlatDamageRule(
                     victim,
                     rawDamage * cleave.Fraction * defenseFactor * multiplier * armorFactor),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Splash)
+                {
+                    ImpactDelayTicks = impactDelayTicks,
+                    AttackFxEventId = attackFxEventId,
+                });
         }
     }
 
@@ -783,7 +794,7 @@ public sealed partial class BattleSimulation
             attacker.Y,
             attacker.X + forwardX * reach,
             attacker.Y + forwardY * reach,
-            Math.Max(spell.ConeEndRadius, 120.0));
+            Math.Max(spell.ConeEndRadius, 120.0), drivesCastAnimation: true);
         foreach (var hit in eligible.OrderBy(item => item.Distance)
                      .ThenBy(item => item.Unit.InstanceId).Take(spell.MaxTargets ?? int.MaxValue))
         {
@@ -955,7 +966,17 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        var hpBeforeBuildingHit = building.Hp;
         building.Hp -= damage;
+        RecordBuildingHitFx(
+            building.Owner,
+            building.CenterX,
+            building.CenterY,
+            64.0,
+            Math.Min(damage, Math.Max(0.0, hpBeforeBuildingHit)),
+            isDestroyed: building.Hp <= 0,
+            isCastle: false,
+            slotIndex: building.SlotIndex);
         if (building.Hp > 0)
         {
             return;
@@ -1027,7 +1048,7 @@ public sealed partial class BattleSimulation
             var dealt = ApplyWeaponFlatDamageRule(target, scaled);
             tower.FunctionalTotalDamage += dealt;
             tower.FunctionalUnitsAffected++;
-            DamageUnit(target, dealt, tower.Owner);
+            DamageUnitWithFeedback(target, dealt, tower.Owner, null, new HitFeedbackContext(UnitHitCategory.Weapon));
         }
     }
 
@@ -1076,7 +1097,7 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
-                DamageUnit(target, ApplyWeaponFlatDamageRule(target, damage), shot.Owner);
+                DamageUnitWithFeedback(target, ApplyWeaponFlatDamageRule(target, damage), shot.Owner, null, new HitFeedbackContext(UnitHitCategory.Splash));
             }
         }
 
@@ -1100,6 +1121,7 @@ public sealed partial class BattleSimulation
         var castleDamage = DamageAt(DistanceToCastleRect(defender.Id, x, y),
             castle.ArmorType, ArmorFormula.DamageFactor(castle.Armor));
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - castleDamage);
+        RecordBuildingHitFx(defender.Id, defender.Id == FactionId.Player ? BattleGeometry.PlayerCastleFrontX - 84.0 : BattleGeometry.EnemyCastleFrontX + 84.0, BattleGeometry.SingleLaneCenterY, 110.0, castleDamage, defender.CastleHp <= 0, isCastle: true);
         if (defender.CastleHp <= 0)
         {
             Outcome = shot.Owner == FactionId.Player ? BattleOutcome.PlayerWin : BattleOutcome.EnemyWin;

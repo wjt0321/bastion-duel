@@ -135,8 +135,21 @@ public sealed class UnitStatusBoard
         IReadOnlyList<UnitState> units,
         Action<UnitState, UnitState, double> applySpellDamage)
     {
-        ArgumentNullException.ThrowIfNull(units);
         ArgumentNullException.ThrowIfNull(applySpellDamage);
+        AdvanceWithKind(units, (source, target, damage, _) => applySpellDamage(source, target, damage));
+    }
+
+    /// <summary>
+    /// Same deterministic burn advance as <see cref="Advance"/>, additionally passing
+    /// the status id to the damage callback so presentation can tag DoT element hints
+    /// without touching damage math or RNG (iteration 82 A1).
+    /// </summary>
+    public void AdvanceWithKind(
+        IReadOnlyList<UnitState> units,
+        Action<UnitState, UnitState, double, string> applyStatusDamage)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        ArgumentNullException.ThrowIfNull(applyStatusDamage);
         if (_byUnit.Count == 0)
         {
             return;
@@ -165,7 +178,7 @@ public sealed class UnitStatusBoard
                     burn.NextTickInTicks = burn.IntervalTicks;
                     if (unit.IsAlive)
                     {
-                        applySpellDamage(burn.Source, unit, burn.DamagePerTick);
+                        applyStatusDamage(burn.Source, unit, burn.DamagePerTick, burn.StatusId);
                     }
                 }
 

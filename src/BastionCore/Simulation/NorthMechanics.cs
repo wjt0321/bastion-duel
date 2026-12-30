@@ -111,7 +111,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             best.X,
             best.Y,
-            rule.Range);
+            rule.Range, drivesCastAnimation: true);
     }
 
     /// <summary>
@@ -350,7 +350,7 @@ public sealed partial class BattleSimulation
                 caster.Y,
                 centerX,
                 centerY,
-                rule.Radius);
+                rule.Radius, drivesCastAnimation: true);
             return;
         }
 
@@ -390,7 +390,7 @@ public sealed partial class BattleSimulation
                 caster.Y,
                 caster.X,
                 caster.Y,
-                rule.Radius);
+                rule.Radius, drivesCastAnimation: true);
             return;
         }
 
@@ -442,7 +442,7 @@ public sealed partial class BattleSimulation
                 caster.Y,
                 caster.X,
                 caster.Y,
-                rule.Radius);
+                rule.Radius, drivesCastAnimation: true);
         }
     }
 
@@ -901,10 +901,15 @@ public sealed partial class BattleSimulation
                 unit.NorthEntangleNextTickInTicks = SimConstants.TicksPerSecond;
                 if (unit.NorthEntangleDamagePerSecond > 0)
                 {
-                    DamageUnit(
+                    DamageUnitWithFeedback(
                         unit,
                         ResolveSpellDamage(unit, unit.NorthEntangleDamagePerSecond),
-                        unit.NorthEntangleOwner);
+                        unit.NorthEntangleOwner,
+                        null,
+                        new HitFeedbackContext(UnitHitCategory.Dot)
+                        {
+                            Element = HitElementKind.Poison,
+                        });
                 }
             }
 

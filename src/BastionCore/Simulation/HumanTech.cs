@@ -137,7 +137,17 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            faction.TechLevel = Math.Max(faction.TechLevel, structure.Definition.GrantsTechLevel);
+            var prevTechLevel = faction.TechLevel;
+            faction.TechLevel = Math.Max(prevTechLevel, structure.Definition.GrantsTechLevel);
+            if (faction.TechLevel > prevTechLevel)
+            {
+                _techCompletedEvents.Add(new TechCompletedEvent(
+                    ++_nextTechCompletedEventId,
+                    Tick,
+                    faction.Id,
+                    faction.TechLevel,
+                    structure.Definition.BuildingId));
+            }
         }
     }
 }

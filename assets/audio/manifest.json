@@ -1,33 +1,33 @@
 {
   "version": 1,
-  "generator": "local ACE-Step 1.5 + Stable Audio 3 Small SFX production",
+  "generator": "local ACE-Step 1.5 + Stable Audio 3 Small SFX remaster",
   "sampleRate": 44100,
   "bgm": {
     "Menu": {
-      "file": "bgm/menu.ogg",
-      "gain": 0.92
+      "file": "bgm/menu.wav",
+      "gain": 1.0
     },
     "March": {
-      "file": "bgm/march.ogg",
-      "gain": 0.96
+      "file": "bgm/march.wav",
+      "gain": 1.0
     },
     "Battle": {
-      "file": "bgm/battle.ogg",
+      "file": "bgm/battle.wav",
       "gain": 1.0
     },
     "Endgame": {
-      "file": "bgm/endgame.ogg",
-      "gain": 1.05
+      "file": "bgm/endgame.wav",
+      "gain": 1.0
     }
   },
   "sfx": {
     "MeleeHit": {
       "layer": "combat",
-      "priority": 1,
-      "gain": 0.44,
-      "cooldownMs": 210,
+      "priority": 3,
+      "gain": 1.15,
+      "cooldownMs": 65,
       "pitchJitter": 0.06,
-      "maxVoices": 3,
+      "maxVoices": 8,
       "files": [
         "sfx/melee_hit_0.wav",
         "sfx/melee_hit_1.wav",
@@ -37,11 +37,11 @@
     },
     "RangedShot": {
       "layer": "combat",
-      "priority": 1,
-      "gain": 0.42,
-      "cooldownMs": 230,
+      "priority": 3,
+      "gain": 1.1,
+      "cooldownMs": 75,
       "pitchJitter": 0.06,
-      "maxVoices": 2,
+      "maxVoices": 8,
       "files": [
         "sfx/ranged_shot_0.wav",
         "sfx/ranged_shot_1.wav",
@@ -50,11 +50,11 @@
     },
     "MagicShot": {
       "layer": "combat",
-      "priority": 1,
-      "gain": 0.44,
-      "cooldownMs": 240,
+      "priority": 3,
+      "gain": 0.85,
+      "cooldownMs": 90,
       "pitchJitter": 0.05,
-      "maxVoices": 2,
+      "maxVoices": 6,
       "files": [
         "sfx/magic_shot_0.wav",
         "sfx/magic_shot_1.wav",
@@ -63,11 +63,11 @@
     },
     "Explosion": {
       "layer": "combat",
-      "priority": 2,
-      "gain": 0.72,
-      "cooldownMs": 220,
+      "priority": 3,
+      "gain": 1.0,
+      "cooldownMs": 90,
       "pitchJitter": 0.05,
-      "maxVoices": 2,
+      "maxVoices": 6,
       "files": [
         "sfx/explosion_0.wav",
         "sfx/explosion_1.wav",
@@ -76,11 +76,11 @@
     },
     "SpellCast": {
       "layer": "spell",
-      "priority": 2,
-      "gain": 0.6,
-      "cooldownMs": 260,
+      "priority": 3,
+      "gain": 0.76,
+      "cooldownMs": 100,
       "pitchJitter": 0.04,
-      "maxVoices": 2,
+      "maxVoices": 6,
       "files": [
         "sfx/spell_cast_0.wav",
         "sfx/spell_cast_1.wav",
@@ -177,8 +177,8 @@
     "CastleAlert": {
       "layer": "alert",
       "priority": 4,
-      "gain": 0.78,
-      "cooldownMs": 10000,
+      "gain": 0.95,
+      "cooldownMs": 3500,
       "pitchJitter": 0.0,
       "maxVoices": 1,
       "files": [

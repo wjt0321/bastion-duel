@@ -25,4 +25,5 @@ public sealed record CombatPopupEvent(
     CombatPopupKind Kind,
     double X,
     double Y,
-    int Value);
+    int Value,
+    int ImpactDelayTicks = 0);

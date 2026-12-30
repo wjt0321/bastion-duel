@@ -239,7 +239,10 @@ public sealed partial class BattleSimulation
             stack.SourceOwner = attacker.Owner;
 
             var stackRaw = inc.StackDamage * stack.Stacks;
-            DamageUnit(target, ResolveSpellDamage(target, stackRaw), attacker);
+            DamageUnitWithFeedback(target, ResolveSpellDamage(target, stackRaw), attacker.Owner, attacker, new HitFeedbackContext(UnitHitCategory.Spell)
+            {
+                Element = HitElementKind.Fire,
+            });
         }
 
         // Afak orb of annihilation: autocast orb. When mana >= mana_cost, spend
@@ -333,10 +336,12 @@ public sealed partial class BattleSimulation
         // weapon matrix so Adef/armor apply once and msplash never sees it.
         if (target.IsAlive)
         {
-            DamageUnit(
+            DamageUnitWithFeedback(
                 target,
                 FallenResolveWeaponDamage(attacker, target, attack, orb.BonusDamage * scale),
-                attacker);
+                attacker.Owner,
+                attacker,
+                new HitFeedbackContext(UnitHitCategory.Weapon));
         }
 
         // Splash rings around the primary target (not centered on attacker).
@@ -380,7 +385,7 @@ public sealed partial class BattleSimulation
             }
 
             var scaled = FallenResolveWeaponDamage(attacker, victim, attack, splashRaw * factor);
-            DamageUnit(victim, scaled, attacker);
+            DamageUnitWithFeedback(victim, scaled, attacker.Owner, attacker, new HitFeedbackContext(UnitHitCategory.Splash));
         }
     }
 
@@ -460,7 +465,7 @@ public sealed partial class BattleSimulation
                 caster.Y,
                 endX,
                 endY,
-                rule.LineRadius);
+                rule.LineRadius, drivesCastAnimation: true);
 
             var victims = _units.Where(victim =>
                 victim.IsAlive && victim.Owner != caster.Owner &&
@@ -557,7 +562,7 @@ public sealed partial class BattleSimulation
             caster.Y,
             victim.X,
             victim.Y,
-            rule.Radius);
+            rule.Radius, drivesCastAnimation: true);
     }
 
     private bool FallenHasStealableBuff(UnitState unit)
