@@ -3478,6 +3478,7 @@ public partial class BattleView : Control
     private readonly Dictionary<long, (double X, double Y)> _unitLastPos = new();
     private readonly Dictionary<long, (double X, double Y)> _unitPrevTickPos = new();
     private readonly Dictionary<long, (double X, double Y)> _unitCurrTickPos = new();
+    private readonly UnitCrowdSolver _crowdSolver = new();
     private readonly Dictionary<long, float> _unitPrevWalkDist = new();
     private readonly Dictionary<long, float> _unitWalkDist = new();
     private readonly Dictionary<long, int> _walkAccum = new();
@@ -3585,6 +3586,7 @@ public partial class BattleView : Control
         _unitLastPos.Clear();
         _unitPrevTickPos.Clear();
         _unitCurrTickPos.Clear();
+        _crowdSolver.Reset();
         _unitPrevWalkDist.Clear();
         _unitWalkDist.Clear();
         _walkAccum.Clear();
@@ -3856,8 +3858,6 @@ public partial class BattleView : Control
     {
         var pos = InterpolatedUnitWorldPos(unit);
         var center = UiLayout.WorldPoint(pos.X, pos.Y);
-        var staggerSlot = (int)(unit.InstanceId % 7) - 3;
-        center.Y += staggerSlot * 6f;
         if (unit.Definition.IsFlying)
         {
             var alt = _unitVisualAltitudeById.TryGetValue(unit.InstanceId, out var cachedAlt)
@@ -3877,7 +3877,7 @@ public partial class BattleView : Control
             !_unitPrevTickPos.TryGetValue(unit.InstanceId, out var prev) ||
             !_unitCurrTickPos.TryGetValue(unit.InstanceId, out var curr))
         {
-            return (unit.X, unit.Y);
+            return _crowdSolver.GetVisualWorldPos(unit);
         }
 
         var dx = curr.X - prev.X;
@@ -3969,6 +3969,8 @@ public partial class BattleView : Control
             }
         }
 
+        _crowdSolver.Step(sim.Units);
+
         var aliveIds = new HashSet<long>();
         foreach (var unit in sim.Units)
         {
@@ -3986,17 +3988,18 @@ public partial class BattleView : Control
                 _firstSeenTick[id] = unit.IsSpawnProtected ? sim.Tick : -1L;
             }
 
+            var visualPos = _crowdSolver.GetVisualWorldPos(unit);
             var hasPrev = _unitLastPos.TryGetValue(id, out var prevPos);
-            if (hasPrev)
+            if (_unitCurrTickPos.TryGetValue(id, out var prevVisualPos))
             {
-                _unitPrevTickPos[id] = prevPos;
+                _unitPrevTickPos[id] = prevVisualPos;
             }
             else
             {
-                _unitPrevTickPos[id] = (unit.X, unit.Y);
+                _unitPrevTickPos[id] = visualPos;
             }
 
-            _unitCurrTickPos[id] = (unit.X, unit.Y);
+            _unitCurrTickPos[id] = visualPos;
 
             var dx = hasPrev ? unit.X - prevPos.X : 0.0;
             var dy = hasPrev ? unit.Y - prevPos.Y : 0.0;
@@ -4052,13 +4055,12 @@ public partial class BattleView : Control
                     var currStep = (int)MathF.Floor(walkDist / stride);
                     if (currStep > prevStep)
                     {
-                        var staggerY = ((int)(id % 7) - 3) * 6f;
                         var dustDir = dx >= 0.0 ? -1f : 1f;
                         _footDustPuffs.Add(new FootDustPuff
                         {
-                            X = unit.X,
-                            Y = unit.Y,
-                            OffsetY = staggerY + 12f,
+                            X = visualPos.X,
+                            Y = visualPos.Y,
+                            OffsetY = 12f,
                             Age = 0f,
                             Lifetime = arch == UnitAnimationTiming.UnitMotionArchetype.HeavyBrute ? 0.42f : 0.32f,
                             Radius = arch == UnitAnimationTiming.UnitMotionArchetype.HeavyBrute ? 7.5f : 5.2f,
@@ -5219,8 +5221,6 @@ public partial class BattleView : Control
             var interpPos = InterpolatedUnitWorldPos(unit);
             var worldCenter = UiLayout.WorldPoint(interpPos.X, interpPos.Y);
             var center = worldCenter;
-            var staggerSlot = (int)(unit.InstanceId % 7) - 3;
-            center.Y += staggerSlot * 6f;
 
             var scale = VisualScaleFor(unit.Definition);
             _unitVisualScaleById[unit.InstanceId] = scale;
