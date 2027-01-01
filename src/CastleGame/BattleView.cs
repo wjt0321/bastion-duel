@@ -3514,6 +3514,37 @@ public partial class BattleView : Control
 
     public bool ActionTelemetryEnabled { get; set; }
     public readonly Dictionary<long, ActionSampleTelemetry> ActionTelemetryByInstance = new();
+    public readonly Dictionary<string, int> ActionGhostClipDrawCounts = new(StringComparer.Ordinal);
+    public readonly Dictionary<string, HashSet<int>> ActionGhostClipFramesSeen = new(StringComparer.Ordinal);
+    public readonly Dictionary<long, (string ClipKey, int FrameIndex, double WorldX, double WorldY, float OffsetX, float OffsetY)> ActionGhostLastPoseByInstance = new();
+
+    private void RecordGhostClipTelemetry(long instanceId, string unitId, string clipKey, int frameIndex, Vector2 ignoredScreenPos)
+    {
+        if (!ActionTelemetryEnabled)
+        {
+            return;
+        }
+
+
+        var key = $"{unitId}.{clipKey}";
+        ActionGhostClipDrawCounts[key] = ActionGhostClipDrawCounts.GetValueOrDefault(key) + 1;
+        if (!ActionGhostClipFramesSeen.TryGetValue(key, out var set))
+        {
+            set = new HashSet<int>();
+            ActionGhostClipFramesSeen[key] = set;
+        }
+        set.Add(frameIndex);
+    }
+
+    private void RecordGhostDrawCenter(long instanceId, string unitId, string clipKey, int frameIndex, Vector2 drawCenterScreen)
+    {
+        if (!ActionTelemetryEnabled) return;
+        var basePos = UiLayout.WorldPoint(LastGhostDrawWorldX, LastGhostDrawWorldY);
+        ActionGhostLastPoseByInstance[instanceId] = (clipKey, frameIndex, LastGhostDrawWorldX, LastGhostDrawWorldY, drawCenterScreen.X - basePos.X, drawCenterScreen.Y - basePos.Y);
+    }
+
+    private double LastGhostDrawWorldX;
+    private double LastGhostDrawWorldY;
     public readonly Dictionary<HitMaterialKind, int> MaterialShardDrawCounts = new();
     public Vector2? LastMaterialShardPosition { get; private set; }
     public readonly Dictionary<HitMaterialKind, Vector2> MaterialShardPositionsThisFrame = new();
@@ -3645,6 +3676,9 @@ public partial class BattleView : Control
         _footDustPuffs.Clear();
         _aliveSnapshot.Clear();
         _deathGhosts.Clear();
+        ActionGhostClipDrawCounts.Clear();
+        ActionGhostClipFramesSeen.Clear();
+        ActionGhostLastPoseByInstance.Clear();
         _deathBursts.Clear();
         _groundScorches.Clear();
         _buildingCompletionBursts.Clear();
@@ -4043,7 +4077,7 @@ public partial class BattleView : Control
             // Keep accumulated stride distance on stop; moveBlend fades the gait out and back to walk_0.
             var walkDist = moved ? prevWalkDist + (float)stepDist : prevWalkDist;
             _unitWalkDist[id] = walkDist;
-            var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.14f, 24f, 52f);
+            var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.22f, 34f, 68f);
 
             // Spawn subtle footstep dust puffs on stride landings for cavalry & heavy brutes.
             if (SecondaryMotionEnabled && moved && !unit.Definition.IsFlying && _footDustPuffs.Count < MaxFootDustPuffs)
@@ -4151,7 +4185,9 @@ public partial class BattleView : Control
                 continue;
             }
 
-            if (PixelArtLibrary.HasUnitDeath(snap.UnitId) || (snap.IsFlying && snap.StartAltitudePx > 12f))
+            if (PixelArtLibrary.HasUnitDeath(snap.UnitId) ||
+                PixelArtLibrary.HasUnitActionDeathOrCrash(snap.UnitId) ||
+                (snap.IsFlying && snap.StartAltitudePx > 12f))
             {
                 _deathGhosts.Add(snap with { StartTick = sim.Tick });
             }
@@ -4700,6 +4736,11 @@ public partial class BattleView : Control
             return groundClip.Muzzle;
         }
 
+        if (spec.TryGetClip(ActionClipKeys.AttackStrike, out var strikeSlot) && strikeSlot.Muzzle is not null)
+        {
+            return strikeSlot.Muzzle;
+        }
+
         if (spec.TryGetClip(ActionClipKeys.Attack, out var atk) && atk.Muzzle is not null)
         {
             return atk.Muzzle;
@@ -4748,7 +4789,9 @@ public partial class BattleView : Control
         double walkPhase01,
         bool isAirborne,
         float windupT,
-        UnitActionSetSpec? spec)
+        UnitActionSetSpec? spec,
+        float smoothDist = 0f,
+        float stride = 34f)
     {
         var hasAttackEvent = _lastAttackFxTick.TryGetValue(unit.InstanceId, out var lastAttackTick);
         var hasCastEvent = _lastCastFxTick.TryGetValue(unit.InstanceId, out var lastCastTick);
@@ -4832,7 +4875,30 @@ public partial class BattleView : Control
             interruptAge,
             smoothMoveBlend > 0.12f,
             walkPhase01,
-            continuousTick));
+            continuousTick,
+            MoveSpeed: (float)unit.Definition.MoveSpeed,
+            StrideDistancePhase: smoothDist / MathF.Max(1f, stride),
+            SpawnWindowActive: TryGetUnitSpawnProgress(unit.InstanceId, continuousTick, out var spawnProgress),
+            SpawnProgress01: spawnProgress,
+            MediumHit: _unitLastHitTier.GetValueOrDefault(unit.InstanceId) == HitReactionTier.Medium));
+    }
+
+    private bool TryGetUnitSpawnProgress(long instanceId, float continuousTick, out float progress01)
+    {
+        progress01 = 1f;
+        if (!_firstSeenTick.TryGetValue(instanceId, out var firstSeen))
+        {
+            return false;
+        }
+
+        var age = continuousTick - firstSeen;
+        if (age < 0f || age >= UnitActionSetPose.SpawnWindowTicks)
+        {
+            return false;
+        }
+
+        progress01 = Math.Clamp(age / UnitActionSetPose.SpawnWindowTicks, 0f, 0.999f);
+        return true;
     }
 
     private Texture2D? SelectUnitSpriteFrame(
@@ -5025,8 +5091,53 @@ public partial class BattleView : Control
         var hasDedicatedDeath = PixelArtLibrary.HasUnitDeath(ghost.UnitId);
         var actionSpec = PixelArtLibrary.GetUnitActionSetSpec(ghost.UnitId);
         var hasCrashClip = actionSpec is not null && actionSpec.TryGetClip(ActionClipKeys.Crash, out var crashClipCheck) && crashClipCheck.FrameCount > 0;
+        var hasDeathClip = actionSpec is not null && actionSpec.TryGetClip(ActionClipKeys.Death, out var deathClipCheck) && deathClipCheck.FrameCount > 0;
         Texture2D? tex;
-        if (hasCrashClip)
+        var usedDeathClip = false;
+        var crashFollowedByDeath = false;
+        string? drawnActionClipKey = null;
+        var drawnActionFrameIdx = -1;
+        if (hasCrashClip && hasDeathClip)
+        {
+            // 85.1 full air death: crash tumble frames cover the real plummet window, then corpse rests in death pose.
+            actionSpec!.TryGetClip(ActionClipKeys.Crash, out var crashClip);
+            actionSpec.TryGetClip(ActionClipKeys.Death, out var deathClip);
+            if (elapsedTicks < 16f)
+            {
+                var cIdx = UnitActionSetLogic.SelectProgressFrame(crashClip, Math.Clamp(elapsedTicks / 12f, 0f, 0.9999f));
+                tex = PixelArtLibrary.GetUnitActionFrame(ghost.UnitId, ActionClipKeys.Crash, cIdx, flipX);
+                drawnActionClipKey = ActionClipKeys.Crash;
+                drawnActionFrameIdx = cIdx;
+                alpha = 1f;
+                if (tex is null)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                var tailCount = Math.Min(3, deathClip.FrameCount);
+                var tailStart = deathClip.FrameCount - tailCount;
+                var restIdx = elapsedTicks < 22f
+                    ? tailStart + (int)(Math.Clamp((elapsedTicks - 16f) / 6f, 0f, 0.999f) * tailCount)
+                    : deathClip.FrameCount - 1;
+
+                tex = PixelArtLibrary.GetUnitActionFrame(ghost.UnitId, ActionClipKeys.Death, restIdx, flipX);
+                drawnActionClipKey = ActionClipKeys.Death;
+                drawnActionFrameIdx = restIdx;
+                alpha = elapsedTicks < UnitAnimationTiming.DeathAnimTicks + UnitAnimationTiming.DeathHoldTicks
+                    ? 1f
+                    : Math.Clamp(1f - (elapsedTicks - (UnitAnimationTiming.DeathAnimTicks + UnitAnimationTiming.DeathHoldTicks)) / UnitAnimationTiming.DeathFadeTicks, 0f, 1f);
+                if (tex is null)
+                {
+                    return;
+                }
+
+                usedDeathClip = true;
+                crashFollowedByDeath = true;
+            }
+        }
+        else if (hasCrashClip)
         {
             actionSpec!.TryGetClip(ActionClipKeys.Crash, out var crashClip);
             var crashIdx = Math.Clamp((int)(elapsedTicks / 16f * crashClip.FrameCount), 0, crashClip.FrameCount - 1);
@@ -5036,6 +5147,32 @@ public partial class BattleView : Control
             {
                 return;
             }
+
+            drawnActionClipKey = ActionClipKeys.Crash;
+            drawnActionFrameIdx = crashIdx;
+        }
+        else if (hasDeathClip && (!ghost.IsFlying || elapsedTicks >= 12f))
+        {
+            actionSpec!.TryGetClip(ActionClipKeys.Death, out var deathClip);
+            // Multi-frame S8 death sequence: play all frames over 16 ticks, hold the fallen pose, fade out cleanly.
+            if (!UnitActionSetLogic.TrySelectDeathClipFrame(
+                    deathClip,
+                    elapsedTicks,
+                    16f,
+                    UnitAnimationTiming.DeathAnimTicks + UnitAnimationTiming.DeathHoldTicks,
+                    UnitAnimationTiming.DeathLifetimeTicks,
+                    out var deathClipIdx,
+                    out var deathClipAlpha) ||
+                PixelArtLibrary.GetUnitActionFrame(ghost.UnitId, ActionClipKeys.Death, deathClipIdx, flipX) is not { } deathTex)
+            {
+                return;
+            }
+
+            tex = deathTex;
+            alpha = deathClipAlpha;
+            usedDeathClip = true;
+            drawnActionClipKey = ActionClipKeys.Death;
+            drawnActionFrameIdx = deathClipIdx;
         }
         else
         {
@@ -5059,6 +5196,11 @@ public partial class BattleView : Control
             }
         }
 
+        if (drawnActionClipKey is { } dkPre)
+        {
+            RecordGhostClipTelemetry(ghost.InstanceId, ghost.UnitId, dkPre, drawnActionFrameIdx, Vector2.Zero);
+        }
+
         var center = UnitGhostScreenCenter(ghost);
         var groundFootY = center.Y + ghost.Radius * 0.72f;
         var scale = ghost.Scale > 0.1f ? ghost.Scale : 1f;
@@ -5076,6 +5218,20 @@ public partial class BattleView : Control
                 out var slidePx,
                 out var yOffsetPx,
                 out var rotRad);
+            if (usedDeathClip)
+            {
+                if (!wasAirborne || crashFollowedByDeath)
+                {
+                    // Ground corpse pose lives in the drawn frames; no procedural hop/tilt on top of it.
+                    slidePx *= 0.2f;
+                    yOffsetPx = 0f;
+                }
+            }
+
+            if (usedDeathClip || (hasCrashClip && hasDeathClip))
+            {
+                rotRad = 0f;
+            }
             var footX = center.X + ghost.SlideDir * slidePx;
             var footY = groundFootY + yOffsetPx;
             // Spiral-tumble spin for procedural airborne crash-dives without death frames (crash clip already has tumble drawn in).
@@ -5112,12 +5268,22 @@ public partial class BattleView : Control
                 ? new Color(0.82f, 0.78f, 0.76f, alpha)
                 : new Color(1f, 1f, 1f, alpha);
             DrawUnitSpriteWithMotion(tex, footX, footY, drawSize, anchorY, 1f, 1f, 0f, signedRot, crashTint);
+            if (drawnActionClipKey is { } dk1)
+            {
+                LastGhostDrawWorldX = ghost.X; LastGhostDrawWorldY = ghost.Y;
+                RecordGhostDrawCenter(ghost.InstanceId, ghost.UnitId, dk1, drawnActionFrameIdx, new Vector2(footX, footY - drawSize * 0.45f));
+            }
         }
         else
         {
             var left = MathF.Round(center.X - drawSize * 0.5f);
             var top = MathF.Round(groundFootY - anchorY);
             DrawTextureRect(tex, new Rect2(left, top, drawSize, drawSize), false, new Color(1f, 1f, 1f, alpha));
+            if (drawnActionClipKey is { } dk2)
+            {
+                LastGhostDrawWorldX = ghost.X; LastGhostDrawWorldY = ghost.Y;
+                RecordGhostDrawCenter(ghost.InstanceId, ghost.UnitId, dk2, drawnActionFrameIdx, new Vector2(left + drawSize * 0.5f, top + drawSize * 0.5f));
+            }
         }
     }
 
@@ -5365,7 +5531,7 @@ public partial class BattleView : Control
         var prevMoveBlend = _unitPrevMoveBlend.GetValueOrDefault(unit.InstanceId, _unitMoveBlend.GetValueOrDefault(unit.InstanceId));
         var currMoveBlend = _unitMoveBlend.GetValueOrDefault(unit.InstanceId);
         var smoothMoveBlend = prevMoveBlend + (currMoveBlend - prevMoveBlend) * alpha;
-        var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.14f, 24f, 52f);
+        var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.22f, 34f, 68f);
         var prevDist = _unitPrevWalkDist.GetValueOrDefault(unit.InstanceId);
         var currDist = _unitWalkDist.GetValueOrDefault(unit.InstanceId);
         var smoothDist = currDist >= prevDist ? prevDist + (currDist - prevDist) * alpha : currDist;
@@ -5390,9 +5556,12 @@ public partial class BattleView : Control
             : 0f;
 
         var actionSpec = PixelArtLibrary.GetUnitActionSetSpec(unit.Definition.Id);
+        var moveCycleFrames = actionSpec is not null && actionSpec.TryGetClip(ActionClipKeys.Move, out var moveClip) && moveClip.FrameCount > 0
+            ? (float)moveClip.FrameCount
+            : MathF.Max(1f, walkFrameCount);
         var poseDecision = sim.IsSheeped(unit)
             ? new ActionSamplePoseDecision(null, 0, "None", false, false, null)
-            : EvaluateSamplePoseForUnit(unit, sim, continuousTick, alpha, smoothMoveBlend, smoothDist / MathF.Max(1f, stride), isAirborne, windupT, actionSpec);
+            : EvaluateSamplePoseForUnit(unit, sim, continuousTick, alpha, smoothMoveBlend, smoothDist / MathF.Max(1f, stride * moveCycleFrames), isAirborne, windupT, actionSpec, smoothDist, stride);
         var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, continuousTick, flipSprite, walkIndex, windupT, in poseDecision, out var isActionFrame, out var actionKind, out var actionWindow, out var usedActionTexture);
         var spriteMode = unitTex is not null && !sim.IsSheeped(unit);
         var groundFootY = center.Y + radius * 0.72f;
@@ -5486,6 +5655,12 @@ public partial class BattleView : Control
                 UnitAnimationTiming.ComputeSpawnDrop(
                     spawnAge, out var yOff, out var scaleY, out var dropAlpha,
                     out var showRing, out var ringRadius, out var ringAlpha);
+                if (poseDecision.ClipKey == ActionClipKeys.Spawn)
+                {
+                    // S1 spawn clip frames carry the entrance pose; never squash or code-drop the body.
+                    scaleY = 1f;
+                    yOff = isAirborne ? yOff * 0.45f : 0f;
+                }
                 var rectY = spriteFootY - anchorY * scaleY + yOff;
                 spriteBarY = MathF.Max(rectY - 6f, rectY + drawSize * scaleY * contentTop - 8f);
                 if (!isAirborne)

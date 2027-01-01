@@ -6,8 +6,13 @@ public readonly record struct ActionOffset(float X, float Y);
 
 public static class ActionClipKeys
 {
+    public const string Spawn = "spawn";
     public const string Move = "move";
+    public const string Run = "run";
     public const string Attack = "attack";
+    public const string AttackWindup = "attackWindup";
+    public const string AttackStrike = "attackStrike";
+    public const string AttackRecover = "attackRecover";
     public const string AttackAir = "attackAir";
     public const string AttackGround = "attackGround";
     public const string Cast = "cast";
@@ -15,6 +20,7 @@ public static class ActionClipKeys
     public const string Hit = "hit";
     public const string Rotor = "rotor";
     public const string Crash = "crash";
+    public const string Death = "death";
 }
 
 /// <summary>Optional multi-frame action clip description (weights, contact/recover indices, mount &amp; muzzle anchors).</summary>
@@ -307,6 +313,62 @@ public static class UnitActionSetLogic
     private static double WeightAt(IReadOnlyList<float> weights, int index) =>
         index >= 0 && index < weights.Count && weights[index] > 0f ? weights[index] : 1.0;
 
+    /// <summary>Full-range weighted pick for standalone one-shot sub-clips (spawn / attackWindup / attackRecover).</summary>
+    public static int SelectProgressFrame(ActionClipSpec clip, float ratio01)
+    {
+        if (clip.FrameCount <= 1)
+        {
+            return 0;
+        }
+
+        return SelectWeightedSubRange(clip.Weights, 0, clip.FrameCount, Math.Clamp(ratio01, 0f, 0.99999f));
+    }
+
+    /// <summary>Recovery (backswing) segment frame from standalone recover clip: plays all frames once over recoverSpanTicks.</summary>
+    public static int? SelectRecoverSegmentFrame(ActionClipSpec clip, float elapsedInRecoverTicks, float recoverSpanTicks)
+    {
+        if (elapsedInRecoverTicks < 0f || elapsedInRecoverTicks >= recoverSpanTicks)
+        {
+            return null;
+        }
+
+        var ratio = recoverSpanTicks <= 0.01f ? 0.999f : elapsedInRecoverTicks / recoverSpanTicks;
+        return SelectProgressFrame(clip, ratio);
+    }
+
+    /// <summary>
+    /// Death / crash clip playback for corpse ghosts: frames play across [0, animTicks), last frame holds
+    /// until holdEndTicks, then linear alpha fade reaches 0 at fadeEndTicks. Returns false outside lifetime.
+    /// </summary>
+    public static bool TrySelectDeathClipFrame(
+        ActionClipSpec clip,
+        float elapsedTicks,
+        float animTicks,
+        float holdEndTicks,
+        float fadeEndTicks,
+        out int frameIndex,
+        out float alpha)
+    {
+        frameIndex = Math.Max(0, clip.FrameCount - 1);
+        alpha = 0f;
+        if (clip.FrameCount == 0 || elapsedTicks < 0f || elapsedTicks >= fadeEndTicks || fadeEndTicks <= holdEndTicks)
+        {
+            return false;
+        }
+
+        if (elapsedTicks < animTicks)
+        {
+            frameIndex = SelectProgressFrame(clip, Math.Clamp(elapsedTicks / MathF.Max(0.01f, animTicks), 0f, 0.9999f));
+            alpha = 1f;
+            return true;
+        }
+
+        alpha = elapsedTicks < holdEndTicks
+            ? 1f
+            : Math.Clamp(1f - (elapsedTicks - holdEndTicks) / (fadeEndTicks - holdEndTicks), 0f, 1f);
+        return true;
+    }
+
     /// <summary>Convert canvas-space muzzle/mount anchor (in 96px frame) to screen offset relative to foot anchor; X flips with facing.</summary>
     public static (float OffsetX, float OffsetY) ResolveMountOffsetFromAnchor(
         float canvasX,
@@ -342,7 +404,13 @@ public readonly record struct ActionSamplePoseInput(
     float InterruptAgeTicks,
     bool IsMoving,
     double WalkPhase01,
-    double ContinuousTick);
+    double ContinuousTick,
+    // Optional 85.1 eight-state inputs (defaulted so legacy positional callers stay source-compatible).
+    float MoveSpeed = 0f,
+    double StrideDistancePhase = -1.0,
+    bool SpawnWindowActive = false,
+    float SpawnProgress01 = 1f,
+    bool MediumHit = false);
 
 /// <summary>
 /// Result of action sample selection. ClipKey == null means caller must use the legacy 4-frame pipeline.
@@ -361,6 +429,21 @@ public static partial class UnitActionSetPose
     private const float PreRollLeadTicks = 18f;
     private const float InterruptSpanTicks = 8f;
     private const float CastChargeLeadTicks = 10f;
+
+    /// <summary>Ground units at or above this move speed use the dedicated run clip when moving (S3).</summary>
+    public const float RunMoveSpeedThreshold = 285f;
+    /// <summary>Duration of the S1 spawn entrance window in continuous game ticks (0.64s at 25 Hz).</summary>
+    public const float SpawnWindowTicks = 16f;
+    /// <summary>Short flinch duration for medium non-heavy hits so they read lighter than heavy flinches (S7).</summary>
+    public const float MediumHitSpanTicks = 2.6f;
+
+    /// <summary>Strike-segment parameters shared by the staged attack branch and its tail-suppression invariant test.</summary>
+    public static void ComputeStagedAttackSpans(int attackWindowTicks, bool hasRecoverClip, out float contactHold, out float strikeTailSpan, out float recoverSpan)
+    {
+        contactHold = 3f;
+        strikeTailSpan = MathF.Max(4f, attackWindowTicks * 0.32f);
+        recoverSpan = hasRecoverClip ? MathF.Max(4f, attackWindowTicks * 0.38f) : 0f;
+    }
 
     public static ActionSamplePoseDecision EvaluatePose(in ActionSamplePoseInput i)
     {
@@ -389,6 +472,18 @@ public static partial class UnitActionSetPose
             return fallback;
         }
 
+        // S1 spawn entrance: real spawn clip frames replace pure code drop-and-squash while the window lasts.
+        // Live attack strike or active cast still wins so spawned units never lose combat feedback.
+        if (i.SpawnWindowActive &&
+            i.WindupT <= 0.01f &&
+            !(i.HasAttackEvent && i.ElapsedSinceAttackTicks >= 0f && i.ElapsedSinceAttackTicks < i.AttackWindowTicks) &&
+            !(i.HasCastEvent && i.ElapsedSinceCastTicks >= 0f && i.ElapsedSinceCastTicks < i.CastWindowTicks * 0.72f) &&
+            spec.TryGetClip(ActionClipKeys.Spawn, out var spawnClip))
+        {
+            var idx = UnitActionSetLogic.SelectProgressFrame(spawnClip, i.SpawnProgress01);
+            return new ActionSamplePoseDecision(ActionClipKeys.Spawn, idx, "None", true, true, null);
+        }
+
         // 2. Paladin real cast release segment (only after actual cast event; never replays glow-up).
         if (spec.Template == "paladin_cast" &&
             spec.TryGetClip(ActionClipKeys.Cast, out var castClip) &&
@@ -403,22 +498,56 @@ public static partial class UnitActionSetPose
         }
 
         // 3. Mortar reload / railgun charge & fire cycle (launch-locked contact frame).
+        // Only enter the reload cycle during an active shot follow-through or stationary pre-fire cooldown lead;
+        // marching units with a ready weapon (elapsed < 0 && remainingCooldown == 0) must fall through to locomotion.
         if ((spec.Template == "mortar_reload" || spec.Template == "railgun_tank") &&
             spec.TryGetClip(ActionClipKeys.Attack, out var cycleClip))
         {
             var elapsed = i.HasAttackEvent ? i.ElapsedSinceAttackTicks : -1f;
             var isPreRollWindow = elapsed < 0f && i.RemainingCooldownTicks > 0f && i.RemainingCooldownTicks <= PreRollLeadTicks;
-            var cycle = UnitActionSetLogic.SelectReloadCycleFrame(cycleClip, MathF.Max(0f, i.RemainingCooldownTicks), PreRollLeadTicks, elapsed, 2.4f, 8f);
-            if (cycle is { } cIdx)
+            if (elapsed >= 0f || (isPreRollWindow && !i.IsMoving))
             {
-                var fired = !isPreRollWindow && elapsed >= 0f;
-                return new ActionSamplePoseDecision(
-                    ActionClipKeys.Attack,
-                    cIdx,
-                    fired ? "Attack" : "None",
-                    true,
-                    true,
-                    fired ? cycleClip.Muzzle : null);
+                var cycle = UnitActionSetLogic.SelectReloadCycleFrame(cycleClip, MathF.Max(0f, i.RemainingCooldownTicks), PreRollLeadTicks, elapsed, 2.4f, 8f);
+                if (cycle is { } cIdx)
+                {
+                    var fired = !isPreRollWindow && elapsed >= 0f;
+                    return new ActionSamplePoseDecision(
+                        ActionClipKeys.Attack,
+                        cIdx,
+                        fired ? "Attack" : "None",
+                        true,
+                        true,
+                        fired ? cycleClip.Muzzle : null);
+                }
+            }
+        }
+
+        // 4a. Standard split attack slots (S5 attackStrike + S6 attackRecover), template-independent.
+        // ContactIndex locks during [0, contactHold) after real launch so strike lands with hit FX / hitstop;
+        // recover clip then plays smoothly back to stance while ShouldSuppressLegacyActionTail hides legacy attack_2.
+        if (spec.TryGetClip(ActionClipKeys.AttackStrike, out var stageStrike) &&
+            i.HasAttackEvent &&
+            i.ElapsedSinceAttackTicks >= -0.05f &&
+            i.WindupT <= 0.06f)
+        {
+            var elapsed = MathF.Max(0f, i.ElapsedSinceAttackTicks);
+            var hasRec = spec.TryGetClip(ActionClipKeys.AttackRecover, out var recClip);
+            ComputeStagedAttackSpans(i.AttackWindowTicks, hasRec, out var hold, out var strikeSpan, out var recSpan);
+            var sIdx = UnitActionSetLogic.SelectStrikeFrame(stageStrike, elapsed, hold, strikeSpan);
+            if (sIdx is { } sv)
+            {
+                return new ActionSamplePoseDecision(ActionClipKeys.AttackStrike, sv, "Attack", true, true, stageStrike.Muzzle);
+            }
+
+            if (hasRec && recSpan > 0.01f)
+            {
+                var recAge = elapsed - hold - strikeSpan;
+                var rIdx = UnitActionSetLogic.SelectRecoverSegmentFrame(recClip, recAge, recSpan);
+                if (rIdx is { } rv)
+                {
+                    // Recovery poses carry their own settling silhouette; no attack lunge body curve.
+                    return new ActionSamplePoseDecision(ActionClipKeys.AttackRecover, rv, "None", true, true, null);
+                }
             }
         }
 
@@ -500,9 +629,29 @@ public static partial class UnitActionSetPose
             return new ActionSamplePoseDecision(ActionClipKeys.Hit, idx, "None", true, true, null);
         }
 
+        // 6b. Medium/light graded flinch (S7): brief first-frame recoil only, never competes with strike/windup.
+        if (i.SecondaryMotion &&
+            !i.HeavyHit &&
+            i.MediumHit &&
+            i.LocalHitAgeTicks >= 0f &&
+            i.LocalHitAgeTicks < MediumHitSpanTicks &&
+            i.WindupT <= 0.01f &&
+            !(i.HasAttackEvent && i.ElapsedSinceAttackTicks >= 0f && i.ElapsedSinceAttackTicks < i.AttackWindowTicks * 0.5f) &&
+            spec.TryGetClip(ActionClipKeys.Hit, out var mediumHitClip))
+        {
+            return new ActionSamplePoseDecision(ActionClipKeys.Hit, 0, "None", true, true, null);
+        }
+
         // 7. Predictive windup anticipation (cooldown prediction; collapses back to idle if cancelled or stunned).
         if (i.WindupT > 0.06f)
         {
+            // S4 standalone attackWindup slot takes precedence when provided (frames = pure windup poses).
+            if (spec.TryGetClip(ActionClipKeys.AttackWindup, out var windupOnly))
+            {
+                var wIdx = UnitActionSetLogic.SelectProgressFrame(windupOnly, i.WindupT);
+                return new ActionSamplePoseDecision(ActionClipKeys.AttackWindup, wIdx, "None", true, false, null);
+            }
+
             var windKey = spec.Template == "rifleman_shoot" || spec.Template == "blackhawk_flight" || spec.Template == "ranged_shot"
                 ? ResolveRangedClipKey(spec, i.TargetIsAir)
                 : ActionClipKeys.Attack;
@@ -512,10 +661,43 @@ public static partial class UnitActionSetPose
             }
         }
 
-        // 8. Tracked locomotion (railgun tank track cycle driven by ground distance, not wall clock).
-        if (i.IsMoving && !i.IsAirborne && spec.TryGetClip(ActionClipKeys.Move, out var moveClip) && moveClip.Loop)
+        // 8. Locomotion: S3 run for fast ground units (>=285 move speed), else S2 move cycle.
+        // StrideDistancePhase (= smoothDist / stride) is normalized by the chosen clip's own FrameCount so
+        // changing between move(6) and run(8) never causes N-times gait speed or phase jumps.
+        if (i.IsMoving && !i.IsAirborne)
         {
-            return new ActionSamplePoseDecision(ActionClipKeys.Move, UnitActionSetLogic.SelectLoopIndex(moveClip, i.WalkPhase01), "Walk", true, true, null);
+            if (i.MoveSpeed >= RunMoveSpeedThreshold &&
+                spec.TryGetClip(ActionClipKeys.Run, out var runClip) &&
+                runClip.Loop)
+            {
+                var runPhase = i.StrideDistancePhase >= 0.0
+                    ? i.StrideDistancePhase / runClip.FrameCount
+                    : i.WalkPhase01;
+                return new ActionSamplePoseDecision(ActionClipKeys.Run, UnitActionSetLogic.SelectLoopIndex(runClip, runPhase), "Walk", true, true, null);
+            }
+
+            if (spec.TryGetClip(ActionClipKeys.Move, out var moveClip) && moveClip.Loop)
+            {
+                var movePhase = i.StrideDistancePhase >= 0.0
+                    ? i.StrideDistancePhase / moveClip.FrameCount
+                    : i.WalkPhase01;
+                return new ActionSamplePoseDecision(ActionClipKeys.Move, UnitActionSetLogic.SelectLoopIndex(moveClip, movePhase), "Walk", true, true, null);
+            }
+        }
+
+        // Airborne locomotion for units with a dedicated wingbeat `move` clip: keep flapping while cruising,
+        // slowing to a gentle continuous hover beat when holding position (never squash the whole body).
+        if (i.IsAirborne &&
+            !spec.SeparateRotor &&
+            !(i.HasAttackEvent && i.ElapsedSinceAttackTicks >= 0f && i.ElapsedSinceAttackTicks < i.AttackWindowTicks) &&
+            !(i.HasCastEvent && i.ElapsedSinceCastTicks >= 0f && i.ElapsedSinceCastTicks < i.CastWindowTicks) &&
+            spec.TryGetClip(ActionClipKeys.Move, out var airMoveClip) &&
+            airMoveClip.Loop)
+        {
+            var airPhase = i.IsMoving && i.StrideDistancePhase >= 0.0
+                ? i.StrideDistancePhase / airMoveClip.FrameCount
+                : i.ContinuousTick / 25.0 * 0.85;
+            return new ActionSamplePoseDecision(ActionClipKeys.Move, UnitActionSetLogic.SelectLoopIndex(airMoveClip, airPhase), "Walk", true, true, null);
         }
 
         return fallback;

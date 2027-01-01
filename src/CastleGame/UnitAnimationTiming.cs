@@ -655,10 +655,10 @@ public static class UnitAnimationTiming
 
         var (ampPx, shearMax, rotMax, plantSquash) = archetype switch
         {
-            UnitMotionArchetype.CavalryFast => (5.6f, 0.115f, 0.062f, 0.035f),
-            UnitMotionArchetype.HeavyBrute => (3.8f, 0.075f, 0.045f, 0.060f),
-            UnitMotionArchetype.RangedCaster => (3.0f, 0.060f, 0.032f, 0.020f),
-            _ => (4.5f, 0.088f, 0.052f, 0.030f),
+            UnitMotionArchetype.CavalryFast => (3.2f, 0.060f, 0.026f, 0.020f),
+            UnitMotionArchetype.HeavyBrute => (2.2f, 0.042f, 0.020f, 0.045f),
+            UnitMotionArchetype.RangedCaster => (1.6f, 0.032f, 0.014f, 0.012f),
+            _ => (2.4f, 0.048f, 0.022f, 0.018f),
         };
 
         bobY = -ampPx * blend * phase;
@@ -816,13 +816,13 @@ public static class UnitAnimationTiming
         }
 
         var baseAlt = Math.Clamp(122f + (visualScale - 1.0f) * 44f, 112f, 154f);
-        var freq = 3.8f + (instanceId % 5) * 0.24f;
+        var freq = 2.0f + (instanceId % 5) * 0.14f;
         var phase = (instanceId % 13) * 0.91f;
         var sinVal = MathF.Sin((float)timeSeconds * freq + phase);
         var cosVal = MathF.Cos((float)timeSeconds * freq + phase);
-        hoverWavePx = sinVal * 8.5f * airFactor;
-        wingScaleY = 1f + 0.055f * cosVal * airFactor;
-        flightPitchRad = (0.105f * Math.Clamp(moveBlend, 0f, 1f) + 0.036f * cosVal) * airFactor;
+        hoverWavePx = sinVal * 4.0f * airFactor;
+        wingScaleY = 1f + 0.012f * cosVal * airFactor;
+        flightPitchRad = (0.075f * Math.Clamp(moveBlend, 0f, 1f) + 0.012f * cosVal) * airFactor;
         return MathF.Max(0f, baseAlt * airFactor + hoverWavePx);
     }
 
@@ -843,7 +843,7 @@ public static class UnitAnimationTiming
         }
 
         var blend = Math.Clamp(moveBlend, 0f, 1f);
-        var rateHz = 6.2 + 2.4 * blend + (instanceId % 5) * 0.14;
+        var rateHz = 3.8 + 1.1 * blend + (instanceId % 5) * 0.10;
         var phaseOffset = (instanceId % 17) * 0.37;
         var step = (long)Math.Floor(Math.Max(0.0, timeSeconds) * rateHz + phaseOffset);
         return (int)((step % frameCount + frameCount) % frameCount);
@@ -1526,21 +1526,21 @@ public static class UnitAnimationTiming
         var move = Math.Clamp(moveBlend, 0f, 1f);
         var hover = 1f - move;
         var phase = (instanceId % 23) * 0.618f * MathF.Tau;
-        var freq = 1.05f + (instanceId % 7) * 0.09f;
+        var freq = 0.62f + (instanceId % 7) * 0.05f;
         var t = (float)timeSeconds * freq + phase;
 
         // Wide cruising lane weave (breaks out of ground troop queue).
-        var laneBias = (((instanceId % 5) - 2) * 9.5f);
-        var cruiseY = laneBias + MathF.Sin(t * 0.95f) * 26f;
-        var cruiseX = MathF.Cos(t * 0.65f) * 6f;
+        var laneBias = (((instanceId % 5) - 2) * 8.0f);
+        var cruiseY = laneBias + MathF.Sin(t * 0.95f) * 20f;
+        var cruiseX = MathF.Cos(t * 0.65f) * 4f;
 
-        // Figure-8 hover orbit while holding position in combat.
-        var orbitX = MathF.Sin(t * 1.45f) * 16f;
-        var orbitY = laneBias * 0.55f + MathF.Sin(t * 2.9f) * 11f;
+        // Gentle hover orbit while holding position in combat.
+        var orbitX = MathF.Sin(t * 1.25f) * 12.5f;
+        var orbitY = laneBias * 0.55f + MathF.Sin(t * 2.5f) * 6.5f;
 
         offsetX = (cruiseX * move + orbitX * hover) * airFactor;
         offsetY = (cruiseY * move + orbitY * hover) * airFactor;
-        bankRad = (MathF.Cos(t * 0.95f) * 0.085f * move + MathF.Cos(t * 1.45f) * 0.065f * hover) * airFactor;
+        bankRad = (MathF.Cos(t * 0.95f) * 0.025f * move + MathF.Cos(t * 1.25f) * 0.018f * hover) * airFactor;
     }
 
     // ---------------------------------------------------------------------

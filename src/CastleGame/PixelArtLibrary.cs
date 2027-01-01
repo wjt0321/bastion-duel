@@ -785,6 +785,15 @@ public static class PixelArtLibrary
         UnitMap.TryGetValue(unitId, out var entry) &&
         entry.DeathFrames.Length > 0;
 
+    /// <summary>True when the unit has a dedicated actionSet death or air crash clip ().</summary>
+    public static bool HasUnitActionDeathOrCrash(string? unitId)
+    {
+        var spec = GetUnitActionSetSpec(unitId);
+        if (spec is null) return false;
+        return (spec.TryGetClip(ActionClipKeys.Death, out var d) && d.FrameCount > 0) ||
+               (spec.TryGetClip(ActionClipKeys.Crash, out var c) && c.FrameCount > 0);
+    }
+
     public static Texture2D? GetUnitDeathFrame(string? unitId, int frameIndex, bool flipX = false)
     {
         if (!HasUnitDeath(unitId))

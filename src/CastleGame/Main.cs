@@ -254,14 +254,21 @@ public partial class Main : Control
         _actionShowcaseDirectory = ParseModeDirectory(args, "--action-showcase=", out var showcaseRequested, out _);
         _backgroundShowcaseDirectory = ParseModeDirectory(args, "--background-showcase=", out var bgShowcaseRequested, out _);
         _actionExtShowcaseDirectory = ParseModeDirectory(args, "--action-ext-showcase=", out var extShowcaseRequested, out _);
+        _action8StateShowcaseDirectory = ParseModeDirectory(args, "--action-8state-showcase=", out var state8ShowcaseRequested, out _);
+        _action8StateFullShowcaseDirectory = ParseModeDirectory(args, "--action-8state-full-showcase=", out var state8FullShowcaseRequested, out _);
+        for (var ai = 0; ai < args.Length; ai++)
+        {
+            if (args[ai].StartsWith("--action-8state-full-uids=", StringComparison.Ordinal))
+                _action8StateFullUidsArg = args[ai]["--action-8state-full-uids=".Length..];
+        }
         _bgmShowcaseDirectory = ParseModeDirectory(args, "--bgm-showcase=", out var bgmShowcaseRequested, out _);
-        if ((showcaseRequested || bgShowcaseRequested || extShowcaseRequested || bgmShowcaseRequested) && _captureDirectory is null)
+        if ((showcaseRequested || bgShowcaseRequested || extShowcaseRequested || state8ShowcaseRequested || state8FullShowcaseRequested || bgmShowcaseRequested) && _captureDirectory is null)
         {
             _captureMode = true;
         }
 
         _captureMode = _captureMode || _actionShowcaseDirectory is not null || _backgroundShowcaseDirectory is not null ||
-            _actionExtShowcaseDirectory is not null || _bgmShowcaseDirectory is not null;
+            _actionExtShowcaseDirectory is not null || _action8StateShowcaseDirectory is not null || _action8StateFullShowcaseDirectory is not null || _bgmShowcaseDirectory is not null;
         _cardHudCaptureRequested = args.Contains("--card-hud-capture", StringComparer.Ordinal);
         // Camera trauma shake is presentation-only and must stay deterministic (zero) for capture/smoke/perf/soak/probe/shot/demo runs.
         _cameraShakeEnabled = !args.Any(arg =>
@@ -388,6 +395,14 @@ public partial class Main : Control
         else if (_actionExtShowcaseDirectory is not null)
         {
             _ = RunActionExtShowcaseAsync();
+        }
+        else if (_action8StateShowcaseDirectory is not null)
+        {
+            _ = RunAction8StateShowcaseAsync();
+        }
+        else if (_action8StateFullShowcaseDirectory is not null)
+        {
+            _ = RunAction8StateFullShowcaseAsync();
         }
         else if (_bgmShowcaseDirectory is not null)
         {

@@ -52,8 +52,8 @@ public sealed class UnitCrowdSolver
 {
     private const int SolverIterations = 3;
     private const double MaxOffsetX = 42.0;
-    private const double MaxStepDelta = 11.0;
-    private const double OffsetSpringX = 0.08;
+    private const double MaxStepDelta = 6.0;
+    private const double OffsetSpringX = 0.04;
     private const double OffsetSpringY = 0.015;
 
     private readonly Dictionary<long, (double OffsetX, double OffsetY)> _offsets = new();
