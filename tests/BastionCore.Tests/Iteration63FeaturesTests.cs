@@ -64,9 +64,12 @@ public sealed class Iteration63FeaturesTests
         Assert.True(richSim.TryQuickUpgradePlayerBuilding(0, out _));
         Assert.Equal("h039", richSim.Player.Slots[0]!.Definition.Id);
 
-        // Dual-branch upgrade: h003 -> h05D or h0A1.
-        Assert.True(richSim.TryQuickUpgradePlayerBuilding(1, out _));
-        Assert.Contains(richSim.Player.Slots[1]!.Definition.Id, new[] { "h05D", "h0A1" });
+        // Dual-branch upgrade must not silently choose a branch (86.3 safety rule).
+        var goldBeforeBranch = richSim.Player.Gold;
+        Assert.False(richSim.TryQuickUpgradePlayerBuilding(1, out var branchMsg));
+        Assert.Equal("h003", richSim.Player.Slots[1]!.Definition.Id);
+        Assert.Equal(goldBeforeBranch, richSim.Player.Gold);
+        Assert.Contains("分支", branchMsg);
 
         // Drain player gold/lumber to test clean no-raw-ID error message.
         sim.Player.Gold = 0;

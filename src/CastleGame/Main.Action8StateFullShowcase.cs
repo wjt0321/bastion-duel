@@ -378,6 +378,9 @@ public partial class Main
         {
             if (FramesOf(stats, uid, ActionClipKeys.Cast) < 2)
                 missing.Add($"paladin-cast-missing:{uid}");
+            // 86.8.2 (S1): paladin must also show real basic-attack swing frames, not jump straight back to walk.
+            if (FramesOf(stats, uid, ActionClipKeys.Attack) < 2)
+                missing.Add($"paladin-attack-missing:{uid} (want >=2 attack frames, saw {string.Join("/", ObservedIndices(stats, uid, ActionClipKeys.Attack))})");
         }
         else if (spec.Template is "mortar_reload" or "railgun_tank" && spec.TryGetClip(ActionClipKeys.Attack, out _))
         {

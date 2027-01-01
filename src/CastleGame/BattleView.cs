@@ -71,7 +71,7 @@ public static class UiLayout
     public static readonly Rect2 MinimapRect = new(24f, TopHudHeight + 2f, Width - 48f, 22f);
 
     /// <summary>Top-bar bridge badge pill between the tactical strike (<=764) and speed (>=1186) buttons.</summary>
-    public static readonly Rect2 TopBridgeBadgeRect = new(772f, 48f, 376f, 25f);
+    public static readonly Rect2 TopBridgeBadgeRect = new(772f, 48f, 376f, 20f);
 
     public static float WorldScaleX => UniformCameraEnabled
         ? 1f
@@ -975,6 +975,13 @@ public partial class BattleView : Control
             return;
         }
 
+        if (buildingId == "h008")
+        {
+            DrawHorizontalBand(center.X, (float)(worldRadius * UiLayout.WorldScaleX), tint, 0.10f, 0.88f);
+            DrawAbilityLabel(font, caption, new Vector2(center.X, UiLayout.TopHudHeight + 24f), tint);
+            return;
+        }
+
         var radiusX = (float)(worldRadius * UiLayout.WorldScaleX);
         var radiusY = Math.Clamp(radiusX * 0.52f, 36f, 320f);
         DrawEllipseDisc(center, radiusX, radiusY, Fade(tint, 0.10f));
@@ -1105,7 +1112,7 @@ public partial class BattleView : Control
                 return true;
             case "h008":
                 worldRadius = rules?.GuardTowerRange ?? 1150.0;
-                caption = "守护塔协防射程";
+                caption = "守护塔横向协防条带";
                 tint = Color.FromHtml("#7de2ff");
                 return true;
             case "h09T":
@@ -1234,37 +1241,52 @@ public partial class BattleView : Control
         }
     }
 
+    /// <summary>
+    /// Draws a full-depth lateral band centered at <paramref name="centerScreenX"/> with
+    /// screen half-width <paramref name="halfWidthScreen"/>, matching Core checks that
+    /// filter purely by horizontal distance (abs(x - centerX) &lt;= radius) across all lanes/rows.
+    /// </summary>
+    private void DrawHorizontalBand(float centerScreenX, float halfWidthScreen, Color tint, float fillAlpha, float lineAlpha)
+    {
+        var top = UiLayout.TopHudHeight + 2f;
+        var height = Math.Max(16f, EffectiveBottomPanelTop - top - 2f);
+        var left = centerScreenX - halfWidthScreen;
+        var right = centerScreenX + halfWidthScreen;
+        DrawRect(new Rect2(left, top, right - left, height), Fade(tint, fillAlpha));
+        DrawLine(new Vector2(left, top), new Vector2(left, top + height), Fade(tint, lineAlpha), 2.4f);
+        DrawLine(new Vector2(right, top), new Vector2(right, top + height), Fade(tint, lineAlpha), 2.4f);
+        DrawLine(new Vector2(left, top), new Vector2(right, top), Fade(tint, lineAlpha * 0.5f), 1.2f);
+        DrawLine(new Vector2(left, top + height), new Vector2(right, top + height), Fade(tint, lineAlpha * 0.5f), 1.2f);
+    }
+
     private void DrawTacticalStrikes(BattleSimulation sim, Font font)
     {
         if (TacticalStrikePreviewX is float previewWorldX)
         {
             var clampedX = Math.Clamp(previewWorldX, BattleGeometry.PlayerCastleFrontX + 40.0, BattleGeometry.EnemyCastleFrontX - 40.0);
             var center = UiLayout.WorldPoint(clampedX, BattleGeometry.SingleLaneCenterY);
-            var rx = (float)(BattleSimulation.TacticalStrikeRadius * UiLayout.WorldScaleX);
-            var ry = Math.Clamp(rx * 0.42f, 24f, 84f);
-            DrawEllipseDisc(center, rx, ry, new Color(1f, 0.85f, 0.30f, 0.14f));
-            DrawEllipseArc(center, rx, ry, new Color(1f, 0.88f, 0.42f, 0.92f), 2.5f, 56);
+            var halfWidth = (float)(BattleSimulation.TacticalStrikeRadius * UiLayout.WorldScaleX);
+            DrawHorizontalBand(center.X, halfWidth, new Color(1f, 0.86f, 0.34f), 0.13f, 0.92f);
             DrawLine(center + new Vector2(-14, 0), center + new Vector2(14, 0), new Color(1f, 0.92f, 0.55f), 2f);
             DrawLine(center + new Vector2(0, -14), center + new Vector2(0, 14), new Color(1f, 0.92f, 0.55f), 2f);
-            DrawAbilityLabel(font, "左键释放战术打击 · 右键取消", center + new Vector2(0, -ry - 24f), new Color(1f, 0.92f, 0.55f));
+            DrawAbilityLabel(font, "左键释放 · 右键取消", new Vector2(center.X, UiLayout.TopHudHeight + 24f), new Color(1f, 0.92f, 0.55f));
         }
 
         foreach (var strike in sim.TacticalStrikes)
         {
             var center = UiLayout.WorldPoint(strike.TargetX, strike.TargetY);
             var progress = 1f - Math.Clamp(strike.TicksUntilImpact / (float)BattleSimulation.TacticalStrikeDelayTicks, 0f, 1f);
-            var rx = (float)(strike.Radius * UiLayout.WorldScaleX);
-            var ry = Math.Clamp(rx * 0.42f, 24f, 84f);
+            var halfWidth = (float)(strike.Radius * UiLayout.WorldScaleX);
             var color = strike.Owner == FactionId.Player ? Color.FromHtml("#ffd95c") : Color.FromHtml("#ff7854");
 
-            // Falling golden/crimson targeting pillar & pulsing ground ring.
+            // Falling golden/crimson targeting pillar over the full-depth lateral band.
             var beamWidth = 10f + 56f * progress;
             DrawRect(new Rect2(center.X - beamWidth * 0.5f, UiLayout.TopHudHeight, beamWidth, center.Y - UiLayout.TopHudHeight), Fade(color, 0.12f + 0.24f * progress));
             DrawRect(new Rect2(center.X - 4f, UiLayout.TopHudHeight, 8f, center.Y - UiLayout.TopHudHeight), Fade(Colors.White, 0.25f + 0.45f * progress));
-            DrawEllipseDisc(center, rx, ry, Fade(color, 0.12f + 0.14f * progress));
-            DrawEllipseArc(center, rx, ry, Fade(color, 0.95f), 3f, 64);
-            DrawEllipseArc(center, rx * Math.Max(0.15f, 1f - progress), ry * Math.Max(0.15f, 1f - progress), Fade(Colors.White, 0.85f), 2f, 48);
-            DrawAbilityLabel(font, $"战术打击 {strike.TicksUntilImpact * SimConstants.SecondsPerTick:0.0}s", center + new Vector2(0, -ry - 20f), color);
+            DrawHorizontalBand(center.X, halfWidth, color, 0.10f + 0.12f * progress, 0.95f);
+            var innerHalfWidth = halfWidth * Math.Max(0.2f, 1f - progress);
+            DrawLine(new Vector2(center.X - innerHalfWidth, center.Y - 18f), new Vector2(center.X + innerHalfWidth, center.Y - 18f), Fade(Colors.White, 0.8f), 2f);
+            DrawAbilityLabel(font, $"战术打击 {strike.TicksUntilImpact * SimConstants.SecondsPerTick:0.0}s", new Vector2(center.X, UiLayout.TopHudHeight + 44f), color);
         }
     }
 
@@ -3797,7 +3819,7 @@ public partial class BattleView : Control
                 var s = _unitTurnFlipScale[k];
                 if (s < 0.999f)
                 {
-                    s = MathF.Min(1f, s + fdt * 9.5f);
+                    s = MathF.Min(1f, s + fdt * UnitAnimationTiming.TurnFlipRecoveryPerSecond);
                     _unitTurnFlipScale[k] = s;
                 }
             }
@@ -4077,7 +4099,7 @@ public partial class BattleView : Control
             // Keep accumulated stride distance on stop; moveBlend fades the gait out and back to walk_0.
             var walkDist = moved ? prevWalkDist + (float)stepDist : prevWalkDist;
             _unitWalkDist[id] = walkDist;
-            var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.22f, 34f, 68f);
+            var stride = UnitAnimationTiming.ComputeGroundStride((float)unit.Definition.MoveSpeed);
 
             // Spawn subtle footstep dust puffs on stride landings for cavalry & heavy brutes.
             if (SecondaryMotionEnabled && moved && !unit.Definition.IsFlying && _footDustPuffs.Count < MaxFootDustPuffs)
@@ -4137,7 +4159,7 @@ public partial class BattleView : Control
 
             if (hadFacing && nextFacingLeft != prevFacingLeft && SecondaryMotionEnabled)
             {
-                _unitTurnFlipScale[id] = 0.36f;
+                _unitTurnFlipScale[id] = UnitAnimationTiming.TurnFlipInitialScale;
             }
 
             _unitFacingLeft[id] = nextFacingLeft;
@@ -4791,7 +4813,8 @@ public partial class BattleView : Control
         float windupT,
         UnitActionSetSpec? spec,
         float smoothDist = 0f,
-        float stride = 34f)
+        float stride = 34f,
+        float windupProgress01 = 0f)
     {
         var hasAttackEvent = _lastAttackFxTick.TryGetValue(unit.InstanceId, out var lastAttackTick);
         var hasCastEvent = _lastCastFxTick.TryGetValue(unit.InstanceId, out var lastCastTick);
@@ -4849,7 +4872,21 @@ public partial class BattleView : Control
             ? actualCd
             : unit.Definition.Attacks.Count > 0 ? unit.Definition.Attacks[0].CooldownSeconds : 0.0;
         var attackWindow = UnitAnimationTiming.ComputeAdaptiveAttackWindowTicks(attackCooldown, unit.Definition.IsFlying ? 0.45 : 0.55);
-        var elapsedAttack = hasAttackEvent ? continuousTick - lastAttackTick : float.MaxValue;
+        var rawElapsedAttack = hasAttackEvent ? continuousTick - lastAttackTick : float.MaxValue;
+        // 86.8.3 (S3): custom actionSet attack phase runs on hitstop-frozen effective time (same ApplyHitstopFreeze
+        // curve as legacy frames & body motion), so contact pose holds still during hitstop and resumes without jumping.
+        var poseAtkFreeze = 0f;
+        if (SecondaryMotionEnabled && hasAttackEvent && _lastAttackEventByUnit.TryGetValue(unit.InstanceId, out var poseAtkEv))
+        {
+            poseAtkFreeze = _attackFreezeTicksByAttackFxId.GetValueOrDefault(poseAtkEv.EventId);
+        }
+
+        var elapsedAttack = hasAttackEvent
+            ? UnitAnimationTiming.ApplyHitstopFreeze(
+                rawElapsedAttack,
+                poseAtkFreeze,
+                (float)Math.Clamp(attackWindow, 8, 22) * UnitAnimationTiming.AttackContactFreezeRatio)
+            : float.MaxValue;
         var elapsedCast = hasCastEvent ? continuousTick - lastCastTick : float.MaxValue;
 
         return UnitActionSetPose.EvaluatePose(new ActionSamplePoseInput(
@@ -4873,14 +4910,17 @@ public partial class BattleView : Control
             shouldFlinch,
             interruptActive,
             interruptAge,
-            smoothMoveBlend > 0.12f,
+            smoothMoveBlend > UnitAnimationTiming.MoveBlendActiveThreshold,
             walkPhase01,
             continuousTick,
-            MoveSpeed: (float)unit.Definition.MoveSpeed,
+            MoveSpeed: (float)sim.GetCurrentMoveSpeedPerSecond(unit),
             StrideDistancePhase: smoothDist / MathF.Max(1f, stride),
             SpawnWindowActive: TryGetUnitSpawnProgress(unit.InstanceId, continuousTick, out var spawnProgress),
             SpawnProgress01: spawnProgress,
-            MediumHit: _unitLastHitTier.GetValueOrDefault(unit.InstanceId) == HitReactionTier.Medium));
+            MediumHit: _unitLastHitTier.GetValueOrDefault(unit.InstanceId) == HitReactionTier.Medium,
+            WindupProgress01: windupProgress01,
+            HasLegacyCastFrames: PixelArtLibrary.HasUnitCast(unit.Definition.Id),
+            HasLegacyAttackFrames: PixelArtLibrary.HasUnitAttack(unit.Definition.Id)));
     }
 
     private bool TryGetUnitSpawnProgress(long instanceId, float continuousTick, out float progress01)
@@ -4932,23 +4972,38 @@ public partial class BattleView : Control
         var actionSpec = PixelArtLibrary.GetUnitActionSetSpec(id);
         if (actionSpec is not null)
         {
-            if (poseDecision.ClipKey is { } poseKey &&
-                PixelArtLibrary.GetUnitActionFrame(id, poseKey, poseDecision.FrameIndex, flipX) is { } poseTex)
+            if (poseDecision.ClipKey is { } poseKey)
             {
-                isActionFrame = true;
-                actionKind = poseDecision.ActionKindLabel switch
+                // 86.8.1 / 86.8.2: when pose state machine maps cast/strike onto legacy arrays (units whose
+                // actionSet lacks `cast` or `attack` clips), resolve frames from legacy arrays under the same
+                // pose clip key so playback and telemetry report the true cast/attack frame indices.
+                var poseTex = PixelArtLibrary.GetUnitActionFrame(id, poseKey, poseDecision.FrameIndex, flipX);
+                if (poseTex is null && poseKey == ActionClipKeys.Cast && actionSpec.Template != "paladin_cast")
                 {
-                    "Attack" => UnitActionFrameKind.Attack,
-                    "Cast" => UnitActionFrameKind.Cast,
-                    _ => UnitActionFrameKind.None,
-                };
-                usedActionTexture = true;
-                actionWindow = poseDecision.ActionKindLabel == "Attack" ? 10 : UnitAnimationTiming.AttackWindowTicks;
-                return poseTex;
+                    poseTex = PixelArtLibrary.GetUnitCastFrame(id, poseDecision.FrameIndex, flipX);
+                }
+                else if (poseTex is null && poseKey == ActionClipKeys.Attack)
+                {
+                    poseTex = PixelArtLibrary.GetUnitAttackFrame(id, poseDecision.FrameIndex, flipX);
+                }
+
+                if (poseTex is not null)
+                {
+                    isActionFrame = true;
+                    actionKind = poseDecision.ActionKindLabel switch
+                    {
+                        "Attack" => UnitActionFrameKind.Attack,
+                        "Cast" => UnitActionFrameKind.Cast,
+                        _ => UnitActionFrameKind.None,
+                    };
+                    usedActionTexture = true;
+                    actionWindow = poseDecision.ActionKindLabel == "Attack" ? 10 : UnitAnimationTiming.AttackWindowTicks;
+                    return poseTex;
+                }
             }
 
-            // Prevent legacy attack_2 / cast_0 from replaying inside the tail of an action window
-            // after the multi-frame strike/recovery or release segment has already finished.
+            // Prevent legacy attack_2 from replaying inside the tail of an action window
+            // after the multi-frame strike/recovery segment has already finished (cast tail no longer suppressed).
             var hasAtk = _lastAttackFxTick.TryGetValue(unit.InstanceId, out var lAtk);
             var hasCst = _lastCastFxTick.TryGetValue(unit.InstanceId, out var lCst);
             if (UnitActionSetPose.ShouldSuppressLegacyActionTail(
@@ -5139,20 +5194,31 @@ public partial class BattleView : Control
         }
         else if (hasCrashClip)
         {
+            // 86.8.4 (h06Q): play crash frames over 16 ticks, hold the wreck pose until tick 34, fade out by tick 52
+            // (aligned with standard corpse lifetime 2.08s instead of vanishing at 24 ticks / 0.96s).
             actionSpec!.TryGetClip(ActionClipKeys.Crash, out var crashClip);
-            var crashIdx = Math.Clamp((int)(elapsedTicks / 16f * crashClip.FrameCount), 0, crashClip.FrameCount - 1);
-            tex = PixelArtLibrary.GetUnitActionFrame(ghost.UnitId, ActionClipKeys.Crash, crashIdx, flipX);
-            alpha = elapsedTicks < 14f ? 1f : Math.Clamp(1f - (elapsedTicks - 14f) / 10f, 0f, 1f);
-            if (tex is null || elapsedTicks >= 24f)
+            if (!UnitActionSetLogic.TrySelectDeathClipFrame(
+                    crashClip,
+                    elapsedTicks,
+                    16f,
+                    UnitAnimationTiming.DeathAnimTicks + UnitAnimationTiming.DeathHoldTicks,
+                    UnitAnimationTiming.DeathLifetimeTicks,
+                    out var crashOnlyIdx,
+                    out var crashOnlyAlpha) ||
+                PixelArtLibrary.GetUnitActionFrame(ghost.UnitId, ActionClipKeys.Crash, crashOnlyIdx, flipX) is not { } crashOnlyTex)
             {
                 return;
             }
 
+            tex = crashOnlyTex;
+            alpha = crashOnlyAlpha;
             drawnActionClipKey = ActionClipKeys.Crash;
-            drawnActionFrameIdx = crashIdx;
+            drawnActionFrameIdx = crashOnlyIdx;
         }
-        else if (hasDeathClip && (!ghost.IsFlying || elapsedTicks >= 12f))
+        else if (hasDeathClip)
         {
+            // 86.8.4: units with a death clip (including flyers without crash clip) play it from tick 0 —
+            // never draw legacy frames for 12 ticks and jump to actionSet mid-death.
             actionSpec!.TryGetClip(ActionClipKeys.Death, out var deathClip);
             // Multi-frame S8 death sequence: play all frames over 16 ticks, hold the fallen pose, fade out cleanly.
             if (!UnitActionSetLogic.TrySelectDeathClipFrame(
@@ -5336,12 +5402,13 @@ public partial class BattleView : Control
         var alpha = Paused ? 0f : Math.Clamp(RenderAlpha, 0f, 1f);
         var continuousTick = ContinuousSimTick(sim);
 
-        // Ground-level death ghosts sit strictly beneath living ground troops.
+        // Airborne death ghosts stay in the same (above-troops) pass for their whole lifetime (86.8.4 S10 / 05 P1-C.5):
+        // never switch layer at tick 14 so corpses do not pop from in front of infantry to behind them.
         var groundGhosts = new List<UnitGhostSnap>();
         var airGhosts = new List<UnitGhostSnap>();
         foreach (var ghost in _deathGhosts)
         {
-            if (ghost.IsFlying && ghost.StartAltitudePx > 4f && continuousTick - ghost.StartTick < 14f)
+            if (ghost.IsFlying && ghost.StartAltitudePx > 4f)
             {
                 airGhosts.Add(ghost);
             }
@@ -5531,7 +5598,7 @@ public partial class BattleView : Control
         var prevMoveBlend = _unitPrevMoveBlend.GetValueOrDefault(unit.InstanceId, _unitMoveBlend.GetValueOrDefault(unit.InstanceId));
         var currMoveBlend = _unitMoveBlend.GetValueOrDefault(unit.InstanceId);
         var smoothMoveBlend = prevMoveBlend + (currMoveBlend - prevMoveBlend) * alpha;
-        var stride = Math.Clamp((float)unit.Definition.MoveSpeed * 0.22f, 34f, 68f);
+        var stride = UnitAnimationTiming.ComputeGroundStride((float)unit.Definition.MoveSpeed);
         var prevDist = _unitPrevWalkDist.GetValueOrDefault(unit.InstanceId);
         var currDist = _unitWalkDist.GetValueOrDefault(unit.InstanceId);
         var smoothDist = currDist >= prevDist ? prevDist + (currDist - prevDist) * alpha : currDist;
@@ -5544,6 +5611,8 @@ public partial class BattleView : Control
             : UnitAnimationTiming.ComputeGroundWalkFrame(smoothDist, stride, walkFrameCount, smoothMoveBlend);
 
         // Predictive anticipation windup on current engaged state (no historical attack gate).
+        // 86.8.3: windupProgress01 (pure time phase) drives actionSet windup frame index; windupT drives body blend.
+        var windupProgress01 = 0f;
         var windupT = SecondaryMotionEnabled
             ? UnitAnimationTiming.ComputeWindupBlend(
                 unit.AttackCooldownTicksRemaining,
@@ -5552,7 +5621,8 @@ public partial class BattleView : Control
                 sim.IsSheeped(unit),
                 unit.IsSpawnProtected,
                 smoothMoveBlend,
-                unit.CurrentAttackTargetX.HasValue)
+                unit.CurrentAttackTargetX.HasValue,
+                out windupProgress01)
             : 0f;
 
         var actionSpec = PixelArtLibrary.GetUnitActionSetSpec(unit.Definition.Id);
@@ -5561,7 +5631,7 @@ public partial class BattleView : Control
             : MathF.Max(1f, walkFrameCount);
         var poseDecision = sim.IsSheeped(unit)
             ? new ActionSamplePoseDecision(null, 0, "None", false, false, null)
-            : EvaluateSamplePoseForUnit(unit, sim, continuousTick, alpha, smoothMoveBlend, smoothDist / MathF.Max(1f, stride * moveCycleFrames), isAirborne, windupT, actionSpec, smoothDist, stride);
+            : EvaluateSamplePoseForUnit(unit, sim, continuousTick, alpha, smoothMoveBlend, smoothDist / MathF.Max(1f, stride * moveCycleFrames), isAirborne, windupT, actionSpec, smoothDist, stride, windupProgress01);
         var unitTex = SelectUnitSpriteFrame(unit, sim.Tick, continuousTick, flipSprite, walkIndex, windupT, in poseDecision, out var isActionFrame, out var actionKind, out var actionWindow, out var usedActionTexture);
         var spriteMode = unitTex is not null && !sim.IsSheeped(unit);
         var groundFootY = center.Y + radius * 0.72f;
@@ -6687,7 +6757,7 @@ public partial class BattleView : Control
             var waveHint = sim.IsGateWaveActive(FactionId.Player)
                 ? " · 守门波集结中"
                 : string.Empty;
-            infoText = $"{hotkeyHint} · Tab 倍速({GameSpeedMultiplier:0.#}x) · G 出兵 · U 升级 · Del 拆{waveHint}";
+            infoText = $"{hotkeyHint} · Tab 倍速({GameSpeedMultiplier:0.#}x) · G 自动出兵 · U 升级 · Del 拆{waveHint}";
             infoColor = sim.IsGateWaveActive(FactionId.Player) ? InvulnerableText : DimText;
         }
 
@@ -6885,7 +6955,7 @@ public partial class BattleView : Control
         DrawMinimapBridgeBadge(new Vector2(rect.Position.X + 15f, rect.GetCenter().Y), snap, 5.2f);
         var textRect = new Rect2(rect.Position.X + 28f, rect.Position.Y, rect.Size.X - 34f, rect.Size.Y);
         var textSize = FitFontSizeForWidth(font, snap.TopBarText, 13, 10, textRect.Size.X);
-        DrawString(font, new Vector2(textRect.Position.X, rect.Position.Y + 17f), snap.TopBarText, HorizontalAlignment.Center, textRect.Size.X, textSize, accent);
+        DrawString(font, new Vector2(textRect.Position.X, rect.Position.Y + 14.5f), snap.TopBarText, HorizontalAlignment.Center, textRect.Size.X, textSize, accent);
     }
 
     private void DrawLaneOwnershipFlag(float x, float y, LanePresentationSnapshot snap, float wavePhase)
@@ -7275,15 +7345,15 @@ public partial class BattleView : Control
         DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, UiLayout.Height - EffectiveBottomPanelTop), PanelStrong);
         DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, 2f), PanelBorder);
         var statusText = StatusText;
-        var playerAttackers = sim.GetProductionCastleAttackers(FactionId.Player);
         var enemyAttackers = sim.GetProductionCastleAttackers(FactionId.Enemy);
-        if (playerAttackers + enemyAttackers > 0)
+        if (enemyAttackers > 0)
         {
-            // Only units whose castle weapon is inside its legal range are
-            // counted. Ranged units fire from their own weapon range; melee
-            // units still close to their own reach. Make that order explicit:
-            // they are neither idle nor path-locked.
-            statusText = $"攻城中：你方 {playerAttackers}、AI {enemyAttackers} 已进入对主堡的武器射程并正在攻城（不是卡住） · " + statusText;
+            // Keep player action feedback first and append only a compact siege note
+            // (never overwrite/prepend a long banner on every frame). Enemy attackers are
+            // enemy-owned units bombarding a castle (our base), not our own attackers.
+            statusText = string.IsNullOrWhiteSpace(statusText)
+                ? $"主堡受攻 {enemyAttackers} 敌单位"
+                : $"{statusText}  ·  主堡受攻 {enemyAttackers}";
         }
 
         DrawString(
@@ -7291,7 +7361,7 @@ public partial class BattleView : Control
             new Vector2(40, CardHudStyle == CardHudLayout.TallStyle ? CardHudLayout.TallStatusBaseline : 878),
             statusText,
             HorizontalAlignment.Left,
-            UiLayout.Width - 80f,
+            UiLayout.ProductionToolX - 56f,
             CardHudStyle == CardHudLayout.TallStyle ? 13 : 15,
             StatusIsError ? ErrorText : BrightText);
         if (sim.IsProduction)

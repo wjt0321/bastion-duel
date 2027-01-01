@@ -226,7 +226,8 @@ public static class UnitActionSetLogic
         ActionClipSpec clip,
         float effectiveElapsedSinceLaunchTicks,
         float contactHoldTicks,
-        float recoverSpanTicks)
+        float recoverSpanTicks,
+        bool includePostRecoverTail = false)
     {
         if (effectiveElapsedSinceLaunchTicks < 0f)
         {
@@ -239,7 +240,15 @@ public static class UnitActionSetLogic
         }
 
         var recElapsed = effectiveElapsedSinceLaunchTicks - contactHoldTicks;
-        if (recElapsed >= recoverSpanTicks || clip.RecoverIndex <= clip.ContactIndex)
+        // Iteration 86.8.3 (S7): pose state machine opts into [ContactIndex+1 .. FrameCount-1] so follow-through
+        // frames after RecoverIndex are not dropped; 4-arg direct callers keep the legacy [ci+1..ri] segment.
+        var endExclusive = includePostRecoverTail
+            ? clip.FrameCount
+            : Math.Min(clip.FrameCount, clip.RecoverIndex + 1);
+        var hasTailFrames = includePostRecoverTail
+            ? clip.ContactIndex + 1 < endExclusive
+            : clip.RecoverIndex > clip.ContactIndex;
+        if (recElapsed >= recoverSpanTicks || !hasTailFrames)
         {
             return null;
         }
@@ -247,7 +256,7 @@ public static class UnitActionSetLogic
         return SelectWeightedSubRange(
             clip.Weights,
             clip.ContactIndex + 1,
-            Math.Min(clip.FrameCount, clip.RecoverIndex + 1),
+            endExclusive,
             recElapsed / recoverSpanTicks);
     }
 
@@ -261,11 +270,12 @@ public static class UnitActionSetLogic
         float reloadLeadTicks,
         float effectiveElapsedSinceLaunchTicks,
         float contactHoldTicks,
-        float recoverSpanTicks)
+        float recoverSpanTicks,
+        bool includePostRecoverTail = false)
     {
         if (effectiveElapsedSinceLaunchTicks >= 0f)
         {
-            return SelectStrikeFrame(clip, effectiveElapsedSinceLaunchTicks, contactHoldTicks, recoverSpanTicks);
+            return SelectStrikeFrame(clip, effectiveElapsedSinceLaunchTicks, contactHoldTicks, recoverSpanTicks, includePostRecoverTail);
         }
 
         if (reloadLeadTicks <= 0.01f || remainingCooldownTicks < 0f || remainingCooldownTicks > reloadLeadTicks)
@@ -410,7 +420,11 @@ public readonly record struct ActionSamplePoseInput(
     double StrideDistancePhase = -1.0,
     bool SpawnWindowActive = false,
     float SpawnProgress01 = 1f,
-    bool MediumHit = false);
+    bool MediumHit = false,
+    // Iteration 86.8 optional inputs (defaulted so 83/85 positional & `with` callers stay source-compatible).
+    float WindupProgress01 = -1f,
+    bool HasLegacyCastFrames = false,
+    bool HasLegacyAttackFrames = false);
 
 /// <summary>
 /// Result of action sample selection. ClipKey == null means caller must use the legacy 4-frame pipeline.
@@ -436,6 +450,8 @@ public static partial class UnitActionSetPose
     public const float SpawnWindowTicks = 16f;
     /// <summary>Short flinch duration for medium non-heavy hits so they read lighter than heavy flinches (S7).</summary>
     public const float MediumHitSpanTicks = 2.6f;
+    /// <summary>Legacy pixel arrays (attackFrames / castFrames) always carry 4 frames (, ).</summary>
+    public const int LegacyActionFrameCount = 4;
 
     /// <summary>Strike-segment parameters shared by the staged attack branch and its tail-suppression invariant test.</summary>
     public static void ComputeStagedAttackSpans(int attackWindowTicks, bool hasRecoverClip, out float contactHold, out float strikeTailSpan, out float recoverSpan)
@@ -485,32 +501,67 @@ public static partial class UnitActionSetPose
         }
 
         // 2. Paladin real cast release segment (only after actual cast event; never replays glow-up).
+        // Iteration 86.8.1: release spans the full cast window (was CastWindowTicks * 0.72, leaving 10.8..15 tick gap).
+        var inCastWindow = i.HasCastEvent && i.ElapsedSinceCastTicks >= 0f && i.ElapsedSinceCastTicks < i.CastWindowTicks;
+        var inStrikeNow = i.HasAttackEvent && i.ElapsedSinceAttackTicks >= -0.05f && i.ElapsedSinceAttackTicks < i.AttackWindowTicks;
+        var castBeatsAttack = !inStrikeNow || i.ElapsedSinceCastTicks <= i.ElapsedSinceAttackTicks;
         if (spec.Template == "paladin_cast" &&
             spec.TryGetClip(ActionClipKeys.Cast, out var castClip) &&
             i.HasCastEvent &&
-            i.ElapsedSinceCastTicks >= -0.5f)
+            i.ElapsedSinceCastTicks >= -0.5f &&
+            i.ElapsedSinceCastTicks < i.CastWindowTicks &&
+            castBeatsAttack)
         {
-            var release = UnitActionSetLogic.SelectCastReleaseFrame(castClip, MathF.Max(0f, i.ElapsedSinceCastTicks), i.CastWindowTicks * 0.72f);
+            var release = UnitActionSetLogic.SelectCastReleaseFrame(castClip, MathF.Max(0f, i.ElapsedSinceCastTicks), i.CastWindowTicks);
             if (release is { } relIdx)
             {
                 return new ActionSamplePoseDecision(ActionClipKeys.Cast, relIdx, "Cast", true, true, null);
             }
         }
 
+        // 2b. Generic cast event playback for non-paladin casters (86.8.1 S2).
+        // Uses actionSet `cast` clip when present, else falls back to the unit's legacy 4-frame castFrames array.
+        // Cast wins over simultaneous locomotion/windup and over strike when its event is at least as recent.
+        if (spec.Template != "paladin_cast" && inCastWindow && castBeatsAttack)
+        {
+            if (spec.TryGetClip(ActionClipKeys.Cast, out var actionCastClip) && actionCastClip.FrameCount > 0)
+            {
+                var cIdx = UnitActionSetLogic.SelectProgressFrame(
+                    actionCastClip,
+                    i.ElapsedSinceCastTicks / MathF.Max(1f, i.CastWindowTicks));
+                return new ActionSamplePoseDecision(ActionClipKeys.Cast, cIdx, "Cast", true, true, null);
+            }
+
+            if (i.HasLegacyCastFrames)
+            {
+                var castRatio = Math.Clamp(i.ElapsedSinceCastTicks / MathF.Max(1f, i.CastWindowTicks), 0f, 0.999f);
+                var legacyIdx = Math.Clamp((int)(castRatio * LegacyActionFrameCount), 0, LegacyActionFrameCount - 1);
+                return new ActionSamplePoseDecision(ActionClipKeys.Cast, legacyIdx, "Cast", true, true, null);
+            }
+        }
+
         // 3. Mortar reload / railgun charge & fire cycle (launch-locked contact frame).
-        // Only enter the reload cycle during an active shot follow-through or stationary pre-fire cooldown lead;
-        // marching units with a ready weapon (elapsed < 0 && remainingCooldown == 0) must fall through to locomotion.
+        // Iteration 86.8.3 (S5): pre-roll is keyed on "follow-through finished AND cooldown within PreRollLeadTicks"
+        // instead of `elapsed < 0` (elapsed = now - lastShot is always >= 0 once a unit has fired, which made pre-roll dead).
+        // Marching units with a ready weapon (RemainingCooldownTicks == 0 and not in follow-through) still fall through to `move`.
         if ((spec.Template == "mortar_reload" || spec.Template == "railgun_tank") &&
             spec.TryGetClip(ActionClipKeys.Attack, out var cycleClip))
         {
             var elapsed = i.HasAttackEvent ? i.ElapsedSinceAttackTicks : -1f;
-            var isPreRollWindow = elapsed < 0f && i.RemainingCooldownTicks > 0f && i.RemainingCooldownTicks <= PreRollLeadTicks;
-            if (elapsed >= 0f || (isPreRollWindow && !i.IsMoving))
+            const float holdTicks = 2.4f;
+            var tailWindow = MathF.Max(i.AttackWindowTicks, 14f);
+            var recoverSpan = MathF.Max(4f, MathF.Min(tailWindow - holdTicks - 1.2f, tailWindow * 0.78f));
+            var inFollowThrough = elapsed >= 0f && elapsed < holdTicks + recoverSpan;
+            var isPreRollWindow = !inFollowThrough &&
+                i.RemainingCooldownTicks > 0f &&
+                i.RemainingCooldownTicks <= PreRollLeadTicks;
+            if (inFollowThrough || (isPreRollWindow && !i.IsMoving))
             {
-                var cycle = UnitActionSetLogic.SelectReloadCycleFrame(cycleClip, MathF.Max(0f, i.RemainingCooldownTicks), PreRollLeadTicks, elapsed, 2.4f, 8f);
+                var cycleElapsed = inFollowThrough ? elapsed : -1f;
+                var cycle = UnitActionSetLogic.SelectReloadCycleFrame(cycleClip, MathF.Max(0f, i.RemainingCooldownTicks), PreRollLeadTicks, cycleElapsed, holdTicks, recoverSpan, includePostRecoverTail: true);
                 if (cycle is { } cIdx)
                 {
-                    var fired = !isPreRollWindow && elapsed >= 0f;
+                    var fired = inFollowThrough;
                     return new ActionSamplePoseDecision(
                         ActionClipKeys.Attack,
                         cIdx,
@@ -559,14 +610,14 @@ public static partial class UnitActionSetPose
             {
                 case "infantry_slash" when spec.TryGetClip(ActionClipKeys.Attack, out var infClip):
                 {
-                    var idx = UnitActionSetLogic.SelectStrikeFrame(infClip, elapsed, 3f, MathF.Max(4f, i.AttackWindowTicks * 0.8f));
+                    var idx = UnitActionSetLogic.SelectStrikeFrame(infClip, elapsed, 3f, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
                     if (idx is { } v) return new ActionSamplePoseDecision(ActionClipKeys.Attack, v, "Attack", true, true, null);
                     break;
                 }
                 case "melee_strike" when spec.TryGetClip(ActionClipKeys.Attack, out var meleeClip):
                 {
                     var hold = MathF.Max(2.5f, meleeClip.ContactIndex >= 3 ? 3.5f : 3f);
-                    var idx = UnitActionSetLogic.SelectStrikeFrame(meleeClip, elapsed, hold, MathF.Max(4f, i.AttackWindowTicks * 0.8f));
+                    var idx = UnitActionSetLogic.SelectStrikeFrame(meleeClip, elapsed, hold, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
                     if (idx is { } v) return new ActionSamplePoseDecision(ActionClipKeys.Attack, v, "Attack", true, true, null);
                     break;
                 }
@@ -575,7 +626,7 @@ public static partial class UnitActionSetPose
                     var key = ResolveRangedClipKey(spec, i.TargetIsAir);
                     if (key is not null && spec.TryGetClip(key, out var shotClip))
                     {
-                        var idx = UnitActionSetLogic.SelectStrikeFrame(shotClip, elapsed, 2.4f, MathF.Max(4f, i.AttackWindowTicks * 0.8f));
+                        var idx = UnitActionSetLogic.SelectStrikeFrame(shotClip, elapsed, 2.4f, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
                         if (idx is { } v) return new ActionSamplePoseDecision(key, v, "Attack", true, true, shotClip.Muzzle);
                     }
                     break;
@@ -585,7 +636,7 @@ public static partial class UnitActionSetPose
                     var key = ResolveRangedClipKey(spec, i.TargetIsAir);
                     if (key is not null && spec.TryGetClip(key, out var rClip))
                     {
-                        var idx = UnitActionSetLogic.SelectStrikeFrame(rClip, elapsed, 2.2f, MathF.Max(4f, i.AttackWindowTicks * 0.8f));
+                        var idx = UnitActionSetLogic.SelectStrikeFrame(rClip, elapsed, 2.2f, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
                         if (idx is { } v) return new ActionSamplePoseDecision(key, v, "Attack", false, false, rClip.Muzzle);
                     }
                     break;
@@ -595,8 +646,25 @@ public static partial class UnitActionSetPose
                     var key = ResolveRangedClipKey(spec, i.TargetIsAir);
                     if (key is not null && spec.TryGetClip(key, out var bhClip))
                     {
-                        var idx = UnitActionSetLogic.SelectStrikeFrame(bhClip, elapsed, 2f, MathF.Max(4f, i.AttackWindowTicks * 0.8f));
+                        var idx = UnitActionSetLogic.SelectStrikeFrame(bhClip, elapsed, 2f, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
                         if (idx is { } v) return new ActionSamplePoseDecision(key, v, "Attack", true, true, bhClip.Muzzle);
+                    }
+                    break;
+                }
+                case "paladin_cast":
+                {
+                    // 86.8.2 (S1): paladin basic attack maps to melee swing frames, never to locomotion.
+                    // Prefer dedicated `attack` actionSet clip if present (future ComfyUI batch); otherwise map legacy 4-frame attackFrames.
+                    if (spec.TryGetClip(ActionClipKeys.Attack, out var palAtkClip))
+                    {
+                        var idx = UnitActionSetLogic.SelectStrikeFrame(palAtkClip, elapsed, 2.6f, MathF.Max(4f, i.AttackWindowTicks * 0.8f), includePostRecoverTail: true);
+                        if (idx is { } pv) return new ActionSamplePoseDecision(ActionClipKeys.Attack, pv, "Attack", true, true, palAtkClip.Muzzle);
+                    }
+                    else if (i.HasLegacyAttackFrames)
+                    {
+                        var swingRatio = Math.Clamp(elapsed / MathF.Max(1f, i.AttackWindowTicks), 0f, 0.9999f);
+                        var legacyIdx = swingRatio < 0.22f ? 1 : swingRatio < 0.62f ? 2 : 3;
+                        return new ActionSamplePoseDecision(ActionClipKeys.Attack, legacyIdx, "Attack", false, false, null);
                     }
                     break;
                 }
@@ -643,12 +711,15 @@ public static partial class UnitActionSetPose
         }
 
         // 7. Predictive windup anticipation (cooldown prediction; collapses back to idle if cancelled or stunned).
-        if (i.WindupT > 0.06f)
+        // 86.8.3 (R4): WindupProgress01 (pure time phase) drives frame ratio & gating when provided;
+        // WindupT (movement-damped blend) stays for procedural body coil weight only.
+        var windRatio = i.WindupProgress01 >= 0f ? Math.Clamp(i.WindupProgress01, 0f, 1f) : Math.Clamp(i.WindupT, 0f, 1f);
+        if (windRatio > 0.06f)
         {
             // S4 standalone attackWindup slot takes precedence when provided (frames = pure windup poses).
             if (spec.TryGetClip(ActionClipKeys.AttackWindup, out var windupOnly))
             {
-                var wIdx = UnitActionSetLogic.SelectProgressFrame(windupOnly, i.WindupT);
+                var wIdx = UnitActionSetLogic.SelectProgressFrame(windupOnly, windRatio);
                 return new ActionSamplePoseDecision(ActionClipKeys.AttackWindup, wIdx, "None", true, false, null);
             }
 
@@ -657,7 +728,13 @@ public static partial class UnitActionSetPose
                 : ActionClipKeys.Attack;
             if (windKey is not null && spec.TryGetClip(windKey, out var wClip))
             {
-                return new ActionSamplePoseDecision(windKey, UnitActionSetLogic.SelectWindupFrame(wClip, i.WindupT), "None", true, false, null);
+                return new ActionSamplePoseDecision(windKey, UnitActionSetLogic.SelectWindupFrame(wClip, windRatio), "None", true, false, null);
+            }
+
+            // 86.8.2: paladin (or any unit without `attack` clip) uses legacy attack_0 as windup frame (never walk).
+            if (windKey == ActionClipKeys.Attack && i.HasLegacyAttackFrames)
+            {
+                return new ActionSamplePoseDecision(ActionClipKeys.Attack, 0, "None", true, false, null);
             }
         }
 
@@ -704,8 +781,10 @@ public static partial class UnitActionSetPose
     }
 
     /// <summary>
-    /// When a custom action sample unit has finished its custom strike/recovery or release segment, suppress legacy
-    /// attack/cast frames inside the remaining legacy window so walk/idle resumes instead of replaying attack_2 or cast_0.
+    /// When a custom action sample unit has finished its custom strike/recovery segment, suppress legacy
+    /// attack frames inside the remaining legacy window so walk/idle resumes instead of replaying attack_2.
+    /// Iteration 86.8.1 (S2): inCastTail suppression removed — legacy 4-frame castFrames must play for the 33
+    /// units whose actionSet has no `cast` clip (and never intercept real casts or paladin cast release).
     /// </summary>
     public static bool ShouldSuppressLegacyActionTail(
         UnitActionSetSpec? spec,
@@ -716,14 +795,16 @@ public static partial class UnitActionSetPose
         float elapsedSinceCastTicks,
         float castWindowTicks)
     {
+        _ = hasCastEvent;
+        _ = elapsedSinceCastTicks;
+        _ = castWindowTicks;
         if (spec is null)
         {
             return false;
         }
 
         var inAttackTail = hasAttackEvent && elapsedSinceAttackTicks >= 0f && elapsedSinceAttackTicks < MathF.Max(attackWindowTicks, 14f);
-        var inCastTail = hasCastEvent && elapsedSinceCastTicks >= 0f && elapsedSinceCastTicks < castWindowTicks;
-        return inAttackTail || inCastTail;
+        return inAttackTail;
     }
 
     private static string? ResolveRangedClipKey(UnitActionSetSpec spec, bool targetIsAir)

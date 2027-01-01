@@ -192,6 +192,7 @@ public static class PixelArtLibrary
                     }
 
                     UnitActionSetSpec? actionSpec = null;
+                    var actionMinTopRatio = 1f;
                     var actionNormal = new Dictionary<string, Texture2D[]>(StringComparer.Ordinal);
                     var actionFlipped = new Dictionary<string, Texture2D[]>(StringComparer.Ordinal);
                     if (prop.Value.TryGetProperty("actionSet", out var asEl) && asEl.ValueKind == JsonValueKind.Object)
@@ -201,16 +202,21 @@ public static class PixelArtLibrary
                         {
                             foreach (var kv in actionSpec.Clips)
                             {
-                                var (norm, flip) = LoadFramePaths(rootDir, kv.Value.FramePaths);
+                                var (norm, flip) = LoadFramePaths(rootDir, kv.Value.FramePaths, out var clipTopRatio);
                                 if (norm.Length == kv.Value.FrameCount)
                                 {
                                     actionNormal[kv.Key] = norm;
                                     actionFlipped[kv.Key] = flip;
+                                    if (clipTopRatio < actionMinTopRatio)
+                                    {
+                                        actionMinTopRatio = clipTopRatio;
+                                    }
                                 }
                                 else
                                 {
                                     // Missing frames must never produce a partially-shifted pose table: drop the whole action set to fallback.
                                     actionSpec = null;
+                                    actionMinTopRatio = 1f;
                                     actionNormal.Clear();
                                     actionFlipped.Clear();
                                     break;
@@ -221,7 +227,8 @@ public static class PixelArtLibrary
 
                     if (normal.Length > 0)
                     {
-                        var minTop = Math.Min(walkTop, Math.Min(atkTop, castTop));
+                        // 86.8.4 (R6): include actionSet clip top bounds so raised weapons/staves never sit under HP bars.
+                        var minTop = Math.Min(Math.Min(walkTop, atkTop), Math.Min(castTop, actionMinTopRatio));
                         var contentTop = minTop < 0.99f ? Math.Clamp(minTop, 0f, 0.85f) : 0.08f;
                         UnitMap[prop.Name] = new UnitEntry
                         {
@@ -458,16 +465,23 @@ public static class PixelArtLibrary
         return bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
     }
 
-    private static (Texture2D[] Normal, Texture2D[] Flipped) LoadFramePaths(string rootDir, IReadOnlyList<string> relPaths)
+    private static (Texture2D[] Normal, Texture2D[] Flipped) LoadFramePaths(string rootDir, IReadOnlyList<string> relPaths, out float minContentTopRatio)
     {
         var normal = new List<Texture2D>(relPaths.Count);
         var flip = new List<Texture2D>(relPaths.Count);
+        minContentTopRatio = 1f;
         foreach (var rel in relPaths)
         {
             var img = LoadImageFromFile(rootDir, rel);
             if (img is null)
             {
                 continue;
+            }
+
+            MeasureOpaqueBounds(img, out var topRatio, out _, out _);
+            if (topRatio < minContentTopRatio)
+            {
+                minContentTopRatio = topRatio;
             }
 
             normal.Add(ImageTexture.CreateFromImage(img));

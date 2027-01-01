@@ -308,11 +308,12 @@ public sealed class Iteration83HudAndGuideTests
     }
 
     [Fact]
-    public void Onboarding_MainBaseAlertDetection_MatchesHpAndAttackers()
+    public void Onboarding_MainBaseAlertDetection_FullScreenOnlyOnCriticalHp()
     {
         var sim = CreateTechOffSim();
         Assert.False(OnboardingGuideState.IsMainBaseAlertActive(sim, -100.0));
-        Assert.True(OnboardingGuideState.IsMainBaseAlertActive(sim, sim.ElapsedSeconds - 0.5));
+        // 86.7.2: short audio alert tails no longer blank the whole onboarding guide.
+        Assert.False(OnboardingGuideState.IsMainBaseAlertActive(sim, sim.ElapsedSeconds - 0.5));
         sim.Player.CastleHp = sim.Player.CastleMaxHp * 0.30;
         Assert.True(OnboardingGuideState.IsMainBaseAlertActive(sim, -100.0));
     }

@@ -35,12 +35,12 @@ public sealed partial class BattleSimulation
     public const double HornPulseRadius = 500;
     public const int HornBuffSeconds = 60;
     public const int HornManaCost = 7;
-    private const int HornMaxMana = 10;
+    public const int HornMaxMana = 10;
     private const int BlessingHp = 100;
     private const double BurstManaSuppressionSeconds = 11.9;
     private const double CannonMissileSpeed = 20000; // h001 cannon shell travel speed
     public readonly record struct CannonShot(FactionId Owner, double OriginX, double OriginY,
-        double X, double Y, int RawDamage, long FiredAt, long ImpactAt);
+        double X, double Y, int RawDamage, long FiredAt, long ImpactAt, BuildingState? SourceBuilding = null);
 
     private readonly List<CannonShot> _cannonShots = new();
     public IReadOnlyList<CannonShot> CannonShots => _cannonShots;
@@ -555,9 +555,8 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var production = SliceOf(caster.Owner).ProductionRules;
-        if (production is not null && production.MaxAliveUnits > 0 &&
-            GetAliveUnitCount(caster.Owner) >= production.MaxAliveUnits)
+        var cap = GetMaxAliveUnits(caster.Owner);
+        if (cap > 0 && GetAliveUnitCount(caster.Owner) >= cap)
         {
             // Resurrection adds a unit to the field, so it must obey the same
             // field cap as training and temple duplication. Leave the corpse,
@@ -900,7 +899,11 @@ public sealed partial class BattleSimulation
                     UpdateFallenFunctionalBuilding(building);
                 if (handledFunc)
                 {
-                    if (cdBeforeFunc <= 0 && building.AttackCooldownTicksRemaining > 0)
+                    if (building.SkipNextFunctionalTriggerCount)
+                    {
+                        building.SkipNextFunctionalTriggerCount = false;
+                    }
+                    else if (cdBeforeFunc <= 0 && building.AttackCooldownTicksRemaining > 0)
                     {
                         building.FunctionalTriggerCount++;
                         building.LastFunctionalTriggerTick = Tick;
@@ -1061,10 +1064,9 @@ public sealed partial class BattleSimulation
         var rawCannon = (int)Math.Round((_rng.NextInt(1, 131) + 399) *
                                         (1.0 + MechanicalTowerDamageBonus(cannon)));
         cannon.FunctionalTriggerCount++;
-        cannon.FunctionalTotalDamage += rawCannon;
         cannon.LastFunctionalTriggerTick = Tick;
         _cannonShots.Add(new CannonShot(cannon.Owner, cannon.CenterX, cannon.CenterY,
-            x, y, rawCannon, Tick, Tick + travel));
+            x, y, rawCannon, Tick, Tick + travel, cannon));
     }
 
     private void ResolveCannonImpact(CannonShot shot)
@@ -1097,7 +1099,9 @@ public sealed partial class BattleSimulation
                     continue;
                 }
 
+                var hpBefore = target.Hp;
                 DamageUnitWithFeedback(target, ApplyWeaponFlatDamageRule(target, damage), shot.Owner, null, new HitFeedbackContext(UnitHitCategory.Splash));
+                RecordFunctionalDamage(shot.SourceBuilding, hpBefore, target);
             }
         }
 
@@ -1109,7 +1113,9 @@ public sealed partial class BattleSimulation
             }
             var distance = double.Hypot(building.CenterX - x, building.CenterY - y);
             var damage = DamageAt(distance, building.Definition.ArmorType, BuildingArmorFactor(building));
+            var buildingHpBefore = building.Hp;
             DamageProductionBuilding(building, damage, shot.Owner);
+            RecordFunctionalBuildingDamage(shot.SourceBuilding, buildingHpBefore, building);
         }
 
         if (IsCastleInvulnerable(defender.Id))
@@ -1120,7 +1126,12 @@ public sealed partial class BattleSimulation
         var castle = SliceOf(defender.Id).Castle;
         var castleDamage = DamageAt(DistanceToCastleRect(defender.Id, x, y),
             castle.ArmorType, ArmorFormula.DamageFactor(castle.Armor));
+        var castleHpBefore = defender.CastleHp;
         defender.CastleHp = Math.Max(0.0, defender.CastleHp - castleDamage);
+        if (shot.SourceBuilding is not null && castleHpBefore - defender.CastleHp > 0.0)
+        {
+            shot.SourceBuilding.FunctionalTotalDamage += castleHpBefore - defender.CastleHp;
+        }
         RecordBuildingHitFx(defender.Id, defender.Id == FactionId.Player ? BattleGeometry.PlayerCastleFrontX - 84.0 : BattleGeometry.EnemyCastleFrontX + 84.0, BattleGeometry.SingleLaneCenterY, 110.0, castleDamage, defender.CastleHp <= 0, isCastle: true);
         if (defender.CastleHp <= 0)
         {

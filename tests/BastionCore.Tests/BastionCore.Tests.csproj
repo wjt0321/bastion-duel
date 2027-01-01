@@ -32,6 +32,11 @@
     <Compile Include="..\..\src\CastleGame\AudioMixingMath.cs" Link="Tooling\AudioMixingMath.cs" />
     <Compile Include="..\..\src\CastleGame\ZhHans.cs" Link="Tooling\ZhHans.cs" />
     <Compile Include="..\..\src\CastleGame\HudMechanismText.cs" Link="Tooling\HudMechanismText.cs" />
+    <Compile Include="..\..\src\CastleGame\TechHudLogic.cs" Link="Tooling\TechHudLogic.cs" />
+    <Compile Include="..\..\src\CastleGame\MatchRestartLogic.cs" Link="Tooling\MatchRestartLogic.cs" />
+    <Compile Include="..\..\src\CastleGame\PlacementUiLogic.cs" Link="Tooling\PlacementUiLogic.cs" />
+    <Compile Include="..\..\src\CastleGame\HudShortcutLogic.cs" Link="Tooling\HudShortcutLogic.cs" />
+    <Compile Include="..\..\src\CastleGame\MechanismTextLogic.cs" Link="Tooling\MechanismTextLogic.cs" />
     <Compile Include="..\..\src\CastleGame\LaneStatusViewLogic.cs" Link="Tooling\LaneStatusViewLogic.cs" />
     <Compile Include="..\..\src\CastleGame\CounterAdviceLogic.cs" Link="Tooling\CounterAdviceLogic.cs" />
     <Compile Include="..\..\src\CastleGame\OnboardingGuideLogic.cs" Link="Tooling\OnboardingGuideLogic.cs" />

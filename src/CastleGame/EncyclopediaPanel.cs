@@ -314,16 +314,14 @@ public partial class EncyclopediaPanel : Control
 
         if (b.SpawnUnitId is { Length: > 0 } unitId && data.Units.TryGetValue(unitId, out var u))
         {
-            var interval = slice.ProductionRules?.SpawnIntervalSecondsByBuildingId.TryGetValue(b.Id, out var ov) == true && ov > 0
-                ? ov
-                : u.SpawnIntervalSeconds;
+            var intervalText = MechanismTextLogic.SpawnIntervalText(data, slice, b, u);
             var atkText = u.Attacks.Count > 0
                 ? $"{ProductionHudCatalog.AttackLabel(u.Attacks[0].Type)} {u.Attacks[0].Plus + u.Attacks[0].Dice}-{u.Attacks[0].Plus + u.Attacks[0].Dice * u.Attacks[0].Sides} / {u.Attacks[0].CooldownSeconds:0.##}s / 射程{u.Attacks[0].Range:0}"
                 : "无普攻";
             var flyText = u.IsFlying ? "飞行" : "地面";
             textCol.AddChild(UiKit.CreateLabel(
                 "Stats",
-                $"产出：{ZhHans.Simplify(u.Name)}（每{interval:0.#}s）· HP {u.MaxHp:0} · {ProductionHudCatalog.ArmorLabel(u.ArmorType)}{u.Armor:0.#} · 移速{u.MoveSpeed:0} · {flyText} · {atkText}",
+                $"产出：{ZhHans.Simplify(u.Name)}（{intervalText}）· HP {u.MaxHp:0} · {ProductionHudCatalog.ArmorLabel(u.ArmorType)}{u.Armor:0.#} · 移速{u.MoveSpeed:0} · {flyText} · {atkText}",
                 14,
                 UiPalette.SoftText,
                 wrap: true));

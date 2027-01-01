@@ -103,7 +103,7 @@ public sealed partial class BattleSimulation
                 continue;
             }
 
-            var cap = SliceOf(entry.Owner).ProductionRules?.MaxAliveUnits ?? 0;
+            var cap = GetMaxAliveUnits(entry.Owner);
             if (cap > 0 && GetAliveUnitCount(entry.Owner) >= cap)
             {
                 continue;
@@ -185,8 +185,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var production = SliceOf(caster.Owner).ProductionRules;
-        var cap = production?.MaxAliveUnits ?? 0;
+        var cap = GetMaxAliveUnits(caster.Owner);
         var alive = GetAliveUnitCount(caster.Owner);
         var room = cap > 0 ? Math.Max(0, cap - alive) : rule.Count;
         var count = Math.Min(rule.Count, room);
@@ -465,7 +464,9 @@ public sealed partial class BattleSimulation
             radiusSquared + 1e-9).ToArray();
         foreach (var victim in affected)
         {
+            var hpBefore = victim.Hp;
             DamageUnit(victim, ResolveSpellDamage(victim, rule.Damage), building.Owner);
+            RecordFunctionalDamage(building, hpBefore, victim);
             if (victim.IsAlive)
             {
                 var ticks = ScaleStatusDurationTicks(victim, ToTicks(rule.DurationSeconds));
@@ -509,7 +510,9 @@ public sealed partial class BattleSimulation
             radiusSquared + 1e-9).ToArray();
         foreach (var victim in affected)
         {
+            var hpBefore = victim.Hp;
             DamageUnit(victim, ResolveSpellDamage(victim, rule.Damage), building.Owner);
+            RecordFunctionalDamage(building, hpBefore, victim);
         }
     }
 
@@ -548,7 +551,7 @@ public sealed partial class BattleSimulation
         }
 
         var cap = NagaRulesOf(building.Owner) is not null
-            ? SliceOf(building.Owner).ProductionRules?.MaxAliveUnits ?? 0
+            ? GetMaxAliveUnits(building.Owner)
             : 0;
         if (cap > 0 && GetAliveUnitCount(building.Owner) >= cap)
         {

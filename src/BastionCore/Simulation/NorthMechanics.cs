@@ -456,6 +456,7 @@ public sealed partial class BattleSimulation
     private sealed class NorthFrostOrbState
     {
         public FactionId Owner { get; init; }
+        public BuildingState? SourceBuilding { get; init; }
         public NorthWinterOrbRule Rule { get; init; } = null!;
         public double X { get; set; }
         public double Y { get; set; }
@@ -476,14 +477,16 @@ public sealed partial class BattleSimulation
     private NorthRules? NorthRulesOf(FactionId owner) =>
         SliceOf(owner).ProductionRules?.NorthRules;
 
-    private void ApplyNorthBuildingSpellDamage(FactionId owner, UnitState target, double rawDamage)
+    private void ApplyNorthBuildingSpellDamage(FactionId owner, UnitState target, double rawDamage, BuildingState? sourceBuilding = null)
     {
         if (!target.IsAlive || rawDamage <= 0)
         {
             return;
         }
 
+        var hpBefore = target.Hp;
         DamageUnit(target, ResolveSpellDamage(target, rawDamage), owner);
+        RecordFunctionalDamage(sourceBuilding, hpBefore, target);
     }
 
     private void ApplyNorthBuildingFreeze(BuildingState target, double seconds)
@@ -510,12 +513,13 @@ public sealed partial class BattleSimulation
 
         var seconds = victim.Definition.IsHero ? heroDurationSeconds : durationSeconds;
         var ticks = ScaleStatusDurationTicks(victim, ToTicks(seconds));
-        if (ticks <= 0)
+        if (ticks <= 0 || Tick < victim.NorthRootImmuneUntilTick)
         {
             return;
         }
 
         victim.RootTicksRemaining = Math.Max(victim.RootTicksRemaining, ticks);
+        victim.NorthRootImmuneUntilTick = Tick + ticks + ToTicks(NorthRootImmunitySeconds);
         if (damagePerSecond <= 0)
         {
             return;
@@ -606,7 +610,7 @@ public sealed partial class BattleSimulation
         var target = candidates[_rng.NextInt(0, candidates.Count - 1)];
         building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
         RecordFactionAbilityFx(AbilityFxKind.NorthMushroomZap, building.Owner, building.CenterX, building.CenterY, target.X, target.Y, 60.0);
-        ApplyNorthBuildingSpellDamage(building.Owner, target, rule.Damage);
+        ApplyNorthBuildingSpellDamage(building.Owner, target, rule.Damage, building);
         if (!target.IsAlive)
         {
             return;
@@ -702,7 +706,9 @@ public sealed partial class BattleSimulation
             target.CenterX,
             target.CenterY,
             rule.SplashRadius > 0 ? rule.SplashRadius : 90.0);
+        var targetBuildingHpBefore = target.Hp;
         DamageProductionBuilding(target, rule.Damage, building.Owner);
+        RecordFunctionalBuildingDamage(building, targetBuildingHpBefore, target);
 
         if (rule.SplashRadius <= 0)
         {
@@ -712,12 +718,14 @@ public sealed partial class BattleSimulation
         foreach (var other in splashBuildings)
         {
             ApplyNorthBuildingFreeze(other, rule.SplashFreezeSeconds);
+            var otherBuildingHpBefore = other.Hp;
             DamageProductionBuilding(other, rule.SplashDamage, building.Owner);
+            RecordFunctionalBuildingDamage(building, otherBuildingHpBefore, other);
         }
 
         foreach (var unit in splashUnits.OrderBy(candidate => candidate.InstanceId))
         {
-            ApplyNorthBuildingSpellDamage(building.Owner, unit, rule.SplashDamage);
+            ApplyNorthBuildingSpellDamage(building.Owner, unit, rule.SplashDamage, building);
             if (!unit.IsAlive)
             {
                 continue;
@@ -755,6 +763,7 @@ public sealed partial class BattleSimulation
             _northFrostOrbs.Add(new NorthFrostOrbState
             {
                 Owner = building.Owner,
+                SourceBuilding = building,
                 Rule = rule,
                 X = building.CenterX,
                 Y = building.CenterY,
@@ -824,7 +833,7 @@ public sealed partial class BattleSimulation
                     var dy = unit.Y - orb.Y;
                     if (dx * dx + dy * dy <= damageRadiusSquared)
                     {
-                        ApplyNorthBuildingSpellDamage(orb.Owner, unit, rule.OrbDamagePerPulse);
+                        ApplyNorthBuildingSpellDamage(orb.Owner, unit, rule.OrbDamagePerPulse, orb.SourceBuilding);
                     }
                 }
             }
@@ -854,7 +863,7 @@ public sealed partial class BattleSimulation
                     var victim = candidates[_rng.NextInt(0, candidates.Count - 1)];
                     if (string.Equals(victim.EffectiveTargetType, "air", StringComparison.Ordinal))
                     {
-                        ApplyNorthBuildingSpellDamage(orb.Owner, victim, rule.OrbAirDamage);
+                        ApplyNorthBuildingSpellDamage(orb.Owner, victim, rule.OrbAirDamage, orb.SourceBuilding);
                         if (victim.IsAlive)
                         {
                             var seconds = victim.Definition.IsHero

@@ -39,9 +39,10 @@ public sealed record OnboardingTipView(
 
 /// <summary>
 /// Pure first-match hover onboarding state machine. Completed steps never regress,
-/// at most one tip is active at a time, emergency castle alerts and drag operations
-/// suppress display, and AirCounter is skipped (not failed) when no unanswerable air
-/// threat ever appears. Persistence is handled by caller only in normal play.
+/// at most one tip is active at a time, critical castle alerts and drag operations
+/// suppress display, and AirCounter is skipped (not failed) when no unanswerable
+/// threat needs teaching. Persistence is handled by caller only in normal play.
+/// Bit positions of onboarding_completed_mask are immutable for save compatibility.
 /// </summary>
 public sealed class OnboardingGuideState
 {
@@ -52,8 +53,10 @@ public sealed class OnboardingGuideState
     public const int FirstUpgradeBit = 16;
     public const int AllStepsMask = BuildFirstBit | FirstTrainingBit | MidLaneBit | AirCounterBit | FirstUpgradeBit;
 
+    private const int StepsOtherThanAirCounterMask = AllStepsMask & ~AirCounterBit;
     private const int ApproachReadTicks = 250; // 10s "已读" auto-dismiss
     private const int UpgradeReadTicks = 375; // 15s shown upgrade hint
+    private const int AirCounterReadTicks = 500; // 20s shown counter hint graduates as read
 
     private OnboardingStep _currentStep = OnboardingStep.None;
     private OnboardingStep _visibleStep = OnboardingStep.None;
@@ -120,20 +123,23 @@ public sealed class OnboardingGuideState
         _upgradeWasShown = false;
     }
 
+    /// <summary>
+    /// Full-screen guide suppression is reserved for critical castle HP (&lt;35%).
+    /// Ordinary siege noise and 3s audio alert tails no longer blank every lesson.
+    /// </summary>
     public static bool IsMainBaseAlertActive(BattleSimulation sim, double lastCastleAlertGameSeconds)
     {
-        if (sim.Player.CastleHp < sim.Player.CastleMaxHp * 0.35)
-        {
-            return true;
-        }
-
-        if (sim.GetProductionCastleAttackers(FactionId.Player) > 0)
-        {
-            return true;
-        }
-
-        return sim.ElapsedSeconds - lastCastleAlertGameSeconds < 3.0;
+        _ = lastCastleAlertGameSeconds;
+        return sim.Player.CastleHp < sim.Player.CastleMaxHp * 0.35;
     }
+
+    /// <summary>
+    /// True only when ENEMY units are bombarding the PLAYER castle. Note that Core
+    /// GetProductionCastleAttackers(owner) counts units owned BY owner that are
+    /// bombarding (so FactionId.Enemy is who is attacking our castle).
+    /// </summary>
+    public static bool IsPlayerCastleUnderSiege(BattleSimulation sim) =>
+        sim.GetProductionCastleAttackers(FactionId.Enemy) > 0;
 
     public OnboardingTipView? Evaluate(
         BattleSimulation sim,
@@ -162,7 +168,7 @@ public sealed class OnboardingGuideState
         OnboardingTipView? candidate =
             TryBuildFirstProduction(sim, hotkeyLabelForAction) ??
             TryBuildFirstTraining(sim) ??
-            TryBuildMidLane(sim) ??
+            TryBuildMidLane(sim, isSiegeUnderWay: IsPlayerCastleUnderSiege(sim)) ??
             TryBuildAirCounter(sim, hotkeyLabelForAction) ??
             TryBuildFirstUpgrade(sim, hotkeyLabelForAction);
 
@@ -216,6 +222,11 @@ public sealed class OnboardingGuideState
             MarkCompleted(OnboardingStep.FirstUpgrade);
             _visibleStep = OnboardingStep.None;
         }
+        else if (_visibleStep == OnboardingStep.AirCounter && _visibleAccumTicks >= AirCounterReadTicks)
+        {
+            MarkCompleted(OnboardingStep.AirCounter);
+            _visibleStep = OnboardingStep.None;
+        }
         _ = tick;
     }
 
@@ -225,7 +236,7 @@ public sealed class OnboardingGuideState
             b is { IsDestroyed: false } && b.Definition.SpawnUnitId is { Length: > 0 });
         if (hasProducer) MarkCompleted(OnboardingStep.BuildFirstProduction);
         if (sim.Player.UnitsSpawned > 0) MarkCompleted(OnboardingStep.FirstBuildingTraining);
-        if (sim.GetLaneOwner() != null) MarkCompleted(OnboardingStep.ApproachMidLane);
+        if (sim.GetLaneOwner() == FactionId.Player) MarkCompleted(OnboardingStep.ApproachMidLane);
         foreach (var ev in sim.RecentBuildingCompletedEvents)
         {
             if (ev.Owner == FactionId.Player && ev.IsUpgrade)
@@ -234,13 +245,28 @@ public sealed class OnboardingGuideState
             }
         }
 
-        if (_airCounterWasShown && !IsCompleted(OnboardingStep.AirCounter))
+        if (!IsCompleted(OnboardingStep.AirCounter))
         {
-            var hasEffectiveCounter = sim.Units.Any(u =>
+            var hasTaughtDomainCounter = sim.Units.Any(u =>
                 u.IsAlive && u.Owner == FactionId.Player &&
                 CombatTargeting.FirstAttackAgainstType(u.Definition, _airCounterDomain) is not null);
-            if (hasEffectiveCounter)
+            if (_airCounterWasShown && hasTaughtDomainCounter)
             {
+                // Shown lesson satisfied by fielding a counter unit for the taught domain.
+                MarkCompleted(OnboardingStep.AirCounter);
+            }
+            else if (!_airCounterWasShown && sim.Player.UnitsSpawned > 0 &&
+                     sim.Units.Any(u => u.IsAlive && u.Owner == FactionId.Player &&
+                         CombatTargeting.FirstAttackAgainstType(u.Definition, "air") is not null))
+            {
+                // Player already fields anti-air after producing troops: already knows the lesson.
+                MarkCompleted(OnboardingStep.AirCounter);
+            }
+            else if ((CompletedMask & StepsOtherThanAirCounterMask) == StepsOtherThanAirCounterMask &&
+                     FindUnanswerableThreat(sim) is null)
+            {
+                // All four other milestones done (e.g. legacy save mask=23) and no threat
+                // currently needs a counter lesson: skip cleanly instead of blocking Done.
                 MarkCompleted(OnboardingStep.AirCounter);
             }
         }
@@ -354,9 +380,12 @@ public sealed class OnboardingGuideState
         return null;
     }
 
-    private OnboardingTipView? TryBuildMidLane(BattleSimulation sim)
+    private OnboardingTipView? TryBuildMidLane(BattleSimulation sim, bool isSiegeUnderWay)
     {
-        if (IsCompleted(OnboardingStep.ApproachMidLane) || sim.GetLaneOwner() != null)
+        // AI holding the bridge must NOT swallow the lesson (only player's own claim or
+        // 10s read completion graduates it). During active siege on our base we hold
+        // back only this "leave base for mid" step, not the other lessons.
+        if (IsCompleted(OnboardingStep.ApproachMidLane) || isSiegeUnderWay || sim.GetLaneOwner() == FactionId.Player)
         {
             return null;
         }
@@ -370,7 +399,10 @@ public sealed class OnboardingGuideState
         }
 
         var pct = (sim.GetLaneDominanceBonusRatio(FactionId.Player) * 100.0).ToString("0.#");
-        var text = $"地面兵独占中区，周期金币 +{pct}%。界碑之间（{sim.LaneClaimLeft:0}–{sim.LaneClaimRight:0}）仅一方有存活地面兵时归该方，空军不能占点。";
+        var prefix = sim.GetLaneOwner() == FactionId.Enemy
+            ? "桥区当前由敌方控制：派己方地面兵进界碑之间赶走敌军即可夺回。"
+            : string.Empty;
+        var text = $"{prefix}地面兵独占中区，周期金币 +{pct}%。界碑之间（{sim.LaneClaimLeft:0}–{sim.LaneClaimRight:0}）仅一方有存活地面兵时归该方，空军不能占点。";
         return new OnboardingTipView(
             OnboardingStep.ApproachMidLane, 3, text,
             OnboardingAnchorKind.TopBridgeBadge, null, null, null, null,
@@ -391,28 +423,70 @@ public sealed class OnboardingGuideState
             return null;
         }
 
-        var data = sim.Data;
-        // Most urgent visible enemy closest to player base that at least one relevant own unit cannot target.
-        var threats = sim.Units
-            .Where(u => u.IsAlive && u.Owner == FactionId.Enemy && sim.IsUnitVisibleToFaction(FactionId.Player, u))
-            .OrderBy(u => u.X)
-            .ThenBy(u => u.InstanceId)
-            .ToList();
+        if (FindUnanswerableThreat(sim) is not { } threat)
+        {
+            return null;
+        }
 
-        foreach (var threat in threats)
+        var domain = threat.EffectiveTargetType;
+        var domainLabel = domain == "air" ? "无法对空" : "无法对地";
+
+        // Pick a representative own unit near threat that cannot target its domain, else a field unit far away.
+        var mismatchOwn = sim.Units
+            .Where(u => u.IsAlive && u.Owner == FactionId.Player &&
+                CombatTargeting.FirstAttackAgainstType(u.Definition, domain) is null)
+            .OrderBy(u => DistanceSquared(u, threat))
+            .FirstOrDefault();
+
+        var counter = CounterAdviceLogic.FindBestCounter(sim, domain, threat.Definition.ArmorType);
+        if (counter is null)
+        {
+            return null;
+        }
+
+        string refName;
+        if (mismatchOwn is not null)
+        {
+            refName = ZhHans.Simplify(mismatchOwn.Definition.Name);
+        }
+        else
+        {
+            // Use the player's most numerous unit type name, or first reference producer unit.
+            refName = ZhHans.Simplify(sim.Units.FirstOrDefault(u => u.IsAlive && u.Owner == FactionId.Player)?.Definition.Name
+                ?? FallbackUnitName(sim));
+        }
+
+        var c = counter.Value;
+        var bName = ZhHans.Simplify(c.Action.Name);
+        string text;
+        if (c.Action.Enabled)
+        {
+            text = $"{refName}{domainLabel}。可建{bName}反制（热键 {hotkeyLabelForAction(c.ActionIndex)}）；悬浮敌军可看完整克制卡。";
+        }
+        else
+        {
+            text = $"{refName}{domainLabel}。反制 {bName} 暂未就绪：{CounterAdviceLogic.LockedReasonShort(sim, c.Action)}。";
+        }
+
+        _airCounterDomain = domain;
+        return new OnboardingTipView(
+            OnboardingStep.AirCounter, 4, text,
+            OnboardingAnchorKind.WorldUnit, bName.Length > 0 ? c.Action.BuildingId : null, null, threat.InstanceId,
+            c.ActionIndex, HighlightBridgeBadge: false);
+    }
+
+    /// <summary>
+    /// Closest visible enemy threat (ordered from player base side) that no alive player
+    /// unit can attack and for which a counter card exists. Pure query, no field writes.
+    /// </summary>
+    private static UnitState? FindUnanswerableThreat(BattleSimulation sim)
+    {
+        foreach (var threat in sim.Units
+                     .Where(u => u.IsAlive && u.Owner == FactionId.Enemy && sim.IsUnitVisibleToFaction(FactionId.Player, u))
+                     .OrderBy(u => u.X)
+                     .ThenBy(u => u.InstanceId))
         {
             var domain = threat.EffectiveTargetType;
-            var domainLabel = domain == "air" ? "无法对空" : "无法对地";
-
-            // Pick a representative own unit near threat that cannot target its domain, else a field unit far away.
-            var mismatchOwn = sim.Units
-                .Where(u => u.IsAlive && u.Owner == FactionId.Player &&
-                    CombatTargeting.FirstAttackAgainstType(u.Definition, domain) is null)
-                .OrderBy(u => DistanceSquared(u, threat))
-                .FirstOrDefault();
-
-            // Only trigger when player lacks effective field counter for this domain:
-            // already owning effective anti-air stops/skips the lesson (never a failure).
             var anyOwnCanHit = sim.Units.Any(u =>
                 u.IsAlive && u.Owner == FactionId.Player &&
                 CombatTargeting.FirstAttackAgainstType(u.Definition, domain) is not null);
@@ -421,41 +495,10 @@ public sealed class OnboardingGuideState
                 continue;
             }
 
-            var counter = CounterAdviceLogic.FindBestCounter(sim, domain, threat.Definition.ArmorType);
-            if (counter is null)
+            if (CounterAdviceLogic.FindBestCounter(sim, domain, threat.Definition.ArmorType) is not null)
             {
-                continue;
+                return threat;
             }
-
-            string refName;
-            if (mismatchOwn is not null)
-            {
-                refName = ZhHans.Simplify(mismatchOwn.Definition.Name);
-            }
-            else
-            {
-                // Use the player's most numerous unit type name, or first reference producer unit.
-                refName = ZhHans.Simplify(sim.Units.FirstOrDefault(u => u.IsAlive && u.Owner == FactionId.Player)?.Definition.Name
-                    ?? FallbackUnitName(sim));
-            }
-
-            var c = counter.Value;
-            var bName = ZhHans.Simplify(c.Action.Name);
-            string text;
-            if (c.Action.Enabled)
-            {
-                text = $"{refName}{domainLabel}。可建{bName}反制（热键 {hotkeyLabelForAction(c.ActionIndex)}）；悬浮敌军可看完整克制卡。";
-            }
-            else
-            {
-                text = $"{refName}{domainLabel}。反制 {bName} 暂未就绪：{CounterAdviceLogic.LockedReasonShort(sim, c.Action)}。";
-            }
-
-            _airCounterDomain = domain;
-            return new OnboardingTipView(
-                OnboardingStep.AirCounter, 4, text,
-                OnboardingAnchorKind.WorldUnit, bName.Length > 0 ? c.Action.BuildingId : null, null, threat.InstanceId,
-                c.ActionIndex, HighlightBridgeBadge: false);
         }
 
         return null;

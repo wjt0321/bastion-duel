@@ -20,12 +20,31 @@ public partial class PausePanel : Control
     public Button MenuButton { get; private set; } = null!;
 
     private Label _statsLabel = null!;
+    private Label _hintLabel = null!;
 
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         BuildInterface();
+    }
+
+    public void SetRestartMode(bool isDailyChallenge, bool isExpedition)
+    {
+        var special = isDailyChallenge || isExpedition;
+        if (RestartButton is not null)
+        {
+            RestartButton.Text = special ? "重新开始本局" : "重新开始（新 seed）";
+        }
+
+        if (_hintLabel is not null)
+        {
+            _hintLabel.Text = isDailyChallenge
+                ? "暂停只阻止对局推进：战斗、经济、AI、技能计时与建造／升级输入停止。按 R 或下方按钮将以今日固定种子、种族与词条重开今日挑战。"
+                : isExpedition
+                    ? "暂停只阻止对局推进。按 R 或下方按钮将重打当前远征关卡，保留已选祝福与关卡进度（不会变回普通局）。"
+                    : "暂停只阻止对局推进：战斗、经济、AI、技能计时与建造／升级输入停止；继续后不补算暂停期间的时间。按 R 仍可重开（新 seed）。";
+        }
     }
 
     public void UpdateStats(BattleSimulation sim)
@@ -66,13 +85,14 @@ public partial class PausePanel : Control
         _statsLabel = UiKit.CreateLabel("Stats", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_statsLabel);
 
-        content.AddChild(UiKit.CreateLabel(
+        _hintLabel = UiKit.CreateLabel(
             "Hint",
             "暂停只阻止对局推进：战斗、经济、AI、技能计时与建造／升级输入停止；继续后不补算暂停期间的时间。按 R 仍可重开（新 seed）。",
             19,
             UiPalette.DimText,
             wrap: true,
-            center: true));
+            center: true);
+        content.AddChild(_hintLabel);
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 8), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -93,7 +113,7 @@ public partial class PausePanel : Control
 
         content.AddChild(UiKit.CreateLabel(
             "Footer",
-            "空格 / Esc 也可继续；暂停时按 R 仍可重开；重新开始会丢弃本局并清空全部旧状态。",
+            "空格 / Esc 也可继续；暂停时按 R 仍可重开；重新开始会放弃本局进度并重新开局。",
             17,
             UiPalette.DimText,
             wrap: true,

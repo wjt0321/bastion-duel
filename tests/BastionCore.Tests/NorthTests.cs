@@ -656,7 +656,15 @@ public class NorthTests
     {
         var sim = NewSim();
         var caster = AddUnit(sim, Rich, "o00A", FactionId.Player, 500, instanceId: 9001);
-        var dragon = AddUnit(sim, Rich, "n02M", FactionId.Enemy, 800, instanceId: 9002);
+        // Pin IsHero=false here so this test isolates spell/status resistance scaling from hero duration rules.
+        var dragon = AddUnit(
+            sim,
+            Rich,
+            "n02M",
+            FactionId.Enemy,
+            800,
+            instanceId: 9002,
+            definition: Production.GetUnit("n02M") with { IsHero = false });
         var mammoth = AddUnit(sim, Rich, "n02B", FactionId.Enemy, 900, instanceId: 9003);
 
         sim.ApplySpellDamage(caster, dragon, 100);
@@ -905,7 +913,7 @@ public class NorthTests
             FactionId.Enemy,
             1200,
             instanceId: 9121,
-            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
+            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0, IsHero = false });
         Assert.Equal(0.5, dragon.Definition.Abilities.NegativeStatusResistance!.DurationFactor, 6);
 
         sim.Step();
@@ -1051,7 +1059,7 @@ public class NorthTests
     [Fact]
     public void AbsoluteZeroLauncher_HalvesStunOnceForResistantUnits()
     {
-        // Air: 5s = 125 ticks, halved once by A07B.
+        // Air: 5s = 125 ticks, halved once by A07B (pin IsHero=false to test pure resistance halving).
         var airSim = NewSim();
         var dragon = AddUnit(
             airSim,
@@ -1060,7 +1068,7 @@ public class NorthTests
             FactionId.Enemy,
             550,
             instanceId: 9331,
-            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0 });
+            definition: Production.GetUnit("n02M") with { MaxHp = 5000, MoveSpeed = 0, IsHero = false });
         PlaceCompleted(airSim, "h03O", 520, 210);
         SimHarness.StepUntil(airSim, () => dragon.StunTicksRemaining > 0, 130);
         Assert.Equal(63, dragon.StunTicksRemaining);
@@ -1080,6 +1088,7 @@ public class NorthTests
                 MoveSpeed = 0,
                 IsFlying = false,
                 TargetType = "ground",
+                IsHero = false,
             });
         PlaceCompleted(groundSim, "h03O", 520, 210);
         SimHarness.StepUntil(groundSim, () => walker.StunTicksRemaining > 0, 130);

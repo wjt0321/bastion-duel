@@ -349,10 +349,13 @@ public static class ProductionHudCatalog
     public static string CellSubtitle(GameData data, string buildingId)
     {
         var definition = data.GetBuilding(buildingId);
-        var cost = definition.LumberCost > 0
-            ? $"{definition.GoldCost}金{definition.LumberCost}木"
-            : $"{definition.GoldCost}金";
-        return ZhHans.Simplify($"{cost} · {ShortTagFor(buildingId)}");
+        var slice = data.TryGetRaceSlice(definition.Race, out var raceSlice) ? raceSlice : data.Slice;
+        var refund = BattleSimulation.ComputeLumberRefund(slice, definition);
+        return ZhHans.Simplify(MechanismTextLogic.CellCostTagText(
+            definition.GoldCost,
+            definition.LumberCost,
+            refund,
+            ShortTagFor(buildingId)));
     }
 
     public static HoverHudContent BuildBuilding(
@@ -374,7 +377,7 @@ public static class ProductionHudCatalog
         var production = slice.ProductionRules;
         var rows = new List<HudRow>
         {
-            new("造价/施工", $"{CostText(definition)} · 施工 {HudMechanismText.FormatSecondsFromTicks(sim.GetEffectiveBuildTimeTicks(definition))} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
+            new("造价/施工", $"{MechanismTextLogic.CostDetailText(definition.GoldCost, definition.LumberCost, sim.GetLumberRefund(definition))} · 施工 {HudMechanismText.FormatSecondsFromTicks(sim.GetEffectiveBuildTimeTicks(definition))} 秒{(action.IsUpgrade ? "（同槽升级）" : string.Empty)}"),
         };
 
         var ecoParts = new List<string>();
@@ -431,7 +434,7 @@ public static class ProductionHudCatalog
 
         var sections = new List<HudSection>
         {
-            new("定位与机制", ZhHans.Simplify(HudMechanismText.CleanCycleText(MechanismFor(buildingId)))),
+            new("定位与机制", ZhHans.Simplify(HudMechanismText.CleanCycleText(MechanismFor(buildingId, sim.PlayerSlice.ProductionRules)))),
         };
 
         if (definition.SpawnUnitId is string unitId)
@@ -501,10 +504,14 @@ public static class ProductionHudCatalog
             new("状态", locked ? LockedStatus(paused) : "可打开（打开期间对局冻结，不补时）"),
             new("条目", entries),
         };
+        var doubleFirst = sim.GetShopFirstSaleSeconds("I008");
+        var doubleRefill = sim.GetShopRefillSeconds("I008");
+        var quadFirst = sim.GetShopFirstSaleSeconds("I007");
+        var quadRefill = sim.GetShopRefillSeconds("I007");
         var sections = new List<HudSection>
         {
             new("主力道具", "• 治疗卷轴 150金（选点回血400 / 法力150 / +8护甲30秒）\n• 闪电球与神奇法珠：首次 550金，1000法伤最多10跳\n• 四大光环集齐自动合成合作力量并赠神奇法珠"),
-            new("消耗与核战", "• 双倍攻击 300秒上架、四倍攻击 600秒上架，库存随时间补货\n• 核战模式开启后上架核弹发射器：1200金，施工 20秒后每 5秒发射"),
+            new("消耗与核战", $"• {MechanismTextLogic.ShopScheduleSummary(doubleFirst, doubleRefill, quadFirst, quadRefill)}，库存随时间补货\n• 核战模式开启后上架核弹发射器：1200金，施工 20秒后每 5秒发射"),
         };
         if (exclusive.Count > 0)
         {
@@ -570,63 +577,14 @@ public static class ProductionHudCatalog
 
     private static HoverHudContent BuildTechTool(BattleSimulation sim, bool locked, bool paused)
     {
-        var rows = new List<HudRow>
-        {
-            new("科技限制", sim.IsTechModeEnabled ? "开 · 高级兵需逐级研究" : "关 · 全兵种免研究直接建"),
-            new("当前科技", $"{sim.Player.TechLevel}/3"),
-        };
-        if (sim.IsTechModeEnabled)
-        {
-            if (sim.Player.TechStructure is { IsBusy: true } busy)
-            {
-                rows.Add(new HudRow("研究中", $"{ZhHans.Simplify(busy.Definition.Name)}（完成后解锁对应科技等级）"));
-            }
-            else
-            {
-                var next = sim.GetNextTechUpgrade(sim.Player);
-                rows.Add(new HudRow(
-                    "下一步",
-                    next is null
-                        ? "3/3 已完成，全部科技解锁"
-                        : $"{ZhHans.Simplify(next.Name)} · {next.GoldCost}金+{next.LumberCost}木 · {next.BuildTimeSeconds:0.#}秒"));
-            }
-        }
-        else
-        {
-            rows.Add(new HudRow("下一步", "当前无需研究；主菜单开启“科技限制”后才可研究"));
-        }
-
-        rows.Add(new HudRow(
-            "状态",
-            locked
-                ? LockedStatus(paused)
-                : sim.IsTechModeEnabled &&
-                  sim.Player.TechStructure is not { IsBusy: true } &&
-                  sim.GetNextTechUpgrade(sim.Player) is { } nextTech &&
-                  sim.Player.Gold >= nextTech.GoldCost &&
-                  sim.Player.Lumber >= nextTech.LumberCost
-                    ? "可研究（点击或按 T）"
-                    : sim.IsTechModeEnabled && sim.GetNextTechUpgrade(sim.Player) is null
-                        ? "已完成最高科技"
-                        : "条件未满足"));
-
-        var techRule = sim.PlayerSlice.ProductionRules!.Technology;
-        var chainParts = techRule.Chain.Select(step =>
-        {
-            var bld = sim.Data.GetBuilding(step.BuildingId);
-            var shortName = bld.Name.Split(" · ")[0];
-            var cost = step.LumberCost > 0 ? $"{step.GoldCost}金+{step.LumberCost}木" : $"{step.GoldCost}金";
-            return $"{shortName}({cost}，{step.BuildTimeSeconds:0.#}秒，科技{step.GrantsTechLevel}级)";
-        });
-        var totalGold = techRule.Chain.Sum(s => s.GoldCost);
-        var totalLumber = techRule.Chain.Sum(s => s.LumberCost);
-        var totalTime = techRule.Chain.Sum(s => s.BuildTimeSeconds);
+        var summary = TechHudLogic.BuildSummary(sim, locked ? LockedStatus(paused) : null);
+        var rows = summary.Rows.Select(r => new HudRow(r.Label, r.Value)).ToList();
         var sections = new List<HudSection>
         {
-            new("研究链", string.Join(" → ", chainParts) + $"\n合计 {totalGold}金" + (totalLumber > 0 ? $" + {totalLumber}木" : "") + $" · 纯施工 {totalTime:0.#}秒（不占建筑位）"),
+            new(summary.ChainHeading, summary.ChainBody),
         };
         return new HoverHudContent(
-            "科技研究", sim.IsTechModeEnabled ? $"科技 {sim.Player.TechLevel}/3 · 按 T 推进" : "关闭 · 全兵种免研究", "科", UiPalette.Blue,
+            "科技研究", summary.Subtitle, "科", UiPalette.Blue,
             rows, sections,
             "科技限制开关位于主菜单，开局时生效。",
             ToolHudWidth,
@@ -636,28 +594,30 @@ public static class ProductionHudCatalog
     private static HoverHudContent BuildWoodTool(BattleSimulation sim, bool locked, bool paused)
     {
         var player = sim.Player;
-        var canBuyWood = !locked &&
-                         ((player.Gold > 1000 && player.Lumber < 550) ||
-                          (player.Gold > 2000 && player.Lumber < 1500));
-        var activeRule = player.Gold > 1000 && player.Lumber < 550
-            ? "金>1000且木<550：250金 → 500木"
-            : player.Gold > 2000 && player.Lumber < 1500
-                ? "金>2000且木<1500：750金 → 1500木"
-                : "当前不满足兑换阈值";
+        var tier1 = player.Gold > 1000 && player.Lumber < 550;
+        var tier2 = player.Gold > 2000 && player.Lumber < 1500;
+        var canBuyWood = !locked && (tier1 || tier2);
+        var activeRule = (tier1, tier2) switch
+        {
+            (true, true) => "两档同时满足（各按兑换前资源独立判断）",
+            (true, false) => "仅档 1 满足：250金 → 500木",
+            (false, true) => "仅档 2 满足：750金 → 1500木",
+            _ => "当前不满足任一兑换阈值",
+        };
         var rows = new List<HudRow>
         {
             new("当前资源", $"金 {player.Gold} · 木 {player.Lumber}"),
-            new("档位", activeRule),
+            new("本次命中", activeRule),
             new("状态", locked ? LockedStatus(paused) : canBuyWood ? "可兑换（点击执行）" : "条件未满足"),
         };
         var sections = new List<HudSection>
         {
-            new("兑换档位", "• 金>1000 且 木<550：250金 → 500木\n• 金>2000 且 木<1500：750金 → 1500木"),
+            new("兑换档位与齐发规则", MechanismTextLogic.WoodPurchaseRuleSummary()),
         };
         return new HoverHudContent(
-            "金币购木", "手动兑换 · 满足阈值后点击生效", "木", UiPalette.Green,
+            "金币购木", MechanismTextLogic.WoodPurchaseSubtitle(tier1, tier2), "木", UiPalette.Green,
             rows, sections,
-            "仅手动点击兑换，不会自动扣款。",
+            "仅手动点击兑换，不会自动扣款；两档都满足时一次点击两档同时成交。",
             ToolHudWidth,
             Icon: PixelArtLibrary.GetUiIconThumb("icon_lumber", 40));
     }
@@ -666,6 +626,8 @@ public static class ProductionHudCatalog
     {
         var player = sim.Player;
         var legendaryFood = sim.PlayerSlice.ProductionRules?.LegendaryFoodCost ?? 1;
+        var maxAlive = sim.GetMaxAliveUnits(FactionId.Player);
+        var alive = sim.GetAliveUnitCount(FactionId.Player);
         var legendaryNames = string.Join(
             "、",
             sim.PlayerSlice.Buildings
@@ -675,19 +637,21 @@ public static class ProductionHudCatalog
         sim.CanPlayerBuyFoodIncrease(out var purchaseStatus);
         var rows = new List<HudRow>
         {
-            new("食物上限", $"{player.FoodUsed}/{player.FoodCap}（传说建筑每座占 {legendaryFood} 食物）"),
-            new("已购次数", $"{player.FoodPurchases}/{BattleSimulation.FoodPurchaseLimit}"),
-            new("价格", $"{BattleSimulation.FoodPurchaseCost} 金 → 食物上限 +1"),
+            new("传说食物配额", $"{player.FoodUsed}/{player.FoodCap}（传说建筑每座占 {legendaryFood} 配额）"),
+            new("兵口（另一套）", $"存活 {alive}/{maxAlive}：顶栏显示的人口上限，与食物配额互不影响"),
+            new("已购扩容次数", $"{player.FoodPurchases}/{BattleSimulation.FoodPurchaseLimit}"),
+            new("扩容价格", $"{BattleSimulation.FoodPurchaseCost} 金 → 传说配额 +1"),
             new("状态", locked ? LockedStatus(paused) : purchaseStatus),
         };
         var sections = new List<HudSection>
         {
-            new("传说建筑", $"每局最多购买 {BattleSimulation.FoodPurchaseLimit} 次；{legendaryNames} 各占 {legendaryFood} 食物。"),
+            new("传说建筑", $"每局最多购买 {BattleSimulation.FoodPurchaseLimit} 次配额；{legendaryNames} 各占 {legendaryFood} 食物。"),
+            new("别和兵口混淆", MechanismTextLogic.FoodToolQuotaSectionText()),
         };
         return new HoverHudContent(
-            "食物补给", $"{player.FoodUsed}/{player.FoodCap} · {BattleSimulation.FoodPurchaseCost}金 → 上限+1", "食", UiPalette.Accent,
+            "食物补给", MechanismTextLogic.FoodToolSubtitle(player.FoodUsed, player.FoodCap, BattleSimulation.FoodPurchaseCost), "食", UiPalette.Accent,
             rows, sections,
-            "不占地图建筑格，购买后立即生效。",
+            "食物 = 传说建筑配额（非兵口）；购买后立即生效、不占地图建筑格。",
             ToolHudWidth,
             Icon: PixelArtLibrary.GetUiIconThumb("icon_population", 40));
     }
@@ -741,11 +705,6 @@ public static class ProductionHudCatalog
 
     private static string LockedStatus(bool paused) =>
         paused ? "已暂停：继续后才能操作" : "对局已结束";
-
-    private static string CostText(BuildingDefinition definition) =>
-        definition.LumberCost > 0
-            ? $"{definition.GoldCost} 金 + {definition.LumberCost} 木"
-            : $"{definition.GoldCost} 金";
 
     private static string FamilyLabel(string buildingId) => buildingId switch
     {
@@ -907,7 +866,7 @@ public static class ProductionHudCatalog
         return $"{names}（二选一，分支互斥）";
     }
 
-    private static string MechanismFor(string buildingId) => buildingId switch
+    private static string MechanismFor(string buildingId, ProductionRules? rules = null) => buildingId switch
     {
         "h000" => "建成后每20秒产出1名步兵；可依次升级为据点、永恒守护。升级替换同一建筑位并保留位置与出兵路线。",
         "h039" => "由军营升级；产出守护者（15%闪避、防守反击）。可继续升级为永恒守护。",
@@ -923,7 +882,7 @@ public static class ProductionHudCatalog
         "h015" => "建成后每27秒产出1名狮鹫骑士：飞行、450射程魔法攻击、15%重击、10%连锁闪电（最多5敌、150伤害递减）。",
         "h09J" => "由狮鹫岩升级，占1食物。雷霆狮鹫骑士对前方最多4个敌人施放叉状闪电，冷却0.85秒。",
         "h008" => "完工后自动协防桥头与城郊。每约1.5秒对横向1150距离内至多3个敌人造成混乱伤害。",
-        "h010" => "消耗7蓝，使500范围友军攻速提高33%、移速提高15%，持续60秒。离开范围后增益仍有效。",
+        "h010" => MechanismTextLogic.HornMechanism(rules?.HornAttackSpeedBonus ?? 0.33, rules?.HornMoveSpeedBonus ?? 0.15),
         "h001" => "每9秒重选敌方区域内的落点，每12秒炮击一次，400–530攻城伤害，溅射半径60/150/320。",
         "h05G" => "不产兵；传说建筑占1食物；每座使非传说来源每次产兵有15%概率立即额外复制1名新兵（不复制传奇单位）。",
         "h00S" => "建成后产出女猎手：远程穿刺（400射程）、8%闪避；可升级为游侠大厅、再升为亚马逊大厅。",
@@ -952,10 +911,10 @@ public static class ProductionHudCatalog
         "h09B" => "由坦克工厂升级。每 18 秒产出 1 名重型坦克：防空火箭（每 1 秒向 850 内随机空中敌人发射 1 枚 50 法伤火箭）；每击削减目标 24 护甲。可升级为 M1A2 战车工厂。",
         "h09H" => "由重型坦克工厂升级，占 1 食物。每 26 秒产出传说单位 M1A2 战车：防空火箭三连装（各 1 秒冷却）；每击削减目标 28 护甲；命中对 250 范围地面敌人施加燃烧（每秒 24，持续 2.51 秒）。",
         "h05L" => "建成后每 10 秒产出 1 名电磁坦克：对空对地；法术伤害 ×0.6；25% 概率净化攻击（清除目标正面增益并减速 30%，4 秒）；600 范围敌方移速/攻速 -12% 光环。",
-        "h09T" => "功能建筑（不产兵）：385 范围覆盖上下左右相邻建筑，友方建筑 +4 护甲、+0.15 回蓝；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率清除 252 范围负面。",
-        "h069" => "功能建筑（不产兵，需科技3级）：385 范围覆盖相邻建筑，友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；300 范围建筑每秒回复 5 生命；每 60 秒触发 120 秒维修技术员。",
-        "h06J" => "功能建筑（不产兵）：每 7 秒为一名随机存活友军附加蓝盾（+2 护甲，抵挡 1 次敌方建筑特殊伤害）。可升级为红盾发电机。",
-        "h05R" => "由蓝盾发电机升级。每 7 秒为随机存活友军附加红盾（+4 护甲，抵挡 2 次敌方建筑特殊伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
+        "h09T" => "功能建筑（不产兵）：385 范围友方建筑 +4 护甲、+0.15 回蓝，守护塔与远程火炮伤害 +20%；范围内新出兵 +100 生命、+2 护甲、+25% 伤害；每 4 秒 50% 概率驱散 252 范围内己方单位负面状态。",
+        "h069" => "功能建筑（不产兵，需科技3级）：385 范围友方建筑 +6 护甲、+0.25 回蓝；新出兵 +300 生命、+3 护甲、+35% 伤害、+15% 攻速；300 范围建筑每秒回复 5 生命；每 2 秒 50% 概率驱散 252 范围内己方单位负面；每 60 秒开启持续 120 秒的维修技术员（400 范围建筑与单位每秒回复 2 生命）。",
+        "h06J" => "功能建筑（不产兵）：每 7 秒为一名无盾友军附加蓝盾（+2 护甲，抵挡 1 次守护塔射击、远程火炮或核弹伤害），全员有盾时不空放不进冷却。可升级为红盾发电机。",
+        "h05R" => "由蓝盾发电机升级。每 7 秒为未持红盾友军附加红盾（+4 护甲，抵挡 2 次守护塔射击、远程火炮或核弹伤害；首次受击 +200 当前生命、+100 法力并提升 100 生命上限，随后降为蓝盾）。",
         "h029" => "建成后每 10 秒产出 1 名战士（10% 几率 2 倍暴击）；可升级为进阶战士大厅、再升为超级战士大厅。",
         "h02U" => "由战士大厅升级；每 14 秒产出 1 名进阶战士（25% 几率 2 倍暴击）。可继续升级为超级战士大厅。",
         "h031" => "进阶战士大厅升级；每 18 秒产出斧王：30% 几率 3 倍暴击、35% 几率粉碎 130 伤害（全额 200／半额 200）、15% 几率闪避。",
@@ -984,10 +943,10 @@ public static class ProductionHudCatalog
         "h03I" => "需科技 1 级；每 10 秒产出 1 名蓝霜之龙（飞行、混乱溅射、命中减速 30% 持续 5 秒）。可升级为寒冰龙殿。",
         "h02G" => "由蓝龙巢穴升级，需科技 3 级，占 1 食物；每 28 秒产出传说单位寒冰咒龙（飞行、传奇法术抗性、寒冰吐息 280 范围 200 伤害、480 范围空中压制光环、绝对零度冻结 1.5 秒与魔法抗性）。",
         "h03Q" => "需科技 1 级；每 10 秒产出 1 名猛玛象（近战攻城、对主堡伤害 ×1.5、硬化皮肤减伤 20 与法术伤害 ×0.7、300 范围敌方伤害 -20% 威压）。",
-        "h047" => "功能建筑（不产兵，需科技 2 级）：每 8 秒锁定一名随机敌方空中单位，造成 300 点法术伤害并眩晕 5 秒（英雄 2.5 秒）；无空中目标时保持就绪。",
-        "h048" => "功能建筑（不产兵，需科技 2 级）：每 12 秒向随机敌方已建成建筑发射冰霜箭，造成 50 点法术伤害并冻结 10 秒；冻结期间目标停产且不推进技能冷却。可升级为强效冰霜发射器。",
-        "h03L" => "由冰霜发射器升级（需科技 3 级）：每 22 秒向随机敌方建筑发射冰箭，造成 100 点法术伤害并冻结 12 秒；以目标为圆心 250 范围内其他敌方建筑同样受 100 伤害并冻结 12 秒，范围内敌方单位受 100 点法术伤害，地面单位定身 12 秒（英雄 3 秒）。",
-        "h03O" => "功能建筑（不产兵，需科技 3 级），传说建筑占 1 食物：每 40 秒向敌方方向发射 3 枚冰球并沿战场反弹；冰球 700 范围内敌方每 0.33 秒受 20 点法术伤害、750 范围内移速与攻速 -40%；每 2 秒随机锁定 700 范围内一名敌人：空中单位受 125 点法术伤害并眩晕 8 秒（英雄 4 秒），地面单位眩晕 0.5 秒、定身 15 秒（英雄 3.75 秒）且每秒受 15 点法术伤害。",
+        "h047" => MechanismTextLogic.NorthMechanismFor(buildingId, rules?.NorthRules) ?? string.Empty,
+        "h048" => MechanismTextLogic.NorthMechanismFor(buildingId, rules?.NorthRules) ?? string.Empty,
+        "h03L" => MechanismTextLogic.NorthMechanismFor(buildingId, rules?.NorthRules) ?? string.Empty,
+        "h03O" => MechanismTextLogic.NorthMechanismFor(buildingId, rules?.NorthRules) ?? string.Empty,
         "h09X" => "需科技 2 级；建成后每 10 秒产出 1 名女巫：远程魔法攻击、治疗波（200 生命、最多 2 个目标、每跳 -40%）、25% 几率连锁闪电（150 伤害、最多 2 个目标）。可二选一升级为幽玄梦境或至尊魔法塔。",
         "h02S" => "由魔法学校升级，需科技 2 级；每 18 秒产出 1 名梦境女巫：治疗波、每次攻击使目标沉睡 10 秒（英雄 5 秒，耗 40 蓝、冷却 6 秒，受伤即醒）。",
         "h00X" => "由魔法学校升级，需科技 3 级，占 1 食物；每 28 秒产出传说单位巫师：治疗波（900 生命、最多 6 个目标、每跳 -20%）、40% 几率连锁闪电（230 伤害、最多 7 个目标）、每 3 秒火球（75 法术伤害并燃烧 4 秒、每秒 25）。",
@@ -1001,7 +960,7 @@ public static class ProductionHudCatalog
         "h00V" => "需科技 1 级；建成后每 10 秒产出 1 名嗜血者：吸血（造成伤害的 10% 回复自身）、自动施放精灵之火（900 范围最近敌人护甲 -6，持续 30 秒，耗 20 蓝、冷却 6 秒）。",
         "h070" => "需科技 2 级；建成后每 10 秒产出 1 名弩炮：机械单位，超远射程攻城（最小射程 250），不可攻击飞行。",
         "h06Y" => "需科技 2 级；建成后每 10 秒产出 1 名龙鹰骑士：飞行、只攻击空中单位；自动施放日光突击（800 范围内有敌方飞行非机械单位时，对目标周围 400 范围最多 4 个敌方飞行非机械单位各造成 350 法术伤害并眩晕 3 秒，耗 60 蓝、冷却 20 秒）。",
-        "h059" => "功能建筑（不产兵，需科技 3 级），传说建筑占 1 食物：友方单位死亡 2 秒后，每座神殿掷一次 15% 概率（最多 2 次），成功则在原位满血复活。",
+        "h059" => MechanismTextLogic.GraceTempleMechanism(rules?.ElfRules?.GraceAura, rules?.MaxAliveUnits ?? 16),
         "h00Z" => "功能建筑（不产兵，需科技 2 级）：每 12 秒将一个随机敌方单位变羊 45 秒；羊化期间不能移动、攻击或施法，仍可被攻击。",
         "h005" => "功能建筑（不产兵，需科技 2 级）：每 3.5 秒向一个随机敌方单位发射光束，造成 160 点法术伤害。",
         "h00H" => "建成后每 10 秒一次训练 2 只鱼人（双出）：近战普通攻击，10% 暴击。可升级为鱼人营地。",
@@ -1016,7 +975,7 @@ public static class ProductionHudCatalog
         "h032" => "由产卵场升级（需科技 3 级）：每 13 秒产出 1 名娜迦皇家卫队（1100 生命、9 护甲、10% 暴击、50% 扩散攻击）。",
         "h01Z" => "需科技 2 级：每 12 秒产出 1 名娜迦皇后（375 射程混乱攻击，自动净化减速敌人并召唤限时龙虾助战）。",
         "h01Y" => "需科技 1 级：每 10 秒产出 1 只翼蛇（飞行单位、420 射程魔法攻击，一次弹跳最多 3 个目标、每跳衰减 30%）。",
-        "h00G" => "功能建筑（不产兵，需科技 2 级）：光环范围内友方单位每秒额外回复 7.5 生命、友方已完成建筑每秒额外回复 3.5 生命；多座珊瑚雕像效果可叠加（本实现按全场友军生效）。",
+        "h00G" => MechanismTextLogic.CoralStatueMechanism(rules?.NagaRules?.CoralStatue),
         "h00I" => "功能建筑（不产兵，需科技 2 级）：每 7 秒在随机敌方地面位置引发地震，对落点周围 375 范围内敌方地面单位造成 40 点法术伤害，并使其移速与攻速降低 50%，持续 10 秒（仅作用地面单位）。",
         "h00N" => "功能建筑（不产兵，需科技 3 级），传说建筑占 1 食物：每 15 秒向随机敌方位置喷出海啸巨浪，对落点周围 200 范围内敌方地面单位造成 270 点法术伤害（不影响空中单位）。",
         "h00M" => "功能建筑（不产兵，需科技 2 级）：每 18 秒随机锁定一名敌方单位（含空中单位）尝试永久夺取控制权。目标等级高于 5 级、拥有法术免疫标签、属于特定抗性单位（如掠夺者钢弹有 60% 概率抵抗）或我方存活单位名额已满时本轮失败；无论成败都消耗 18 秒冷却。",
@@ -1049,9 +1008,9 @@ public static class ProductionHudCatalog
         "h01L" => "需科技 2 级：每 10 秒产出 1 只女妖。女妖减速自动施法大幅削减敌方移速与攻速，保护己方输出。",
         "h01S" => "需科技 3 级：每 12 秒产出 1 只冰霜巨龍。冰霜巨龙溅射龙息兼顾对空对地压制。",
         "h01O" => "需科技 1 级：每 10 秒产出 1 只地獄射手。地狱射手远程穿刺兼带毒，击杀敌人回复自身生命。",
-        "h056" => "功能建筑（不产兵，需科技 1 级）：初始延迟后定期从战场尸体池随机抽取 1 具可用尸体，小概率召唤骷髅将军、其余从六种标准骷髅池抽取，在尸体原位永久召唤并消耗该尸体。",
-        "h00A" => "功能建筑（不产兵，需科技 2 级）：初始延迟后定期随机点名一名敌方单位降下巨额即死伤害（无视护甲与法抗）；带免疫标记的单位免疫，特定高抗目标有概率抵抗。",
-        "h01Q" => "传说功能建筑（不产兵，占 1 食物，需科技 3 级）：全场光环持续作用——每秒对全图敌方非机械单位造成法术伤害并降低其移动速度（多座效果不叠加）。",
+        "h056" => MechanismTextLogic.SkullTempleMechanism(rules?.UndeadRules?.SkullTemple, rules?.MaxAliveUnits ?? 16),
+        "h00A" => "功能建筑（不产兵，需科技 2 级）：初始延迟后定期随机点名一名敌方单位降下巨额即死伤害（无视护甲与法抗）；带免疫标记的单位免疫，特定高抗目标有概率抵抗，不点名出生保护或相移中的单位。",
+        "h01Q" => MechanismTextLogic.DecayCityMechanism(rules?.UndeadRules?.DecayCity),
         "h04V" => "无需科技前置：每 10 秒产出 1 只墮落樹民。堕落树民近战残废攻击（削弱敌方武器伤害），升级线根建筑。",
         "h04W" => "需科技 1 级：每 13 秒产出 1 只墮落樹人。堕落树人自带分裂攻击与重击残废，兼顾群伤与控制削弱。",
         "h09Y" => "需科技 3 级，传说建筑占 1 食物：每 22 秒产出 1 只墮落殲滅者。堕落歼灭者四向地刺造成范围法术伤害与眩晕，并带残废与暴击。",
@@ -1065,9 +1024,11 @@ public static class ProductionHudCatalog
         "h04S" => "需科技 1 级：每 10 秒产出 1 只地獄犬。地狱犬提供周围友方攻速光环，独立产兵根无需前置链。",
         "h04U" => "需科技 3 级：每 13 秒产出 1 只暗影領主。暗影领主高爆发混战攻击与吸血续航，独立魔武攻坚根。",
         "n01J" => "需科技 1 级：每 11 秒产出 1 只虛空大法師。虚空大法师普攻燃灰叠加灼烧，目标死亡时触发内外圈双圈法术爆炸。",
-        "h04K" => "功能建筑（不产兵）：定期从全图随机点名一名敌方单位降下痛苦打击（法术伤害）；无目标不进冷却，命中带免疫标记目标时只进冷却、不造成伤害。",
-        "h04R" => "功能建筑（不产兵）：初始冷却 12 秒，之后定期随机锁定一名敌方地面单位，在其周围圆环召唤 6 只深渊触手（近战暴击）围困并攻击敌人，触手存活 6 秒后自动消失且不给击杀赏金。",
+        "h04K" => MechanismTextLogic.WellOfPainMechanism(rules?.FallenRules?.WellOfPain.CooldownSeconds ?? 4.0, rules?.FallenRules?.WellOfPain.Damage ?? 200.0),
+        "h04R" => "功能建筑（不产兵）：初始冷却 12 秒，之后定期随机锁定一名敌方地面单位，在其周围圆环召唤 6 只深渊触手（近战暴击）围困并攻击敌人，触手存活 6 秒后自动消失且不给击杀赏金。" + MechanismTextLogic.TentaclePrisonCapNote(rules?.MaxAliveUnits ?? 16),
         "h04T" => "传说功能建筑（不产兵，占 1 食物）：初始冷却 50 秒，之后每 50 秒释放腐败之眼，使全图敌方非免疫单位护甲降低 12 点，持续 20 秒；多座腐败之眼效果不叠加。",
+        "h012" => MechanismTextLogic.TreasuryVaultMechanism(),
+        "h06K" => MechanismTextLogic.NuclearLauncherMechanism(),
         _ => string.Empty,
     };
 
@@ -1674,7 +1635,7 @@ public static class ProductionHudCatalog
         };
         if (building.ProductionIncomeRateContribution > 0)
         {
-            rows.Add(new("收入贡献", $"+{building.ProductionIncomeRateContribution:0.##} 金/跳"));
+            rows.Add(new("收入贡献", MechanismTextLogic.IncomeContributionText(building.ProductionIncomeRateContribution, sim.PlayerSlice.IncomeIntervalSeconds)));
         }
 
         if (def.SpawnUnitId is null && !building.IsUnderConstruction && !building.IsDestroyed)
@@ -1684,9 +1645,10 @@ public static class ProductionHudCatalog
                 var cdSec = building.AttackCooldownTicksRemaining * SimConstants.SecondsPerTick;
                 rows.Add(new("下次触发", $"冷却中（剩余 {cdSec:0.#} 秒）"));
             }
-            else if (def.Id == "h010")
+
+            if (def.Id == "h010")
             {
-                rows.Add(new("号角充能", $"法力 {building.Mana:0.#} / 7（满蓝自动吹响）"));
+                rows.Add(new("号角法力", MechanismTextLogic.HornManaText(building.Mana, BattleSimulation.HornMaxMana, BattleSimulation.HornManaCost)));
             }
 
             if (def.Id is "h09T" or "h069")
@@ -1718,7 +1680,7 @@ public static class ProductionHudCatalog
         }
         else
         {
-            var mech = ZhHans.Simplify(MechanismFor(def.Id));
+            var mech = ZhHans.Simplify(MechanismFor(def.Id, sim.PlayerSlice.ProductionRules));
             sections.Add(new(
                 "功能建筑定位",
                 string.IsNullOrWhiteSpace(mech) ? "功能建筑：持续为战线提供光环增幅、支援炮击或控场效果。" : mech));
@@ -1735,7 +1697,10 @@ public static class ProductionHudCatalog
             accent,
             rows,
             sections,
-            isPlayer ? "选中后按 U 快捷升级，按 Delete 拆除返还 50% 金；拖动可换位。" : "敌方建筑情报（只读）。",
+            HudShortcutLogic.WorldBuildingFooter(
+                isPlayer,
+                isPlayer && sim.PlayerSlice.Buildings.Any(id =>
+                    string.Equals(sim.Data.GetBuilding(id).PreviousBuildingId, def.Id, StringComparison.Ordinal))),
             400f,
             Icon: worldBldIcon);
     }

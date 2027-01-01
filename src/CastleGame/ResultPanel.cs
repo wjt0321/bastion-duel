@@ -10,12 +10,16 @@ public partial class ResultPanel : Control
     public delegate void RestartRequestedEventHandler();
 
     [Signal]
+    public delegate void NewExpeditionRequestedEventHandler();
+
+    [Signal]
     public delegate void ContinueExpeditionRequestedEventHandler();
 
     [Signal]
     public delegate void MenuRequestedEventHandler();
 
     public Button PlayAgainButton { get; private set; } = null!;
+    public Button RestartRunButton { get; private set; } = null!;
     public Button CopyReportButton { get; private set; } = null!;
     public Button MenuButton { get; private set; } = null!;
 
@@ -26,6 +30,9 @@ public partial class ResultPanel : Control
     private Label _detailLabel = null!;
     private Label _analysisLabel = null!;
     private Label _tierBreakdownLabel = null!;
+    private Label _rulesNoteLabel = null!;
+    private Label _footerLabel = null!;
+    public bool StartsNewExpedition { get; private set; }
     private bool _expeditionContinueMode;
     private string _lastTextReport = string.Empty;
 
@@ -49,6 +56,8 @@ public partial class ResultPanel : Control
             "panel",
             UiKit.MakePanelBox(won ? "#72d48a" : "#ff806a", 3, 46));
         _expeditionContinueMode = false;
+        StartsNewExpedition = false;
+        RestartRunButton.Visible = false;
         if (dailyChallengeDateKey is not null)
         {
             _titleLabel.Text = won ? "每日挑战胜利！" : "每日挑战失利";
@@ -57,6 +66,8 @@ public partial class ResultPanel : Control
                 ? $"{dailyChallengeDateKey} · 词条「{mutatorTag}」 · 用时 {FormatClock(sim.ElapsedSeconds)}，已写入本地纪录。"
                 : $"{dailyChallengeDateKey} · 词条「{mutatorTag}」 · 点击下方再战今日种子。";
             PlayAgainButton.Text = "再战今日挑战";
+            _rulesNoteLabel.Text = "再战今日挑战沿用今日固定种子、种族与词条，重打不会覆盖已写入的通关纪录。";
+            _footerLabel.Text = "按 R 也可重开今日挑战 · 固定使用今日种子与规则";
         }
         else if (expedition is not null)
         {
@@ -67,6 +78,8 @@ public partial class ResultPanel : Control
                 _titleLabel.Text = $"第 {stage.StageNumber}/{stage.TotalStages} 关胜利！";
                 _subtitleLabel.Text = $"击败 {ZhHans.Simplify(stage.EnemyRace)}，点击下方领取祝福并进入下一关。";
                 PlayAgainButton.Text = "领取祝福 · 进入下一关";
+                _rulesNoteLabel.Text = "领取祝福后进入下一关，已选祝福与关卡进度全部保留。";
+                _footerLabel.Text = "继续远征由你挑选祝福后进入下一关";
             }
             else if (won && expedition.IsFinalStage)
             {
@@ -76,12 +89,18 @@ public partial class ResultPanel : Control
                     : "无";
                 _subtitleLabel.Text = $"使用 {ZhHans.Simplify(expedition.PlayerRace)} 完成 5 关征服！祝福：{blessings}";
                 PlayAgainButton.Text = "开启新远征";
+                StartsNewExpedition = true;
+                _rulesNoteLabel.Text = "开启新远征将从第 1 关重新开始，重新选择各关祝福。";
+                _footerLabel.Text = "按 R 也可从第 1 关开启新一轮远征";
             }
             else
             {
                 _titleLabel.Text = $"止步第 {stage.StageNumber}/{stage.TotalStages} 关";
-                _subtitleLabel.Text = $"你的主堡被 {ZhHans.Simplify(stage.EnemyRace)} 摧毁，再接再厉！";
-                PlayAgainButton.Text = "重新开启远征";
+                _subtitleLabel.Text = $"你的主堡被 {ZhHans.Simplify(stage.EnemyRace)} 摧毁，可重打本关或从第 1 关重来。";
+                PlayAgainButton.Text = "重打本关";
+                RestartRunButton.Visible = true;
+                _rulesNoteLabel.Text = "「重打本关」保留已选祝福与关卡进度（对手不变）；「从第 1 关重开」才会清空祝福与关卡进度。";
+                _footerLabel.Text = "按 R 也可重打当前关 · 保留已选祝福与关卡进度";
             }
         }
         else
@@ -90,6 +109,8 @@ public partial class ResultPanel : Control
             var mutText = sim.ActiveMutators.HasAny ? $" · 词条：{sim.ActiveMutators.FormatShortTags()}" : string.Empty;
             _subtitleLabel.Text = (won ? "敌方主堡已被摧毁。" : "你的主堡已被摧毁。") + mutText;
             PlayAgainButton.Text = "再来一局";
+            _rulesNoteLabel.Text = "再来一局会使用新 seed 并清空旧局状态；可随时返回主菜单。";
+            _footerLabel.Text = "按 R 也可再来一局 · 新对局使用新 seed，重放能力仍由核心显式 seed 保留";
         }
 
         _titleLabel.AddThemeColorOverride("font_color", accent);
@@ -183,13 +204,14 @@ public partial class ResultPanel : Control
         _tierBreakdownLabel = UiKit.CreateLabel("TierBreakdown", string.Empty, 19, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_tierBreakdownLabel);
 
-        content.AddChild(UiKit.CreateLabel(
+        _rulesNoteLabel = UiKit.CreateLabel(
             "RulesNote",
             "再来一局会使用新 seed 并清空旧局状态；可随时返回主菜单。",
             19,
             UiPalette.DimText,
             wrap: true,
-            center: true));
+            center: true);
+        content.AddChild(_rulesNoteLabel);
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 10), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -210,6 +232,11 @@ public partial class ResultPanel : Control
             }
         };
         actions.AddChild(PlayAgainButton);
+
+        RestartRunButton = CreateActionButton("RestartRunButton", "从第 1 关重开", 22, accent: false);
+        RestartRunButton.Pressed += () => EmitSignal(SignalName.NewExpeditionRequested);
+        RestartRunButton.Visible = false;
+        actions.AddChild(RestartRunButton);
 
         CopyReportButton = CreateActionButton("CopyReportButton", "复制战报", 24, accent: false);
         CopyReportButton.Pressed += () =>
@@ -235,13 +262,14 @@ public partial class ResultPanel : Control
         MenuButton.Pressed += () => EmitSignal(SignalName.MenuRequested);
         actions.AddChild(MenuButton);
 
-        content.AddChild(UiKit.CreateLabel(
+        _footerLabel = UiKit.CreateLabel(
             "Footer",
             "按 R 也可再来一局 · 新对局使用新 seed，重放能力仍由核心显式 seed 保留",
             17,
             UiPalette.DimText,
             wrap: true,
-            center: true));
+            center: true);
+        content.AddChild(_footerLabel);
     }
 
     private static Button CreateActionButton(string name, string text, int fontSize, bool accent)

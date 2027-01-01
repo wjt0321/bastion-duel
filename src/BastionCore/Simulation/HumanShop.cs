@@ -63,6 +63,12 @@ public sealed partial class BattleSimulation
         return GetShopPriceFor(FactionId.Player, itemId);
     }
 
+    public int GetShopFirstSaleSeconds(string itemId) =>
+        ShopSupplies.TryGetValue(itemId, out var supply) ? supply.FirstSeconds : 0;
+
+    public int GetShopRefillSeconds(string itemId) =>
+        ShopSupplies.TryGetValue(itemId, out var supply) ? supply.RefillSeconds : 0;
+
     private ShopPrice? GetShopPriceFor(FactionId owner, string itemId)
     {
         if (SliceOf(owner).ProductionRules?.ExclusiveShopItems is { } exclusive)

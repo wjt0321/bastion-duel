@@ -372,18 +372,71 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        ClearBuildingDebuffs(building.Owner, building, rule.CleanseRadius);
+        var cleared = ClearUnitDebuffsInRadius(building.Owner, building.CenterX, building.CenterY, rule.CleanseRadius);
+        if (cleared > 0)
+        {
+            building.FunctionalUnitsAffected += cleared;
+            building.FunctionalTriggerCount++;
+            building.LastFunctionalTriggerTick = Tick;
+        }
     }
 
     /// <summary>
-    /// The compact engine tracks negative statuses only on units (burn/stun
-    /// and timed slows). Buildings never carry debuffs, so this adopted hook
-    /// is intentionally a no-op; the chance roll and interval are still
-    /// modelled so the routine matches the configured trigger cadence.
+    /// Dispels negative statuses from living allied units inside the power /
+    /// nuclear plant cleanse radius. Positive buffs, shields, spawn protection,
+    /// phase shift and timed-life expiry are never touched. Returns how many
+    /// units actually had at least one negative status removed.
     /// </summary>
-    private void ClearBuildingDebuffs(FactionId owner, BuildingState source, double radius)
+    private int ClearUnitDebuffsInRadius(FactionId owner, double centerX, double centerY, double radius)
     {
+        var cleared = 0;
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Owner != owner ||
+                !WithinRadius(centerX, centerY, unit.X, unit.Y, radius) ||
+                !HasDispellableDebuff(unit))
+            {
+                continue;
+            }
+
+            unit.StunTicksRemaining = 0;
+            unit.SleepTicksRemaining = 0;
+            unit.SheepTicksRemaining = 0;
+            unit.RootTicksRemaining = 0;
+            unit.SlowTicksRemaining = 0;
+            unit.SlowMoveSpeedFactor = 1.0;
+            unit.SlowAttackSpeedFactor = 1.0;
+            unit.VenomTicksRemaining = 0;
+            unit.VenomMoveSpeedFactor = 1.0;
+            unit.VenomAttackSpeedFactor = 1.0;
+            unit.GroundedTicksRemaining = 0;
+            unit.NorthEntangleTicksRemaining = 0;
+            unit.NorthEntangleDamagePerSecond = 0.0;
+            unit.NorthEntangleNextTickInTicks = 0;
+            unit.FaerieFireTicksRemaining = 0;
+            unit.FaerieFireArmorReduction = 0.0;
+            unit.VoodooArmorShredTicksRemaining = 0;
+            unit.VoodooArmorShredAmount = 0.0;
+            unit.NorthWeakenTicksRemaining = 0;
+            unit.NorthWeakenDamageFactor = 1.0;
+            cleared++;
+        }
+
+        return cleared;
     }
+
+    private static bool HasDispellableDebuff(UnitState unit) =>
+        unit.StunTicksRemaining > 0 ||
+        unit.SleepTicksRemaining > 0 ||
+        unit.SheepTicksRemaining > 0 ||
+        unit.RootTicksRemaining > 0 ||
+        unit.SlowTicksRemaining > 0 ||
+        unit.VenomTicksRemaining > 0 ||
+        unit.GroundedTicksRemaining > 0 ||
+        unit.NorthEntangleTicksRemaining > 0 ||
+        unit.FaerieFireTicksRemaining > 0 ||
+        unit.VoodooArmorShredTicksRemaining > 0 ||
+        unit.NorthWeakenTicksRemaining > 0;
 
     private bool UpdateShieldGenerator(BuildingState building, ShieldGeneratorRule rule, int shieldLevel)
     {
@@ -443,33 +496,22 @@ public sealed partial class BattleSimulation
 
     private bool TryCastEnergyShield(BuildingState building, ShieldGeneratorRule rule, int shieldLevel)
     {
-        var allies = new List<UnitState>();
+        var candidates = new List<UnitState>();
         foreach (var unit in _units)
         {
-            if (unit.IsAlive && unit.Owner == building.Owner)
+            if (unit.IsAlive && unit.Owner == building.Owner && unit.ShieldLevel < shieldLevel)
             {
-                allies.Add(unit);
+                candidates.Add(unit);
             }
         }
 
-        if (allies.Count == 0)
+        if (candidates.Count == 0)
         {
+            // Never consume cooldown or inflate stats when nobody needs this shield layer.
             return false;
         }
 
-        var pick = allies[_rng.NextInt(0, allies.Count - 1)];
-        if (pick.ShieldLevel > 0 && allies.Count > 1)
-        {
-            pick = allies[_rng.NextInt(0, allies.Count - 1)];
-        }
-
-        if (pick.ShieldLevel > 0)
-        {
-            // Both rolls landed on already-shielded units: the cast fizzles
-            // but still consumes the generator's cooldown cycle.
-            return true;
-        }
-
+        var pick = candidates[_rng.NextInt(0, candidates.Count - 1)];
         pick.ShieldLevel = shieldLevel;
         pick.ShieldArmorBonus = rule.ArmorBonus;
         RecordFactionAbilityFx(AbilityFxKind.MechShieldApply, building.Owner, building.CenterX, building.CenterY, pick.X, pick.Y, shieldLevel);

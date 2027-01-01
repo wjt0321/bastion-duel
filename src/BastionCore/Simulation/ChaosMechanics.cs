@@ -50,6 +50,7 @@ public sealed partial class BattleSimulation
     private sealed class ChaosNightmareParasiteState
     {
         public FactionId SourceOwner { get; init; }
+        public BuildingState? SourceBuilding { get; init; }
         public long ExpiresAtTick { get; init; }
         public double Dps { get; init; }
         public string SummonUnitId { get; init; } = string.Empty;
@@ -61,6 +62,7 @@ public sealed partial class BattleSimulation
     private sealed class ChaosVolcanoZone
     {
         public FactionId Owner { get; init; }
+        public BuildingState? SourceBuilding { get; init; }
         public double X { get; init; }
         public double Y { get; init; }
         public int RemainingTicks { get; set; }
@@ -72,7 +74,6 @@ public sealed partial class BattleSimulation
     }
 
     private readonly Dictionary<(long UnitId, string AbilityId), long> _chaosCooldownReadyAt = new();
-    private readonly Dictionary<(FactionId Owner, int SlotIndex), long> _chaosBuildingReadyAt = new();
     private readonly Queue<PendingChaosSummon> _pendingChaosSummons = new();
 
     private readonly Dictionary<long, ChaosCurseState> _chaosCurses = new();
@@ -466,7 +467,9 @@ public sealed partial class BattleSimulation
             while (state.Accumulator >= 0.5 - 1e-9 && victim.IsAlive)
             {
                 state.Accumulator -= 0.5;
+                var hpBefore = victim.Hp;
                 DamageUnitCore(victim, ResolveSpellDamage(victim, state.Dps * 0.5), state.SourceOwner, grantBounty: true);
+                RecordFunctionalDamage(state.SourceBuilding, hpBefore, victim);
             }
 
             if (!victim.IsAlive)
@@ -560,7 +563,9 @@ public sealed partial class BattleSimulation
                     .ToArray();
                 foreach (var victim in victims)
                 {
+                    var hpBefore = victim.Hp;
                     DamageUnitCore(victim, ResolveSpellDamage(victim, zone.Dps * 0.25), zone.Owner, grantBounty: true);
+                    RecordFunctionalDamage(zone.SourceBuilding, hpBefore, victim);
                 }
 
                 var defender = GetFaction(OpponentOf(zone.Owner));
@@ -574,7 +579,9 @@ public sealed partial class BattleSimulation
                 var buildingRaw = zone.Dps * zone.BuildingDamageFactor * 0.25;
                 foreach (var targetBuilding in buildings)
                 {
+                    var buildingHpBefore = targetBuilding.Hp;
                     DamageProductionBuilding(targetBuilding, buildingRaw, zone.Owner);
+                    RecordFunctionalBuildingDamage(zone.SourceBuilding, buildingHpBefore, targetBuilding);
                 }
             }
 
@@ -920,21 +927,23 @@ public sealed partial class BattleSimulation
 
     private bool ChaosBuildingCooldownReady(BuildingState building, double cooldownSeconds)
     {
-        var key = (building.Owner, building.SlotIndex);
-        if (!_chaosBuildingReadyAt.TryGetValue(key, out var readyAt))
+        if (!building.ChaosCooldownInitialized)
         {
-            // All three rC towers start their full cycle after completion
-            // (20s for h01M, 12s for h01F, 50s for h01E per audit).
-            readyAt = Tick + ToTicks(cooldownSeconds);
-            _chaosBuildingReadyAt[key] = readyAt;
+            // All three rC towers start their full cycle after completion.
+            // Tracked on the building instance itself so standard per-tick
+            // decrement, HUD cooldown display, trigger counting and slot
+            // replacement all behave consistently.
+            building.ChaosCooldownInitialized = true;
+            building.AttackCooldownTicksRemaining = ToTicks(cooldownSeconds);
+            building.SkipNextFunctionalTriggerCount = true;
             return false;
         }
 
-        return Tick >= readyAt;
+        return building.AttackCooldownTicksRemaining <= 0;
     }
 
     private void ArmChaosBuildingCooldown(BuildingState building, double cooldownSeconds) =>
-        _chaosBuildingReadyAt[(building.Owner, building.SlotIndex)] = Tick + ToTicks(cooldownSeconds);
+        building.AttackCooldownTicksRemaining = ToTicks(cooldownSeconds);
 
     private void UpdateChaosNightmareObelisk(BuildingState building, ChaosNightmareObeliskRule rule)
     {
@@ -961,6 +970,7 @@ public sealed partial class BattleSimulation
         _chaosNightmareParasites[target.InstanceId] = new ChaosNightmareParasiteState
         {
             SourceOwner = building.Owner,
+            SourceBuilding = building,
             ExpiresAtTick = Tick + ToTicks(rule.DurationSeconds),
             Dps = rule.Dps,
             SummonUnitId = rule.SummonUnitId,
@@ -1000,6 +1010,7 @@ public sealed partial class BattleSimulation
         _chaosVolcanoZones.Add(new ChaosVolcanoZone
         {
             Owner = building.Owner,
+            SourceBuilding = building,
             X = center.X,
             Y = center.Y,
             RemainingTicks = ToTicks(rule.DurationSeconds),
@@ -1068,11 +1079,13 @@ public sealed partial class BattleSimulation
             chosen.CenterY);
 
         // KillUnit-equivalent: lethal damage, no bounty when rule.GrantBounty is false.
+        var chosenHpBefore = chosen.Hp;
         DamageProductionBuildingCore(
             chosen,
             chosen.Hp + 999999.0,
             building.Owner,
             grantBounty: rule.GrantBounty);
+        RecordFunctionalBuildingDamage(building, chosenHpBefore, chosen);
     }
 
     private static bool IsChaosDestructionExempt(BuildingDefinition definition, ChaosDestructionTowerRule rule)

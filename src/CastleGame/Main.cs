@@ -831,6 +831,7 @@ public partial class Main : Control
             StartMatch();
             _paused = true;
             _pausePanel.UpdateStats(_sim);
+            _pausePanel.SetRestartMode(_activeDailyChallenge is not null, _expeditionRun is not null);
             _pausePanel.Visible = true;
             _view.Paused = true;
             await CaptureFrameAsync(directory, "ui-pause");
@@ -917,6 +918,40 @@ public partial class Main : Control
         }
     }
 
+    private long _lastHoverHudErrorLogMsec = -100000;
+    private long _lastOnboardingHudErrorLogMsec = -100000;
+
+    /// <summary>
+    /// HUD hover/onboarding rendering must never abort _Process before AdvanceBattle
+    /// and ShowResult. Any UI exception is throttled-logged, dismisses the hover card
+    /// and the battle keeps stepping.
+    /// </summary>
+    private void SafeRunHudStep(Action step, ref long lastLogMsec, string label)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception ex)
+        {
+            var nowMs = (long)Time.GetTicksMsec();
+            if (nowMs - lastLogMsec >= 5000)
+            {
+                lastLogMsec = nowMs;
+                GD.PrintErr($"[BastionDuel] {label} suppressed HUD exception: {ex.GetType().Name}: {ex.Message}");
+            }
+
+            try
+            {
+                _hoverHud?.Dismiss();
+            }
+            catch
+            {
+                // Never rethrow from the HUD safety net.
+            }
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (_audio is not null)
@@ -925,8 +960,8 @@ public partial class Main : Control
             _audio.SetGameAudioPaused(_screen == AppScreen.Battle && (_paused || _itemShopOpen));
         }
 
-        UpdateHoverHud();
-        UpdateOnboardingHud();
+        SafeRunHudStep(UpdateHoverHud, ref _lastHoverHudErrorLogMsec, "UpdateHoverHud");
+        SafeRunHudStep(UpdateOnboardingHud, ref _lastOnboardingHudErrorLogMsec, "UpdateOnboardingHud");
         var perfNowUs = _perfMode && !_perfFinished ? (long)Time.GetTicksUsec() : 0;
         if (_screen != AppScreen.Battle || _sim is null || _view is null)
         {
@@ -1355,8 +1390,17 @@ public partial class Main : Control
                 OnToggleAllAutoSpawn();
                 GetViewport().SetInputAsHandled();
                 return;
-            case Key.U when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
-                OnQuickUpgradeSelected(_selectedSlot!.Value);
+            case Key.U when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing:
+                if (_selectedSlot.HasValue)
+                {
+                    OnQuickUpgradeSelected(_selectedSlot.Value);
+                }
+                else
+                {
+                    SetStatus("请先用左键点选一座己方建筑，再按 U 快捷升级（也可直接点击底部升级卡选择来源）。", isError: true);
+                    UpdateButtons();
+                }
+
                 GetViewport().SetInputAsHandled();
                 return;
             case Key.Delete when _sim is not null && !_paused && _sim.Outcome == BattleOutcome.Ongoing && _selectedSlot.HasValue:
@@ -1589,11 +1633,11 @@ public partial class Main : Control
                 2, accentStyle: false, "tech", iconKey: "menu_tech");
             _techButton.Pressed += OnTechPressed;
             _buyWoodButton = CreateToolCellButton(
-                "BuyWoodButton", "木", UiPalette.Green, "金币购木", "金>1000 木<550",
+                "BuyWoodButton", "木", UiPalette.Green, "金币购木", MechanismTextLogic.WoodPurchaseSubtitle(false, false),
                 3, accentStyle: false, "wood", iconKey: "icon_lumber");
             _buyWoodButton.Pressed += OnBuyWoodPressed;
             _buyFoodButton = CreateToolCellButton(
-                "BuyFoodButton", "食", UiPalette.Accent, "食物补给", "1000金 → +1上限",
+                "BuyFoodButton", "食", UiPalette.Accent, "食物补给", "传说配额",
                 4, accentStyle: false, "food", iconKey: "icon_population");
             _buyFoodButton.Pressed += OnBuyFoodPressed;
         }
@@ -1754,13 +1798,21 @@ public partial class Main : Control
             }
             else if (_expeditionRun is not null)
             {
-                StartNewExpedition();
+                if (_resultPanel.StartsNewExpedition)
+                {
+                    StartNewExpedition();
+                }
+                else
+                {
+                    StartExpeditionCurrentStage();
+                }
             }
             else
             {
                 Restart();
             }
         };
+        _resultPanel.NewExpeditionRequested += StartNewExpedition;
         _resultPanel.ContinueExpeditionRequested += OnContinueExpedition;
         _resultPanel.MenuRequested += () =>
         {
@@ -1792,13 +1844,39 @@ public partial class Main : Control
         // HUD (kept outside _toolCells so the 6 bottom tool icons stay unchanged).
         _strikeButton = CreateButton(
             "TacticalStrikeButton",
-            "Q 打击 90s",
+            "Q 90s·1发",
             new Vector2(656, 40),
             new Vector2(108, 26),
             13,
             accent: false);
         _strikeButton.FocusMode = Control.FocusModeEnum.None;
+        _strikeButton.TooltipText = MechanismTextLogic.TacticalStrikeTooltip(1);
         _strikeButton.Pressed += BeginTacticalStrikeSelection;
+
+        // Owned lightning orb free-recast quick buttons docked above the shop tool column
+        // (kept outside _toolCells so the bottom-right tool count stays exactly 6).
+        // Visible only after owning the matching orb; first purchase stays in item shop.
+        _lightningButton = CreateButton(
+            "LightningOrbQuickButton",
+            "闪电球 免费放",
+            new Vector2(UiLayout.ProductionToolX, UiLayout.BottomPanelTop + 2f),
+            new Vector2(114f, 35f),
+            12,
+            accent: false);
+        _lightningButton.FocusMode = Control.FocusModeEnum.None;
+        _lightningButton.Visible = false;
+        _lightningButton.Pressed += OnLightningBallPressed;
+
+        _jadeButton = CreateButton(
+            "LightningJadeQuickButton",
+            "神奇法珠 免费放",
+            new Vector2(UiLayout.ProductionToolX + 120f, UiLayout.BottomPanelTop + 2f),
+            new Vector2(112f, 35f),
+            12,
+            accent: false);
+        _jadeButton.FocusMode = Control.FocusModeEnum.None;
+        _jadeButton.Visible = false;
+        _jadeButton.Pressed += OnLightningJadePressed;
 
         // Top-most overlay inside _battleLayer so cursor-carry ghosts and
         // purchase confirmation rings render above the card buttons, while
@@ -2055,9 +2133,13 @@ public partial class Main : Control
         StartExpeditionCurrentStage();
     }
 
-    /// <summary>Starts a fresh match with a new explicit seed and shows the battle screen.</summary>
+    /// <summary>Starts a fresh normal match with a new explicit seed and shows the battle screen.</summary>
     public void StartMatch()
     {
+        // Starting from the menu / normal entry is always a plain match: clear any
+        // leftover daily or expedition context so banners, decks and result records align.
+        _activeDailyChallenge = null;
+        _expeditionRun = null;
         _enableTechMode = _menuPanel.TechModeEnabled;
         _enableNuclearMode = _menuPanel.NuclearModeEnabled;
         ApplySelectedRaces(_menuPanel.PlayerRace, _menuPanel.EnemyRace);
@@ -2378,7 +2460,20 @@ public partial class Main : Control
             return;
         }
 
-        StartMatch();
+        // Keep the current mode (daily / expedition current stage / normal) instead
+        // of unconditionally falling back to the menu dropdown races in StartMatch.
+        switch (MatchRestartLogic.ResolveRestart(_activeDailyChallenge is not null, _expeditionRun is not null))
+        {
+            case MatchRestartLogic.Kind.DailyChallenge:
+                StartDailyChallenge();
+                break;
+            case MatchRestartLogic.Kind.ExpeditionCurrentStage:
+                StartExpeditionCurrentStage();
+                break;
+            default:
+                StartMatch();
+                break;
+        }
     }
 
     private void ToggleGameSpeed()
@@ -2401,6 +2496,9 @@ public partial class Main : Control
         _view.QueueRedraw();
     }
 
+    private int _pendingDemolishSlot = -1;
+    private long _demolishConfirmUntilMs;
+
     private void OnDemolishSelected(int slotIndex)
     {
         if (_sim is null || !_sim.IsProduction || _paused || _sim.Outcome != BattleOutcome.Ongoing)
@@ -2408,6 +2506,26 @@ public partial class Main : Control
             return;
         }
 
+        // Two-step confirmation within 3s to prevent accidental Delete demolition.
+        var nowMs = (long)Time.GetTicksMsec();
+        if (!HudShortcutLogic.IsDemolishConfirmationActive(nowMs, _demolishConfirmUntilMs, _pendingDemolishSlot, slotIndex))
+        {
+            if (slotIndex >= 0 && slotIndex < _sim.Player.Slots.Count &&
+                _sim.Player.Slots[slotIndex] is { } targetBld)
+            {
+                _pendingDemolishSlot = slotIndex;
+                _demolishConfirmUntilMs = nowMs + HudShortcutLogic.DemolishConfirmWindowMs;
+                var refundGold = Math.Max(0, (int)Math.Floor(targetBld.Definition.GoldCost * 0.5));
+                SetStatus(
+                    $"确认拆除“{ZhHans.Simplify(targetBld.Definition.Name)}”？仅返还 {refundGold} 金且不退木材；3 秒内再次按 Delete 执行拆除（其他选中操作自动取消）。",
+                    isError: true,
+                    playFeedback: false);
+                return;
+            }
+        }
+
+        _pendingDemolishSlot = -1;
+        _demolishConfirmUntilMs = 0;
         if (_sim.TryPlayerDemolish(slotIndex, out var message))
         {
             _selectedSlot = null;
@@ -2558,7 +2676,7 @@ public partial class Main : Control
 
         var ok = _sim.TryPlayerBuyFoodIncrease(out var message);
         if (ok) PlayShopBuy();
-        SetStatus(message + $" 当前食物 {_sim.Player.FoodUsed}/{_sim.Player.FoodCap}。", isError: !ok);
+        SetStatus(message + $" 当前传说配额 {_sim.Player.FoodUsed}/{_sim.Player.FoodCap}。", isError: !ok);
         UpdateButtons();
         _view.QueueRedraw();
     }
@@ -3025,6 +3143,15 @@ public partial class Main : Control
 
     private void BeginPlacement(string buildingId)
     {
+        if (_sim is not null && !_sim.CheckPlayerPlacementStart(buildingId, out var startBlockReason, out _))
+        {
+            CancelMapInteraction(clearSelection: false, status: null);
+            SetStatus(startBlockReason, isError: true);
+            return;
+        }
+
+        _placementErrorHoldUntilMs = 0;
+        _placementErrorHoldText = string.Empty;
         _mapInputMode = MapInputMode.PlaceNew;
         _pendingBuildingId = buildingId;
         _leftHeldOnMap = false;
@@ -3058,7 +3185,7 @@ public partial class Main : Control
         _hoverHud.Dismiss();
         RefreshPlacementPreview();
         var definition = _gameData.GetBuilding(buildingId);
-        var goldCost = _sim.GetPlayerActions().FirstOrDefault(a => a.BuildingId == buildingId)?.GoldCost ?? 0;
+        var goldCost = _sim is { } simNow ? simNow.GetPlayerPlacementGoldCost(buildingId) : definition.GoldCost;
         SetStatus(
             $"已拿起“{ZhHans.Simplify(definition.Name)}”（{goldCost} 金，尚未扣费）：半透明虚影跟随鼠标，左键点己方蓝区购买落点（自动找空位），右键或 Esc 取消。",
             isError: false);
@@ -3417,6 +3544,47 @@ public partial class Main : Control
         _view.QueueRedraw();
     }
 
+    /// <summary>
+    /// Full placement check plus the UI invariant that a footprint must not extend
+    /// underneath the bottom HUD panel. Identical to Core CheckPlayerPlacement in the
+    /// default layout (plot bottom 852 sits below panel top 858); in the optional Tall
+    /// card layout (panel top 784) it prevents hidden lower-row placements.
+    /// </summary>
+    private bool CheckUiPlacementAboveHud(string buildingId, double centerX, double centerY, out string reason)
+    {
+        if (_sim is null)
+        {
+            reason = "对局尚未开始。";
+            return false;
+        }
+
+        if (!_sim.CheckPlayerPlacement(buildingId, centerX, centerY, out reason, out _))
+        {
+            return false;
+        }
+
+        var halfHeight = _sim.PlayerSlice.BuildingPlacement.Height * 0.5;
+        if (!HudShortcutLogic.FitsAboveBottomPanel(centerY, halfHeight, EffectiveBottomPanelTopPx()))
+        {
+            reason = "落点会被底部操作面板遮挡，请把建筑往上放一点（或重新点卡片自动吸附空位）。";
+            return false;
+        }
+
+        return true;
+    }
+
+    private long _placementErrorHoldUntilMs;
+    private Vector2 _placementErrorHoldPos;
+    private string _placementErrorHoldText = string.Empty;
+
+    private void HoldPlacementError(string message, Vector2 worldPos)
+    {
+        _placementErrorHoldUntilMs = (long)Time.GetTicksMsec() + PlacementUiLogic.PlacementErrorHoldMs;
+        _placementErrorHoldPos = worldPos;
+        _placementErrorHoldText = ZhHans.Simplify(message);
+        SetStatus(_placementErrorHoldText, isError: true);
+    }
+
     private void RefreshPlacementPreview()
     {
         if (_mapInputMode != MapInputMode.PlaceNew || _pendingBuildingId is null || _sim is null)
@@ -3424,20 +3592,35 @@ public partial class Main : Control
             return;
         }
 
-        var placement = _sim.CheckPlacement(
-            FactionId.Player,
+        var nowMs = (long)Time.GetTicksMsec();
+        var holdingError = PlacementUiLogic.ShouldHoldPlacementError(
+            nowMs,
+            _placementErrorHoldUntilMs,
             _pointerPosition.X,
-            _pointerPosition.Y);
-        var isSnapped = false;
+            _pointerPosition.Y,
+            _placementErrorHoldPos.X,
+            _placementErrorHoldPos.Y) && !string.IsNullOrEmpty(_placementErrorHoldText);
+
         var centerX = (double)_pointerPosition.X;
         var centerY = (double)_pointerPosition.Y;
-        if (!placement.Valid &&
+        // Geometry only decides snapping; final validity uses the full placement check
+        // (tech, gold/lumber, slots, legendary food, nuclear/vault rules + geometry).
+        var geo = _sim.CheckPlacement(FactionId.Player, centerX, centerY);
+        var isSnapped = false;
+        if (!geo.Valid &&
             TrySnapPlacementPosition(centerX, centerY, null, PlacementSnapRadiusWorld, out var snapX, out var snapY))
         {
             centerX = snapX;
             centerY = snapY;
-            placement = _sim.CheckPlacement(FactionId.Player, centerX, centerY);
-            isSnapped = placement.Valid;
+            isSnapped = CheckUiPlacementAboveHud(_pendingBuildingId, centerX, centerY, out _);
+        }
+
+        var valid = CheckUiPlacementAboveHud(_pendingBuildingId, centerX, centerY, out var reason);
+        if (holdingError)
+        {
+            valid = false;
+            reason = _placementErrorHoldText;
+            isSnapped = false;
         }
 
         var plot = UiLayout.PlotForPoint(
@@ -3452,19 +3635,19 @@ public partial class Main : Control
                 _pendingBuildingId,
                 centerX,
                 centerY,
-                placement.Valid,
+                valid,
                 plot,
-                placement.Reason,
+                reason,
                 IsRelocation: false,
                 IsSnapped: isSnapped)
             : null;
-        if (inField || _view.Preview is not null)
+        if (inField && !holdingError)
         {
             SetStatus(
-                placement.Valid
+                valid
                     ? $"落点 {UiLayout.PlotName(plot)}建造区{(isSnapped ? "（已自动吸附最近空位）" : "")} · 左键购买并建造；右键/Esc 取消（未落点前不扣费）。"
-                    : placement.Reason,
-                isError: !placement.Valid,
+                    : reason,
+                isError: !valid,
                 playFeedback: false);
         }
 
@@ -3621,7 +3804,7 @@ public partial class Main : Control
         }
 
         var buildingId = _pendingBuildingId;
-        var cost = _sim.GetPlayerActions().FirstOrDefault(a => a.BuildingId == buildingId)?.GoldCost ?? 0;
+        var cost = _sim.GetPlayerPlacementGoldCost(buildingId);
         var targetX = (double)position.X;
         var targetY = (double)position.Y;
         var placement = _sim.CheckPlacement(FactionId.Player, targetX, targetY);
@@ -3635,27 +3818,33 @@ public partial class Main : Control
             }
         }
 
-        if (!placement.Valid)
+        var uiValid = CheckUiPlacementAboveHud(buildingId, targetX, targetY, out var uiReason);
+        if (!uiValid)
         {
+            var reasonText = string.IsNullOrEmpty(uiReason) ? placement.Reason : uiReason;
             if (isDragRelease)
             {
                 CancelMapInteraction(clearSelection: false, status: null);
-                SetStatus($"落点太偏或已满员（{placement.Reason}），已取消本次拖拽购买（未扣费）。", isError: true);
+                SetStatus($"落点太偏或已满员（{reasonText}），已取消本次拖拽购买（未扣费）。", isError: true);
                 return;
             }
 
             _pointerPosition = position;
+            HoldPlacementError(reasonText, position);
             RefreshPlacementPreview();
-            SetStatus(placement.Reason, isError: true);
             return;
         }
 
         var ok = _sim.TryPlayerPlace(buildingId, targetX, targetY, out var message);
         if (!ok)
         {
-            SetStatus(message, isError: true);
+            HoldPlacementError(message, new Vector2((float)targetX, (float)targetY));
+            RefreshPlacementPreview();
             return;
         }
+
+        _placementErrorHoldUntilMs = 0;
+        _placementErrorHoldText = string.Empty;
 
         var plot = UiLayout.PlotForPoint(_sim, FactionId.Player, targetX, targetY);
         var placedName = ZhHans.Simplify(_gameData.GetBuilding(buildingId).Name);
@@ -3745,6 +3934,10 @@ public partial class Main : Control
 
     private void CancelMapInteraction(bool clearSelection, string? status)
     {
+        _placementErrorHoldUntilMs = 0;
+        _placementErrorHoldText = string.Empty;
+        _pendingDemolishSlot = -1;
+        _demolishConfirmUntilMs = 0;
         _mapInputMode = MapInputMode.None;
         _pendingBuildingId = null;
         _pressedSlot = null;
@@ -3777,6 +3970,10 @@ public partial class Main : Control
 
     private void ResetMapInteraction()
     {
+        _placementErrorHoldUntilMs = 0;
+        _placementErrorHoldText = string.Empty;
+        _pendingDemolishSlot = -1;
+        _demolishConfirmUntilMs = 0;
         _mapInputMode = MapInputMode.None;
         _pendingBuildingId = null;
         _selectedSlot = null;
@@ -3821,6 +4018,7 @@ public partial class Main : Control
         if (_paused)
         {
             _pausePanel.UpdateStats(_sim);
+            _pausePanel.SetRestartMode(_activeDailyChallenge is not null, _expeditionRun is not null);
         }
 
         _pausePanel.Visible = _paused;
@@ -3846,14 +4044,21 @@ public partial class Main : Control
         _pausePanel.Visible = false;
         _blessingPanel.Visible = false;
         var won = _sim.Outcome == BattleOutcome.PlayerWin;
-        var isExpeditionClear = won && _expeditionRun is { IsFinalStage: true };
-        var isDaily = _activeDailyChallenge is not null;
+        var isExpeditionClear = won &&
+            _expeditionRun is { IsFinalStage: true } expedition &&
+            MatchRestartLogic.MatchesActivityRaces(
+                expedition.PlayerRace,
+                expedition.GetCurrentStage().EnemyRace,
+                _playerRace,
+                _enemyRace);
+        var isDaily = _activeDailyChallenge is { } dailySpec &&
+            MatchRestartLogic.MatchesActivityRaces(dailySpec.PlayerRace, dailySpec.EnemyRace, _playerRace, _enemyRace);
         PlayerProfileStore.RecordMatch(
             won,
             isExpeditionClear,
             _playerRace,
             isDailyChallenge: isDaily,
-            dailyDateKey: _activeDailyChallenge?.DateKey,
+            dailyDateKey: isDaily ? _activeDailyChallenge?.DateKey : null,
             elapsedSeconds: _sim.ElapsedSeconds);
         _resultPanel.ShowResult(_sim, _expeditionRun, _activeDailyChallenge?.DateKey);
         _resultPanel.Visible = true;
@@ -4700,19 +4905,19 @@ public partial class Main : Control
     {
         if (_strikeButton is not null && _sim is not null)
         {
-            if (!_sim.IsProduction || _sim.Player.TacticalStrikeCharges <= 0)
+            var strikeCharges = _sim.Player.TacticalStrikeCharges;
+            var strikeUnlockRemaining = _sim.GetTacticalStrikeUnlockRemainingSeconds();
+            _strikeButton.Text = MechanismTextLogic.TacticalStrikeButtonText(
+                _sim.IsProduction,
+                strikeCharges,
+                strikeUnlockRemaining);
+            _strikeButton.TooltipText = MechanismTextLogic.TacticalStrikeTooltip(strikeCharges);
+            if (!_sim.IsProduction || strikeCharges <= 0 || strikeUnlockRemaining > 0.05)
             {
-                _strikeButton.Text = "打击已用";
-                _strikeButton.Disabled = true;
-            }
-            else if (_sim.GetTacticalStrikeUnlockRemainingSeconds() is double rem && rem > 0.05)
-            {
-                _strikeButton.Text = $"Q 打击 {rem:0}s";
                 _strikeButton.Disabled = true;
             }
             else
             {
-                _strikeButton.Text = "Q 战术打击";
                 _strikeButton.Disabled = _paused || _sim.Outcome != BattleOutcome.Ongoing;
             }
         }
@@ -4849,7 +5054,7 @@ public partial class Main : Control
             UpdateToolCell(
                 _buyFoodButton,
                 "食物补给",
-                ZhHans.Simplify($"{_sim.Player.FoodUsed}/{_sim.Player.FoodCap} → {_sim.Player.FoodCap + 1} · {BattleSimulation.FoodPurchaseCost}金"),
+                MechanismTextLogic.FoodToolSubtitle(_sim.Player.FoodUsed, _sim.Player.FoodCap, BattleSimulation.FoodPurchaseCost),
                 !canBuy);
         }
 
@@ -4890,11 +5095,9 @@ public partial class Main : Control
                              ((_sim.Player.Gold > 1000 && _sim.Player.Lumber < 550) ||
                               (_sim.Player.Gold > 2000 && _sim.Player.Lumber < 1500));
             _buyWoodButton.Disabled = !canBuyWood;
-            var woodSubtitle = _sim.Player.Gold > 1000 && _sim.Player.Lumber < 550
-                ? "250金 → 500木"
-                : _sim.Player.Gold > 2000 && _sim.Player.Lumber < 1500
-                    ? "750金 → 1500木"
-                    : "金>1000 木<550";
+            var woodTier1 = _sim.Player.Gold > 1000 && _sim.Player.Lumber < 550;
+            var woodTier2 = _sim.Player.Gold > 2000 && _sim.Player.Lumber < 1500;
+            var woodSubtitle = MechanismTextLogic.WoodPurchaseSubtitle(woodTier1, woodTier2);
             UpdateToolCell(_buyWoodButton, "金币购木", woodSubtitle, !canBuyWood);
         }
 
@@ -4907,7 +5110,7 @@ public partial class Main : Control
         UpdatePassiveItemButton(_itemHornButton, "I00A", BattleSimulation.ItemSpeedHornGoldCost,
             "全图友军移速+15%、攻速+30%，同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_manaRuneButton, "I00E", BattleSimulation.ManaRuneGoldCost,
-            "友方建筑回蓝速度+12%，同名不可叠加；购买后永久生效。", locked);
+            "仅号角回蓝速度+12%（唯一回蓝建筑），同名不可叠加；购买后永久生效。", locked);
         UpdatePassiveItemButton(_bloodMoonButton, "I00G", BattleSimulation.BloodMoonGoldCost,
             "所有敌方单位护甲-5，同名不可叠加；购买后永久生效。", locked);
         UpdateTimedAttackButton(_doubleButton, "I008", locked);
@@ -4984,23 +5187,22 @@ public partial class Main : Control
             return;
         }
 
+        var owned = useJade ? _sim.Player.HasLightningJadeItem : _sim.Player.HasLightningBallItem;
+        button.Visible = owned;
+        if (!owned)
+        {
+            button.Disabled = true;
+            return;
+        }
+
         var cooldown = useJade
             ? _sim.Player.LightningJadeCooldownTicksRemaining
             : _sim.Player.LightningCooldownTicksRemaining;
-        var owned = useJade ? _sim.Player.HasLightningJadeItem : _sim.Player.HasLightningBallItem;
         var cooldownSeconds = cooldown * SimConstants.SecondsPerTick;
-        button.Disabled = locked || cooldown > 0 || !hasTarget || (!owned && _sim.Player.Gold < 550);
-        button.Text = cooldown > 0
-            ? $"{(useJade ? "法珠" : "闪电球")}冷却 {cooldownSeconds:0.0}s\n已拥有·可免费再用"
-            : owned
-                ? $"{(useJade ? "法珠" : "闪电球")}已拥有\n免费释放·60s冷却"
-                : hasTarget
-                    ? $"{(useJade ? "法珠" : "闪电球")} 首次550金\n1000伤·{(useJade ? "独立" : "")}60s冷却"
-                    : $"{(useJade ? "法珠" : "闪电球")} 首次550金\n等待敌方单位目标";
-        button.TooltipText = (useJade
-            ? "神奇法珠：可独立花550金首次买入，也可由四件套合成免费获得。"
-            : "闪电球：首次购买550金后永久持有。") +
-            " 两者均为1000法术伤害，最多10目标、每次衰减10%、半径600、各自60秒冷却，可分别释放。自动选最早生成的存活敌方单位为首个目标，再跳最近目标。";
+        var fullName = useJade ? "神奇法珠" : "闪电球";
+        button.Disabled = locked || _itemShopOpen || cooldown > 0 || !hasTarget;
+        button.Text = MechanismTextLogic.OrbQuickButtonText(fullName, cooldownSeconds, hasTarget);
+        button.TooltipText = MechanismTextLogic.OrbQuickButtonTooltip(fullName, cooldownSeconds);
     }
 
     private void UpdateTimedAttackButton(Button? button, string itemId, bool locked)
@@ -5838,7 +6040,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "nightelf shop must hide the human-only vault card h012.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "nightelf shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "nightelf shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, "ne-02-item-shop");
         CloseItemShop();
 
@@ -5998,7 +6200,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "orc shop must hide the human-only vault card h012.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "orc shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "orc shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, "orc-02-item-shop");
         CloseItemShop();
 
@@ -6320,7 +6522,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "north shop must hide the human-only vault card h012.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "north shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "north shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, "north-02-item-shop");
         CloseItemShop();
 
@@ -6676,7 +6878,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "elf shop must hide the human-only vault card h012.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "elf shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "elf shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, "elf-02-item-shop");
         CloseItemShop();
 
@@ -7280,7 +7482,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "naga shop must hide the human-only vault card.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "naga shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "naga shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, "naga-02-item-shop");
         CloseItemShop();
 
@@ -7589,7 +7791,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "new race shop must hide the human-only vault card.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "new race shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "new race shop nuclear launcher visibility must match nuclear mode.");
         await CaptureFrameAsync(directory, prefix + "-02-item-shop");
         CloseItemShop();
 
@@ -8014,7 +8216,7 @@ public partial class Main : Control
         OpenItemShop();
         await WaitCaptureFramesAsync(2);
         Require(!_itemShopPanel.ItemButtons["h012"].Visible, "mechanical shop must hide the human-only vault card h012.");
-        Require(_itemShopPanel.ItemButtons["I00B"].Visible, "mechanical shop must keep the nuclear launcher card.");
+        Require(_itemShopPanel.ItemButtons["I00B"].Visible == _sim.IsNuclearModeEnabled, "mechanical shop nuclear launcher visibility must match nuclear mode.");
         Require(
             _itemShopPanel.ItemButtons.ContainsKey("I0M1") && _itemShopPanel.ItemButtons["I0M1"].Visible &&
             _itemShopPanel.ItemButtons.ContainsKey("I0M2") && _itemShopPanel.ItemButtons["I0M2"].Visible,

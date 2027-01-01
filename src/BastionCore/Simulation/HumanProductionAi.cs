@@ -406,7 +406,13 @@ public sealed partial class BattleSimulation
         return best;
     }
 
-    private bool CanAffordProductionAi(BuildingDefinition definition, bool respectTechReserve)
+    private bool CanAffordProductionAi(BuildingDefinition definition, bool respectTechReserve) =>
+        CanAffordProductionAiCore(definition, respectTechReserve, ignoreShopFloor: false);
+
+    private bool CanAffordProductionAiCore(
+        BuildingDefinition definition,
+        bool respectTechReserve,
+        bool ignoreShopFloor)
     {
         if (!CanAfford(Enemy, definition))
         {
@@ -436,7 +442,7 @@ public sealed partial class BattleSimulation
         // buildings. Current-tech-tier buildings/upgrades, new tech-roster
         // prerequisites (respectTechReserve: false), technology research and
         // non-tech-mode construction never wait on this shop floor.
-        if (respectTechReserve && IsTechModeEnabled && definition.RequiredTechLevel < Enemy.TechLevel)
+        if (respectTechReserve && !ignoreShopFloor && IsTechModeEnabled && definition.RequiredTechLevel < Enemy.TechLevel)
         {
             var shop = SliceOf(Enemy.Id).ProductionRules?.AiShop;
             if (shop is { Enabled: true, OptionalProductionGoldFloor: > 0 } &&
@@ -478,6 +484,11 @@ public sealed partial class BattleSimulation
         var emptySlotCount = Enemy.Slots.Count(slot => slot is null);
         if (emptySlotCount > 0)
         {
+            if (ChoosePriorityFunctionalBuildingDecision(onlyAffordable) is { } functionalDecision)
+            {
+                return functionalDecision;
+            }
+
             if (!onlyAffordable)
             {
                 for (var index = 0; index < _productionAiRemainingRoots.Count; index++)
@@ -700,6 +711,44 @@ public sealed partial class BattleSimulation
         }
     }
 
+    private ProductionAiDecision? ChoosePriorityFunctionalBuildingDecision(bool onlyAffordable)
+    {
+        var completedCount = Enemy.Slots.Count(slot => slot is not null && !slot.IsUnderConstruction);
+        if (completedCount < 4)
+        {
+            return null;
+        }
+
+        // Pick the first planned, unlocked, not-yet-owned functional building that is
+        // currently affordable without waiting on the 300g outdated-producer shop floor.
+        for (var index = 0; index < _productionAiRemainingRoots.Count; index++)
+        {
+            var candidate = _data.GetBuilding(_productionAiRemainingRoots[index]);
+            if (candidate.SpawnUnitId is not null)
+            {
+                continue;
+            }
+
+            var alreadyOwned = Enemy.Slots.Any(slot => slot?.Definition.Id == candidate.Id);
+            var needsFood = candidate.IsLegendary && Enemy.FoodUsed >= Enemy.FoodCap;
+            if (alreadyOwned || IsTechLocked(candidate) || needsFood)
+            {
+                continue;
+            }
+
+            if (CanAffordProductionAiCore(candidate, respectTechReserve: true, ignoreShopFloor: true))
+            {
+                var decision = CreateProductionAiRootDecision(candidate, index);
+                if (decision is not null)
+                {
+                    return decision;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private ProductionAiDecision? CreateProductionAiRootDecision(
         BuildingDefinition definition,
         int? planIndex)
@@ -721,7 +770,9 @@ public sealed partial class BattleSimulation
 
     private bool IsProductionAiDecisionReady(ProductionAiDecision decision)
     {
-        if (!CanAffordProductionAi(decision.Definition, respectTechReserve: true) || IsTechLocked(decision.Definition))
+        var ignoreShopFloor = decision.Definition.SpawnUnitId is null;
+        if (!CanAffordProductionAiCore(decision.Definition, respectTechReserve: true, ignoreShopFloor: ignoreShopFloor) ||
+            IsTechLocked(decision.Definition))
         {
             return false;
         }
@@ -754,7 +805,7 @@ public sealed partial class BattleSimulation
     private bool ShouldSaveGoldForAiAura()
     {
         var rules = SliceOf(Enemy.Id).ProductionRules?.AiShop;
-        if (rules is not { Enabled: true } || ElapsedSeconds < rules.MinElapsedSeconds ||
+        if (Difficulty == AiDifficulty.Casual || rules is not { Enabled: true } || ElapsedSeconds < rules.MinElapsedSeconds ||
             ProductionAiProducerCount() < 3 || Tick < _aiAuraSaveCooldownUntilTick)
         {
             return false;
@@ -812,11 +863,50 @@ public sealed partial class BattleSimulation
         return true;
     }
 
+    private bool TryRunNuclearAi()
+    {
+        if (!IsNuclearModeEnabled || Difficulty == AiDifficulty.Casual || Enemy.NuclearLauncherStock <= 0)
+        {
+            return false;
+        }
+
+        if (GetNuclearLauncherCount(FactionId.Enemy) >= 2 || ProductionAiProducerCount() < 2)
+        {
+            return false;
+        }
+
+        var slot = FirstEmptyProductionAiSlot();
+        if (slot is null || !_data.Buildings.TryGetValue(NuclearLauncherBuildingId, out var nukeDef))
+        {
+            return false;
+        }
+
+        if (Enemy.Gold < nukeDef.GoldCost + 200 ||
+            !CanAffordProductionAiCore(nukeDef, respectTechReserve: true, ignoreShopFloor: true))
+        {
+            return false;
+        }
+
+        if (!TryStartBuilding(Enemy, nukeDef, out _, preferredSlot: slot))
+        {
+            return false;
+        }
+
+        Enemy.NuclearLauncherStock--;
+        Enemy.NuclearLauncherPurchases++;
+        return true;
+    }
+
     private void RunProductionAi()
     {
         if (ShouldSaveGoldForAiAura())
         {
             RunAuraSaveProducerUpkeep();
+            return;
+        }
+
+        if (TryRunNuclearAi())
+        {
             return;
         }
 

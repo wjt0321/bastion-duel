@@ -1342,7 +1342,9 @@ public static partial class GameDataLoader
             {
                 IsSapper = dto.TypeTags?.Contains("sapper", StringComparer.OrdinalIgnoreCase) == true,
                 IsMechanical = dto.TypeTags?.Contains("mechanical", StringComparer.OrdinalIgnoreCase) == true,
-                IsHero = dto.TypeTags?.Contains("hero", StringComparer.OrdinalIgnoreCase) == true,
+                IsHero = dto.TypeTags?.Contains("hero", StringComparer.OrdinalIgnoreCase) == true ||
+                         dto.Abilities?.Contains("A070") == true ||
+                         dto.Abilities?.Contains("A07H") == true,
                 IsUndead = dto.TypeTags?.Contains("undead", StringComparer.OrdinalIgnoreCase) == true,
                 ManaMax = dto.Mana?.Max ?? 0,
                 ManaStart = dto.Mana?.Start ?? dto.Mana?.Max ?? 0,

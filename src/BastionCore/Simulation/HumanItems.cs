@@ -111,7 +111,7 @@ public sealed partial class BattleSimulation
         faction.ShopPurchaseCount++;
         faction.ShopItemGoldSpent += MineItemGoldCost;
         faction.HasMineItem = true;
-        message = $"已购入地雷：全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}；不实装无依据的引爆效果。";
+        message = $"已购入地雷：全图友军单位武器基础伤害+{MineItemWeaponDamageBonus:0}，永久生效（名称沿用经典版地雷，不实装引爆效果）。";
         return true;
     }
 
@@ -509,7 +509,7 @@ public sealed partial class BattleSimulation
         {
             "I003" => $"{name}已启用：全图友军单位攻击伤害+33%，不可叠加。",
             "I00A" => $"{name}已启用：全图友军单位移动速度+15%、攻击速度+30%，不可叠加。",
-            "I00E" => $"{name}已启用，友方建筑回蓝 +12%。",
+            "I00E" => $"{name}已启用，仅号角回蓝速度 +12%。",
             _ => $"{name}已启用：所有敌方单位护甲-5，不可叠加。",
         };
         if (faction.HasPassiveItem("I003") && faction.HasPassiveItem("I00A") &&

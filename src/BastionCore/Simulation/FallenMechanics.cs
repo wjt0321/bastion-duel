@@ -100,6 +100,7 @@ public sealed partial class BattleSimulation
             if (initialSeconds > 0)
             {
                 building.AttackCooldownTicksRemaining = ToTicks(initialSeconds);
+                building.SkipNextFunctionalTriggerCount = true;
                 return true;
             }
 
@@ -752,7 +753,9 @@ public sealed partial class BattleSimulation
             return;
         }
 
+        var hpBefore = victim.Hp;
         DamageUnitCore(victim, ResolveSpellDamage(victim, rule.Damage), building.Owner, grantBounty: true);
+        RecordFunctionalDamage(building, hpBefore, victim);
     }
 
     private void UpdateFallenForgottenOne(BuildingState building, FallenForgottenOneRule rule)

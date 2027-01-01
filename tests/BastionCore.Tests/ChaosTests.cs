@@ -169,6 +169,21 @@ public class ChaosTests
         }
     }
 
+    // Advances both Tick and standard building cooldowns for chaos tower tests
+    // that drive UpdateChaosFunctionalBuilding manually (iteration 86 standard CD).
+    private static void AdvanceTowerCooldown(BattleSimulation sim, int ticks)
+    {
+        foreach (var building in sim.GetFaction(FactionId.Player).SlotsMutable)
+        {
+            if (building is { AttackCooldownTicksRemaining: > 0 })
+            {
+                building.AttackCooldownTicksRemaining = Math.Max(0, building.AttackCooldownTicksRemaining - ticks);
+            }
+        }
+
+        SetTick(sim, sim.Tick + ticks);
+    }
+
     private static object? CallPrivate(BattleSimulation sim, string name, params object?[] args)
     {
         var method = typeof(BattleSimulation).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
@@ -799,11 +814,11 @@ public class ChaosTests
 
         // Initial cooldown 20s from completion before first cast.
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", obelisk));
-        SetTick(sim, ToTicks(20) - 1);
+        AdvanceTowerCooldown(sim, ToTicks(20) - 1);
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", obelisk));
         Assert.Equal(organic.MaxHp, organic.Hp, 6);
 
-        SetTick(sim, ToTicks(20));
+        AdvanceTowerCooldown(sim, 1);
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", obelisk));
         AdvanceChaosTicks(sim, 25); // 1s -> 2 pulses of 150 * 0.5 raw spell damage
 
@@ -845,7 +860,7 @@ public class ChaosTests
         var buildingBefore = enemyBuilding.Hp;
 
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", volcano));
-        AdvanceChaosTicks(sim, ToTicks(12)); // full 12s initial cooldown
+        AdvanceTowerCooldown(sim, ToTicks(12)); // full 12s initial cooldown
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", volcano));
 
         // Duration 2.75s -> ToTicks = 69 ticks, 11 pulses of 0.25s (25 raw spell damage each).
@@ -885,7 +900,7 @@ public class ChaosTests
         site.IsUnderConstruction = true;
 
         CallVoid(sim, "UpdateChaosFunctionalBuilding", volcano);
-        SetTick(sim, ToTicks(12));
+        AdvanceTowerCooldown(sim, ToTicks(12));
         CallVoid(sim, "UpdateChaosFunctionalBuilding", volcano);
         AdvanceChaosTicks(sim, ToTicks(2.75) + 2);
 
@@ -911,7 +926,7 @@ public class ChaosTests
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", tower));
         Assert.False(victim.IsDestroyed); // 50s initial cooldown
 
-        SetTick(sim, ToTicks(50));
+        AdvanceTowerCooldown(sim, ToTicks(50));
         Assert.True(CallResult<bool>(sim, "UpdateChaosFunctionalBuilding", tower));
 
         Assert.True(victim.IsDestroyed);
@@ -950,7 +965,7 @@ public class ChaosTests
         var watch = Stopwatch.StartNew();
         for (var round = 0; round < 20; round++)
         {
-            SetTick(sim, sim.Tick + ToTicks(50));
+            AdvanceTowerCooldown(sim, ToTicks(50));
             CallVoid(sim, "UpdateChaosFunctionalBuilding", tower);
         }
 
@@ -962,7 +977,7 @@ public class ChaosTests
         var mixedVictim = AddBuilding(sim, FactionId.Enemy, normalId, slotIndex: 8, centerX: 1500);
         for (var round = 0; round < 25 && !mixedVictim.IsDestroyed; round++)
         {
-            SetTick(sim, sim.Tick + ToTicks(50));
+            AdvanceTowerCooldown(sim, ToTicks(50));
             CallVoid(sim, "UpdateChaosFunctionalBuilding", tower);
         }
 

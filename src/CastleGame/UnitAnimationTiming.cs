@@ -1118,8 +1118,35 @@ public static class UnitAnimationTiming
         bool isSpawnProtected,
         float smoothMoveBlend,
         bool hasLockedTarget,
+        int windupTicks = AttackWindupTicks) =>
+        ComputeWindupBlend(
+            cooldownTicksRemaining,
+            renderAlpha,
+            stunTicksRemaining,
+            isSheeped,
+            isSpawnProtected,
+            smoothMoveBlend,
+            hasLockedTarget,
+            out _,
+            windupTicks);
+
+    /// <summary>
+    /// Iteration 86.8.3 (R4): separates pure time-based windup frame progress (windupProgress01) from the
+    /// movement-damped body blend weight (return value = progress * (1 - move)). Frame selection must advance
+    /// on windupProgress01 so moving units never stall on windup frames 0/1 or skip the anticipation clip.
+    /// </summary>
+    public static float ComputeWindupBlend(
+        int cooldownTicksRemaining,
+        float renderAlpha,
+        int stunTicksRemaining,
+        bool isSheeped,
+        bool isSpawnProtected,
+        float smoothMoveBlend,
+        bool hasLockedTarget,
+        out float windupProgress01,
         int windupTicks = AttackWindupTicks)
     {
+        windupProgress01 = 0f;
         if (windupTicks <= 0 || cooldownTicksRemaining <= 0 || cooldownTicksRemaining > windupTicks ||
             stunTicksRemaining > 0 || isSheeped || isSpawnProtected)
         {
@@ -1132,8 +1159,8 @@ public static class UnitAnimationTiming
             return 0f;
         }
 
-        var progress = ComputeAttackWindupProgress(cooldownTicksRemaining, renderAlpha, windupTicks);
-        return Math.Clamp(progress * (1f - move), 0f, 1f);
+        windupProgress01 = ComputeAttackWindupProgress(cooldownTicksRemaining, renderAlpha, windupTicks);
+        return Math.Clamp(windupProgress01 * (1f - move), 0f, 1f);
     }
 
     /// <summary>
@@ -1628,14 +1655,27 @@ public static class UnitAnimationTiming
         }
     }
 
+    /// <summary>Iteration 86.8.4 (R3): single shared threshold for IsMoving and legacy walk-to-stance return.</summary>
+    public const float MoveBlendActiveThreshold = 0.2f;
+
+    /// <summary>Iteration 86.8.4 (R1): pixels of ground travel per walk frame (pre-85 cadence was 0.14s per frame).</summary>
+    public const float GroundStrideSpeedFactor = 0.14f;
+
+    /// <summary>Iteration 86.8.4 (R5): gentle turn squash initial scale and faster recovery rate (was 0.36 @ 9.5/s).</summary>
+    public const float TurnFlipInitialScale = 0.78f;
+    public const float TurnFlipRecoveryPerSecond = 14f;
+
+    public static float ComputeGroundStride(float moveSpeed) =>
+        Math.Clamp(moveSpeed * GroundStrideSpeedFactor, 34f, 68f);
+
     /// <summary>
     /// Ground walk leg frame derived from the exact same smoothDist as the body bob curve,
-    /// so legs and body never drift apart. While slowing to a stop (moveBlend under 0.35),
-    /// eases back to contact stance frame 0 instead of snapping walkDist to zero.
+    /// so legs and body never drift apart. Returns to stance frame 0 below MoveBlendActiveThreshold
+    /// (same threshold that gates IsMoving for custom actionSet locomotion, so legs never freeze mid-glide).
     /// </summary>
     public static int ComputeGroundWalkFrame(float smoothDist, float stride, int walkCount, float moveBlend)
     {
-        if (walkCount <= 1 || moveBlend < 0.35f)
+        if (walkCount <= 1 || moveBlend < MoveBlendActiveThreshold)
         {
             return 0;
         }

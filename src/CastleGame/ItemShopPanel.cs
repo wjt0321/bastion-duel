@@ -339,7 +339,7 @@ public partial class ItemShopPanel : Control
         }
 
         _resources.Text = "[center]" + HoverTextFormatter.ToBbcode(
-            $"金 {p.Gold}　木 {p.Lumber}　食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动：{PassiveItemsText(p)}",
+            $"金 {p.Gold}　木 {p.Lumber}　传说食物 {p.FoodUsed}/{p.FoodCap}　击杀 {p.Kills}　持有被动：{PassiveItemsText(p)}",
             UiPalette.SoftText) + "[/center]";
         _staffStatus.Text = "[center]" + HoverTextFormatter.ToBbcode(
             $"爆破法杖持有：爆破法杖×{p.ExplosiveStaffI001Count}　强效×{p.ExplosiveStaffI002Count}　至尊×{p.ExplosiveStaffI00HCount}　射程 750 · 护甲半径 500 · 修理半径 700",
@@ -364,18 +364,18 @@ public partial class ItemShopPanel : Control
             remainingQuad > 0 ? $"生效中 {remainingQuad:0.0} 秒 · +300%\n持续 29秒 · 60秒补货" : "29秒友军伤害 +300%（不含建筑）\n消耗型 · 60秒补货");
         UpdatePassive(sim, "I003", $"攻击战鼓 · {BattleSimulation.AttackDrumGoldCost}金", "全图友军攻击伤害 +33%\n永久 · 同名不可叠加");
         UpdatePassive(sim, "I00A", $"加速号角 · {BattleSimulation.ItemSpeedHornGoldCost}金", "全图友军移速 +15% · 攻速 +30%\n永久 · 同名不可叠加");
-        UpdatePassive(sim, "I00E", $"法力恢复符文 · {BattleSimulation.ManaRuneGoldCost}金", "友方建筑回蓝 +12%\n全域 · 同名不可叠加");
+        UpdatePassive(sim, "I00E", $"法力恢复符文 · {BattleSimulation.ManaRuneGoldCost}金", "仅号角回蓝速度 +12%（唯一回蓝建筑）\n全军永久 · 同名不可叠加");
         UpdatePassive(sim, "I00G", $"血月之心 · {BattleSimulation.BloodMoonGoldCost}金", "所有敌方单位护甲 -5\n全域 · 同名不可叠加");
         SetItem(sim, "I009", $"修理之歌 · 500金 · 已购{p.RepairSongStacks}层", true,
             "半径 700 友方建筑每秒回复 3.5生命\n在己方半场选点，可叠加");
         SetItem(sim, "I001", "爆破法杖 · 150金/200木", true,
-            "每秒 60伤 · 护甲 +2 · 选点放置\n2×合成强效；+强效合成至尊");
+            $"每 1秒对 750 内最近敌兵发 1 枚 {BattleSimulation.ExplosiveStaffI001DamagePerSecond:0} 伤单体追踪弹\n在 500 范围给建筑加 {BattleSimulation.ExplosiveStaffI001ArmorBonus:0} 护甲（取最高不叠）· 2×合成强效");
         SetItem(sim, "I002", "强效爆破法杖 · 300金/600木", true,
-            "每秒 140伤 · 护甲 +3 · 选点放置\n与爆破法杖合成至尊爆破法杖");
+            $"每 1秒对 750 内最近敌兵发 1 枚 {BattleSimulation.ExplosiveStaffI002DamagePerSecond:0} 伤单体追踪弹\n在 500 范围给建筑加 {BattleSimulation.ExplosiveStaffI002ArmorBonus:0} 护甲（取最高不叠）· 与爆破合成至尊");
         SetItem(sim, "I00C", $"地雷 · {BattleSimulation.MineItemGoldCost}金", !p.HasMineItem,
             p.HasMineItem
-                ? "已生效 · 全图友军攻击 +9 伤\n永久生效，不可重复购买"
-                : "全图友军武器基础伤害 +9\n一次性永久加成");
+                ? $"已生效 · 全图友军武器基础伤害 +{BattleSimulation.MineItemWeaponDamageBonus:0}\n永久生效，不含法术与建筑"
+                : $"全图友军武器基础伤害 +{BattleSimulation.MineItemWeaponDamageBonus:0}\n永久生效 · 不含法术与建筑 · 不可重复购买");
         SetItem(sim, "I00F", "RS-魔法 · 325金", hasEnemy,
             hasEnemy ? "对最早敌兵范围 900 释放 3波法伤\n固定范围法术清场"
                      : "暂无敌军目标\n购买时释放 3波范围法伤");
@@ -476,15 +476,18 @@ public partial class ItemShopPanel : Control
 
     private void UpdateNuclearLauncher(BattleSimulation sim)
     {
-        var p = sim.Player;
-        var max = BattleSimulation.NuclearLauncherMaxStock;
+        if (ItemButtons.TryGetValue("I00B", out var nuclearButton))
+        {
+            nuclearButton.Visible = sim.IsNuclearModeEnabled;
+        }
+
         if (!sim.IsNuclearModeEnabled)
         {
-            SetItem(sim, "I00B", "核弹发射器 · 1200金 · 未开启", false,
-                "需在主菜单开启“核战模式”后上架\n库存 10 · 120秒补货 · 20秒施工");
             return;
         }
 
+        var p = sim.Player;
+        var max = BattleSimulation.NuclearLauncherMaxStock;
         var stock = p.NuclearLauncherStock;
         var regenSeconds = sim.GetNuclearLauncherStockRegenSeconds(p.Id);
         var built = sim.GetNuclearLauncherCount(p.Id);
@@ -553,6 +556,12 @@ public partial class ItemShopPanel : Control
         var stock = sim.GetShopStock(id);
         var stockOk = ownedOrb || stock is null || stock.Value.Count > 0;
         var enabled = ruleEnabled && affordable && stockOk;
+        string? placementBlock = null;
+        if (id == "h012" && !sim.CheckPlayerPlacementStart("h012", out var vaultBlockReason, out _))
+        {
+            enabled = false;
+            placementBlock = vaultBlockReason;
+        }
 
         string? supply = null;
         if (stock is { } stockValue && !ownedSkip)
@@ -564,23 +573,21 @@ public partial class ItemShopPanel : Control
                   (seconds > 0 ? $" · {seconds} 秒后补货" : string.Empty);
         }
 
-        var descriptionLines = description.Split('\n');
-        var line1 = descriptionLines.Length > 0 ? descriptionLines[0] : string.Empty;
-        var line2 = descriptionLines.Length > 1 ? descriptionLines[1] : string.Empty;
-        if (supply is not null)
-        {
-            line2 = supply;
-        }
-
+        string? statusLine = supply;
         if (ruleEnabled && !affordable && (stock is null || ownedSkip || stockOk))
         {
-            line2 = ShortfallText(shortGold, shortLumber);
+            statusLine = ShortfallText(shortGold, shortLumber);
+        }
+
+        if (placementBlock is not null)
+        {
+            statusLine = placementBlock;
         }
 
         button.Disabled = !enabled;
-        button.Text = string.IsNullOrEmpty(line2)
-            ? title + "\n" + line1
-            : title + "\n" + line1 + "\n" + line2;
+        button.Text = string.IsNullOrEmpty(statusLine)
+            ? title + "\n" + description
+            : title + "\n" + description + "\n" + statusLine;
 
         if (_cardWidgets.TryGetValue(id, out var widgets))
         {
@@ -600,8 +607,10 @@ public partial class ItemShopPanel : Control
                     ? Color.FromHtml("#9bc4dc")
                     : Color.FromHtml("#687582");
             widgets.TitleLabel.Text = HoverTextFormatter.ToBbcode(title, titleColor);
-            widgets.DescLabel.Text = HoverTextFormatter.ToBbcode(line1, descColor);
-            widgets.MetaLabel.Text = HoverTextFormatter.ToBbcode(line2, metaColor);
+            widgets.DescLabel.Text = HoverTextFormatter.ToBbcode(description, descColor);
+            widgets.MetaLabel.Text = string.IsNullOrEmpty(statusLine)
+                ? string.Empty
+                : HoverTextFormatter.ToBbcode(statusLine, metaColor);
         }
 
         var tooltip = description;
@@ -611,13 +620,9 @@ public partial class ItemShopPanel : Control
                        (priceTextValue.Lumber > 0 ? $" + {priceTextValue.Lumber}木" : string.Empty);
         }
 
-        if (ruleEnabled && !affordable)
+        if (!string.IsNullOrEmpty(statusLine))
         {
-            tooltip += "\n" + ShortfallText(shortGold, shortLumber);
-        }
-        else if (!enabled && supply is not null)
-        {
-            tooltip += "\n" + supply;
+            tooltip += "\n" + statusLine;
         }
 
         button.TooltipText = tooltip;

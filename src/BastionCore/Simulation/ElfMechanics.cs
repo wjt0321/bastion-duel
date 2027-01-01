@@ -24,7 +24,14 @@ public sealed partial class BattleSimulation
         double X,
         double Y,
         long ResolveAtTick,
-        int? InheritedTechTier = null);
+        int? InheritedTechTier = null,
+        long PopulationRetryUntilTick = 0);
+
+    /// <summary>Max seconds a grace revive waits for population space before expiring.</summary>
+    public const double GracePopulationRetryWindowSeconds = 5.0;
+
+    /// <summary>Interval between grace revive population retries inside the window.</summary>
+    public const double GracePopulationRetryIntervalSeconds = 1.0;
 
     private readonly List<PendingElfSummon> _pendingElfSummons = new();
     private readonly List<PendingGraceRevive> _pendingGraceRevives = new();
@@ -106,8 +113,7 @@ public sealed partial class BattleSimulation
 
                 // A summon adds a unit to the field, so it obeys the same cap
                 // as training, temple duplication and resurrection.
-                var production = SliceOf(summon.Owner).ProductionRules;
-                var cap = production?.MaxAliveUnits ?? 0;
+                var cap = GetMaxAliveUnits(summon.Owner);
                 if (cap > 0 && GetAliveUnitCount(summon.Owner) >= cap)
                 {
                     continue;
@@ -151,9 +157,24 @@ public sealed partial class BattleSimulation
             }
 
             var production = SliceOf(entry.Owner).ProductionRules;
-            var cap = production?.MaxAliveUnits ?? 0;
+            var cap = GetMaxAliveUnits(entry.Owner);
             if (cap > 0 && GetAliveUnitCount(entry.Owner) >= cap)
             {
+                // Full population opens a short retry window instead of dropping the
+                // revive outright. Probability rolls only happen once a slot is free,
+                // so waiting in the queue can never farm extra chances.
+                var retryUntil = entry.PopulationRetryUntilTick > 0
+                    ? entry.PopulationRetryUntilTick
+                    : Tick + ToTicks(GracePopulationRetryWindowSeconds);
+                if (Tick < retryUntil)
+                {
+                    _pendingGraceRevives.Add(entry with
+                    {
+                        ResolveAtTick = Math.Min(Tick + ToTicks(GracePopulationRetryIntervalSeconds), retryUntil),
+                        PopulationRetryUntilTick = retryUntil,
+                    });
+                }
+
                 continue;
             }
 
@@ -813,17 +834,19 @@ public sealed partial class BattleSimulation
             building.CenterY,
             target.X,
             target.Y);
-        ApplyElfBuildingSpellDamage(building.Owner, target, rule.Damage);
+        ApplyElfBuildingSpellDamage(building, target, rule.Damage);
     }
 
-    private void ApplyElfBuildingSpellDamage(FactionId owner, UnitState target, double rawDamage)
+    private void ApplyElfBuildingSpellDamage(BuildingState building, UnitState target, double rawDamage)
     {
         if (!target.IsAlive || rawDamage <= 0)
         {
             return;
         }
 
-        DamageUnit(target, ResolveSpellDamage(target, rawDamage), owner);
+        var hpBefore = target.Hp;
+        DamageUnit(target, ResolveSpellDamage(target, rawDamage), building.Owner);
+        RecordFunctionalDamage(building, hpBefore, target);
     }
 
     /// <summary>

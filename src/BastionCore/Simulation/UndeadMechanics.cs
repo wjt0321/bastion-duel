@@ -385,6 +385,7 @@ public sealed partial class BattleSimulation
         if (_undeadInitializedBuildings.Add(building))
         {
             building.AttackCooldownTicksRemaining = ToTicks(rule.InitialDelaySeconds);
+            building.SkipNextFunctionalTriggerCount = true;
             return;
         }
 
@@ -455,6 +456,7 @@ public sealed partial class BattleSimulation
         if (_undeadInitializedBuildings.Add(building))
         {
             building.AttackCooldownTicksRemaining = ToTicks(rule.InitialDelaySeconds);
+            building.SkipNextFunctionalTriggerCount = true;
             return;
         }
 
@@ -480,8 +482,19 @@ public sealed partial class BattleSimulation
             })
             .ToList();
 
-        if (candidates.Count == 0)
+        var targetable = candidates
+            .Where(unit => unit.SpawnProtectionTicksRemaining <= 0 && !IsPhaseShifted(unit))
+            .ToList();
+
+        if (targetable.Count == 0)
         {
+            // Keep cooldown ready when alive enemies exist in range but all are
+            // protected or phase-shifted; only the true empty-range branch consumes cooldown.
+            if (candidates.Count > 0)
+            {
+                return;
+            }
+
             if (rule.ConsumeCooldownOnImmune)
             {
                 building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
@@ -490,7 +503,7 @@ public sealed partial class BattleSimulation
             return;
         }
 
-        var victim = candidates[_rng.NextInt(0, candidates.Count - 1)];
+        var victim = targetable[_rng.NextInt(0, targetable.Count - 1)];
         var immune = rule.ImmuneAbilityIds.Any(id => victim.Definition.AbilityIds.Contains(id));
         var resisted = !immune &&
                        rule.ResistUnitIds.Contains(victim.Definition.Id) &&
@@ -516,7 +529,9 @@ public sealed partial class BattleSimulation
 
         building.AttackCooldownTicksRemaining = ToTicks(rule.CooldownSeconds);
         var damage = rule.BypassArmorAndResistance ? rule.Damage : ResolveSpellDamage(victim, rule.Damage);
+        var hpBefore = victim.Hp;
         DamageUnitCore(victim, damage, building.Owner, grantBounty: true);
+        RecordFunctionalDamage(building, hpBefore, victim);
     }
 
     private void UndeadUpdateDecayCity(UndeadDecayCityRule rule)

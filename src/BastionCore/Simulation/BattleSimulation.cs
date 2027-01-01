@@ -211,6 +211,8 @@ public sealed class BuildingState
     public double ProductionIncomeRateContribution { get; internal set; }
     public bool IsAutoSpawnEnabled { get; internal set; } = true;
     internal int CleanseRemainingTicks { get; set; }
+    internal bool SkipNextFunctionalTriggerCount { get; set; }
+    internal bool ChaosCooldownInitialized { get; set; }
     internal long TechnicianActiveUntilTick { get; set; }
     /// <summary>Afrz building freeze (north h048/h03L): production and building abilities are paused while positive.</summary>
     internal int NorthFrozenTicksRemaining { get; set; }
@@ -1246,44 +1248,13 @@ public sealed partial class BattleSimulation
         double centerY,
         out string message)
     {
-        // h012 and h06K are production-only raw structures rather than
-        // members of the canonical 17-action slice. The player may place them
-        // freely through the same lane-zone pipeline as any other root.
-        var playerProduction = _playerSlice.ProductionRules;
-        var isNuclearLauncher = buildingId == NuclearLauncherBuildingId &&
-            playerProduction?.BuildingCombat.ContainsKey(NuclearLauncherBuildingId) == true;
-        BuildingDefinition definition;
-        if (isNuclearLauncher)
+        if (!TryResolvePlayerPlacementDefinition(buildingId, out var definition, out var resolveError))
         {
-            if (!IsNuclearModeEnabled)
-            {
-                message = "核弹发射器仅在主菜单开启“核战模式”后可用。";
-                return false;
-            }
-
-            if (Player.NuclearLauncherStock <= 0)
-            {
-                var waitSeconds = Player.NuclearLauncherStockRegenTicksRemaining * SimConstants.SecondsPerTick;
-                message = $"核弹发射器库存不足（0/{NuclearLauncherMaxStock}），约 {waitSeconds:0} 秒后恢复 1 枚。";
-                return false;
-            }
-
-            definition = _data.GetBuilding(buildingId);
-        }
-        else if (buildingId == "h012" &&
-                 playerProduction?.BuildingCombat.ContainsKey("h012") == true)
-        {
-            definition = _data.GetBuilding(buildingId);
-        }
-        else if (buildingId is "h012" or NuclearLauncherBuildingId)
-        {
-            message = "当前种族的商店/核战系统不提供该生产建筑。";
+            message = resolveError;
             return false;
         }
-        else
-        {
-            definition = GetSliceBuildingDefinition(buildingId, FactionId.Player);
-        }
+
+        var isNuclearLauncher = buildingId == NuclearLauncherBuildingId;
 
         if (definition.PreviousBuildingId is not null)
         {
@@ -1308,6 +1279,120 @@ public sealed partial class BattleSimulation
             message += $" 核弹库存 {Player.NuclearLauncherStock}/{NuclearLauncherMaxStock}。";
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Read-only start eligibility (special vault/nuclear rules + CheckCanStart tech,
+    /// slot, legendary food and gold/lumber checks). Never mutates simulation state.
+    /// </summary>
+    public bool CheckPlayerPlacementStart(string buildingId, out string message, out int goldCost)
+    {
+        goldCost = 0;
+        if (!TryResolvePlayerPlacementDefinition(buildingId, out var definition, out var resolveError))
+        {
+            message = resolveError;
+            return false;
+        }
+
+        goldCost = definition.GoldCost;
+        if (!CheckCanStart(Player, definition, out var reason, out _, out _))
+        {
+            message = reason;
+            return false;
+        }
+
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Read-only combined check (start rules + geometry/overlap) shared with the map
+    /// placement preview so preview color/label match TryPlayerPlace exactly.
+    /// </summary>
+    public bool CheckPlayerPlacement(
+        string buildingId,
+        double centerX,
+        double centerY,
+        out string message,
+        out int goldCost)
+    {
+        if (!CheckPlayerPlacementStart(buildingId, out message, out goldCost))
+        {
+            return false;
+        }
+
+        var placement = CheckPlacement(FactionId.Player, centerX, centerY);
+        if (!placement.Valid)
+        {
+            message = placement.Reason;
+            return false;
+        }
+
+        message = string.Empty;
+        return true;
+    }
+
+    /// <summary>Exact gold cost charged on placement (never falls back to 0 for h012/h06K).</summary>
+    public int GetPlayerPlacementGoldCost(string buildingId)
+    {
+        if (TryResolvePlayerPlacementDefinition(buildingId, out var definition, out _))
+        {
+            return definition.GoldCost;
+        }
+
+        return _data.GetBuilding(buildingId).GoldCost;
+    }
+
+    private bool TryResolvePlayerPlacementDefinition(
+        string buildingId,
+        out BuildingDefinition definition,
+        out string errorMessage)
+    {
+        // h012 and h06K are production-only raw structures rather than
+        // members of the canonical 17-action slice. The player may place them
+        // freely through the same lane-zone pipeline as any other root.
+        var playerProduction = _playerSlice.ProductionRules;
+        var isNuclearLauncher = buildingId == NuclearLauncherBuildingId &&
+            playerProduction?.BuildingCombat.ContainsKey(NuclearLauncherBuildingId) == true;
+        if (isNuclearLauncher)
+        {
+            if (!IsNuclearModeEnabled)
+            {
+                definition = null!;
+                errorMessage = "核弹发射器仅在主菜单开启“核战模式”后可用。";
+                return false;
+            }
+
+            if (Player.NuclearLauncherStock <= 0)
+            {
+                var waitSeconds = Player.NuclearLauncherStockRegenTicksRemaining * SimConstants.SecondsPerTick;
+                definition = null!;
+                errorMessage = $"核弹发射器库存不足（0/{NuclearLauncherMaxStock}），约 {waitSeconds:0} 秒后恢复 1 枚。";
+                return false;
+            }
+
+            definition = _data.GetBuilding(buildingId);
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        if (buildingId == "h012" && playerProduction?.BuildingCombat.ContainsKey("h012") == true)
+        {
+            definition = _data.GetBuilding(buildingId);
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        if (buildingId is "h012" or NuclearLauncherBuildingId)
+        {
+            definition = null!;
+            errorMessage = "当前种族的商店/核战系统不提供该生产建筑。";
+            return false;
+        }
+
+        definition = GetSliceBuildingDefinition(buildingId, FactionId.Player);
+        errorMessage = string.Empty;
         return true;
     }
 
@@ -1469,22 +1554,10 @@ public sealed partial class BattleSimulation
             return TryPlayerUpgrade(candidates[0].Id, slotIndex, out message);
         }
 
-        string firstReason = string.Empty;
-        foreach (var candidate in candidates)
-        {
-            if (TryPlayerUpgrade(candidate.Id, slotIndex, out message))
-            {
-                return true;
-            }
-
-            if (string.IsNullOrEmpty(firstReason))
-            {
-                firstReason = message;
-            }
-        }
-
+        // Multiple mutually exclusive upgrade branches: never spend the player's
+        // gold on an arbitrary branch chosen by list order. Ask for an explicit card.
         var branchNames = string.Join(" / ", candidates.Select(c => c.Name));
-        message = $"暂无法升级（可选分支：{branchNames}）· {firstReason}";
+        message = $"存在多个升级分支（{branchNames}），请点击底部对应升级卡选择，快捷升级不会自动替选分支。";
         return false;
     }
 
@@ -2010,6 +2083,11 @@ public sealed partial class BattleSimulation
     public int GetLumberRefund(BuildingDefinition definition)
     {
         var slice = _data.TryGetRaceSlice(definition.Race, out var raceSlice) ? raceSlice : _slice;
+        return ComputeLumberRefund(slice, definition);
+    }
+
+    public static int ComputeLumberRefund(SliceConfig slice, BuildingDefinition definition)
+    {
         if (slice.LumberRefundExemptBuildingIds.Contains(definition.Id))
         {
             return 0;
@@ -2744,7 +2822,14 @@ public sealed partial class BattleSimulation
     private static double CastleHoldDistance(AttackProfile attack) =>
         Math.Max(attack.MinRange, attack.Range);
 
-    private double UnitStepPerTick(UnitState unit)
+    private double UnitStepPerTick(UnitState unit) =>
+        GetCurrentMoveSpeedPerSecond(unit) * SimConstants.SecondsPerTick;
+
+    /// <summary>
+    /// Current effective ground speed (px/s) including defense form factor, item/tech/production multipliers,
+    /// venom slow, wind-walk stealth haste, berserk and endgame scaling (86.8.4 R2: `run` state reads actual speed).
+    /// </summary>
+    public double GetCurrentMoveSpeedPerSecond(UnitState unit)
     {
         var itemHorn = GetFaction(unit.Owner).HasItemAura("I00A") ? 1.0 + ItemSpeedHornMoveBonus : 1.0;
         var venom = unit.VenomTicksRemaining > 0 ? unit.VenomMoveSpeedFactor : 1.0;
@@ -2755,7 +2840,7 @@ public sealed partial class BattleSimulation
             ? 1.0 + rage.MoveSpeedBonus
             : 1.0;
         return unit.EffectiveMoveSpeed * itemHorn * ProductionMoveSpeedFactor(unit) * venom * stealth * berserk *
-               EndgameMoveSpeedFactor * SimConstants.SecondsPerTick;
+               EndgameMoveSpeedFactor;
     }
 
     private void MoveUnit(UnitState unit, double? stopAtCastleDistance = null)
@@ -3487,7 +3572,36 @@ public sealed partial class BattleSimulation
     /// </summary>
     private double UnitWeaponDamageScale(UnitState attacker, UnitState? target = null) =>
         (SliceOf(attacker.Owner).ProductionRules?.UnitWeaponDamageMultiplier ?? 1.0) *
-        attacker.TuningWeaponDamageScale * TierWeaponDamageScale(attacker) * TierUnderdogScale(attacker, target) * EndgameDamageFactor;
+        attacker.TuningWeaponDamageScale * TierWeaponDamageScale(attacker) * TierUnderdogScale(attacker, target) * EndgameDamageFactor *
+        (1.0 + attacker.MechDamageBonus);
+
+    private static void RecordFunctionalDamage(BuildingState? source, double hpBefore, UnitState target)
+    {
+        if (source is null)
+        {
+            return;
+        }
+
+        var dealt = hpBefore - Math.Max(0.0, target.Hp);
+        if (dealt > 0.0)
+        {
+            source.FunctionalTotalDamage += dealt;
+        }
+    }
+
+    private static void RecordFunctionalBuildingDamage(BuildingState? source, double hpBefore, BuildingState target)
+    {
+        if (source is null)
+        {
+            return;
+        }
+
+        var dealt = hpBefore - Math.Max(0.0, target.Hp);
+        if (dealt > 0.0)
+        {
+            source.FunctionalTotalDamage += dealt;
+        }
+    }
 
     private double TierUnderdogScale(UnitState attacker, UnitState? target)
     {
@@ -4080,7 +4194,7 @@ public sealed partial class BattleSimulation
             var timing = SliceOf(faction.Id).SpawnImmediatelyOnCompletion
                 ? "完工即出兵"
                 : $"完工后训练 {spawnIntervalTicks * SimConstants.SecondsPerTick:0.#} 秒";
-            message = $"开始升级 {previousName} → {definition.Name}（{CostText(definition)}），取消原出兵读条，{timing}，在场单位保留。";
+            message = $"开始升级 {previousName} → {definition.Name}（{CostText(definition)}），取消原出兵读条并开启自动出兵，{timing}，在场单位保留。";
         }
         else
         {
@@ -4128,7 +4242,7 @@ public sealed partial class BattleSimulation
         var refundGold = Math.Max(0, (int)Math.Floor(building.Definition.GoldCost * 0.5));
         Player.Gold += refundGold;
         Player.SlotsMutable[slotIndex] = null;
-        message = $"已拆除 {name}，返还 {refundGold} 金。";
+        message = $"已拆除 {name}，返还 {refundGold} 金（木材不返还）。";
         return true;
     }
 
