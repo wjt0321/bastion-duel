@@ -3,7 +3,9 @@ using Godot;
 namespace BastionDuel.Game;
 
 /// <summary>
-/// 87.6 motion layer: tween helpers for panel enter / exit and button press.
+/// 87.6 motion layer: tween helpers for panel enter / exit, button press and
+/// card hover. The numbers live in BastionDuel.Core.Ui.UiMotionLogic (M1–M9);
+/// this class only wires them to tweens.
 ///
 /// Rules (§07): every tween runs in idle process via CreateTween(),
 /// nothing touches Engine.TimeScale, and capture / probe runs jump straight to
@@ -25,8 +27,31 @@ public static class UiMotion
     public const float PressSeconds = 0.08f;
     public const float ReleaseSeconds = 0.12f;
 
+    /// <summary>M4 card hover: 2px lift + edge glow over 120ms.</summary>
+    public const float CardHoverSeconds = 0.12f;
+    public const float CardHoverLiftPx = 2f;
+
     public const float PanelEnterScale = 0.96f;
     public const float PressScale = 0.96f;
+
+    private static readonly Dictionary<ulong, Tween> PanelTweens = new();
+    private static readonly Dictionary<ulong, int> ExitTokens = new();
+    private static int _exitTokenCounter;
+
+    private static ulong Key(Control panel) => panel.GetInstanceId();
+
+    private static void KillPanelTween(Control panel)
+    {
+        var key = Key(panel);
+        if (PanelTweens.Remove(key, out var tween) && tween.IsValid())
+        {
+            tween.Kill();
+        }
+
+        // Dropping the token makes any pending exit callback a no-op, so a panel
+        // that is reopened mid-fade can never be hidden by the stale callback.
+        ExitTokens.Remove(key);
+    }
 
     /// <summary>M1: fade + scale a panel in. Safe to call on an already visible panel.</summary>
     public static void PanelEnter(Control? panel)
@@ -36,6 +61,7 @@ public static class UiMotion
             return;
         }
 
+        KillPanelTween(panel);
         panel.PivotOffset = panel.Size * 0.5f;
         if (Instant)
         {
@@ -44,14 +70,23 @@ public static class UiMotion
             return;
         }
 
+        var key = Key(panel);
         panel.Modulate = new Color(1f, 1f, 1f, 0f);
         panel.Scale = new Vector2(PanelEnterScale, PanelEnterScale);
         var tween = panel.CreateTween();
+        PanelTweens[key] = tween;
         tween.SetParallel(true);
         tween.TweenProperty(panel, "modulate:a", 1f, PanelEnterSeconds);
         tween.TweenProperty(panel, "scale", Vector2.One, PanelEnterSeconds)
             .SetTrans(Tween.TransitionType.Back)
             .SetEase(Tween.EaseType.Out);
+        tween.Chain().TweenCallback(Callable.From(() =>
+        {
+            if (GodotObject.IsInstanceValid(panel))
+            {
+                PanelTweens.Remove(key);
+            }
+        }));
     }
 
     /// <summary>M2: fade a panel out, then run the caller's hide callback.</summary>
@@ -63,9 +98,50 @@ public static class UiMotion
             return;
         }
 
+        KillPanelTween(panel);
+        var key = Key(panel);
+        var token = ++_exitTokenCounter;
+        ExitTokens[key] = token;
         var tween = panel.CreateTween();
+        PanelTweens[key] = tween;
         tween.TweenProperty(panel, "modulate:a", 0f, PanelExitSeconds);
-        tween.TweenCallback(Callable.From(() => onDone?.Invoke()));
+        tween.TweenCallback(Callable.From(() =>
+        {
+            if (!GodotObject.IsInstanceValid(panel))
+            {
+                return;
+            }
+
+            PanelTweens.Remove(key);
+            if (!ExitTokens.TryGetValue(key, out var current) || current != token)
+            {
+                return;
+            }
+
+            ExitTokens.Remove(key);
+            onDone?.Invoke();
+        }));
+    }
+
+    /// <summary>True while a panel is still fading out (M2 in flight).</summary>
+    public static bool IsExiting(Control? panel) =>
+        panel is not null && GodotObject.IsInstanceValid(panel) && ExitTokens.ContainsKey(Key(panel));
+
+    /// <summary>
+    /// Drops any in-flight enter / exit tween and restores the fully visible state.
+    /// Used by the synchronous reset paths (new battle, results, back to menu) that
+    /// must never leave a half-faded panel behind.
+    /// </summary>
+    public static void CancelExit(Control? panel)
+    {
+        if (panel is null || !GodotObject.IsInstanceValid(panel))
+        {
+            return;
+        }
+
+        KillPanelTween(panel);
+        panel.Modulate = Colors.White;
+        panel.Scale = Vector2.One;
     }
 
     /// <summary>M3: press scale 0.96 then spring back.</summary>

@@ -57,7 +57,10 @@ public sealed class OnboardingGuideState
     private const int ApproachReadTicks = 250; // 10s "已读" auto-dismiss
     private const int UpgradeReadTicks = 375; // 15s shown upgrade hint
     private const int AirCounterReadTicks = 500; // 20s shown counter hint graduates as read
+    /// <summary>Quiet ticks after "知道了" so another tip does not instantly pop under the cursor.</summary>
+    public const int DismissCooldownTicks = 125;
 
+    private long _dismissSuppressUntilTick = -1;
     private OnboardingStep _currentStep = OnboardingStep.None;
     private OnboardingStep _visibleStep = OnboardingStep.None;
     private long _visibleStartTick;
@@ -95,13 +98,18 @@ public sealed class OnboardingGuideState
         if (_currentStep == step) _currentStep = OnboardingStep.None;
     }
 
-    public void DismissCurrentStep()
+    public void DismissCurrentStep(long currentTick = -1)
     {
         if (_currentStep != OnboardingStep.None)
         {
             MarkCompleted(_currentStep);
             _visibleStep = OnboardingStep.None;
             _visibleAccumTicks = 0;
+        }
+
+        if (currentTick >= 0)
+        {
+            _dismissSuppressUntilTick = currentTick + DismissCooldownTicks;
         }
     }
 
@@ -110,12 +118,14 @@ public sealed class OnboardingGuideState
         SkippedAll = true;
         _currentStep = OnboardingStep.None;
         _visibleStep = OnboardingStep.None;
+        _dismissSuppressUntilTick = -1;
     }
 
     public void ResetAllForReplay()
     {
         CompletedMask = 0;
         SkippedAll = false;
+        _dismissSuppressUntilTick = -1;
         _currentStep = OnboardingStep.None;
         _visibleStep = OnboardingStep.None;
         _visibleAccumTicks = 0;
@@ -158,6 +168,12 @@ public sealed class OnboardingGuideState
         }
 
         if (Done)
+        {
+            _currentStep = OnboardingStep.None;
+            return null;
+        }
+
+        if (_dismissSuppressUntilTick > sim.Tick)
         {
             _currentStep = OnboardingStep.None;
             return null;
@@ -324,12 +340,12 @@ public sealed class OnboardingGuideState
         string text;
         if (p.Action.Enabled)
         {
-            text = $"把{bName}拖到己方上方或下方建造区，完工后自动训练{unitName}。也可按 {hotkeyLabelForAction(p.Index)} 下单。";
+            text = $"点下方「{bName}」卡片再点上方己方建造格（或把{bName}拖到己方上方或下方建造区，也可按 {hotkeyLabelForAction(p.Index)}），造好后自动训练{unitName}。";
         }
         else
         {
             var gap = Math.Max(0, p.Action.GoldCost - sim.Player.Gold);
-            text = $"首座地面产兵建筑选{bName}（{unitName}）：金币还差 {gap} 金（需 {p.Action.GoldCost} 金）。";
+            text = $"第一座产兵建筑推荐「{bName}」（产{unitName}）：金币还差 {gap} 金（共需 {p.Action.GoldCost} 金），攒够后点下方卡片即可。";
         }
 
         return new OnboardingTipView(
@@ -402,7 +418,7 @@ public sealed class OnboardingGuideState
         var prefix = sim.GetLaneOwner() == FactionId.Enemy
             ? "桥区当前由敌方控制：派己方地面兵进界碑之间赶走敌军即可夺回。"
             : string.Empty;
-        var text = $"{prefix}地面兵独占中区，周期金币 +{pct}%。界碑之间（{sim.LaneClaimLeft:0}–{sim.LaneClaimRight:0}）仅一方有存活地面兵时归该方，空军不能占点。";
+        var text = $"{prefix}派地面兵走进中央两座界碑之间：只有自己一方的地面兵在界内时每周期金币 +{pct}%。空军不能占点。不想再看可点右上角「知道了」。";
         return new OnboardingTipView(
             OnboardingStep.ApproachMidLane, 3, text,
             OnboardingAnchorKind.TopBridgeBadge, null, null, null, null,
@@ -461,7 +477,7 @@ public sealed class OnboardingGuideState
         string text;
         if (c.Action.Enabled)
         {
-            text = $"{refName}{domainLabel}。可建{bName}反制（热键 {hotkeyLabelForAction(c.ActionIndex)}）；悬浮敌军可看完整克制卡。";
+            text = $"提示：你的{refName}{domainLabel}。推荐点下方「{bName}」反制（热键 {hotkeyLabelForAction(c.ActionIndex)}）；鼠标悬停敌军可看克制关系。";
         }
         else
         {
@@ -553,7 +569,7 @@ public sealed class OnboardingGuideState
             var gapText = sim.Player.Gold >= a.GoldCost
                 ? $"当前金币 {sim.Player.Gold} 充足"
                 : $"金币还差 {a.GoldCost - sim.Player.Gold} 金";
-            var text = $"具备升级条件：{bName}（热键 {hotkeyLabelForAction(i)}）{unlockText}。造价 {costText}，{gapText}。";
+            var text = $"可以升级了：点下方「{bName}」卡片（热键 {hotkeyLabelForAction(i)}），{unlockText}。造价 {costText}，{gapText}。";
             if (sim.IsTechModeEnabled)
             {
                 text += $" 当前科技 {sim.Player.TechLevel}/3。";

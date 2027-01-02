@@ -424,7 +424,9 @@ public readonly record struct ActionSamplePoseInput(
     // Iteration 86.8 optional inputs (defaulted so 83/85 positional & `with` callers stay source-compatible).
     float WindupProgress01 = -1f,
     bool HasLegacyCastFrames = false,
-    bool HasLegacyAttackFrames = false);
+    bool HasLegacyAttackFrames = false,
+    // Iteration 87 locomotion hysteresis: per-unit run/move latch decided in BattleView (null keeps legacy MoveSpeed>=threshold rule).
+    bool? RunClipOverride = null);
 
 /// <summary>
 /// Result of action sample selection. ClipKey == null means caller must use the legacy 4-frame pipeline.
@@ -743,7 +745,8 @@ public static partial class UnitActionSetPose
         // changing between move(6) and run(8) never causes N-times gait speed or phase jumps.
         if (i.IsMoving && !i.IsAirborne)
         {
-            if (i.MoveSpeed >= RunMoveSpeedThreshold &&
+            var useRunClip = i.RunClipOverride ?? (i.MoveSpeed >= RunMoveSpeedThreshold);
+            if (useRunClip &&
                 spec.TryGetClip(ActionClipKeys.Run, out var runClip) &&
                 runClip.Loop)
             {

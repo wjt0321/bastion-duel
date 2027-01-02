@@ -967,6 +967,108 @@ public static class UnitAnimationTiming
     public static double WorldXFromMinimapFraction(float fraction, double arenaWidth) =>
         Math.Clamp(fraction, 0f, 1f) * arenaWidth;
 
+    // ---------------------------------------------------------------------
+    // Uniform-aspect battlefield camera: relative to the calibrated tactical
+    // reference frame (referenceZoom = DefaultTacticalZoom, where screen Y == y
+    // and sprite pixel sizes are authored), zooming applies the SAME linear
+    // factor k = worldScaleX / referenceZoom to screen X offsets, screen Y
+    // offsets and sprite pixel sizes. --pixel-camera stays at k = 1.
+    // ---------------------------------------------------------------------
+
+    public static float ComputeUniformWorldScaleY(float worldScaleX, float referenceZoom, bool uniformCameraEnabled)
+    {
+        if (uniformCameraEnabled)
+        {
+            return 1f;
+        }
+
+        return MathF.Max(0.05f, worldScaleX / MathF.Max(0.05f, referenceZoom));
+    }
+
+    public static float MapWorldYToScreen(double worldY, float worldScaleY, double anchorWorldY, float anchorScreenY) =>
+        (float)((worldY - anchorWorldY) * worldScaleY + anchorScreenY);
+
+    public static double MapScreenYToWorld(double screenY, float worldScaleY, double anchorWorldY, float anchorScreenY) =>
+        (screenY - anchorScreenY) / Math.Max(0.01f, worldScaleY) + anchorWorldY;
+
+    // ---------------------------------------------------------------------
+    // Facing hysteresis: marching units keep their travel direction through
+    // 1-2 tick knockback/crowd nudges and never moonwalk toward a stale attack
+    // target once they have disengaged. Engaged units face their live target.
+    // ---------------------------------------------------------------------
+
+    public const float FacingVelocityDeadzone = 0.75f;
+    public const float FacingEmaAlpha = 0.35f;
+    public const int FacingOppositeConfirmTicks = 3;
+    public const int FacingMinHoldTicks = 8;
+    public const int FacingTargetMinHoldTicks = 5;
+    public const double FacingTargetMinOffset = 8.0;
+
+    public static bool ResolveUnitFacingLeft(
+        bool defaultFacingLeft,
+        bool hasPreviousFacing,
+        bool previousFacingLeft,
+        int ticksSinceFacingFlip,
+        bool hasCurrentTarget,
+        double currentTargetX,
+        double unitX,
+        int cooldownTicksRemaining,
+        bool isMoving,
+        double deltaX,
+        float previousSmoothedDeltaX,
+        bool hasSmoothedDelta,
+        int previousOppositeMoveTicks,
+        out float nextSmoothedDeltaX,
+        out int nextOppositeMoveTicks)
+    {
+        nextSmoothedDeltaX = hasSmoothedDelta
+            ? previousSmoothedDeltaX * (1f - FacingEmaAlpha) + (float)deltaX * FacingEmaAlpha
+            : (float)deltaX;
+
+        if (hasCurrentTarget && Math.Abs(currentTargetX - unitX) > FacingTargetMinOffset)
+        {
+            nextOppositeMoveTicks = 0;
+            var targetLeft = currentTargetX < unitX;
+            if (!hasPreviousFacing || targetLeft == previousFacingLeft)
+            {
+                return targetLeft;
+            }
+
+            var isWindup = cooldownTicksRemaining > 0 && cooldownTicksRemaining <= AttackWindupTicks;
+            return isWindup || ticksSinceFacingFlip >= FacingTargetMinHoldTicks
+                ? targetLeft
+                : previousFacingLeft;
+        }
+
+        if (isMoving && MathF.Abs(nextSmoothedDeltaX) >= FacingVelocityDeadzone)
+        {
+            var moveLeft = nextSmoothedDeltaX < 0f;
+            if (!hasPreviousFacing)
+            {
+                nextOppositeMoveTicks = 0;
+                return defaultFacingLeft;
+            }
+
+            if (moveLeft == previousFacingLeft)
+            {
+                nextOppositeMoveTicks = 0;
+                return previousFacingLeft;
+            }
+
+            nextOppositeMoveTicks = previousOppositeMoveTicks + 1;
+            if (nextOppositeMoveTicks >= FacingOppositeConfirmTicks && ticksSinceFacingFlip >= FacingMinHoldTicks)
+            {
+                nextOppositeMoveTicks = 0;
+                return moveLeft;
+            }
+
+            return previousFacingLeft;
+        }
+
+        nextOppositeMoveTicks = 0;
+        return hasPreviousFacing ? previousFacingLeft : defaultFacingLeft;
+    }
+
     public static void ComputeZoomAroundScreenX(
         double currentCenterX,
         float currentZoom,
@@ -1658,11 +1760,39 @@ public static class UnitAnimationTiming
     /// <summary>Iteration 86.8.4 (R3): single shared threshold for IsMoving and legacy walk-to-stance return.</summary>
     public const float MoveBlendActiveThreshold = 0.2f;
 
+    /// <summary>Iteration 87: actionSet locomotion latch exit threshold & minimum hold so 1-3 tick crowd pauses never flip back to legacy walk frames.</summary>
+    public const float MoveBlendExitThreshold = 0.04f;
+    public const int MovePoseMinHoldTicks = 8;
+    /// <summary>Run speed hysteresis exit threshold: enter run at >=285, leave run only below 265 (small slow debuffs on 285-300 speed units no longer toggle clips).</summary>
+    public const float RunSpeedExitThreshold = 265f;
+
+    /// <summary>Pure hysteresis latch for actionSet IsMoving (enter above MoveBlendActiveThreshold, exit below MoveBlendExitThreshold after min hold).</summary>
+    public static bool ResolveLatchedMoving(bool previousLatchedMoving, int ticksSinceMoveLatched, float moveBlend)
+    {
+        if (!previousLatchedMoving)
+        {
+            return moveBlend > MoveBlendActiveThreshold;
+        }
+
+        return moveBlend >= MoveBlendExitThreshold || ticksSinceMoveLatched < MovePoseMinHoldTicks;
+    }
+
+    /// <summary>Pure hysteresis latch for run clip selection (only meaningful while IsMoving latch is active).</summary>
+    public static bool ResolveRunClipLatched(bool previousRunLatched, float currentMoveSpeed, bool isMovingLatched)
+    {
+        if (!isMovingLatched)
+        {
+            return false;
+        }
+
+        return previousRunLatched ? currentMoveSpeed >= RunSpeedExitThreshold : currentMoveSpeed >= 285f;
+    }
+
     /// <summary>Iteration 86.8.4 (R1): pixels of ground travel per walk frame (pre-85 cadence was 0.14s per frame).</summary>
     public const float GroundStrideSpeedFactor = 0.14f;
 
     /// <summary>Iteration 86.8.4 (R5): gentle turn squash initial scale and faster recovery rate (was 0.36 @ 9.5/s).</summary>
-    public const float TurnFlipInitialScale = 0.78f;
+    public const float TurnFlipInitialScale = 0.88f;
     public const float TurnFlipRecoveryPerSecond = 14f;
 
     public static float ComputeGroundStride(float moveSpeed) =>

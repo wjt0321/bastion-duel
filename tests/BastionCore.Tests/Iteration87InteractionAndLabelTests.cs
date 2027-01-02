@@ -14,12 +14,12 @@ public sealed class Iteration87InteractionAndLabelTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ExitDialogOffersContinueMenuAndQuit()
+    public void ExitDialogOffersQuitAndCancel()
     {
         var buttons = ConfirmDialogLogic.Buttons(ConfirmKind.ExitGame);
-        Assert.Equal(new[] { "resume", "menu", "quit" }, buttons.Select(b => b.ActionKey));
+        Assert.Equal(new[] { "quit", "cancel" }, buttons.Select(b => b.ActionKey));
         Assert.True(buttons.Single(b => b.ActionKey == ConfirmDialogLogic.QuitAction).IsDestructive);
-        Assert.False(buttons.Single(b => b.ActionKey == ConfirmDialogLogic.ResumeAction).IsDestructive);
+        Assert.False(buttons.Single(b => b.ActionKey == ConfirmDialogLogic.CancelAction).IsDestructive);
     }
 
     [Fact]
@@ -71,6 +71,7 @@ public sealed class Iteration87InteractionAndLabelTests
             ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.HotkeyR, paused: false)!.Value);
         Assert.Null(ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.PausePanelRestart, paused: false));
         Assert.Null(ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.PausePanelQuit, paused: false));
+        Assert.Null(ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.PausePanelMenu, paused: false));
     }
 
     [Fact]
@@ -82,6 +83,9 @@ public sealed class Iteration87InteractionAndLabelTests
         Assert.Equal(
             ConfirmKind.ExitGame,
             ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.PausePanelQuit, paused: true)!.Value);
+        Assert.Equal(
+            ConfirmKind.ReturnToMenu,
+            ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.PausePanelMenu, paused: true)!.Value);
         Assert.Null(ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.TopBarExit, paused: true));
         Assert.Null(ConfirmDialogLogic.KindForTrigger(ConfirmTrigger.ToolSlotRestart, paused: true));
         // R stays live while paused (§08 I2).

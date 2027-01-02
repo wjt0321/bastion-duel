@@ -16,6 +16,11 @@ public sealed class ButtonCell
     private static readonly Color DimmedIconBg = UiPalette.SlateRaised;
 
     private Color _accent;
+    private readonly MarginContainer _margin;
+    private readonly Panel _hoverGlow;
+    private readonly int _marginTop;
+    private bool _hovered;
+    private Tween? _hoverTween;
     private readonly PanelContainer _iconPanel;
     private readonly Label _iconLabel;
     private TextureRect? _iconTextureRect;
@@ -32,6 +37,9 @@ public sealed class ButtonCell
     private ButtonCell(
         Button button,
         Color accent,
+        MarginContainer margin,
+        Panel hoverGlow,
+        int marginTop,
         PanelContainer iconPanel,
         Label iconLabel,
         Label titleLabel,
@@ -39,6 +47,9 @@ public sealed class ButtonCell
     {
         Button = button;
         _accent = accent;
+        _margin = margin;
+        _hoverGlow = hoverGlow;
+        _marginTop = marginTop;
         _iconPanel = iconPanel;
         _iconLabel = iconLabel;
         _titleLabel = titleLabel;
@@ -158,13 +169,66 @@ public sealed class ButtonCell
         subtitleLabel.AddThemeFontSizeOverride("font_size", subtitleFontSize);
         text.AddChild(subtitleLabel);
 
-        var cell = new ButtonCell(button, accent, iconPanel, iconLabel, titleLabel, subtitleLabel)
+        // 87.6 M4: edge glow frame for the hover lift (fully transparent until hovered).
+        var hoverGlow = new Panel
+        {
+            Name = "HoverGlow",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Modulate = new Color(Colors.White, 0f),
+        };
+        hoverGlow.AddThemeStyleboxOverride(
+            "panel",
+            UiKit.MakeFlatBox(new Color(Colors.White, 0f), UiPalette.BrassHi, 3f, 7));
+        button.AddChild(hoverGlow);
+        hoverGlow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+        var cell = new ButtonCell(button, accent, margin, hoverGlow, marginTop, iconPanel, iconLabel, titleLabel, subtitleLabel)
         {
             _iconTextureRect = iconTextureRect,
         };
+        button.MouseEntered += () => cell.SetHover(true);
+        button.MouseExited += () => cell.SetHover(false);
         cell.SetIconKey(iconKey);
         cell.ApplyColors();
         return cell;
+    }
+
+    /// <summary>
+    /// 87.6 M4: hover lift (2px) + edge glow over 120ms, tweened in idle process.
+    /// The button rect itself never moves, so dock geometry stays exact; the lift
+    /// is applied to the cell content through its top margin.
+    /// </summary>
+    public void SetHover(bool hovered)
+    {
+        if (_hovered == hovered || !Button.IsInsideTree())
+        {
+            return;
+        }
+
+        _hovered = hovered;
+        var targetAlpha = hovered ? 1f : 0f;
+        var targetMargin = hovered ? Math.Max(0, _marginTop - (int)UiMotion.CardHoverLiftPx) : _marginTop;
+        if (_hoverTween is { } running && running.IsValid())
+        {
+            running.Kill();
+        }
+
+        if (UiMotion.Instant)
+        {
+            _hoverGlow.Modulate = new Color(Colors.White, targetAlpha);
+            _margin.AddThemeConstantOverride("margin_top", targetMargin);
+            return;
+        }
+
+        var tween = Button.CreateTween();
+        _hoverTween = tween;
+        tween.SetParallel(true);
+        tween.TweenProperty(_hoverGlow, "modulate:a", targetAlpha, UiMotion.CardHoverSeconds);
+        tween.TweenMethod(
+            Callable.From<float>(value => _margin.AddThemeConstantOverride("margin_top", (int)MathF.Round(value))),
+            _margin.GetThemeConstant("margin_top"),
+            targetMargin,
+            UiMotion.CardHoverSeconds);
     }
 
     public void SetIconKey(string? iconKey)

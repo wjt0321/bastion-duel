@@ -15,6 +15,31 @@ public static class PortraitLibrary
 
     private static readonly Dictionary<string, string> HeadPaths = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> FullPaths = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Same-species variant unit IDs (summon tiers, hydra splits, variant skeletons/imps)
+    /// that share their Chinese name and base sprite with a canonical unit. Mapping them
+    /// to the canonical portrait keeps all 153 unit IDs on hand-painted portraits instead
+    /// of falling back to raw pixel sprite thumbnails on some cards.
+    /// </summary>
+    public static int AliasCount => PortraitAliases.Count;
+
+    private static readonly Dictionary<string, string> PortraitAliases = new(StringComparer.Ordinal)
+    {
+        ["n00C"] = "u002",
+        ["n01M"] = "u002",
+        ["u00B"] = "u002",
+        ["n00M"] = "n02F",
+        ["n00N"] = "n02F",
+        ["n00O"] = "n02F",
+        ["n00P"] = "n02F",
+        ["n00Q"] = "n02F",
+        ["n00R"] = "n02F",
+        ["n01L"] = "n00D",
+        ["u003"] = "u00A",
+        ["n01Q"] = "n01P",
+        ["n01R"] = "n01P",
+    };
     private static readonly Dictionary<string, Texture2D> Cache = new(StringComparer.Ordinal);
     private static bool _loaded;
 
@@ -40,7 +65,13 @@ public static class PortraitLibrary
     public static bool HasPortrait(string? unitId)
     {
         EnsureLoaded();
-        return !string.IsNullOrEmpty(unitId) && HeadPaths.ContainsKey(unitId);
+        if (string.IsNullOrEmpty(unitId))
+        {
+            return false;
+        }
+
+        return HeadPaths.ContainsKey(unitId) ||
+            (PortraitAliases.TryGetValue(unitId, out var target) && HeadPaths.ContainsKey(target));
     }
 
     public static Texture2D? GetHead(string? unitId, int sizePx, bool grayscale = false) =>
@@ -62,9 +93,15 @@ public static class PortraitLibrary
         }
 
         EnsureLoaded();
-        var path = paths.TryGetValue(unitId, out var mapped)
+        var resolvedId = unitId;
+        if (!paths.ContainsKey(resolvedId) && PortraitAliases.TryGetValue(resolvedId, out var aliasTarget))
+        {
+            resolvedId = aliasTarget;
+        }
+
+        var path = paths.TryGetValue(resolvedId, out var mapped)
             ? mapped
-            : $"{Root}/{unitId}_{kind}.png";
+            : $"{Root}/{resolvedId}_{kind}.png";
         var key = $"{path}|{sizePx}|{(grayscale ? 1 : 0)}";
         if (Cache.TryGetValue(key, out var cached))
         {

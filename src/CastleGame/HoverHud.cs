@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using BastionDuel.Core.Ui;
 using Godot;
 
 namespace BastionDuel.Game;
@@ -235,7 +236,7 @@ public partial class HoverHud : PanelContainer
         Name = "HoverHud";
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
-        ZIndex = 100;
+        ZIndex = HudOverlayPolicy.HoverHudZIndex;
     }
 
     public void ShowContent(

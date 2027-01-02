@@ -5,6 +5,7 @@ public enum ConfirmKind
 {
     ExitGame = 0,
     RestartBattle = 1,
+    ReturnToMenu = 2,
 }
 
 /// <summary>Where a confirmation request came from (top bar, hotkey, tool slot, pause panel).</summary>
@@ -16,6 +17,7 @@ public enum ConfirmTrigger
     ToolSlotRestart,
     PausePanelRestart,
     PausePanelQuit,
+    PausePanelMenu,
 }
 
 /// <summary>
@@ -60,14 +62,16 @@ public static class ConfirmDialogLogic
     {
         ConfirmKind.ExitGame => "退出游戏？",
         ConfirmKind.RestartBattle => "放弃本局进度并重新开始？",
+        ConfirmKind.ReturnToMenu => "返回主菜单？",
         _ => "确认操作",
     };
 
     /// <summary>Dialog body line.</summary>
     public static string Body(ConfirmKind kind) => kind switch
     {
-        ConfirmKind.ExitGame => "本局进度不会保存。",
+        ConfirmKind.ExitGame => "确定要关闭游戏返回桌面吗？",
         ConfirmKind.RestartBattle => "本局进度会全部丢失，战斗将从头开始。",
+        ConfirmKind.ReturnToMenu => "本局尚未结束，当前进度不会保存。",
         _ => string.Empty,
     };
 
@@ -79,6 +83,7 @@ public static class ConfirmDialogLogic
     {
         ConfirmKind.ExitGame => QuitAction,
         ConfirmKind.RestartBattle => RestartAction,
+        ConfirmKind.ReturnToMenu => MenuAction,
         _ => CancelAction,
     };
 
@@ -87,14 +92,18 @@ public static class ConfirmDialogLogic
     {
         ConfirmKind.ExitGame => new[]
         {
-            new ConfirmDialogButton(ResumeAction, "继续游戏", false),
-            new ConfirmDialogButton(MenuAction, "返回主菜单", false),
             new ConfirmDialogButton(QuitAction, "退出游戏", true),
+            new ConfirmDialogButton(CancelAction, "取消", false),
         },
         ConfirmKind.RestartBattle => new[]
         {
             new ConfirmDialogButton(RestartAction, "重新开始", true),
             new ConfirmDialogButton(CancelAction, "取消", false),
+        },
+        ConfirmKind.ReturnToMenu => new[]
+        {
+            new ConfirmDialogButton(MenuAction, "返回主菜单", false),
+            new ConfirmDialogButton(ResumeAction, "继续对局", false),
         },
         _ => Array.Empty<ConfirmDialogButton>(),
     };
@@ -110,6 +119,7 @@ public static class ConfirmDialogLogic
         ConfirmTrigger.HotkeyR => ConfirmKind.RestartBattle,
         ConfirmTrigger.PausePanelRestart => paused ? ConfirmKind.RestartBattle : null,
         ConfirmTrigger.PausePanelQuit => paused ? ConfirmKind.ExitGame : null,
+        ConfirmTrigger.PausePanelMenu => paused ? ConfirmKind.ReturnToMenu : null,
         ConfirmTrigger.TopBarExit => paused ? null : ConfirmKind.ExitGame,
         ConfirmTrigger.ToolSlotRestart => paused ? null : ConfirmKind.RestartBattle,
         _ => null,

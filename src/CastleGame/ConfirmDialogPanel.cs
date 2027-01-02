@@ -11,6 +11,7 @@ namespace BastionDuel.Game;
 /// </summary>
 public partial class ConfirmDialogPanel : Control
 {
+    private ColorRect _backdrop = null!;
     private PanelContainer _card = null!;
     private Label _titleLabel = null!;
     private Label _bodyLabel = null!;
@@ -29,16 +30,18 @@ public partial class ConfirmDialogPanel : Control
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
+        ZIndex = HudOverlayPolicy.ConfirmDialogZIndex;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var backdrop = new ColorRect
+        _backdrop = new ColorRect
         {
             Name = "ConfirmBackdrop",
-            Color = new Color(UiPalette.Ink, 0.88f),
+            // 87.6 M9: backdrop dims to 40% (was a near-opaque 88%).
+            Color = new Color(UiPalette.Ink, (float)UiMotionLogic.ConfirmBackdropMaxAlpha),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        UiKit.AddFullRect(this, backdrop);
-        backdrop.GuiInput += OnBackdropInput;
+        UiKit.AddFullRect(this, _backdrop);
+        _backdrop.GuiInput += OnBackdropInput;
 
         var center = new CenterContainer { Name = "ConfirmCenter" };
         UiKit.AddFullRect(this, center);
@@ -77,15 +80,49 @@ public partial class ConfirmDialogPanel : Control
         _titleLabel.Text = ConfirmDialogLogic.Title(kind);
         _bodyLabel.Text = ConfirmDialogLogic.Body(kind);
         RebuildButtons(kind);
+        UiMotion.CancelExit(this);
+        Modulate = Colors.White;
+        MouseFilter = MouseFilterEnum.Stop;
         IsOpen = true;
         Visible = true;
+
+        // 87.6 M9: card enters like a panel (180ms), backdrop dims 0 → 40% with it.
+        if (UiMotion.Instant)
+        {
+            _backdrop.Color = new Color(UiPalette.Ink, (float)UiMotionLogic.ConfirmBackdropMaxAlpha);
+            _card.Modulate = Colors.White;
+            _card.Scale = Vector2.One;
+            return;
+        }
+
+        _backdrop.Color = new Color(UiPalette.Ink, 0f);
+        UiMotion.PanelEnter(_card);
+        var tween = _backdrop.CreateTween();
+        tween.TweenProperty(
+            _backdrop,
+            "color:a",
+            (float)UiMotionLogic.ConfirmBackdropMaxAlpha,
+            (float)UiMotionLogic.ConfirmEnterSeconds);
     }
 
     /// <summary>Closes the dialog without choosing anything.</summary>
     public new void Hide()
     {
+        if (!IsOpen && !Visible)
+        {
+            return;
+        }
+
+        // Input blocking stops at once; the 120ms fade-out (M2) only affects pixels.
         IsOpen = false;
-        Visible = false;
+        MouseFilter = MouseFilterEnum.Ignore;
+        UiMotion.PanelExit(this, () =>
+        {
+            if (GodotObject.IsInstanceValid(this))
+            {
+                Visible = false;
+            }
+        });
     }
 
     /// <summary>

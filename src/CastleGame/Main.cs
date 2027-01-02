@@ -152,6 +152,7 @@ public partial class Main : Control
     private bool _resultShown;
     private bool _smokeRequested;
     private bool _captureMode;
+    private bool _motionLive;
     private string? _captureDirectory;
     private string? _backgroundCliOverride;
     private Vector2I? _captureWindowSize;
@@ -186,6 +187,7 @@ public partial class Main : Control
     {
         var args = OS.GetCmdlineUserArgs();
         _smokeRequested = args.Contains("--smoke");
+        _motionLive = args.Contains("--motion-live");
         _captureDirectory = ParseCaptureDirectory(args);
         _captureWindowSize = ParseCaptureSizeArg(args, out var captureSizeError);
         _captureZoomOverride = ParseCaptureZoomArg(args);
@@ -251,6 +253,16 @@ public partial class Main : Control
         {
             _hudInteractProbeDirectory = null;
         }
+        _assetGapAuditDirectory = ParseModeDirectory(args, "--asset-gap-audit=", out var assetGapAuditRequested, out _);
+        if (!assetGapAuditRequested)
+        {
+            _assetGapAuditDirectory = null;
+        }
+        _fix87VerifyDirectory = ParseModeDirectory(args, "--fix87-verify=", out var fix87VerifyRequested, out _);
+        if (!fix87VerifyRequested)
+        {
+            _fix87VerifyDirectory = null;
+        }
         _perfDirectory = ParseModeDirectory(args, "--perf=", out var perfRequested, out var perfError);
         _soakDirectory = ParseModeDirectory(args, "--soak=", out var soakRequested, out var soakError);
         _perfMode = perfRequested;
@@ -272,7 +284,8 @@ public partial class Main : Control
         }
 
         _captureMode = _captureMode || _actionShowcaseDirectory is not null || _backgroundShowcaseDirectory is not null ||
-            _actionExtShowcaseDirectory is not null || _action8StateShowcaseDirectory is not null || _action8StateFullShowcaseDirectory is not null || _bgmShowcaseDirectory is not null;
+            _actionExtShowcaseDirectory is not null || _action8StateShowcaseDirectory is not null || _action8StateFullShowcaseDirectory is not null || _bgmShowcaseDirectory is not null ||
+            _assetGapAuditDirectory is not null || _fix87VerifyDirectory is not null;
         _cardHudCaptureRequested = args.Contains("--card-hud-capture", StringComparer.Ordinal);
         // Camera trauma shake is presentation-only and must stay deterministic (zero) for capture/smoke/perf/soak/probe/shot/demo runs.
         _cameraShakeEnabled = !args.Any(arg =>
@@ -318,8 +331,9 @@ public partial class Main : Control
         }
 
         _slice = _gameData.Slice;
-        // 87.6: capture / 探针 / smoke 模式动效直接跳终态（§07）。
-        UiMotion.Instant = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null || _captureDirectory is not null;
+        // 87.6: capture / 探针 / smoke 模式动效直接跳终态（§07）；
+        // --motion-live 保留真实动效，用于截中间帧与验证非 Instant 绘制路径。
+        UiMotion.Instant = !_motionLive && (_captureMode || _smokeRequested || _hudInteractProbeDirectory is not null || _captureDirectory is not null);
         if (!TryConfigureDeveloperModes(args))
         {
             GetTree().Quit(1);
@@ -431,6 +445,14 @@ public partial class Main : Control
         {
             _ = RunHudInteractProbeAsync(_hudInteractProbeDirectory);
         }
+        else if (_assetGapAuditDirectory is not null)
+        {
+            _ = RunAssetGapAuditAsync(_assetGapAuditDirectory);
+        }
+        else if (_fix87VerifyDirectory is not null)
+        {
+            _ = RunFix87VerifyAsync(_fix87VerifyDirectory);
+        }
     }
 
     private string? _hudInteractProbeDirectory;
@@ -480,7 +502,7 @@ public partial class Main : Control
                         {
                             var screen = UiLayout.WorldToScreen(new Vector2((float)sx, (float)sy));
                             var world = UiLayout.ScreenToWorld(screen);
-                            if (IsPointerInField(screen) &&
+                            if (IsPointerInField(world) &&
                                 world.X < BattleGeometry.ArenaWidth * 0.5 &&
                                 _sim.CheckPlacement(FactionId.Player, world.X, world.Y).Valid)
                             {
@@ -795,6 +817,98 @@ public partial class Main : Control
                 GD.Print("[BastionDuel] hud-interact E drag-upgrade SKIP (no eligible upgrade within tick budget)");
             }
 
+            // G. 2027-01-02 regression: real-click confirm dialog (z-order above menu/hover HUD,
+            // cancel/resume buttons clickable) and onboarding OK/Skip buttons actually close it.
+            // Restart cleanly so E's long StepSim loops (or an ended outcome) cannot taint modal state.
+            StartMatch();
+            _paused = false;
+            await WaitCaptureFramesAsync(2);
+            Require(_sim.Outcome == BattleOutcome.Ongoing, "G0: fresh match outcome must be Ongoing.");
+            _hoverPointer = CardCenter(0);
+            _hoverPointerValid = true;
+            UpdateHoverHud();
+            Require(_hoverHud.Visible, "G0: hovering an action card must show hover HUD before opening a modal.");
+
+            await PushKeyAsync(Key.Escape);
+            await WaitCaptureFramesAsync(2);
+            Require(_paused && _pausePanel.IsVisibleInTree(), "G1: Esc must open pause panel.");
+            // Re-assert hover suppression with pointer forced onto a hovered button while modal is open.
+            _hoverPointer = new Vector2(960f, 400f);
+            UpdateHoverHud();
+            Require(!_hoverHud.Visible, "G1: hover HUD must not float above modal/pause overlay.");
+            RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelMenu);
+            await WaitCaptureFramesAsync(2);
+            Require(_confirmDialog.IsOpen && _confirmDialog.IsVisibleInTree(), "F2: Pause ReturnToMenu must open confirm dialog.");
+            Require(!_hoverHud.Visible, "F2: hover HUD must be dismissed while confirm dialog is open.");
+            Require(_confirmDialog.ZIndex > _hoverHud.ZIndex && _confirmDialog.ZIndex > _onboardingHud.ZIndex,
+                "F2: confirm dialog ZIndex must exceed hover HUD and onboarding HUD.");
+            Require(!_onboardingHud.Visible, "F2: onboarding HUD must be hidden while confirm dialog is open.");
+            await CaptureFrameAsync(directory, "hud-confirm-pause-menu");
+
+            var resumeInDialog = _confirmDialog.FindChild("ConfirmButton_" + BastionDuel.Core.Ui.ConfirmDialogLogic.ResumeAction, true, false) as Button;
+            Require(resumeInDialog is not null, "F2: ReturnToMenu dialog must have Continue button.");
+            await ClickControlAsync(resumeInDialog!);
+            Require(!_confirmDialog.IsOpen && _paused, "F2: clicking Continue must close dialog and stay paused.");
+            await ClickControlAsync(_pausePanel.ResumeButton);
+            Require(!_paused && !_pausePanel.IsVisibleInTree(), "F3: clicking PausePanel ResumeButton must resume battle.");
+            GD.Print("[BastionDuel] hud-interact F1-F3 pause dialog & resume click PASS");
+
+            ShowMenu();
+            await WaitCaptureFramesAsync(3);
+            Require(_screen == AppScreen.Menu && _menuPanel.IsVisibleInTree(), "F4: ShowMenu must show main menu.");
+            await ClickControlAsync(_menuPanel.QuitButton);
+            Require(_confirmDialog.IsOpen && _confirmDialog.IsVisibleInTree(), "F4: clicking MenuPanel QuitButton must open visible confirm dialog.");
+            Require(_confirmDialog.GetIndex() > _menuPanel.GetIndex() && _confirmDialog.ZIndex > _menuPanel.ZIndex,
+                "F4: confirm dialog must sit above MenuPanel in draw and input order.");
+            await CaptureFrameAsync(directory, "hud-confirm-menu-quit");
+            var cancelQuit = _confirmDialog.FindChild("ConfirmButton_" + BastionDuel.Core.Ui.ConfirmDialogLogic.CancelAction, true, false) as Button;
+            Require(cancelQuit is not null, "F4: ExitGame dialog must have Cancel button.");
+            await ClickControlAsync(cancelQuit!);
+            Require(!_confirmDialog.IsOpen && _screen == AppScreen.Menu, "F4: Cancel on Quit dialog must close dialog and stay on menu.");
+            GD.Print("[BastionDuel] hud-interact F4 menu Quit -> dialog -> Cancel PASS");
+
+            StartMatch();
+            _paused = false;
+            _onboardingGuide.ResetAllForReplay();
+            _onboardingHud.ResetShopStep();
+            UpdateOnboardingHud();
+            await WaitCaptureFramesAsync(2);
+            UpdateOnboardingHud();
+            Require(_onboardingHud.Visible, "F5: fresh match must show first onboarding tip.");
+            var okTipBtn = _onboardingHud.FindChild("GuideOkButton", true, false) as Button;
+            Require(okTipBtn is not null && okTipBtn.IsVisibleInTree(), "F5: onboarding OK button must be visible.");
+            await ClickControlAsync(okTipBtn!);
+            Require(!_onboardingHud.Visible, "F5: clicking 知道了 must immediately hide onboarding chip.");
+            Require((_onboardingGuide.CompletedMask & OnboardingGuideState.BuildFirstBit) != 0,
+                "F5: DismissStepRequested must mark current onboarding step completed.");
+            for (var i = 0; i < 5; i++)
+            {
+                UpdateOnboardingHud();
+                await WaitCaptureFramesAsync(1);
+            }
+            Require(!_onboardingHud.Visible || _onboardingHud.IsShopTipVisible,
+                "F5: dismissed step 1 must never reappear.");
+
+            // Replay guide state machine for real (not a fake PresentTip that Evaluate() clears on the next frame).
+            _onboardingGuide.ResetAllForReplay();
+            _onboardingHud.ResetShopStep();
+            UpdateOnboardingHud();
+            await WaitCaptureFramesAsync(2);
+            UpdateOnboardingHud();
+            Require(_onboardingHud.Visible, "F6: a real guide tip must be on screen before testing Skip All.");
+            var skipTipBtn = _onboardingHud.FindChild("GuideSkipButton", true, false) as Button;
+            Require(skipTipBtn is not null && skipTipBtn.IsVisibleInTree(), "F6: Skip All button must be visible.");
+            await ClickControlAsync(skipTipBtn!);
+            Require(!_onboardingHud.Visible && _onboardingGuide.SkippedAll,
+                $"F6: clicking 跳过引导 must hide chip AND set SkippedAll on guide state (chipVis={_onboardingHud.Visible}, skippedAll={_onboardingGuide.SkippedAll}).");
+            for (var i = 0; i < 8; i++)
+            {
+                UpdateOnboardingHud();
+                await WaitCaptureFramesAsync(1);
+            }
+            Require(!_onboardingHud.Visible, "F6: skipped onboarding (including shop tip) must never come back.");
+            GD.Print("[BastionDuel] hud-interact F5-F6 onboarding dismiss & skip-all stay closed PASS");
+
             GD.Print("[BastionDuel] hud-interact probe ALL PASS");
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GetTree().Quit(0);
@@ -839,7 +953,7 @@ public partial class Main : Control
             _paused = true;
             _pausePanel.UpdateStats(_sim);
             _pausePanel.SetRestartMode(_activeDailyChallenge is not null, _expeditionRun is not null);
-            _pausePanel.Visible = true;
+            ShowPanel(_pausePanel);
             _view.Paused = true;
             await CaptureFrameAsync(directory, "ui-pause");
 
@@ -1285,6 +1399,20 @@ public partial class Main : Control
         if (_itemShopOpen)
         {
             return;
+        }
+
+        if (@event is InputEventMouse mouseOnChip && IsPointerOverOnboardingChip(mouseOnChip.Position))
+        {
+            // The onboarding chip floats above battlefield coordinates, but its buttons must receive GUI clicks.
+            // Never let map/card pointer handlers in _Input eat or mark-handled clicks aimed at the chip; only finish
+            // a drag that genuinely started outside the chip before entering its rect.
+            var finishesDragFromOutside =
+                @event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } &&
+                (_leftHeldOnMap || _cardPressActive);
+            if (!finishesDragFromOutside)
+            {
+                return;
+            }
         }
 
         if (_sim.IsProduction && HandleProductionCardPointerInput(@event))
@@ -1760,6 +1888,11 @@ public partial class Main : Control
         AddChild(_guideCardOutline);
         _onboardingHud = new OnboardingHud { Name = "OnboardingHud", Visible = false };
         AddChild(_onboardingHud);
+        // 2027-01-02 修复：确认弹窗必须在所有面板、悬浮卡（ZIndex 100）与新手提示（ZIndex 90）之上。
+        _confirmDialog.ZIndex = BastionDuel.Core.Ui.HudOverlayPolicy.ConfirmDialogZIndex;
+        MoveChild(_confirmDialog, GetChildCount() - 1);
+        _onboardingHud.DismissStepRequested += OnOnboardingDismissStepRequested;
+        _onboardingHud.SkipAllRequested += OnOnboardingSkipAllRequested;
 
         _menuPanel.StartRequested += () =>
         {
@@ -1800,7 +1933,7 @@ public partial class Main : Control
 
         _pausePanel.ResumeRequested += OnResumeRequested;
         _pausePanel.RestartRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelRestart);
-        _pausePanel.MenuRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelQuit);
+        _pausePanel.MenuRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelMenu);
         _resultPanel.RestartRequested += () =>
         {
             if (_activeDailyChallenge is not null)
@@ -2059,7 +2192,8 @@ public partial class Main : Control
         // 87.6 M1: every panel fades + scales in when it becomes visible.
         panel.VisibilityChanged += () =>
         {
-            if (panel.Visible)
+            // 87.6 M9: the confirm dialog runs its own enter (card + backdrop dim).
+            if (panel.Visible && panel is not ConfirmDialogPanel)
             {
                 UiMotion.PanelEnter(panel);
             }
@@ -2069,6 +2203,40 @@ public partial class Main : Control
         return panel;
     }
 
+    /// <summary>87.6 M2: fade a panel out (120ms) instead of hiding it in one frame.</summary>
+    private void HidePanel(Control? panel)
+    {
+        if (panel is null || !panel.Visible)
+        {
+            return;
+        }
+
+        UiMotion.PanelExit(panel, () =>
+        {
+            if (GodotObject.IsInstanceValid(panel))
+            {
+                panel.Visible = false;
+            }
+        });
+    }
+
+    /// <summary>87.6 M1/M2: show a panel, re-entering it if it is still fading out.</summary>
+    private void ShowPanel(Control? panel)
+    {
+        if (panel is null)
+        {
+            return;
+        }
+
+        if (panel.Visible)
+        {
+            UiMotion.PanelEnter(panel);
+            return;
+        }
+
+        panel.Visible = true;
+    }
+
     /// <summary>Main menu. Returning here always starts from a brand-new battle state.</summary>
     public void ShowMenu()
     {
@@ -2076,12 +2244,16 @@ public partial class Main : Control
         _screen = AppScreen.Menu;
         _hoverHud?.Dismiss();
         _blessingPanel.Visible = false;
+        UiMotion.CancelExit(_blessingPanel);
         _helpPanel.Visible = false;
+        UiMotion.CancelExit(_helpPanel);
         _encyclopediaPanel.Visible = false;
+        UiMotion.CancelExit(_encyclopediaPanel);
         _settingsPanel.Visible = false;
+        UiMotion.CancelExit(_settingsPanel);
         _menuPanel.SetProfileSummary(PlayerProfileStore.FormatSummary());
         _menuPanel.RefreshDailyChallengeButton();
-        _menuPanel.Visible = true;
+        ShowPanel(_menuPanel);
         _battleLayer.Visible = false;
         _view.ExpeditionBannerText = null;
         _view.DailyChallengeBannerText = null;
@@ -2106,10 +2278,15 @@ public partial class Main : Control
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
         _blessingPanel.Visible = false;
+        UiMotion.CancelExit(_blessingPanel);
         _menuPanel.Visible = false;
+        UiMotion.CancelExit(_menuPanel);
         _helpPanel.Visible = false;
+        UiMotion.CancelExit(_helpPanel);
         _encyclopediaPanel.Visible = false;
+        UiMotion.CancelExit(_encyclopediaPanel);
         _settingsPanel.Visible = false;
+        UiMotion.CancelExit(_settingsPanel);
         _battleLayer.Visible = true;
         _view.Paused = false;
         _view.QueueRedraw();
@@ -2142,10 +2319,15 @@ public partial class Main : Control
         _screen = AppScreen.Battle;
         _hoverHud?.Dismiss();
         _blessingPanel.Visible = false;
+        UiMotion.CancelExit(_blessingPanel);
         _menuPanel.Visible = false;
+        UiMotion.CancelExit(_menuPanel);
         _helpPanel.Visible = false;
+        UiMotion.CancelExit(_helpPanel);
         _encyclopediaPanel.Visible = false;
+        UiMotion.CancelExit(_encyclopediaPanel);
         _settingsPanel.Visible = false;
+        UiMotion.CancelExit(_settingsPanel);
         _battleLayer.Visible = true;
         _view.Paused = false;
         _view.QueueRedraw();
@@ -2214,11 +2396,11 @@ public partial class Main : Control
             _gameData.TryGetRaceSlice(_menuPanel.PlayerRace, out var helpSlice)
                 ? helpSlice.Buildings.Count
                 : _slice.Buildings.Count);
-        _settingsPanel.Visible = false;
-        _encyclopediaPanel.Visible = false;
-        _menuPanel.Visible = false;
+        HidePanel(_settingsPanel);
+        HidePanel(_encyclopediaPanel);
+        HidePanel(_menuPanel);
         _helpPanel.ResetOnboardingButton.Text = "重开新手提示";
-        _helpPanel.Visible = true;
+        ShowPanel(_helpPanel);
     }
 
     public void ShowEncyclopedia()
@@ -2230,10 +2412,10 @@ public partial class Main : Control
 
         _hoverHud?.Dismiss();
         _encyclopediaPanel.Configure(_gameData);
-        _helpPanel.Visible = false;
-        _settingsPanel.Visible = false;
-        _menuPanel.Visible = false;
-        _encyclopediaPanel.Visible = true;
+        HidePanel(_helpPanel);
+        HidePanel(_settingsPanel);
+        HidePanel(_menuPanel);
+        ShowPanel(_encyclopediaPanel);
     }
 
     public void ShowDisplaySettings()
@@ -2244,11 +2426,11 @@ public partial class Main : Control
         }
 
         _hoverHud?.Dismiss();
-        _helpPanel.Visible = false;
-        _encyclopediaPanel.Visible = false;
-        _menuPanel.Visible = false;
+        HidePanel(_helpPanel);
+        HidePanel(_encyclopediaPanel);
+        HidePanel(_menuPanel);
         _settingsPanel.ReloadFromDisk();
-        _settingsPanel.Visible = true;
+        ShowPanel(_settingsPanel);
     }
 
     private void ShowMenuRoot()
@@ -2259,10 +2441,10 @@ public partial class Main : Control
         }
 
         _hoverHud?.Dismiss();
-        _helpPanel.Visible = false;
-        _encyclopediaPanel.Visible = false;
-        _settingsPanel.Visible = false;
-        _menuPanel.Visible = true;
+        HidePanel(_helpPanel);
+        HidePanel(_encyclopediaPanel);
+        HidePanel(_settingsPanel);
+        ShowPanel(_menuPanel);
     }
 
     /// <summary>87.7 I1/I2: raise the confirmation dialog for a destructive trigger.</summary>
@@ -2279,13 +2461,18 @@ public partial class Main : Control
             return;
         }
 
-        if (_captureMode || _smokeRequested || _hudInteractProbeDirectory is not null || _captureDirectory is not null)
+        // 只有脚本化的 R 热键自动化（输入探针 / soak）跳过弹窗直接重开；
+        // 按钮点击一律显示真弹窗（包括 hud-interact-probe），确保层级和可点击性被真实检验。
+        if (BastionDuel.Core.Ui.HudOverlayPolicy.ShouldAutoExecuteConfirm(
+                trigger,
+                _captureMode || _smokeRequested || _soakMode || _captureDirectory is not null))
         {
-            // capture / 探针模式跳终态：直接执行默认确认动作（§07）。
             ExecuteConfirmAction(kind.Value, BastionDuel.Core.Ui.ConfirmDialogLogic.DefaultConfirmAction(kind.Value));
             return;
         }
 
+        _hoverHud?.Dismiss();
+        _onboardingHud?.HideForOverlay();
         PlayUiClick();
         _confirmDialog.Show(kind.Value);
     }
@@ -2305,6 +2492,7 @@ public partial class Main : Control
             case BastionDuel.Core.Ui.ConfirmDialogLogic.MenuAction:
                 _expeditionRun = null;
                 _activeDailyChallenge = null;
+                _paused = false;
                 ShowMenu();
                 return;
             case BastionDuel.Core.Ui.ConfirmDialogLogic.QuitAction:
@@ -2495,10 +2683,13 @@ public partial class Main : Control
         _paused = false;
         _itemShopOpen = false;
         _itemShopPanel.Visible = false;
+        UiMotion.CancelExit(_itemShopPanel);
         _accumulator = 0;
         _resultShown = false;
         _pausePanel.Visible = false;
+        UiMotion.CancelExit(_pausePanel);
         _resultPanel.Visible = false;
+        UiMotion.CancelExit(_resultPanel);
         _view.Simulation = _sim;
         _view.Paused = false;
         _minimapDragging = false;
@@ -2869,7 +3060,7 @@ public partial class Main : Control
         _onboardingHud?.CompleteShopStep();
         _itemShopOpen = true;
         _itemShopPanel.UpdateView(_sim);
-        _itemShopPanel.Visible = true;
+        ShowPanel(_itemShopPanel);
         _view.Paused = true;
         UpdateButtons();
         _view.QueueRedraw();
@@ -2883,7 +3074,7 @@ public partial class Main : Control
         }
 
         _itemShopOpen = false;
-        _itemShopPanel.Visible = false;
+        HidePanel(_itemShopPanel);
         _view.Paused = _paused;
         UpdateButtons();
         _view.QueueRedraw();
@@ -3896,7 +4087,7 @@ public partial class Main : Control
         var screenPos = _hoverPointerValid ? _hoverPointer : UiLayout.WorldToScreen(_pointerPosition);
         var inField = IsPointerInField(_pointerPosition);
         var placementCfg = _sim.Data.Slice.BuildingPlacement;
-        var footSize = new Vector2((float)(placementCfg.Width * UiLayout.WorldScaleX), (float)placementCfg.Height);
+        var footSize = new Vector2((float)(placementCfg.Width * UiLayout.WorldScaleX), (float)(placementCfg.Height * UiLayout.WorldScaleY));
         var hint = _cardDragActive
             ? "拖到建造区附近松手直接购买（自动找空位） · 拖回底部取消"
             : "移到己方蓝区左键购买放置（自动找空位） · 右键取消";
@@ -4105,13 +4296,17 @@ public partial class Main : Control
         UpdateActionPanel();
     }
 
-    private bool IsPointerInField(Vector2 pointer) =>
-        pointer.X >= 0f &&
-        pointer.X <= BattleGeometry.ArenaWidth &&
-        pointer.Y >= UiLayout.TopHudHeight &&
-        pointer.Y < (_view is not null && _view.CardHudStyle == CardHudLayout.TallStyle
-            ? CardHudLayout.TallPanelTop
-            : UiLayout.BottomPanelTop);
+    /// <summary>World-coordinate pointer projected through uniform WorldY into screen field bounds.</summary>
+    private bool IsPointerInField(Vector2 pointer)
+    {
+        var screenY = UiLayout.WorldY(pointer.Y);
+        return pointer.X >= 0f &&
+            pointer.X <= BattleGeometry.ArenaWidth &&
+            screenY >= UiLayout.TopHudHeight &&
+            screenY < (_view is not null && _view.CardHudStyle == CardHudLayout.TallStyle
+                ? CardHudLayout.TallPanelTop
+                : UiLayout.BottomPanelTop);
+    }
 
     private void TogglePause()
     {
@@ -4150,10 +4345,13 @@ public partial class Main : Control
         _paused = false;
         _itemShopOpen = false;
         _itemShopPanel.Visible = false;
+        UiMotion.CancelExit(_itemShopPanel);
         CancelMapInteraction(clearSelection: true, status: null);
         _view.Paused = false;
         _pausePanel.Visible = false;
+        UiMotion.CancelExit(_pausePanel);
         _blessingPanel.Visible = false;
+        UiMotion.CancelExit(_blessingPanel);
         var won = _sim.Outcome == BattleOutcome.PlayerWin;
         var isExpeditionClear = won &&
             _expeditionRun is { IsFinalStage: true } expedition &&
@@ -4172,7 +4370,7 @@ public partial class Main : Control
             dailyDateKey: isDaily ? _activeDailyChallenge?.DateKey : null,
             elapsedSeconds: _sim.ElapsedSeconds);
         _resultPanel.ShowResult(_sim, _expeditionRun, _activeDailyChallenge?.DateKey);
-        _resultPanel.Visible = true;
+        ShowPanel(_resultPanel);
         if (_sim.Outcome == BattleOutcome.PlayerWin)
         {
             SetStatus("胜利！敌方主堡已被摧毁。点击“再来一局”或“返回主菜单”。", isError: false);
@@ -4186,9 +4384,22 @@ public partial class Main : Control
         _view.QueueRedraw();
     }
 
+    private bool IsAnyModalOverlayOpen() =>
+        BastionDuel.Core.Ui.HudOverlayPolicy.IsModalOverlayOpen(
+            _confirmDialog is { IsOpen: true },
+            _pausePanel?.Visible == true,
+            _itemShopOpen,
+            _resultPanel?.Visible == true,
+            _helpPanel?.Visible == true,
+            _encyclopediaPanel?.Visible == true,
+            _settingsPanel?.Visible == true,
+            _blessingPanel?.Visible == true);
+
     private void UpdateHoverHud()
     {
-        if (_hoverHud is null || _sim is null || !_hoverPointerValid || _cardDragActive)
+        if (_hoverHud is null || _sim is null || !_hoverPointerValid || _cardDragActive ||
+            !BastionDuel.Core.Ui.HudOverlayPolicy.ShouldShowHoverHud(
+                IsAnyModalOverlayOpen(), _hoverPointerValid, _cardDragActive))
         {
             _hoverHud?.Dismiss();
             return;
@@ -4457,6 +4668,44 @@ public partial class Main : Control
         }
     }
 
+    private double _onboardingLastDismissGameSeconds = -1;
+
+    private bool IsPointerOverOnboardingChip(Vector2 screenPoint) =>
+        _onboardingHud is not null &&
+        _onboardingHud.Visible &&
+        new Rect2(_onboardingHud.GlobalPosition, _onboardingHud.Size).HasPoint(screenPoint);
+
+    private void OnOnboardingDismissStepRequested()
+    {
+        _onboardingGuide.DismissCurrentStep(_sim?.Tick ?? -1);
+        _onboardingLastDismissGameSeconds = _sim?.ElapsedSeconds ?? -1;
+        _onboardingHud.HideTip();
+        PersistOnboardingProgress();
+        ClearOnboardingHighlights();
+    }
+
+    private void OnOnboardingSkipAllRequested()
+    {
+        _onboardingGuide.SkipAll();
+        _onboardingHud.CancelShopStep();
+        _onboardingHud.HideTip();
+        PersistOnboardingProgress();
+        ClearOnboardingHighlights();
+    }
+
+    private void ClearOnboardingHighlights()
+    {
+        if (_guideCardOutline is not null)
+        {
+            _guideCardOutline.Visible = false;
+        }
+
+        if (_view is not null)
+        {
+            _view.GuideHighlightBridgeBadge = false;
+        }
+    }
+
     private void UpdateOnboardingHud()
     {
         if (_onboardingHud is null)
@@ -4464,7 +4713,7 @@ public partial class Main : Control
             return;
         }
 
-        var inBattle = _screen == AppScreen.Battle &&
+        var baseInBattle = _screen == AppScreen.Battle &&
             _battleLayer.Visible &&
             _sim is not null &&
             _sim.Outcome == BattleOutcome.Ongoing &&
@@ -4472,11 +4721,15 @@ public partial class Main : Control
             !_itemShopOpen &&
             !_resultPanel.Visible &&
             !_helpPanel.Visible &&
+            !_encyclopediaPanel.Visible &&
+            !_settingsPanel.Visible &&
             !_blessingPanel.Visible;
+        var inBattle = BastionDuel.Core.Ui.HudOverlayPolicy.ShouldShowOnboarding(
+            baseInBattle, IsAnyModalOverlayOpen());
 
         if (!inBattle)
         {
-            _onboardingHud.HideTip();
+            _onboardingHud.HideForOverlay();
             _guideCardOutline.Visible = false;
             if (_view is not null)
             {
@@ -4489,7 +4742,7 @@ public partial class Main : Control
         var frame = new GuideFrameContext(
             OnboardingGuideState.IsMainBaseAlertActive(sim, _audioLastCastleAlertSeconds),
             _cardDragActive || _leftHeldOnMap || _mapInputMode != MapInputMode.None || _minimapDragging || _cameraPanDragging,
-            SuppressedByOverlay: false);
+            SuppressedByOverlay: IsAnyModalOverlayOpen());
         var tip = _onboardingGuide.Evaluate(sim, frame, HotkeyLabelForAction);
         PersistOnboardingProgress();
 
@@ -4498,8 +4751,12 @@ public partial class Main : Control
             _onboardingHud.HideTip();
             _guideCardOutline.Visible = false;
             _view.GuideHighlightBridgeBadge = false;
-            // 87.7 I5: 引导本体结束后补一条「打开商店」步（一次一条、不夺鼠标、可跳过）。
-            if (_sim is not null && _sim.IsProduction && _itemShopButton is not null && !_onboardingHud.IsShopStepDone)
+            // 87.7 I5: 引导本体结束后补一条「打开商店」步（一次一条、不夺鼠标、可跳过；跳过全部后不再出现）。
+            if (_sim is not null && _sim.IsProduction && _itemShopButton is not null &&
+                BastionDuel.Core.Ui.HudOverlayPolicy.ShouldPresentShopTip(
+                    _onboardingGuide.SkippedAll, _onboardingHud.IsShopStepDone) &&
+                BastionDuel.Core.Ui.HudOverlayPolicy.IsOutsideOnboardingCooldown(
+                    _sim.ElapsedSeconds, _onboardingLastDismissGameSeconds))
             {
                 Rect2? avoidShop = _hoverHud.Visible ? _hoverHud.GetGlobalRect().Grow(12f) : null;
                 _onboardingHud.PresentShopTip(
@@ -9019,11 +9276,26 @@ public partial class Main : Control
         var simBeforeRestart = _sim;
         await ClickControlAsync(_restartButton);
         Require(
+            _confirmDialog.IsOpen && _confirmDialog.IsVisibleInTree() && ReferenceEquals(_sim, simBeforeRestart),
+            "restart tool button must open confirmation dialog before restarting.");
+        var cancelRestartBtn = _confirmDialog.FindChild("ConfirmButton_" + BastionDuel.Core.Ui.ConfirmDialogLogic.CancelAction, true, false) as Button;
+        Require(cancelRestartBtn is not null, "restart confirm dialog must have Cancel button.");
+        await ClickControlAsync(cancelRestartBtn!);
+        Require(!_confirmDialog.IsOpen && ReferenceEquals(_sim, simBeforeRestart),
+            "Cancel on restart dialog must keep the current battle running.");
+        await ClickControlAsync(_restartButton);
+        Require(_confirmDialog.IsOpen, "second click on restart tool button must reopen confirmation dialog.");
+        var confirmRestartBtn = _confirmDialog.FindChild("ConfirmButton_" + BastionDuel.Core.Ui.ConfirmDialogLogic.RestartAction, true, false) as Button;
+        Require(confirmRestartBtn is not null, "restart confirm dialog must have Restart confirm button.");
+        await ClickControlAsync(confirmRestartBtn!);
+        await WaitCaptureFramesAsync(2);
+        Require(
+            !_confirmDialog.IsOpen &&
             !ReferenceEquals(_sim, simBeforeRestart) &&
-            _sim.Tick <= 3 &&
+            _sim.Tick <= 5 &&
             _sim.Player.Slots.All(slot => slot is null) &&
             _mapInputMode == MapInputMode.None,
-            $"restart tool button must start a fresh battle (sameSim={ReferenceEquals(_sim, simBeforeRestart)} tick={_sim.Tick} builtSlots={_sim.Player.Slots.Count(slot => slot is not null)} mode={_mapInputMode}).");
+            $"confirming restart dialog must start a fresh battle (sameSim={ReferenceEquals(_sim, simBeforeRestart)} tick={_sim.Tick} builtSlots={_sim.Player.Slots.Count(slot => slot is not null)} mode={_mapInputMode}).");
 
         // I005 scroll flow: capture-only rich fixture, wait for a real spawned
         // friendly unit, open the shop, click the I005 card, preview and

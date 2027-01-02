@@ -1,3 +1,4 @@
+using BastionDuel.Core.Ui;
 using Godot;
 
 namespace BastionDuel.Game;
@@ -16,11 +17,11 @@ public partial class OnboardingHud : PanelContainer
     public delegate void SkipAllRequestedEventHandler();
 
     /// <summary>Header of the shop onboarding step (§08 I5).</summary>
-    public const string ShopStepHeader = "新手提示 · 第 6 步";
+    public const string ShopStepHeader = "新手提示 · 道具商店";
 
     /// <summary>Body of the shop onboarding step (§08 I5).</summary>
     public const string ShopStepBody =
-        "打开道具商店：底栏最右侧的「店」按钮，用金币买下加钱、加木、治疗等道具；战斗进行中也能打开，买到的道具立刻生效。";
+        "想增强兵力？点右下角的「店」按钮可以购买加钱、治疗等道具。点右上角「知道了」关闭本条提示，或点「跳过引导」关闭全部新手提示。";
 
     private Label _stepLabel = null!;
     private Label _bodyLabel = null!;
@@ -33,7 +34,7 @@ public partial class OnboardingHud : PanelContainer
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        ZIndex = 90;
+        ZIndex = HudOverlayPolicy.OnboardingHudZIndex;
         AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(new Color(UiPalette.SlateDeep, 0.96f), UiPalette.Accent, 2f, 8, 14f, 10f));
 
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -57,14 +58,20 @@ public partial class OnboardingHud : PanelContainer
         header.AddChild(spacer);
 
         _okButton = UiKit.CreateButton("GuideOkButton", "知道了", 13, accent: true);
+        _okButton.ActionMode = BaseButton.ActionModeEnum.Press;
         _okButton.CustomMinimumSize = new Vector2(74, 28);
         _okButton.FocusMode = Control.FocusModeEnum.None;
         _okButton.MouseFilter = MouseFilterEnum.Stop;
+        _okButton.TooltipText = "本条提示不再显示（点击立即关闭）";
         _okButton.Pressed += () =>
         {
             if (_shopTipVisible)
             {
                 CompleteShopStep();
+            }
+            else
+            {
+                HideTip();
             }
 
             EmitSignal(SignalName.DismissStepRequested);
@@ -72,12 +79,15 @@ public partial class OnboardingHud : PanelContainer
         header.AddChild(_okButton);
 
         _skipButton = UiKit.CreateButton("GuideSkipButton", "跳过引导", 13, accent: false);
+        _skipButton.ActionMode = BaseButton.ActionModeEnum.Press;
         _skipButton.CustomMinimumSize = new Vector2(86, 28);
         _skipButton.FocusMode = Control.FocusModeEnum.None;
         _skipButton.MouseFilter = MouseFilterEnum.Stop;
+        _skipButton.TooltipText = "关闭全部新手提示（之后可在「玩法说明」里重开）";
         _skipButton.Pressed += () =>
         {
             CancelShopStep();
+            HideTip();
             EmitSignal(SignalName.SkipAllRequested);
         };
         header.AddChild(_skipButton);
@@ -158,6 +168,17 @@ public partial class OnboardingHud : PanelContainer
         {
             Visible = false;
         }
+    }
+
+    /// <summary>
+    /// Hides the chip while a modal overlay covers the screen, without completing
+    /// or skipping any step (steps resume cleanly once the modal closes).
+    /// </summary>
+    public void HideForOverlay()
+    {
+        _guideTipVisible = false;
+        _shopTipVisible = false;
+        Visible = false;
     }
 
     private void ShowTip(

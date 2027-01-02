@@ -1592,7 +1592,7 @@ public static class ProductionHudCatalog
             SkillItems: skillItems.Count > 0 ? skillItems : null);
     }
 
-    private static List<HudSkillItem> BuildUnitSkillItems(UnitDefinition def)
+    internal static List<HudSkillItem> BuildUnitSkillItems(UnitDefinition def)
     {
         var raw = ZhHans.Simplify(UnitSkillsLine(def));
         var items = new List<HudSkillItem>();

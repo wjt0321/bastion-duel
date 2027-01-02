@@ -163,4 +163,95 @@ public static class BuildingLabelLayout
 
         return results;
     }
+
+
+    public const float ZoneCaptionHeight = 22f;
+
+    /// <summary>
+    /// Place a build-zone caption inside the visible field band without overlapping
+    /// its own zone, other zones, badges or previously placed captions.
+    /// Returns false (omit caption) when no clean spot exists at high zoom.
+    /// </summary>
+    public static bool TryPlaceZoneCaption(
+        Box zone,
+        Box fieldBand,
+        bool isPlayer,
+        float pillWidth,
+        IReadOnlyList<Box> allZones,
+        int selfIndex,
+        IReadOnlyList<Box> occupied,
+        out Box pill)
+    {
+        const float pillH = ZoneCaptionHeight;
+        pill = default;
+        if (fieldBand.Width <= pillWidth || fieldBand.Height < pillH)
+        {
+            return false;
+        }
+
+        var minX = fieldBand.X;
+        var maxX = fieldBand.EndX - pillWidth;
+        var minY = fieldBand.Y;
+        var maxY = fieldBand.EndY - pillH;
+        float ClampX(float x) => Math.Clamp(x, minX, maxX);
+        float ClampY(float y) => Math.Clamp(y, minY, maxY);
+
+        var visY = Math.Max(zone.Y, fieldBand.Y);
+        var visEndY = Math.Min(zone.EndY, fieldBand.EndY);
+        var visLeft = Math.Max(zone.X, fieldBand.X);
+        var visRight = Math.Min(zone.EndX, fieldBand.EndX);
+        if (visRight - visLeft < 40f || visEndY - visY < pillH + 6f)
+        {
+            return false;
+        }
+
+        var gutterY = ClampY(zone.Y + 4f);
+        var candidates = new[]
+        {
+            new Box(isPlayer ? zone.X - pillWidth - 4f : zone.EndX + 4f, gutterY, pillWidth, pillH),
+            new Box(ClampX(isPlayer ? zone.X - pillWidth - 4f : zone.EndX + 4f), gutterY, pillWidth, pillH),
+            new Box(ClampX(visLeft), visY - pillH - 4f, pillWidth, pillH),
+            new Box(ClampX(visRight - pillWidth), visY - pillH - 4f, pillWidth, pillH),
+            new Box(ClampX(visLeft), visEndY + 4f, pillWidth, pillH),
+            new Box(ClampX(visRight - pillWidth), visEndY + 4f, pillWidth, pillH),
+        };
+
+        foreach (var cand in candidates)
+        {
+            if (!cand.Inside(fieldBand) || cand.Intersects(zone))
+            {
+                continue;
+            }
+
+            var blocked = false;
+            for (var i = 0; i < allZones.Count; i++)
+            {
+                if (i != selfIndex && cand.Intersects(allZones[i]))
+                {
+                    blocked = true;
+                    break;
+                }
+            }
+
+            if (!blocked)
+            {
+                foreach (var occ in occupied)
+                {
+                    if (cand.Intersects(occ))
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!blocked)
+            {
+                pill = cand;
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
