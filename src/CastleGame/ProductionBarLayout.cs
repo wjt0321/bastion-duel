@@ -36,16 +36,25 @@ public sealed record ProductionBarFamily(
 /// </summary>
 public sealed class ProductionBarLayout
 {
-    public const float BarX = 24f;
-    public const float BarWidth = 1388f;
-    public const float FirstRowY = 900f;
-    public const float RowHeight = 54f;
-    public const float RowPitch = 58f;
-    public const float ChainGap = 16f;
-    public const float FamilyGap = 20f;
+    public const float BarX = 16f;
+    public const float BarWidth = 1448f;
+    public const float FirstRowY = 860f;
+    public const float RowHeight = 64f;
+    public const float RowPitch = 72f;
+    public const float ChainGap = 14f;
+    public const float FamilyGap = 32f;
     public const float StandaloneGap = 8f;
-    public const float FallbackCellWidth = 217.33333f;
-    public const float MinLegendWidth = 180f;
+    public const float FallbackCellWidth = 200f;
+    public const float MaxCellWidth = 200f;
+    public const float MinLegendWidth = 408f;
+    public const float WideCardWidth = 190f;
+
+    /// <summary>
+    /// 87.4.2: one portrait edge for the whole dock, so no two cards show the
+    /// unit at a different scale (教主插单「立绘大小不一」).
+    /// </summary>
+    public static float PortraitSizeFor(float minCellWidth) =>
+        minCellWidth >= WideCardWidth ? 54f : 40f;
 
     private sealed class FamilyTemp
     {
@@ -253,6 +262,8 @@ public sealed class ProductionBarLayout
             cellWidth = (float)widthLimit;
         }
 
+        cellWidth = Math.Min(cellWidth, MaxCellWidth);
+
         var row0InternalGaps = row0.Sum(family => Math.Max(0, family.Nodes.Count - 1));
         var row0End = BarX + row0Cells * cellWidth +
                       row0InternalGaps * ChainGap +
@@ -350,7 +361,7 @@ public sealed class ProductionBarLayout
 
         if (row2.Count > 0)
         {
-            var width = (BarWidth - (row2.Count - 1) * StandaloneGap) / row2.Count;
+            var width = Math.Min(MaxCellWidth, (BarWidth - (row2.Count - 1) * StandaloneGap) / row2.Count);
             var x = BarX;
             var y = FirstRowY + 2f * RowPitch;
             foreach (var family in row2)

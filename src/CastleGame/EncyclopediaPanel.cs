@@ -85,11 +85,11 @@ public partial class EncyclopediaPanel : Control
         root.AddThemeConstantOverride("separation", 10);
         margin.AddChild(root);
 
-        root.AddChild(UiKit.CreateLabel("Title", "十族图鉴与攻防克制", 38, UiPalette.BrightText));
+        root.AddChild(UiKit.CreateLabel("Title", "十族图鉴与攻防克制", 38, UiPalette.BrightText, title: true));
         root.AddChild(UiKit.CreateLabel(
             "Subtitle",
             "点击种族浏览全部建筑、兵种像素立绘、升级来源与技能；点击「攻防克制表」查看真实伤害倍率。",
-            17,
+            18,
             UiPalette.DimText,
             wrap: true));
 
@@ -107,7 +107,7 @@ public partial class EncyclopediaPanel : Control
         matrixTab.CustomMinimumSize = new Vector2(148, 42);
         tabBar.AddChild(matrixTab);
 
-        _summaryLabel = UiKit.CreateLabel("Summary", "正在载入图鉴数据……", 17, UiPalette.Accent, wrap: true);
+        _summaryLabel = UiKit.CreateLabel("Summary", "正在载入图鉴数据……", 18, UiPalette.Accent, wrap: true);
         root.AddChild(_summaryLabel);
 
         _scroll = new ScrollContainer
@@ -131,7 +131,7 @@ public partial class EncyclopediaPanel : Control
         footer.AddThemeConstantOverride("separation", 20);
         root.AddChild(footer);
 
-        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 22, accent: true);
+        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 21, accent: true);
         BackButton.CustomMinimumSize = new Vector2(240, 50);
         BackButton.Pressed += () => EmitSignal(SignalName.BackRequested);
         footer.AddChild(BackButton);
@@ -139,7 +139,7 @@ public partial class EncyclopediaPanel : Control
         footer.AddChild(UiKit.CreateLabel(
             "FooterHint",
             "Esc 也可返回 · 对局中鼠标悬停任意在场单位或敌我建筑同样可查属性与技能。",
-            16,
+            15,
             UiPalette.DimText,
             wrap: true));
 
@@ -152,12 +152,12 @@ public partial class EncyclopediaPanel : Control
 
     private Button CreateTabButton(string name, string text, string tabKey)
     {
-        var btn = UiKit.CreateButton(name, text, 17, accent: false);
+        var btn = UiKit.CreateButton(name, text, 18, accent: false);
         btn.ToggleMode = true;
         btn.CustomMinimumSize = new Vector2(0, 42);
         btn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        btn.AddThemeStyleboxOverride("pressed", UiKit.MakeButtonBox("#163047", UiPalette.Accent.ToHtml(false), 2));
-        btn.AddThemeStyleboxOverride("hover_pressed", UiKit.MakeButtonBox("#1c3c57", UiPalette.Accent.ToHtml(false), 2));
+        btn.AddThemeStyleboxOverride("pressed", UiKit.MakeButtonBox(UiPalette.SlateDeep, UiPalette.BrassHi, 2f));
+        btn.AddThemeStyleboxOverride("hover_pressed", UiKit.MakeButtonBox(UiPalette.Slate, UiPalette.BrassHi, 2f));
         btn.AddThemeColorOverride("font_pressed_color", UiPalette.Accent);
         btn.Pressed += () =>
         {
@@ -240,18 +240,13 @@ public partial class EncyclopediaPanel : Control
     private Control BuildEntryCard(GameData data, SliceConfig slice, BuildingDefinition b)
     {
         var isFunc = b.SpawnUnitId is null;
-        var borderColor = isFunc ? UiPalette.Accent.ToHtml(false) : UiPalette.PanelBorder.ToHtml(false);
+        var borderColor = isFunc ? UiPalette.Accent : UiPalette.PanelBorder;
         var card = new PanelContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        var box = UiKit.MakePanelBox(borderColor, 1, 12, "#0f1d2b");
-        box.CornerRadiusTopLeft = 8;
-        box.CornerRadiusTopRight = 8;
-        box.CornerRadiusBottomLeft = 8;
-        box.CornerRadiusBottomRight = 8;
-        card.AddThemeStyleboxOverride("panel", box);
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(12f, 12f, 8, borderColor));
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", 12);
@@ -278,7 +273,7 @@ public partial class EncyclopediaPanel : Control
             var badge = UiKit.CreateLabel(
                 "Badge",
                 isFunc ? "功" : "兵",
-                22,
+                21,
                 isFunc ? UiPalette.Accent : UiPalette.Blue,
                 center: true);
             badge.CustomMinimumSize = new Vector2(56, 56);
@@ -308,7 +303,7 @@ public partial class EncyclopediaPanel : Control
         textCol.AddChild(UiKit.CreateLabel(
             "Header",
             $"{ZhHans.Simplify(b.Name)}  [{tierLabel}]  {costText}{fromText}",
-            17,
+            18,
             isFunc ? UiPalette.Accent : UiPalette.BrightText,
             wrap: true));
 
@@ -354,7 +349,7 @@ public partial class EncyclopediaPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        panel.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.PanelBorder, 1, 18, "#0f1d2b"));
+        panel.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(18f, 18f));
         _contentHost.AddChild(panel);
 
         var grid = new GridContainer
@@ -401,8 +396,8 @@ public partial class EncyclopediaPanel : Control
         };
         box.AddThemeStyleboxOverride(
             "panel",
-            UiKit.MakePanelBox(isHeader ? "#2a4459" : "#1d3040", 1, 6, isHeader ? "#132332" : "#0b1620"));
-        var label = UiKit.CreateLabel("Cell", text, isHeader ? 16 : 18, color, center: true);
+            UiKit.MakeInsetChip(isHeader ? UiPalette.SlateRaised : UiPalette.SlateDeep, UiPalette.BrassLo, 6, 6, 6));
+        var label = UiKit.CreateLabel("Cell", text, isHeader ? 15 : 18, color, center: true);
         label.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(label);
         return box;

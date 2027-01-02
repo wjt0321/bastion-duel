@@ -12,7 +12,7 @@ namespace BastionDuel.Game;
 /// </summary>
 public static class ProductionHudCatalog
 {
-    public const float BuildingHudWidth = 520f;
+    public const float BuildingHudWidth = 440f;
     public const float ToolHudWidth = 500f;
 
     public static string EmblemFor(string buildingId) => buildingId switch
@@ -403,6 +403,24 @@ public static class ProductionHudCatalog
         }
 
         var reqParts = new List<string>();
+        // 87.4.3: list every unmet condition (previous building / tech level / affordability).
+        if (definition.PreviousBuildingId is string previousId &&
+            !player.Slots.Any(slot => slot is not null &&
+                string.Equals(slot.Definition.Id, previousId, StringComparison.Ordinal)))
+        {
+            reqParts.Add($"需 {ZhHans.Simplify(data.GetBuilding(previousId).Name)}（未建造）");
+        }
+
+        if (player.Gold < definition.GoldCost)
+        {
+            reqParts.Add($"金币不足（需 {definition.GoldCost}，现有 {player.Gold}）");
+        }
+
+        if (player.Lumber < definition.LumberCost)
+        {
+            reqParts.Add($"木材不足（需 {definition.LumberCost}，现有 {player.Lumber}）");
+        }
+
         if (definition.RequiredTechLevel > 0)
         {
             reqParts.Add(sim.IsTechModeEnabled
@@ -422,7 +440,8 @@ public static class ProductionHudCatalog
 
         var freeSlots = player.Slots.Count(slot => slot is null);
         var slotSummary = action.IsUpgrade ? "同槽替换" : $"空位 {freeSlots}/{player.Slots.Count}";
-        rows.Add(new HudRow("升级/槽位", $"{UpgradeLine(data, slice, definition)} · {slotSummary}"));
+        rows.Add(new HudRow("升级", UpgradeTargetsLine(data, slice, definition.Id)));
+        rows.Add(new HudRow("槽位", slotSummary));
 
         var statusText = BuildActionStatus(action, locked, paused, recommended, pending);
         Color? statusColor = locked || !action.Enabled
@@ -454,6 +473,12 @@ public static class ProductionHudCatalog
 
         var buildingIcon = PixelArtLibrary.GetCardUnitTexture(buildingId, definition.SpawnUnitId, 0, 40)
             ?? PixelArtLibrary.GetCardBuildingTexture(buildingId, 40);
+
+        // 87.4.3 header status capsule: 可建造 / 需科技 / 买不起 / 不可建.
+        var affordable = player.Gold >= definition.GoldCost && player.Lumber >= definition.LumberCost;
+        var techOk = !sim.IsTechModeEnabled || player.TechLevel >= definition.RequiredTechLevel;
+        var statusTag = locked ? "不可建" : !techOk ? "需科技" : !affordable ? "买不起" : "可建造";
+        var statusTagColor = locked || !techOk || !affordable ? UiPalette.ErrorText : UiPalette.Ok;
         return new HoverHudContent(
             Title: ZhHans.Simplify(definition.Name),
             Subtitle: $"[{hotkeyLabel}] {family} · 快捷键 {hotkeyLabel}",
@@ -465,7 +490,12 @@ public static class ProductionHudCatalog
                 ? "点击或拖到己方金边建筑上即可直接升级，保留在场部队。"
                 : "左键点击或直接拖到己方发光建造区落点；右键取消。",
             Width: BuildingHudWidth,
-            Icon: buildingIcon);
+            Icon: buildingIcon,
+            Portrait: definition.SpawnUnitId is string portraitUnitId
+                ? PortraitLibrary.GetFull(portraitUnitId, 118, false)
+                : null,
+            StatusTag: statusTag,
+            StatusTagColor: statusTagColor);
     }
 
     public static HoverHudContent BuildTool(
@@ -819,6 +849,21 @@ public static class ProductionHudCatalog
         "h04T" => "腐败之眼",
         _ => "功能建筑",
     };
+
+    /// <summary>87.4.3 upgrade row: 「升级 → A 或 B」 (branches joined with 或).</summary>
+    private static string UpgradeTargetsLine(GameData data, SliceConfig slice, string buildingId)
+    {
+        var nextIds = slice.Buildings
+            .Where(id => data.GetBuilding(id).PreviousBuildingId == buildingId)
+            .ToList();
+        if (nextIds.Count == 0)
+        {
+            return "无后续升级";
+        }
+
+        var names = nextIds.Select(id => ZhHans.Simplify(data.GetBuilding(id).Name));
+        return "升级 → " + string.Join(" 或 ", names);
+    }
 
     private static string UpgradeLine(GameData data, SliceConfig slice, BuildingDefinition definition)
     {
@@ -1540,8 +1585,9 @@ public static class ProductionHudCatalog
             rows,
             sections,
             "悬停场上其他单位或建筑可随时查看情报。",
-            490f,
+            440f,
             Icon: PixelArtLibrary.GetUnitThumb(def.Id, 40),
+            Portrait: PortraitLibrary.GetFull(def.Id, 118, false),
             StatusChips: statusChips.Count > 0 ? statusChips : null,
             SkillItems: skillItems.Count > 0 ? skillItems : null);
     }
@@ -1584,30 +1630,43 @@ public static class ProductionHudCatalog
         return items;
     }
 
+    /// <summary>
+    /// Icon key for a skill / status line. The keyword guessing only picks a
+    /// semantic key; the icon itself comes from the single-meaning registry
+    /// <see cref="UiIconSemantics"/> (§6.3).
+    /// </summary>
     private static string SkillIconKeyFor(string text)
+        => UiIconSemantics.IconKeyFor(SkillSemanticFor(text));
+
+    /// <summary>
+    /// Maps a skill / status line to a stable semantic key. Unknown lines fall
+    /// back to the dedicated "skill_fallback" semantic instead of overloading
+    /// the attack icon.
+    /// </summary>
+    private static string SkillSemanticFor(string text)
     {
-        if (text.Contains("暴击") || text.Contains("致命") || text.Contains("背刺")) return "status_crit";
-        if (text.Contains("闪避") || text.Contains("回避")) return "status_evade";
-        if (text.Contains("反射") || text.Contains("反弹") || text.Contains("荆棘")) return "status_reflect";
-        if (text.Contains("眩晕") || text.Contains("重击") || text.Contains("击晕") || text.Contains("震荡")) return "status_stun";
-        if (text.Contains("冻结") || text.Contains("冰") || text.Contains("减速") || text.Contains("缓速")) return "status_slow";
-        if (text.Contains("定身") || text.Contains("缠绕") || text.Contains("诱捕") || text.Contains("网")) return "status_root";
-        if (text.Contains("毒") || text.Contains("瘟疫") || text.Contains("寄生") || text.Contains("腐朽")) return "status_poison";
-        if (text.Contains("燃") || text.Contains("灼") || text.Contains("火焰") || text.Contains("献祭")) return "status_burn";
-        if (text.Contains("破甲") || text.Contains("减甲") || text.Contains("妖火")) return "status_armor_shred";
-        if (text.Contains("虚弱") || text.Contains("诅咒") || text.Contains("嚎叫")) return "status_weaken";
-        if (text.Contains("狂暴") || text.Contains("嗜血") || text.Contains("攻速")) return "status_berserk";
-        if (text.Contains("加速") || text.Contains("移速")) return "status_haste";
-        if (text.Contains("法力盾") || text.Contains("魔盾")) return "status_mana_shield";
-        if (text.Contains("蓝盾") || text.Contains("红盾") || text.Contains("魔免") || text.Contains("法术抗性") || text.Contains("抗魔")) return "status_shield_blue";
-        if (text.Contains("护甲") || text.Contains("光环") || text.Contains("防守") || text.Contains("强韧")) return "status_buff_armor";
-        if (text.Contains("治疗") || text.Contains("回复") || text.Contains("吸血") || text.Contains("吸魂")) return "status_lifesteal";
-        if (text.Contains("隐身") || text.Contains("潜行") || text.Contains("相位")) return "status_stealth";
-        if (text.Contains("沉睡") || text.Contains("催眠")) return "status_sleep";
-        if (text.Contains("变羊")) return "status_sheep";
-        if (text.Contains("传奇") || text.Contains("传说") || text.Contains("复活") || text.Contains("召唤")) return "icon_star";
-        if (text.Contains("心火") || text.Contains("战吼") || text.Contains("增伤")) return "status_buff_atk";
-        return "icon_swords";
+        if (text.Contains("暴击") || text.Contains("致命") || text.Contains("背刺")) return "skill_crit";
+        if (text.Contains("闪避") || text.Contains("回避")) return "skill_evade";
+        if (text.Contains("反射") || text.Contains("反弹") || text.Contains("荆棘")) return "skill_reflect";
+        if (text.Contains("眩晕") || text.Contains("重击") || text.Contains("击晕") || text.Contains("震荡")) return "skill_stun";
+        if (text.Contains("冻结") || text.Contains("冰") || text.Contains("减速") || text.Contains("缓速")) return "skill_slow";
+        if (text.Contains("定身") || text.Contains("缠绕") || text.Contains("诱捕") || text.Contains("网")) return "skill_root";
+        if (text.Contains("毒") || text.Contains("瘟疫") || text.Contains("寄生") || text.Contains("腐朽")) return "skill_poison";
+        if (text.Contains("燃") || text.Contains("灼") || text.Contains("火焰") || text.Contains("献祭")) return "skill_burn";
+        if (text.Contains("破甲") || text.Contains("减甲") || text.Contains("妖火")) return "skill_armor_shred";
+        if (text.Contains("虚弱") || text.Contains("诅咒") || text.Contains("嚎叫")) return "skill_weaken";
+        if (text.Contains("狂暴") || text.Contains("嗜血") || text.Contains("攻速")) return "skill_berserk";
+        if (text.Contains("加速") || text.Contains("移速")) return "skill_haste";
+        if (text.Contains("法力盾") || text.Contains("魔盾")) return "skill_mana_shield";
+        if (text.Contains("蓝盾") || text.Contains("红盾") || text.Contains("魔免") || text.Contains("法术抗性") || text.Contains("抗魔")) return "skill_shield_blue";
+        if (text.Contains("护甲") || text.Contains("光环") || text.Contains("防守") || text.Contains("强韧")) return "skill_buff_armor";
+        if (text.Contains("治疗") || text.Contains("回复") || text.Contains("吸血") || text.Contains("吸魂")) return "skill_lifesteal";
+        if (text.Contains("隐身") || text.Contains("潜行") || text.Contains("相位")) return "skill_stealth";
+        if (text.Contains("沉睡") || text.Contains("催眠")) return "skill_sleep";
+        if (text.Contains("变羊")) return "skill_sheep";
+        if (text.Contains("传奇") || text.Contains("传说") || text.Contains("复活") || text.Contains("召唤")) return "skill_legendary";
+        if (text.Contains("心火") || text.Contains("战吼") || text.Contains("增伤")) return "skill_buff_atk";
+        return "skill_fallback";
     }
 
     /// <summary>Hover card for any building on the battlefield (ally or enemy).</summary>
@@ -1701,8 +1760,11 @@ public static class ProductionHudCatalog
                 isPlayer,
                 isPlayer && sim.PlayerSlice.Buildings.Any(id =>
                     string.Equals(sim.Data.GetBuilding(id).PreviousBuildingId, def.Id, StringComparison.Ordinal))),
-            400f,
-            Icon: worldBldIcon);
+            440f,
+            Icon: worldBldIcon,
+            Portrait: def.SpawnUnitId is { Length: > 0 } portraitUnitId
+                ? PortraitLibrary.GetFull(portraitUnitId, 118, false)
+                : null);
     }
 
     internal static string ArmorLabel(ArmorType armorType) => armorType switch

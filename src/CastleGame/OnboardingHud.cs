@@ -15,33 +15,26 @@ public partial class OnboardingHud : PanelContainer
     [Signal]
     public delegate void SkipAllRequestedEventHandler();
 
+    /// <summary>Header of the shop onboarding step (§08 I5).</summary>
+    public const string ShopStepHeader = "新手提示 · 第 6 步";
+
+    /// <summary>Body of the shop onboarding step (§08 I5).</summary>
+    public const string ShopStepBody =
+        "打开道具商店：底栏最右侧的「店」按钮，用金币买下加钱、加木、治疗等道具；战斗进行中也能打开，买到的道具立刻生效。";
+
     private Label _stepLabel = null!;
     private Label _bodyLabel = null!;
     private Button _okButton = null!;
     private Button _skipButton = null!;
+    private bool _guideTipVisible;
+    private bool _shopTipVisible;
+    private bool _shopStepDone;
 
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         ZIndex = 90;
-        var style = new StyleBoxFlat
-        {
-            BgColor = new Color(0.06f, 0.12f, 0.20f, 0.96f),
-            BorderColor = UiPalette.Accent,
-            CornerRadiusTopLeft = 8,
-            CornerRadiusTopRight = 8,
-            CornerRadiusBottomLeft = 8,
-            CornerRadiusBottomRight = 8,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 10,
-            ContentMarginBottom = 10,
-            BorderWidthLeft = 2,
-            BorderWidthRight = 2,
-            BorderWidthTop = 2,
-            BorderWidthBottom = 2,
-        };
-        AddThemeStyleboxOverride("panel", style);
+        AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(new Color(UiPalette.SlateDeep, 0.96f), UiPalette.Accent, 2f, 8, 14f, 10f));
 
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         box.AddThemeConstantOverride("separation", 8);
@@ -67,14 +60,26 @@ public partial class OnboardingHud : PanelContainer
         _okButton.CustomMinimumSize = new Vector2(74, 28);
         _okButton.FocusMode = Control.FocusModeEnum.None;
         _okButton.MouseFilter = MouseFilterEnum.Stop;
-        _okButton.Pressed += () => EmitSignal(SignalName.DismissStepRequested);
+        _okButton.Pressed += () =>
+        {
+            if (_shopTipVisible)
+            {
+                CompleteShopStep();
+            }
+
+            EmitSignal(SignalName.DismissStepRequested);
+        };
         header.AddChild(_okButton);
 
         _skipButton = UiKit.CreateButton("GuideSkipButton", "跳过引导", 13, accent: false);
         _skipButton.CustomMinimumSize = new Vector2(86, 28);
         _skipButton.FocusMode = Control.FocusModeEnum.None;
         _skipButton.MouseFilter = MouseFilterEnum.Stop;
-        _skipButton.Pressed += () => EmitSignal(SignalName.SkipAllRequested);
+        _skipButton.Pressed += () =>
+        {
+            CancelShopStep();
+            EmitSignal(SignalName.SkipAllRequested);
+        };
         header.AddChild(_skipButton);
 
         _bodyLabel = UiKit.CreateLabel("GuideBodyLabel", string.Empty, 15, UiPalette.BrightText, wrap: true);
@@ -87,6 +92,75 @@ public partial class OnboardingHud : PanelContainer
     }
 
     public void PresentTip(
+        string header,
+        string body,
+        Rect2 anchor,
+        Rect2? avoidRect,
+        float minTopY,
+        float maxBottomY)
+    {
+        _guideTipVisible = true;
+        _shopTipVisible = false;
+        ShowTip(header, body, anchor, avoidRect, minTopY, maxBottomY);
+    }
+
+    /// <summary>
+    /// Presents the shop step (§08 I5). Returns false when it cannot be
+    /// shown: another tip is already on screen (the guide shows one tip at a
+    /// time) or the step is already done.
+    /// </summary>
+    public bool PresentShopTip(Rect2 anchor, Rect2? avoidRect, float minTopY, float maxBottomY)
+    {
+        if (_shopStepDone || _guideTipVisible)
+        {
+            return false;
+        }
+
+        ShowTip(ShopStepHeader, ShopStepBody, anchor, avoidRect, minTopY, maxBottomY);
+        _shopTipVisible = true;
+        return true;
+    }
+
+    /// <summary>The shop was opened (or the step was acknowledged): the step is done.</summary>
+    public void CompleteShopStep()
+    {
+        _shopStepDone = true;
+        _shopTipVisible = false;
+        Visible = false;
+    }
+
+    /// <summary>The step was skipped: it never comes back.</summary>
+    public void CancelShopStep()
+    {
+        _shopStepDone = true;
+        _shopTipVisible = false;
+        Visible = false;
+    }
+
+    /// <summary>Re-arms the shop step (guide replay).</summary>
+    public void ResetShopStep()
+    {
+        _shopStepDone = false;
+        _shopTipVisible = false;
+    }
+
+    /// <summary>True while the shop step is on screen.</summary>
+    public bool IsShopTipVisible => _shopTipVisible;
+
+    /// <summary>True once the shop step is done (shop opened, acknowledged or skipped).</summary>
+    public bool IsShopStepDone => _shopStepDone;
+
+    /// <summary>Hides the guide tip; the shop tip keeps its own lifetime.</summary>
+    public void HideTip()
+    {
+        _guideTipVisible = false;
+        if (!_shopTipVisible)
+        {
+            Visible = false;
+        }
+    }
+
+    private void ShowTip(
         string header,
         string body,
         Rect2 anchor,
@@ -127,11 +201,6 @@ public partial class OnboardingHud : PanelContainer
         Position = ClampPos(best, size, minTopY, maxBottomY);
         Size = size;
         Visible = true;
-    }
-
-    public void HideTip()
-    {
-        Visible = false;
     }
 
     private static void SpanCandidates(

@@ -263,11 +263,11 @@ public partial class DisplaySettingsPanel : Control
         root.AddThemeConstantOverride("separation", 12);
         margin.AddChild(root);
 
-        root.AddChild(UiKit.CreateLabel("Title", "画面与音频设置", 44, UiPalette.BrightText));
+        root.AddChild(UiKit.CreateLabel("Title", "画面与音频设置", 46, UiPalette.BrightText, title: true));
         root.AddChild(UiKit.CreateLabel(
             "Subtitle",
             $"窗口模式、分辨率与音效/背景音乐偏好会保存到 {DisplaySettingsStore.DefaultSettingsPath}，下次启动继续生效；本作没有局中存档。",
-            20,
+            21,
             UiPalette.DimText,
             wrap: true));
 
@@ -285,7 +285,7 @@ public partial class DisplaySettingsPanel : Control
             CustomMinimumSize = new Vector2(1220, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.PanelBorder, 2, 42));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(42f, 42f));
         center.AddChild(card);
 
         var content = new VBoxContainer { Name = "SettingsContent" };
@@ -337,14 +337,14 @@ public partial class DisplaySettingsPanel : Control
         content.AddChild(UiKit.CreateLabel(
             "ResolutionHint",
             "全屏使用桌面分辨率；切回窗口时恢复所选分辨率。最低窗口 1280×720，界面保持 1920×1080 逻辑画布等比缩放，不裁剪按钮。",
-            19,
+            18,
             UiPalette.DimText,
             wrap: true));
 
         var bgRow = new HBoxContainer { Name = "BackgroundRow" };
         bgRow.AddThemeConstantOverride("separation", 12);
         content.AddChild(bgRow);
-        var bgLabel = UiKit.CreateLabel("BackgroundLabel", "战场背景", 22, UiPalette.Blue);
+        var bgLabel = UiKit.CreateLabel("BackgroundLabel", "战场背景", 21, UiPalette.Blue);
         bgLabel.CustomMinimumSize = new Vector2(120, 0);
         bgLabel.VerticalAlignment = VerticalAlignment.Center;
         bgRow.AddChild(bgLabel);
@@ -392,7 +392,7 @@ public partial class DisplaySettingsPanel : Control
             _sfxButtons.Add((btn, captured));
         }
 
-        _previewSfxButton = UiKit.CreateButton("PreviewSfxButton", "试听音效", 20, accent: false);
+        _previewSfxButton = UiKit.CreateButton("PreviewSfxButton", "试听音效", 21, accent: false);
         _previewSfxButton.CustomMinimumSize = new Vector2(140, 48);
         _previewSfxButton.Pressed += () => EmitSignal(SignalName.PreviewSfxRequested);
         sfxRow.AddChild(_previewSfxButton);
@@ -447,19 +447,19 @@ public partial class DisplaySettingsPanel : Control
             ShowPendingStatus();
         };
         musicVariantRow.AddChild(MusicAlternateButton);
-        var previewMusicButton = UiKit.CreateButton("PreviewMusicButton", "试听配乐", 20, accent: false);
+        var previewMusicButton = UiKit.CreateButton("PreviewMusicButton", "试听配乐", 21, accent: false);
         previewMusicButton.CustomMinimumSize = new Vector2(140, 48);
         previewMusicButton.Pressed += () => EmitSignal(SignalName.PreviewMusicRequested);
         musicVariantRow.AddChild(previewMusicButton);
 
-        _statusLabel = UiKit.CreateLabel("Status", string.Empty, 20, UiPalette.SoftText, wrap: true);
+        _statusLabel = UiKit.CreateLabel("Status", string.Empty, 21, UiPalette.SoftText, wrap: true);
         content.AddChild(_statusLabel);
 
         var actions = new HBoxContainer { Name = "Actions" };
         actions.AddThemeConstantOverride("separation", 18);
         content.AddChild(actions);
 
-        ApplyButton = UiKit.CreateButton("ApplyButton", "应用并保存", 27, accent: true);
+        ApplyButton = UiKit.CreateButton("ApplyButton", "应用并保存", 26, accent: true);
         UiKit.ApplyButtonIcon(ApplyButton, "opt_apply", 30);
         ApplyButton.CustomMinimumSize = new Vector2(0, 64);
         ApplyButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -483,7 +483,7 @@ public partial class DisplaySettingsPanel : Control
 
     private static Button CreateToggleButton(string name, string text, Color pressedAccent, ButtonGroup group)
     {
-        var button = UiKit.CreateButton(name, text, 24, accent: false);
+        var button = UiKit.CreateButton(name, text, 26, accent: false);
         button.ToggleMode = true;
         button.ButtonGroup = group;
         button.CustomMinimumSize = new Vector2(0, 62);
@@ -492,15 +492,15 @@ public partial class DisplaySettingsPanel : Control
         // Selected toggle buttons use the pressed stylebox; give it a clearer rim.
         button.AddThemeStyleboxOverride(
             "pressed",
-            UiKit.MakeButtonBox("#132433", UiPalette.Accent.ToHtml(false), 2));
+            UiKit.MakeButtonBox(UiPalette.SlateDeep, UiPalette.BrassHi, 2f));
         button.AddThemeStyleboxOverride(
             "hover_pressed",
-            UiKit.MakeButtonBox("#1b3145", UiPalette.Accent.ToHtml(false), 2));
+            UiKit.MakeButtonBox(UiPalette.Slate, UiPalette.BrassHi, 2f));
         // Keep an unselected hovered toggle visually quieter than the selected
         // (pressed) toggle so "窗口 / 全屏" never both look active.
         button.AddThemeStyleboxOverride(
             "hover",
-            UiKit.MakeButtonBox("#1b3145", "#4d7fa3", 2));
+            UiKit.MakeButtonBox(UiPalette.Slate, UiPalette.BrassLo, 2f));
         button.AddThemeColorOverride("font_pressed_color", pressedAccent);
         button.AddThemeColorOverride("font_hover_pressed_color", pressedAccent);
         return button;

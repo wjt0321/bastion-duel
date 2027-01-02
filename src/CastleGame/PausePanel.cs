@@ -70,7 +70,7 @@ public partial class PausePanel : Control
             CustomMinimumSize = new Vector2(920, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 3, 46));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(46f, 46f));
         center.AddChild(card);
 
         var content = new VBoxContainer { Name = "PauseContent" };
@@ -78,9 +78,9 @@ public partial class PausePanel : Control
         card.AddChild(content);
 
         content.AddChild(UiKit.CreateLabel(
-            "Eyebrow", "对局已停止", 20, UiPalette.Blue, center: true));
+            "Eyebrow", "对局已停止", 21, UiPalette.Blue, center: true));
         content.AddChild(UiKit.CreateLabel(
-            "Title", "已暂停", 56, UiPalette.BrightText, center: true));
+            "Title", "已暂停", 46, UiPalette.BrightText, center: true, title: true));
 
         _statsLabel = UiKit.CreateLabel("Stats", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_statsLabel);
@@ -88,7 +88,7 @@ public partial class PausePanel : Control
         _hintLabel = UiKit.CreateLabel(
             "Hint",
             "暂停只阻止对局推进：战斗、经济、AI、技能计时与建造／升级输入停止；继续后不补算暂停期间的时间。按 R 仍可重开（新 seed）。",
-            19,
+            18,
             UiPalette.DimText,
             wrap: true,
             center: true);
@@ -96,17 +96,17 @@ public partial class PausePanel : Control
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 8), MouseFilter = MouseFilterEnum.Ignore });
 
-        ResumeButton = CreateActionButton("ResumeButton", "继续对局", 28, accent: true);
+        ResumeButton = CreateActionButton("ResumeButton", "继续对局", 26, accent: true);
         UiKit.ApplyButtonIcon(ResumeButton, "icon_resume", 32, leftMargin: 238);
         ResumeButton.Pressed += () => EmitSignal(SignalName.ResumeRequested);
         content.AddChild(ResumeButton);
 
-        RestartButton = CreateActionButton("RestartButton", "重新开始（新 seed）", 25, accent: false);
+        RestartButton = CreateActionButton("RestartButton", "重新开始（新 seed）", 26, accent: false);
         UiKit.ApplyButtonIcon(RestartButton, "icon_restart", 28, leftMargin: 238);
         RestartButton.Pressed += () => EmitSignal(SignalName.RestartRequested);
         content.AddChild(RestartButton);
 
-        MenuButton = CreateActionButton("MenuButton", "返回主菜单", 25, accent: false);
+        MenuButton = CreateActionButton("MenuButton", "返回主菜单", 26, accent: false);
         UiKit.ApplyButtonIcon(MenuButton, "icon_menu", 28, leftMargin: 238);
         MenuButton.Pressed += () => EmitSignal(SignalName.MenuRequested);
         content.AddChild(MenuButton);
@@ -114,7 +114,7 @@ public partial class PausePanel : Control
         content.AddChild(UiKit.CreateLabel(
             "Footer",
             "空格 / Esc 也可继续；暂停时按 R 仍可重开；重新开始会放弃本局进度并重新开局。",
-            17,
+            18,
             UiPalette.DimText,
             wrap: true,
             center: true));

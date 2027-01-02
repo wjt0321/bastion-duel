@@ -67,7 +67,7 @@ dotnet build .\BastionDuel.csproj
 ## 验证与构建
 
 ```powershell
-# 全量回归：907 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
+# 全量回归：922 项 xUnit 核心测试 + Godot C# 构建 + 100 组十族两两 headless smoke
 .\tools\verify.ps1
 
 # 导出 Windows 独立发布包（输出至 export/builds/win-x64/）
@@ -82,7 +82,7 @@ BastionDuel.sln               解决方案（核心库、测试与游戏工程�
 project.godot                 Godot 项目配置（主场景 src/CastleGame/main.tscn）
 src/BastionCore/              纯 .NET 战斗模拟核心（数据、规则、模拟、AI、远征、词条）
 src/CastleGame/               Godot 表现层与界面（菜单、战场视图、音频、图鉴、悬浮 HUD 等）
-tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（907 项）
+tests/BastionCore.Tests/      xUnit 核心规则与模拟回归测试（922 项）
 tools/                        环境脚本、验证脚本、导出脚本与探针
 data/                         游戏数据与十族预设 JSON（bastionduel.* schema）
 assets/                       原创像素美术、动画帧、特效贴图与烘焙音频资产（pixel/manifest.json、audio/manifest.json）
@@ -90,4 +90,4 @@ assets/                       原创像素美术、动画帧、特效贴图与�
 
 ## 资源同步状态
 
-- 全量 **153 兵种 8 状态动作帧（1,104 组 / 4,718 帧）**、4 张 3840×1080 战场背景、71 枚 UI/状态微图标与全套 61 组 / 370 帧法术特效已 100% 实装并同步至独立开源素材仓 [wjt0321/bastion-duel-art-assets](https://github.com/wjt0321/bastion-duel-art-assets)（`v1.6.0`）。
+- 全量 **153 兵种 8 状态动作帧（1,104 组 / 4,718 帧）**、4 张 3840×1080 战场背景、71 枚 UI/状态微图标与全套 61 组 / 370 帧法术特效已 100% 实装并同步至独立开源素材仓 [wjt0321/bastion-duel-art-assets](https://github.com/wjt0321/bastion-duel-art-assets)（`v1.7.0`）。

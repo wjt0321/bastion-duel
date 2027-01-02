@@ -68,6 +68,10 @@ public partial class Main : Control
     private Button _restartButton = null!;
     private Button? _speedButton;
     private Button? _strikeButton;
+    private Button? _pauseChipButton;
+    private Button? _cameraChipButton;
+    private ConfirmDialogPanel _confirmDialog = null!;
+    private LoadingScreen? _loadingScreen;
     private AudioEngine _audio = null!;
     private int _audioPrevGold = -1;
     private double _audioPrevCastleHp = -1.0;
@@ -314,6 +318,8 @@ public partial class Main : Control
         }
 
         _slice = _gameData.Slice;
+        // 87.6: capture / 探针 / smoke 模式动效直接跳终态（§07）。
+        UiMotion.Instant = _captureMode || _smokeRequested || _hudInteractProbeDirectory is not null || _captureDirectory is not null;
         if (!TryConfigureDeveloperModes(args))
         {
             GetTree().Quit(1);
@@ -334,8 +340,9 @@ public partial class Main : Control
         Theme = new Theme
         {
             DefaultFont = _uiFont,
-            DefaultFontSize = 22,
+            DefaultFontSize = 21,
         };
+        UiKit.UseTitleFont(LoadTitleFont(_uiFont));
         GetWindow().MinSize = new Vector2I(UiLayout.MinWindowWidth, UiLayout.MinWindowHeight);
 
         BuildInterface();
@@ -1242,6 +1249,16 @@ public partial class Main : Control
 
     public override void _Input(InputEvent @event)
     {
+        if (_confirmDialog is not null && _confirmDialog.IsOpen)
+        {
+            if (@event is InputEventKey confirmKey && _confirmDialog.HandleKey(confirmKey))
+            {
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
         if (_captureDirectory is not null && !_pushingSyntheticInput)
         {
             // Scripted --capture runs must only see probe-injected input. Live
@@ -1325,6 +1342,16 @@ public partial class Main : Control
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_confirmDialog is not null && _confirmDialog.IsOpen)
+        {
+            if (@event is InputEventKey confirmKey && _confirmDialog.HandleKey(confirmKey))
+            {
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
         if (_captureDirectory is not null && !_pushingSyntheticInput)
         {
             return;
@@ -1370,7 +1397,7 @@ public partial class Main : Control
                 GetViewport().SetInputAsHandled();
                 return;
             case Key.R:
-                Restart();
+                RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.HotkeyR);
                 GetViewport().SetInputAsHandled();
                 return;
             case Key.T when _sim is not null && _sim.IsProduction && _sim.IsTechModeEnabled:
@@ -1429,15 +1456,7 @@ public partial class Main : Control
                 GetViewport().SetInputAsHandled();
                 return;
             case Key.V when _sim is not null && !_captureMode:
-                UiLayout.CameraAutoFollowFrontline = false;
-                if (UiLayout.TargetCameraZoom <= UiLayout.MinOverviewZoom + 0.02f)
-                {
-                    UiLayout.SetCameraState(UiLayout.DefaultTacticalZoom, ComputeFrontlineWorldX(), immediate: false);
-                }
-                else
-                {
-                    UiLayout.SetCameraState(UiLayout.MinOverviewZoom, BattleGeometry.ArenaWidth * 0.5, immediate: false);
-                }
+                ToggleCameraMode();
                 GetViewport().SetInputAsHandled();
                 return;
         }
@@ -1501,6 +1520,7 @@ public partial class Main : Control
         {
             Name = "BattleView",
             UiFont = _uiFont,
+            TitleFont = UiKit.TitleFont,
             MouseFilter = MouseFilterEnum.Ignore,
             SecondaryMotionEnabled = _secondaryMotionEnabled,
             CameraShakeEnabled = _cameraShakeEnabled,
@@ -1562,7 +1582,7 @@ public partial class Main : Control
                     : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
-                : UiLayout.ActionButtonFontSize(actionIndex);
+                : UiLayout.ActionButtonFontSize;
             var hotkeyLabel = _slice.IsProduction
                 ? UiLayout.ProductionHotkeyLabel(hotkeyIndex)
                 : (hotkeyIndex + 1).ToString();
@@ -1597,7 +1617,7 @@ public partial class Main : Control
                     14,
                     12,
                     32,
-                    16,
+                    15,
                     marginLeft: 7,
                     marginRight: 7,
                     marginTop: 3,
@@ -1615,9 +1635,9 @@ public partial class Main : Control
             _restartButton = CreateToolCellButton(
                 "RestartButton", "重", UiPalette.Red, "重新开始", "R · 再开一局",
                 5, accentStyle: true, "restart", iconKey: "icon_restart");
-            _restartButton.Pressed += Restart;
+            _restartButton.Pressed += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.ToolSlotRestart);
             _itemShopButton = CreateToolCellButton(
-                "ItemShopButton", "店", UiPalette.Accent, "道具商店", "16项 · 卷轴/核弹/爆破",
+                "ItemShopButton", "店", UiPalette.Accent, "道具商店", "16 项道具",
                 0, accentStyle: true, "shop", iconKey: "icon_gem");
             _itemShopButton.Pressed += () =>
             {
@@ -1626,11 +1646,11 @@ public partial class Main : Control
             };
             _autoSpawnButton = CreateToolCellButton(
                 "AutoSpawnButton", "兵", UiPalette.Blue, "自动出兵", "先选产兵建筑",
-                1, accentStyle: false, "autospawn", iconKey: "icon_swords");
+                1, accentStyle: false, "autospawn", iconKey: UiIconSemantics.IconKeyFor("auto_spawn"));
             _autoSpawnButton.Pressed += OnAutoSpawnPressed;
             _techButton = CreateToolCellButton(
-                "TechButton", "科", UiPalette.BlueRim, "科技研究", "关 · 全兵种免研究",
-                2, accentStyle: false, "tech", iconKey: "menu_tech");
+                "TechButton", "科", UiPalette.BlueRim, "科技研究", "全兵种免研究",
+                2, accentStyle: false, "tech", iconKey: UiIconSemantics.IconKeyFor("tech_research"));
             _techButton.Pressed += OnTechPressed;
             _buyWoodButton = CreateToolCellButton(
                 "BuyWoodButton", "木", UiPalette.Green, "金币购木", MechanismTextLogic.WoodPurchaseSubtitle(false, false),
@@ -1650,10 +1670,12 @@ public partial class Main : Control
                 new Vector2(UiLayout.RestartButtonWidth, UiLayout.RestartButtonHeight),
                 18,
                 accent: true);
-            _restartButton.Pressed += Restart;
+            _restartButton.Pressed += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.ToolSlotRestart);
         }
 
         _pausePanel = AddPanel(new PausePanel { Name = "PausePanel" });
+        _confirmDialog = AddPanel(new ConfirmDialogPanel { Name = "ConfirmDialogPanel" });
+        _confirmDialog.Chosen += OnConfirmChosen;
         _resultPanel = AddPanel(new ResultPanel { Name = "ResultPanel" });
         _blessingPanel = AddPanel(new BlessingSelectPanel { Name = "BlessingSelectPanel" });
         _helpPanel = AddPanel(new HelpPanel
@@ -1734,19 +1756,7 @@ public partial class Main : Control
             MouseFilter = Control.MouseFilterEnum.Ignore,
             ZIndex = 50,
         };
-        _guideCardOutline.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(1f, 0.88f, 0.38f, 0.0f),
-            BorderColor = new Color(1f, 0.88f, 0.45f, 0.92f),
-            BorderWidthLeft = 3,
-            BorderWidthRight = 3,
-            BorderWidthTop = 3,
-            BorderWidthBottom = 3,
-            CornerRadiusTopLeft = 6,
-            CornerRadiusTopRight = 6,
-            CornerRadiusBottomLeft = 6,
-            CornerRadiusBottomRight = 6,
-        });
+        _guideCardOutline.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(new Color(UiPalette.Gold, 0f), new Color(UiPalette.Gold, 0.92f), 3f, 6));
         AddChild(_guideCardOutline);
         _onboardingHud = new OnboardingHud { Name = "OnboardingHud", Visible = false };
         AddChild(_onboardingHud);
@@ -1768,11 +1778,12 @@ public partial class Main : Control
         _menuPanel.HelpRequested += ShowHelp;
         _menuPanel.EncyclopediaRequested += ShowEncyclopedia;
         _menuPanel.SettingsRequested += ShowDisplaySettings;
-        _menuPanel.QuitRequested += QuitGame;
+        _menuPanel.QuitRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.TopBarExit);
         _helpPanel.BackRequested += ShowMenuRoot;
         _helpPanel.OnboardingResetRequested += () =>
         {
             PlayUiClick();
+            _onboardingHud?.ResetShopStep();
             _onboardingGuide.ResetAllForReplay();
             _onboardingLastSavedMask = -1;
             PersistOnboardingProgress();
@@ -1788,8 +1799,8 @@ public partial class Main : Control
         HookPanelUiClickSounds(_resultPanel);
 
         _pausePanel.ResumeRequested += OnResumeRequested;
-        _pausePanel.RestartRequested += Restart;
-        _pausePanel.MenuRequested += ShowMenu;
+        _pausePanel.RestartRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelRestart);
+        _pausePanel.MenuRequested += () => RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger.PausePanelQuit);
         _resultPanel.RestartRequested += () =>
         {
             if (_activeDailyChallenge is not null)
@@ -1828,26 +1839,47 @@ public partial class Main : Control
             ShowMenu();
         };
 
-        // Compact independent speed toggle button in the top-center HUD corner
+        // 87.2.3: speed / pause / camera chips and the Q capsule live in the centre zone of the 88px top bar
         // (deliberately kept outside _toolCells so the 6 bottom tool icons stay unchanged).
         _speedButton = CreateButton(
             "SpeedButton",
-            "1x 倍速",
-            new Vector2(1186, 40),
-            new Vector2(82, 26),
+            "1×",
+            UiLayout.SpeedChipRect.Position,
+            UiLayout.SpeedChipRect.Size,
             13,
             accent: false);
         _speedButton.FocusMode = Control.FocusModeEnum.None;
+        _speedButton.TooltipText = "切换对局速度（Tab）";
         _speedButton.Pressed += ToggleGameSpeed;
 
-        // Symmetric compact tactical strike button on the left side of the top-center
-        // HUD (kept outside _toolCells so the 6 bottom tool icons stay unchanged).
+        _pauseChipButton = CreateButton(
+            "PauseChipButton",
+            "Ⅱ",
+            UiLayout.PauseChipRect.Position,
+            UiLayout.PauseChipRect.Size,
+            13,
+            accent: false);
+        _pauseChipButton.FocusMode = Control.FocusModeEnum.None;
+        _pauseChipButton.TooltipText = "暂停 / 继续（空格）";
+        _pauseChipButton.Pressed += TogglePause;
+
+        _cameraChipButton = CreateButton(
+            "CameraChipButton",
+            "全景 V",
+            UiLayout.CameraChipRect.Position,
+            UiLayout.CameraChipRect.Size,
+            13,
+            accent: false);
+        _cameraChipButton.FocusMode = Control.FocusModeEnum.None;
+        _cameraChipButton.TooltipText = "切换全景 / 战术镜头（V）";
+        _cameraChipButton.Pressed += ToggleCameraMode;
+
         _strikeButton = CreateButton(
             "TacticalStrikeButton",
             "Q 90s·1发",
-            new Vector2(656, 40),
-            new Vector2(108, 26),
-            13,
+            UiLayout.StrikeChipRect.Position,
+            UiLayout.StrikeChipRect.Size,
+            12,
             accent: false);
         _strikeButton.FocusMode = Control.FocusModeEnum.None;
         _strikeButton.TooltipText = MechanismTextLogic.TacticalStrikeTooltip(1);
@@ -1859,8 +1891,8 @@ public partial class Main : Control
         _lightningButton = CreateButton(
             "LightningOrbQuickButton",
             "闪电球 免费放",
-            new Vector2(UiLayout.ProductionToolX, UiLayout.BottomPanelTop + 2f),
-            new Vector2(114f, 35f),
+            UiLayout.OrbButtonRectA.Position,
+            UiLayout.OrbButtonRectA.Size,
             12,
             accent: false);
         _lightningButton.FocusMode = Control.FocusModeEnum.None;
@@ -1870,8 +1902,8 @@ public partial class Main : Control
         _jadeButton = CreateButton(
             "LightningJadeQuickButton",
             "神奇法珠 免费放",
-            new Vector2(UiLayout.ProductionToolX + 120f, UiLayout.BottomPanelTop + 2f),
-            new Vector2(112f, 35f),
+            UiLayout.OrbButtonRectB.Position,
+            UiLayout.OrbButtonRectB.Size,
             12,
             accent: false);
         _jadeButton.FocusMode = Control.FocusModeEnum.None;
@@ -1946,7 +1978,7 @@ public partial class Main : Control
                     : UiLayout.ActionButtonSize(actionIndex);
             var fontSize = _slice.IsProduction
                 ? UiLayout.ProductionActionButtonFontSize
-                : UiLayout.ActionButtonFontSize(actionIndex);
+                : UiLayout.ActionButtonFontSize;
             var hotkeyLabel = _slice.IsProduction
                 ? UiLayout.ProductionHotkeyLabel(hotkeyIndex)
                 : (hotkeyIndex + 1).ToString();
@@ -1982,7 +2014,7 @@ public partial class Main : Control
                     14,
                     12,
                     32,
-                    16,
+                    15,
                     marginLeft: 7,
                     marginRight: 7,
                     marginTop: 3,
@@ -2017,13 +2049,21 @@ public partial class Main : Control
         var hasVault = production?.BuildingCombat.ContainsKey("h012") == true;
         var exclusiveCount = production?.ExclusiveShopItems.Count ?? 0;
         var count = 15 + (hasVault ? 1 : 0) + exclusiveCount;
-        return $"{count}项 · 卷轴/核弹/爆破";
+        return $"{count} 项道具";
     }
 
     private T AddPanel<T>(T panel) where T : Control
     {
         panel.Visible = false;
         AddChild(panel);
+        // 87.6 M1: every panel fades + scales in when it becomes visible.
+        panel.VisibilityChanged += () =>
+        {
+            if (panel.Visible)
+            {
+                UiMotion.PanelEnter(panel);
+            }
+        };
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         panel.Visible = false;
         return panel;
@@ -2225,6 +2265,56 @@ public partial class Main : Control
         _menuPanel.Visible = true;
     }
 
+    /// <summary>87.7 I1/I2: raise the confirmation dialog for a destructive trigger.</summary>
+    private void RequestConfirm(BastionDuel.Core.Ui.ConfirmTrigger trigger)
+    {
+        if (_confirmDialog is null)
+        {
+            return;
+        }
+
+        var kind = BastionDuel.Core.Ui.ConfirmDialogLogic.KindForTrigger(trigger, _paused);
+        if (kind is null)
+        {
+            return;
+        }
+
+        if (_captureMode || _smokeRequested || _hudInteractProbeDirectory is not null || _captureDirectory is not null)
+        {
+            // capture / 探针模式跳终态：直接执行默认确认动作（§07）。
+            ExecuteConfirmAction(kind.Value, BastionDuel.Core.Ui.ConfirmDialogLogic.DefaultConfirmAction(kind.Value));
+            return;
+        }
+
+        PlayUiClick();
+        _confirmDialog.Show(kind.Value);
+    }
+
+    private void OnConfirmChosen(BastionDuel.Core.Ui.ConfirmKind kind, string actionKey)
+    {
+        ExecuteConfirmAction(kind, actionKey);
+    }
+
+    private void ExecuteConfirmAction(BastionDuel.Core.Ui.ConfirmKind kind, string actionKey)
+    {
+        switch (actionKey)
+        {
+            case BastionDuel.Core.Ui.ConfirmDialogLogic.RestartAction:
+                Restart();
+                return;
+            case BastionDuel.Core.Ui.ConfirmDialogLogic.MenuAction:
+                _expeditionRun = null;
+                _activeDailyChallenge = null;
+                ShowMenu();
+                return;
+            case BastionDuel.Core.Ui.ConfirmDialogLogic.QuitAction:
+                QuitGame();
+                return;
+            default:
+                return;
+        }
+    }
+
     private void QuitGame() => GetTree().Quit(0);
 
     private void OnResumeRequested()
@@ -2281,13 +2371,13 @@ public partial class Main : Control
             subtitle,
             14,
             12,
-            36,
-            16,
-            marginLeft: 7,
-            marginRight: 7,
-            marginTop: 3,
-            marginBottom: 3,
-            gap: 7,
+            30,
+            15,
+            marginLeft: 5,
+            marginRight: 5,
+            marginTop: 4,
+            marginBottom: 4,
+            gap: 5,
             iconKey: iconKey);
         _toolIds[button] = toolId;
         return button;
@@ -2487,13 +2577,27 @@ public partial class Main : Control
         var speed = SpeedSteps[_speedIndex];
         if (_speedButton is not null)
         {
-            _speedButton.Text = $"{speed:0.#}x 倍速";
+            _speedButton.Text = $"{speed:0.#}×";
         }
 
         _view.GameSpeedMultiplier = (float)speed;
         PlayUiClick();
         SetStatus($"对局速度已切换为 {speed:0.#}x（Tab 或 = 切换）。", isError: false);
         _view.QueueRedraw();
+    }
+
+    /// <summary>87.2.3: shared by the V hotkey and the top-bar camera chip.</summary>
+    private void ToggleCameraMode()
+    {
+        UiLayout.CameraAutoFollowFrontline = false;
+        if (UiLayout.TargetCameraZoom <= UiLayout.MinOverviewZoom + 0.02f)
+        {
+            UiLayout.SetCameraState(UiLayout.DefaultTacticalZoom, ComputeFrontlineWorldX(), immediate: false);
+        }
+        else
+        {
+            UiLayout.SetCameraState(UiLayout.MinOverviewZoom, BattleGeometry.ArenaWidth * 0.5, immediate: false);
+        }
     }
 
     private int _pendingDemolishSlot = -1;
@@ -2515,9 +2619,9 @@ public partial class Main : Control
             {
                 _pendingDemolishSlot = slotIndex;
                 _demolishConfirmUntilMs = nowMs + HudShortcutLogic.DemolishConfirmWindowMs;
-                var refundGold = Math.Max(0, (int)Math.Floor(targetBld.Definition.GoldCost * 0.5));
+                var refundGold = HudShortcutLogic.DemolishRefundGold(targetBld.Definition.GoldCost);
                 SetStatus(
-                    $"确认拆除“{ZhHans.Simplify(targetBld.Definition.Name)}”？仅返还 {refundGold} 金且不退木材；3 秒内再次按 Delete 执行拆除（其他选中操作自动取消）。",
+                    $"确认拆除“{ZhHans.Simplify(targetBld.Definition.Name)}”？{HudShortcutLogic.DemolishRefundHint}（返 {refundGold} 金）；3 秒内再次按 Delete 执行拆除（其他选中操作自动取消）。",
                     isError: true,
                     playFeedback: false);
                 return;
@@ -2762,6 +2866,7 @@ public partial class Main : Control
         }
 
         CancelMapInteraction(clearSelection: false, status: null);
+        _onboardingHud?.CompleteShopStep();
         _itemShopOpen = true;
         _itemShopPanel.UpdateView(_sim);
         _itemShopPanel.Visible = true;
@@ -2895,7 +3000,7 @@ public partial class Main : Control
             text,
             new Vector2(253f + (column + 6) * 115f, 1010f),
             new Vector2(111f, 44f),
-            9,
+            12,
             accent: false);
         var itemId = column switch
         {
@@ -2915,7 +3020,7 @@ public partial class Main : Control
             text,
             new Vector2(253f + column * 115f, 1010f),
             new Vector2(111f, 44f),
-            9,
+            12,
             accent: false);
         var itemId = column == 10 ? "I008" : "I007";
         button.Pressed += () => OnTimedAttackItemPressed(itemId);
@@ -3388,6 +3493,7 @@ public partial class Main : Control
         }
 
         _view.SelectedSlot = _selectedSlot;
+        UpdateActionPanel();
         UpdateButtons();
         _view.QueueRedraw();
     }
@@ -3449,6 +3555,7 @@ public partial class Main : Control
         }
 
         _view.SelectedSlot = _selectedSlot;
+        UpdateActionPanel();
         _view.QueueRedraw();
         UpdateButtons();
     }
@@ -3859,6 +3966,7 @@ public partial class Main : Control
         _view.UpgradeSourceBuildingId = null;
         _selectedSlot = FindPlayerBuildingAt(new Vector2((float)targetX, (float)targetY));
         _view.SelectedSlot = _selectedSlot;
+        UpdateActionPanel();
         SyncPlacementOverlay();
         UpdateButtons();
         _view.QueueRedraw();
@@ -3909,6 +4017,7 @@ public partial class Main : Control
         }
 
         _view.SelectedSlot = _selectedSlot;
+        UpdateActionPanel();
         _view.QueueRedraw();
         UpdateButtons();
     }
@@ -3958,6 +4067,7 @@ public partial class Main : Control
         }
 
         _view.SelectedSlot = _selectedSlot;
+        UpdateActionPanel();
         if (status is not null)
         {
             SetStatus(status, isError: false);
@@ -3992,6 +4102,7 @@ public partial class Main : Control
         _view.UpgradeSourceBuildingId = null;
         _view.TacticalStrikePreviewX = null;
         _view.SelectedSlot = null;
+        UpdateActionPanel();
     }
 
     private bool IsPointerInField(Vector2 pointer) =>
@@ -4142,9 +4253,9 @@ public partial class Main : Control
                 _mapInputMode == MapInputMode.None &&
                 !_leftHeldOnMap)
             {
-                if (UiLayout.TopBridgeBadgeRect.HasPoint(_hoverPointer))
+                if (UiLayout.TopMidfieldRect.HasPoint(_hoverPointer))
                 {
-                    _hoverHud.ShowContent(BuildLaneBadgeHoverContent(), UiLayout.TopBridgeBadgeRect, UiLayout.Width, UiLayout.Height);
+                    _hoverHud.ShowContent(BuildLaneBadgeHoverContent(), UiLayout.TopMidfieldRect, UiLayout.Width, UiLayout.Height, maxBottomY: UiLayout.StatusBarRect.Position.Y - 6f);
                     return;
                 }
 
@@ -4153,7 +4264,7 @@ public partial class Main : Control
                     _hoverPointer.Y < EffectiveBottomPanelTopPx() &&
                     TryBuildWorldHover(out var worldContent, out var worldAnchor))
                 {
-                    _hoverHud.ShowContent(worldContent, worldAnchor, UiLayout.Width, UiLayout.Height);
+                    _hoverHud.ShowContent(worldContent, worldAnchor, UiLayout.Width, UiLayout.Height, maxBottomY: UiLayout.StatusBarRect.Position.Y - 6f);
                     return;
                 }
             }
@@ -4230,7 +4341,7 @@ public partial class Main : Control
             ? CardHudLayout.TallPanelTop
             : UiLayout.ProductionButtonY;
         var barAnchor = new Rect2(rect.Position.X, barAnchorY, rect.Size.X, 0);
-        _hoverHud.ShowContent(content, barAnchor, UiLayout.Width, UiLayout.Height);
+        _hoverHud.ShowContent(content, barAnchor, UiLayout.Width, UiLayout.Height, maxBottomY: UiLayout.StatusBarRect.Position.Y - 6f);
     }
 
     private bool TryBuildWorldHover(out HoverHudContent content, out Rect2 anchor)
@@ -4387,6 +4498,17 @@ public partial class Main : Control
             _onboardingHud.HideTip();
             _guideCardOutline.Visible = false;
             _view.GuideHighlightBridgeBadge = false;
+            // 87.7 I5: 引导本体结束后补一条「打开商店」步（一次一条、不夺鼠标、可跳过）。
+            if (_sim is not null && _sim.IsProduction && _itemShopButton is not null && !_onboardingHud.IsShopStepDone)
+            {
+                Rect2? avoidShop = _hoverHud.Visible ? _hoverHud.GetGlobalRect().Grow(12f) : null;
+                _onboardingHud.PresentShopTip(
+                    _itemShopButton.GetGlobalRect(),
+                    avoidShop,
+                    154f,
+                    Math.Max(320f, EffectiveBottomPanelTopPx() - 8f));
+            }
+
             return;
         }
 
@@ -4429,7 +4551,7 @@ public partial class Main : Control
                 break;
             }
             case OnboardingAnchorKind.TopBridgeBadge:
-                anchor = new Rect2(UiLayout.TopBridgeBadgeRect.GetCenter().X - 2f, 152f, 4f, 0f);
+                anchor = new Rect2(UiLayout.TopMidfieldRect.GetCenter().X - 2f, 152f, 4f, 0f);
                 break;
             case OnboardingAnchorKind.WorldUnit when tip.TargetUnitInstanceId is long targetUid:
             {
@@ -4903,6 +5025,11 @@ public partial class Main : Control
 
     private void UpdateButtons()
     {
+        if (_cameraChipButton is not null)
+        {
+            _cameraChipButton.Text = UiLayout.IsOverviewCamera ? "战术 V" : "全景 V";
+        }
+
         if (_strikeButton is not null && _sim is not null)
         {
             var strikeCharges = _sim.Player.TacticalStrikeCharges;
@@ -4986,7 +5113,7 @@ public partial class Main : Control
             {
                 UiKit.ApplyActionButtonStyle(
                     button,
-                    _sim.IsProduction ? UiLayout.ProductionActionButtonFontSize : UiLayout.ActionButtonFontSize(index),
+                    _sim.IsProduction ? UiLayout.ProductionActionButtonFontSize : UiLayout.ActionButtonFontSize,
                     tone,
                     _sim.IsProduction
                         ? UiLayout.ProductionActionFamily(action.BuildingId)
@@ -5065,7 +5192,7 @@ public partial class Main : Control
             if (!_sim.IsTechModeEnabled)
             {
                 techDisabled = true;
-                techSubtitle = "关 · 全兵种免研究";
+                techSubtitle = "全兵种免研究";
             }
             else if (_sim.Player.TechStructure is { IsBusy: true } structure)
             {
@@ -5147,6 +5274,8 @@ public partial class Main : Control
                     ? "对局已结束：请使用结算面板中的按钮"
                     : "再开一局（快捷键 R）";
         }
+
+        UpdateActionPanel();
     }
 
     private void UpdateToolCell(Button button, string title, string subtitle, bool disabled)
@@ -8669,7 +8798,7 @@ public partial class Main : Control
             var rect = new Rect2(control.Position, control.Size);
             Require(
                 rect.Position.X >= 0 &&
-                rect.Position.Y >= panelTopY + 20f &&
+                rect.Position.Y >= panelTopY + 8f &&
                 rect.End.X <= UiLayout.Width &&
                 rect.End.Y <= UiLayout.Height,
                 $"production control '{name}' is outside the bottom panel (panelTop={panelTopY:0.#}): {rect}.");
@@ -8715,9 +8844,9 @@ public partial class Main : Control
         GD.Print("[BastionDuel] production ui probe chain_layout_ok=True rows=6+4+7 families=11 connectors=6 forks=1");
 
         Color NormalColor(Button button) =>
-            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
+            ((BrassStyleBox)button.GetThemeStylebox("normal")).Fill;
         Color DisabledColor(Button button) =>
-            ((StyleBoxFlat)button.GetThemeStylebox("disabled")).BgColor;
+            ((BrassStyleBox)button.GetThemeStylebox("disabled")).Fill;
         bool IsGray(Color color) =>
             Math.Abs(color.R - color.G) < 0.08f && Math.Abs(color.G - color.B) < 0.08f;
         var griffinIndex = ActionIndexForBuildingId("h015");
@@ -8772,10 +8901,10 @@ public partial class Main : Control
                 IsGray(DisabledColor(_actionButtons[shrineIndex])) &&
                 DisabledColor(_actionButtons[shrineIndex]) != NormalColor(_actionButtons[shrineIndex]),
                 "unaffordable h05G should render with a distinct gray disabled style.");
-            var shrineDisabledBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("disabled");
-            var shrineNormalBox = (StyleBoxFlat)_actionButtons[shrineIndex].GetThemeStylebox("normal");
+            var shrineDisabledBox = (BrassStyleBox)_actionButtons[shrineIndex].GetThemeStylebox("disabled");
+            var shrineNormalBox = (BrassStyleBox)_actionButtons[shrineIndex].GetThemeStylebox("normal");
             Require(
-                IsGray(shrineDisabledBox.BgColor) &&
+                IsGray(shrineDisabledBox.Fill) &&
                 shrineDisabledBox.BorderColor.IsEqualApprox(shrineNormalBox.BorderColor) &&
                 !IsGray(shrineDisabledBox.BorderColor),
                 "gray-disabled production cell must keep its family-coloured border.");
@@ -8887,12 +9016,14 @@ public partial class Main : Control
         CloseItemShop();
         Require(!_itemShopOpen && !_itemShopPanel.Visible, "closing the item shop must hide it.");
 
+        var simBeforeRestart = _sim;
         await ClickControlAsync(_restartButton);
         Require(
-            _sim.Tick == 0 &&
+            !ReferenceEquals(_sim, simBeforeRestart) &&
+            _sim.Tick <= 3 &&
             _sim.Player.Slots.All(slot => slot is null) &&
             _mapInputMode == MapInputMode.None,
-            "restart tool button must start a fresh battle.");
+            $"restart tool button must start a fresh battle (sameSim={ReferenceEquals(_sim, simBeforeRestart)} tick={_sim.Tick} builtSlots={_sim.Player.Slots.Count(slot => slot is not null)} mode={_mapInputMode}).");
 
         // I005 scroll flow: capture-only rich fixture, wait for a real spawned
         // friendly unit, open the shop, click the I005 card, preview and
@@ -9062,9 +9193,9 @@ public partial class Main : Control
         }
 
         Color NormalColor(Button button) =>
-            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BgColor;
+            ((BrassStyleBox)button.GetThemeStylebox("normal")).Fill;
         Color BorderColor(Button button) =>
-            ((StyleBoxFlat)button.GetThemeStylebox("normal")).BorderColor;
+            ((BrassStyleBox)button.GetThemeStylebox("normal")).BorderColor;
         bool IsGray(Color color) =>
             Math.Abs(color.R - color.G) < 0.08f && Math.Abs(color.G - color.B) < 0.08f;
 
@@ -9367,10 +9498,10 @@ public partial class Main : Control
             await CaptureFrameAsync(directory, "15b-enemy-counter-hover");
         }
 
-        await MovePointerAsync(UiLayout.TopBridgeBadgeRect.GetCenter());
+        await MovePointerAsync(UiLayout.TopMidfieldRect.GetCenter());
         Require(
             _hoverHud.Visible && _hoverHud.CurrentTitle.Contains("中场"),
-            "hovering the top bridge badge must show lane settlement details.");
+            "hovering the midfield sentence must show lane settlement details.");
         await CaptureFrameAsync(directory, "15c-bridge-badge-hover");
         await MovePointerAsync(new Vector2(960, 240));
         GD.Print(
@@ -10293,12 +10424,167 @@ public partial class Main : Control
         return null;
     }
 
+    private static Font? LoadTitleFont(Font fallback)
+    {
+        const string path = "res://assets/fonts/CFTitleSubset.ttf";
+        if (!ResourceLoader.Exists(path))
+        {
+            GD.PushWarning($"[BastionDuel] title font missing: {path}");
+            return null;
+        }
+
+        var file = GD.Load<FontFile>(path);
+        if (file is null)
+        {
+            GD.PushWarning($"[BastionDuel] title font failed to load: {path}");
+            return null;
+        }
+
+        return new FontVariation
+        {
+            BaseFont = file,
+            Fallbacks = new Godot.Collections.Array<Font> { fallback },
+        };
+    }
+
     private static void ClearCardProbeButtonBoxes(Button button)
     {
         button.Text = string.Empty;
         foreach (var boxName in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled", "focus" })
         {
             button.AddThemeStyleboxOverride(boxName, SharedCardProbeEmptyBox);
+        }
+    }
+
+    private Panel? _actionPanel;
+    private Button? _actionUpgradeButton;
+    private Button? _actionDemolishButton;
+    private Button? _actionAutoSpawnButton;
+
+    /// <summary>87.3.3: builds the selected-building action panel inside the legend rect.</summary>
+    private void BuildSelectedBuildingActionPanel()
+    {
+        _actionPanel = null;
+        _actionUpgradeButton = null;
+        _actionDemolishButton = null;
+        _actionAutoSpawnButton = null;
+        if (_productionLayout is null || _actionBarLayer is null)
+        {
+            return;
+        }
+
+        var legend = CardHudLayout.LegendRectFor(_productionLayout, _cardHudStyle);
+        var panel = new Panel
+        {
+            Name = "SelectedBuildingActionPanel",
+            Position = legend.Position,
+            Size = legend.Size,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false,
+        };
+        panel.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.Slate, UiPalette.Brass, 1f, 6));
+        _actionBarLayer.AddChild(panel);
+        _actionPanel = panel;
+
+        const float buttonHeight = 48f;
+        const float gap = 8f;
+        const float upgradeWidth = 108f;
+        const float demolishWidth = 158f;
+        const float autoSpawnWidth = 118f;
+        var totalWidth = upgradeWidth + demolishWidth + autoSpawnWidth + gap * 2f;
+        var startX = (legend.Size.X - totalWidth) * 0.5f;
+        var startY = (legend.Size.Y - buttonHeight) * 0.5f;
+
+        _actionUpgradeButton = CreateButton(
+            "SelectedUpgradeButton",
+            "U 升级",
+            new Vector2(startX, startY),
+            new Vector2(upgradeWidth, buttonHeight),
+            13,
+            accent: false,
+            parent: panel);
+        _actionUpgradeButton.TooltipText = "快捷键 U：把选中建筑升级为下一级";
+        _actionDemolishButton = CreateButton(
+            "SelectedDemolishButton",
+            "Del 拆除·退50%金",
+            new Vector2(startX + upgradeWidth + gap, startY),
+            new Vector2(demolishWidth, buttonHeight),
+            12,
+            accent: false,
+            parent: panel);
+        _actionDemolishButton.TooltipText = "快捷键 Del：3 秒内再按一次确认拆除，仅返还 50% 金";
+        _actionAutoSpawnButton = CreateButton(
+            "SelectedAutoSpawnButton",
+            "G 自动出兵",
+            new Vector2(startX + upgradeWidth + demolishWidth + gap * 2f, startY),
+            new Vector2(autoSpawnWidth, buttonHeight),
+            13,
+            accent: false,
+            parent: panel);
+        _actionAutoSpawnButton.TooltipText = "快捷键 G：切换该建筑的自动出兵";
+
+        _actionUpgradeButton.Pressed += () =>
+        {
+            if (_selectedSlot is int slot)
+            {
+                PlayUiClick();
+                OnQuickUpgradeSelected(slot);
+            }
+        };
+        _actionDemolishButton.Pressed += () =>
+        {
+            if (_selectedSlot is int slot)
+            {
+                OnDemolishSelected(slot);
+            }
+        };
+        _actionAutoSpawnButton.Pressed += () =>
+        {
+            PlayUiClick();
+            OnAutoSpawnPressed();
+        };
+    }
+
+    /// <summary>87.3.3: shows the action panel only while a player building is selected.</summary>
+    private void UpdateActionPanel()
+    {
+        if (_actionPanel is null || !GodotObject.IsInstanceValid(_actionPanel) || !_actionPanel.IsInsideTree())
+        {
+            BuildSelectedBuildingActionPanel();
+        }
+
+        if (_actionPanel is null || _view is null)
+        {
+            return;
+        }
+
+        var show = _screen == AppScreen.Battle &&
+                   _sim is not null &&
+                   _sim.IsProduction &&
+                   _cardHudProbe &&
+                   _selectedSlot is int slot &&
+                   slot >= 0 &&
+                   slot < _sim.Player.Slots.Count &&
+                   _sim.Player.Slots[slot] is not null;
+        _actionPanel.Visible = show;
+        _view.ActionPanelVisible = show;
+        if (!show || _sim is null || _selectedSlot is not int selected ||
+            _sim.Player.Slots[selected] is not { } building)
+        {
+            return;
+        }
+
+        var definition = building.Definition;
+        var hasUpgrade = _gameData.Buildings.Values.Any(candidate =>
+            string.Equals(candidate.PreviousBuildingId, definition.Id, StringComparison.Ordinal));
+        if (_actionUpgradeButton is not null)
+        {
+            _actionUpgradeButton.Disabled = !hasUpgrade;
+        }
+
+        if (_actionAutoSpawnButton is not null)
+        {
+            _actionAutoSpawnButton.Disabled = definition.SpawnUnitId is null || building.IsUnderConstruction;
         }
     }
 
@@ -10323,7 +10609,9 @@ public partial class Main : Control
             _uiFont,
             UiKit.ActionFamilyAccent(family),
             cardBuilding.GoldCost,
-            cardBuilding.LumberCost);
+            cardBuilding.LumberCost,
+            UiKit.TitleFont,
+            ProductionBarLayout.PortraitSizeFor(_productionLayout!.Cells.Min(cell => cell.Rect.Size.X)));
         button.MouseEntered += face.QueueRedraw;
         button.MouseExited += face.QueueRedraw;
         _cardFaces[actionIndex] = face;
@@ -10504,7 +10792,7 @@ public partial class Main : Control
         }
 
         SetStatus(
-            "卡牌底栏探针：左图兵种缩略图，右图建筑缩略图；点击或按热键下单，同色框与箭头为同一升级链，场中正在交战。",
+            "卡牌底栏探针：左侧兵种立绘，三行为名称/兵种周期/造价；点击或按热键下单，同色框与箭头为同一升级链，场中正在交战。",
             isError: false);
         UpdateButtons();
         _view.QueueRedraw();
@@ -10569,7 +10857,7 @@ public partial class Main : Control
         {
             foreach (var f in faces)
             {
-                var tw = CardHudLayout.StringWidth(_uiFont, f.TitleText, f.AppliedTitleFontSize);
+                var tw = CardHudLayout.StringWidth(f.TitleFont, f.TitleText, f.AppliedTitleFontSize);
                 var bw = CardHudLayout.StringWidth(_uiFont, f.SubtitleText, f.AppliedBodyFontSize);
                 var cw = CardHudLayout.IsTall(style) ? CardHudLayout.StringWidth(_uiFont, f.CostText, f.AppliedCostFontSize) : 0f;
                 if (tw > f.TitleLineLocalRect.Size.X + 0.01f || bw > f.BodyLineLocalRect.Size.X + 0.01f ||
@@ -10598,7 +10886,7 @@ public partial class Main : Control
         });
         GD.Print($"[BastionDuel] card hud geometry style={style} panelTop={report.PanelTopY:0} " +
                  $"rows=[{string.Join("; ", rowSummaries)}] bottomMargin={1080f - report.CardBottomY:0.#}px " +
-                 $"toolsRectX=1424-1896,toolsRectY=900-1070 laneBandY=420-676");
+                 $"toolsRectX=1596-1904,toolsRectY=860-1068 laneBandY=420-676");
 
         var image = GetViewport().GetTexture().GetImage();
         if (image.IsEmpty() || image.GetWidth() != 1920 || image.GetHeight() != 1080)
@@ -10612,7 +10900,7 @@ public partial class Main : Control
         Require(saveError == Error.Ok, $"could not save {fullPath}: {saveError}");
 
         var cropRegion = CardHudLayout.IsTall(style)
-            ? new Rect2I(16, 784, 1400, 292)
+            ? new Rect2I(16, 800, 1448, 280)
             : new Rect2I(16, 856, 1400, 220);
         var zoomImage = image.GetRegion(cropRegion);
         zoomImage.Resize(zoomImage.GetWidth() * 2, zoomImage.GetHeight() * 2, Image.Interpolation.Nearest);

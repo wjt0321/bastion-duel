@@ -22,6 +22,7 @@ public sealed record CardHudCheckReport(
     float MinRowGapY,
     float PanelTopY,
     float CardBottomY,
+    bool PortraitUniformOk,
     bool Passed)
 {
     public string ToProbeLogLine(string style, string raceLabel) =>
@@ -33,8 +34,10 @@ public sealed record CardHudCheckReport(
         $"bodyW={MaxBodyWidth:0.0}/{MaxBodyAllocWidth:0.0} " +
         $"minGapX={MinCardGapX:0.0} minGapY={MinRowGapY:0.0} " +
         $"panelTop={PanelTopY:0} cardBottom={CardBottomY:0} " +
+        $"portraitUniform={portraitUniformOk} " +
         $"result={(Passed ? "PASS" : "FAIL")}";
 
+    private string portraitUniformOk => PortraitUniformOk.ToString();
     private string leftIconOk => LeftIconOk.ToString();
     private string rightIconOk => RightIconOk.ToString();
     private string textOk => TextOk.ToString();
@@ -52,20 +55,19 @@ public static class CardHudLayout
     // Compact keeps ProductionBarLayout's exact rects and legend footprint.
     public const float CompactIconSize = 40f;
     public const float CompactIconMarginX = 5f;
-    public const float CompactIconMarginY = 7f;
+    public const float CompactIconMarginY = 12f;
     public const float CompactTextGap = 4f;
 
     // Tall raises the bottom HUD panel to 784 (still below lane bottom 676 and
     // above lower-plot row-0 building bottoms at 764) and stacks three 80px rows.
-    public const float TallPanelTop = 784f;
-    public const float TallStatusBaseline = 804f;
-    public const float TallCardHeight = 80f;
-    public const float TallFirstRowY = 818f;
-    public const float TallRowPitch = 86f;
-    public const float TallIconSize = 48f;
+    public const float TallPanelTop = 848f;
+    public const float TallCardHeight = 64f;
+    public const float TallFirstRowY = 860f;
+    public const float TallRowPitch = 72f;
+    public const float TallIconSize = 54f;
     public const float TallIconMarginX = 5f;
-    public const float TallIconMarginY = 16f;
-    public const float TallTextGap = 5f;
+    public const float TallIconMarginY = 5f;
+    public const float TallTextGap = 6f;
 
     public static bool IsTall(string style) =>
         string.Equals(style, TallStyle, StringComparison.Ordinal);
@@ -241,14 +243,15 @@ public static class CardHudLayout
                 leftIconOk = false;
             }
 
-            if (!face.BuildingThumbDrawn || buildingThumb.Size.X < 36f || buildingThumb.Size.Y < 36f ||
-                !card.Encloses(buildingThumb) || buildingThumb.Intersects(titleLine) ||
-                (IsTall(style) && (buildingThumb.Intersects(bodyLine) || buildingThumb.Intersects(costLine))))
+            if (face.ShowsBuildingThumb &&
+                (!face.BuildingThumbDrawn || buildingThumb.Size.X < 24f || buildingThumb.Size.Y < 24f ||
+                 !card.Encloses(buildingThumb) || buildingThumb.Intersects(titleLine) ||
+                 (IsTall(style) && (buildingThumb.Intersects(bodyLine) || buildingThumb.Intersects(costLine)))))
             {
                 rightIconOk = false;
             }
 
-            var titleW = StringWidth(font, face.TitleText, face.AppliedTitleFontSize);
+            var titleW = StringWidth(face.TitleFont, face.TitleText, face.AppliedTitleFontSize);
             var bodyW = StringWidth(font, face.SubtitleText, face.AppliedBodyFontSize);
             maxTitleW = Math.Max(maxTitleW, titleW);
             maxTitleAlloc = Math.Max(maxTitleAlloc, face.TitleLineLocalRect.Size.X);
@@ -269,7 +272,7 @@ public static class CardHudLayout
                 HasNoRawCode(face.TitleText) &&
                 HasNoRawCode(face.SubtitleText);
 
-            if (IsTall(style))
+            if (IsTall(style) && face.HasSeparateCostLine)
             {
                 var costW = StringWidth(font, face.CostText, face.AppliedCostFontSize);
                 textLinesFit = textLinesFit &&
@@ -292,7 +295,7 @@ public static class CardHudLayout
             minFont = Math.Min(minFont, face.AppliedBodyFontSize);
             minBodyFont = Math.Min(minBodyFont, face.AppliedTitleFontSize);
             minBodyFont = Math.Min(minBodyFont, face.AppliedBodyFontSize);
-            if (IsTall(style))
+            if (IsTall(style) && face.HasSeparateCostLine)
             {
                 minBodyFont = Math.Min(minBodyFont, face.AppliedCostFontSize);
             }
@@ -330,9 +333,9 @@ public static class CardHudLayout
             }
         }
 
-        // Status line ink must sit above every card row (no overlap on the strip).
+        // Status strip ink must sit above every card row (no overlap on the strip).
         var minCardTop = cardRects.Count > 0 ? cardRects.Min(rect => rect.Position.Y) : 0f;
-        var statusBottom = IsTall(style) ? TallStatusBaseline + 3f : 878f + 4f;
+        var statusBottom = UiLayout.StatusBarRect.End.Y;
         if (minCardTop < statusBottom)
         {
             overlapCount++;
@@ -353,7 +356,24 @@ public static class CardHudLayout
             minFont = 0;
         }
 
-        var passed = countOk && leftIconOk && rightIconOk && textOk && overlapCount == 0 && outOfBounds == 0;
+        // 87.4.2: every card must show its unit portrait at the same edge, so a
+        // dock never mixes a large and a small portrait.
+        var portraitUniform = faces.Count > 0;
+        if (faces.Count > 0)
+        {
+            var reference = faces[0].UnitThumbGlobalRect.Size;
+            foreach (var f in faces)
+            {
+                var size = f.UnitThumbGlobalRect.Size;
+                if (size.X < 36f || Math.Abs(size.X - reference.X) > 0.5f || Math.Abs(size.Y - reference.Y) > 0.5f)
+                {
+                    portraitUniform = false;
+                }
+            }
+        }
+
+        var passed = countOk && leftIconOk && rightIconOk && textOk && portraitUniform &&
+                     overlapCount == 0 && outOfBounds == 0;
         return new CardHudCheckReport(
             ExpectedCount: expected,
             CardCount: faces.Count,
@@ -372,6 +392,7 @@ public static class CardHudLayout
             MinRowGapY: minGapY,
             PanelTopY: panelTop,
             CardBottomY: cardBottom,
+            PortraitUniformOk: portraitUniform,
             Passed: passed);
     }
 

@@ -11,21 +11,21 @@ namespace BastionDuel.Game;
 /// </summary>
 public partial class CardHudFace : Control
 {
-    private static readonly Color CardBg = Color.FromHtml("#172C42");
-    private static readonly Color CardBgHover = Color.FromHtml("#203D5A");
-    private static readonly Color CardBgDimmed = Color.FromHtml("#101318");
-    private static readonly Color CardBorderDimmed = Color.FromHtml("#252B33");
-    private static readonly Color TextBright = Color.FromHtml("#f2f8fd");
-    private static readonly Color TextSoft = Color.FromHtml("#c2d8ea");
-    private static readonly Color TextDimmed = Color.FromHtml("#68727e");
-    private static readonly Color BodyDimmed = Color.FromHtml("#4c545e");
-    private static readonly Color CostGold = Color.FromHtml("#ffd66e");
-    private static readonly Color CostLacksResource = Color.FromHtml("#a34f47");
-    private static readonly Color CostDimmedLocked = Color.FromHtml("#59626c");
-    private static readonly Color HotkeyBg = Color.FromHtml("#ffe3a1");
-    private static readonly Color HotkeyBgDimmed = Color.FromHtml("#1d2229");
-    private static readonly Color HotkeyTextDimmed = Color.FromHtml("#6e7882");
-    private static readonly Color HotkeyInk = Color.FromHtml("#17222d");
+    private static readonly Color CardBg = UiPalette.Slate;
+    private static readonly Color CardBgHover = UiPalette.SlateLight;
+    private static readonly Color CardBgDimmed = UiPalette.SlateDeep;
+    private static readonly Color CardBorderDimmed = UiPalette.SlateRaised;
+    private static readonly Color TextBright = UiPalette.Bone;
+    private static readonly Color TextSoft = UiPalette.Ash;
+    private static readonly Color TextDimmed = UiPalette.AshDim;
+    private static readonly Color BodyDimmed = UiPalette.AshDim.Darkened(0.25f);
+    private static readonly Color CostGold = UiPalette.Gold;
+    private static readonly Color CostLacksResource = UiPalette.ErrorText;
+    private static readonly Color CostDimmedLocked = UiPalette.AshDim;
+    private static readonly Color HotkeyBg = UiPalette.BrassHi;
+    private static readonly Color HotkeyBgDimmed = UiPalette.Slate;
+    private static readonly Color HotkeyTextDimmed = UiPalette.AshDim;
+    private static readonly Color HotkeyInk = UiPalette.Ink;
     private static readonly Color StoneLight = Color.FromHtml("#8ea3b6");
     private static readonly Color StoneDark = Color.FromHtml("#5f768c");
     private static readonly Color StoneShadow = Color.FromHtml("#415469");
@@ -33,6 +33,7 @@ public partial class CardHudFace : Control
     private static readonly Color Skin = Color.FromHtml("#f0c8a0");
 
     private Font _font = null!;
+    private Font? _titleFont;
     private string _buildingId = string.Empty;
     private string _title = string.Empty;
     private string _bodyText = string.Empty;
@@ -49,6 +50,7 @@ public partial class CardHudFace : Control
     private bool _dimmed;
     private bool _lacksResource;
     private UiKit.ActionButtonTone _tone = UiKit.ActionButtonTone.Standard;
+    private float _portraitSize;
 
     private int _titleFontSize = 14;
     private int _unitAnimFrame;
@@ -70,8 +72,8 @@ public partial class CardHudFace : Control
     }
     private int _bodyFontSize = 12;
     private int _costFontSize = 12;
-    private readonly int _hotkeyFontSize = 11;
-    private readonly int _badgeFontSize = 10;
+    private readonly int _hotkeyFontSize = 12;
+    private readonly int _badgeFontSize = 12;
     private float _titleBaseline;
     private float _bodyBaseline;
     private float _costBaseline;
@@ -93,6 +95,7 @@ public partial class CardHudFace : Control
     public Rect2 BodyLineGlobalRect => new(GlobalPosition + BodyLineLocalRect.Position, BodyLineLocalRect.Size);
     public Rect2 CostLineGlobalRect => new(GlobalPosition + CostLineLocalRect.Position, CostLineLocalRect.Size);
 
+    public Font TitleFont => _titleFont ?? _font;
     public string TitleText => _title;
     public string SubtitleText => _bodyText;
     public string CostText => _costText;
@@ -105,6 +108,15 @@ public partial class CardHudFace : Control
     public bool BuildingThumbDrawn { get; private set; }
     public bool TextDrawn { get; private set; }
 
+    /// <summary>87.4.2: dock-wide portrait edge shared by every card in the bar.</summary>
+    public float PortraitSize => _portraitSize > 0f ? _portraitSize : CardHudLayout.TallIconSize;
+
+    /// <summary>True when the card draws the small building thumbnail (wide cards only).</summary>
+    public bool ShowsBuildingThumb { get; private set; }
+
+    /// <summary>True when the cost gets its own line (wide cards only).</summary>
+    public bool HasSeparateCostLine { get; private set; }
+
     public void Configure(
         GameData data,
         SliceConfig effectiveSlice,
@@ -115,9 +127,12 @@ public partial class CardHudFace : Control
         Font font,
         Color accent,
         int goldCost,
-        int lumberCost)
+        int lumberCost,
+        Font? titleFont = null,
+        float portraitSize = 0f)
     {
         _font = font;
+        _titleFont = titleFont;
         _buildingId = buildingId;
         _hotkeyLabel = hotkeyLabel;
         _badge = badge;
@@ -132,6 +147,7 @@ public partial class CardHudFace : Control
         _chainDepth = ComputeDepth(data, _definition);
         _costText = CardHudLayout.CostText(goldCost, lumberCost);
         _costGold = goldCost;
+        _portraitSize = portraitSize;
         MouseFilter = MouseFilterEnum.Ignore;
         CustomMinimumSize = Vector2.Zero;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -193,6 +209,7 @@ public partial class CardHudFace : Control
         }
 
         var width = Size.X > 10f ? Size.X : 217f;
+        var height = Size.Y > 10f ? Size.Y : CardHudLayout.TallCardHeight;
         var tall = CardHudLayout.IsTall(_style);
         _bodyText = BuildBodyText(tall);
 
@@ -210,57 +227,93 @@ public partial class CardHudFace : Control
                 CardHudLayout.CompactIconSize);
             var textX = UnitThumbLocalRect.End.X + CardHudLayout.CompactTextGap;
             var textW = BuildingThumbLocalRect.Position.X - CardHudLayout.CompactTextGap - textX;
-            _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 14, floor: 12, textW);
-            _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
-            var h1 = _font.GetHeight(_titleFontSize);
+            _titleFontSize = CardHudLayout.FitFontSize(TitleFont, _title, preferred: 14, floor: 12, textW);
+            _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 12, textW);
+            var h1 = TitleFont.GetHeight(_titleFontSize);
             var h2 = _font.GetHeight(_bodyFontSize);
             const float lineGap = 1.5f;
-            var top = 4f + Math.Max(0f, (46f - (h1 + h2 + lineGap)) * 0.5f);
+            var top = 4f + Math.Max(0f, (height - 8f - (h1 + h2 + lineGap)) * 0.5f);
+            ShowsBuildingThumb = true;
+            HasSeparateCostLine = false;
             TitleLineLocalRect = new Rect2(textX, top, textW, h1);
             BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
             CostLineLocalRect = new Rect2(textX, BodyLineLocalRect.End.Y, 0f, 0f);
-            _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
+            _titleBaseline = TitleLineLocalRect.Position.Y + TitleFont.GetAscent(_titleFontSize);
             _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
         }
         else
         {
-            // Narrow 7-card rows (~191px wide) cannot fit two 48px icons plus a 20px
-            // gold icon without clipping full cost strings such as 700金+1800木.
-            // Keep wide rows on the classic 48px icons and use compact 36px icons
-            // with tighter margins on narrow cards (Verify still requires >=36px).
-            var narrow = width < 205f;
-            var iconSize = narrow ? 36f : CardHudLayout.TallIconSize;
-            var iconMarginX = narrow ? 3f : CardHudLayout.TallIconMarginX;
-            var iconMarginY = narrow ? 22f : CardHudLayout.TallIconMarginY;
-            var textGap = narrow ? 3f : CardHudLayout.TallTextGap;
-            _costIconOffset = narrow ? 18f : 20f;
+            // 87.4.2: every card in one dock shares a single portrait edge
+            // (PortraitSize), so no two cards show the unit at a different scale.
+            // Wide cards keep three lines plus a small building thumbnail in the
+            // bottom-right corner; narrow cards drop the thumbnail and merge
+            // period + cost into one line under the badge row.
+            var wide = width >= ProductionBarLayout.WideCardWidth;
+            var portrait = Math.Clamp(PortraitSize, 36f, Math.Max(36f, height - CardHudLayout.TallIconMarginY * 2f));
             UnitThumbLocalRect = new Rect2(
-                iconMarginX,
-                iconMarginY,
-                iconSize,
-                iconSize);
-            BuildingThumbLocalRect = new Rect2(
-                width - iconMarginX - iconSize,
-                iconMarginY,
-                iconSize,
-                iconSize);
-            var textX = UnitThumbLocalRect.End.X + textGap;
-            var textW = Math.Max(24f, BuildingThumbLocalRect.Position.X - textGap - textX);
-            var costTextW = Math.Max(16f, textW - _costIconOffset);
-            _titleFontSize = CardHudLayout.FitFontSize(_font, _title, preferred: 15, floor: 12, textW);
-            _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 11, textW);
-            _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 11, costTextW);
-            var h1 = _font.GetHeight(_titleFontSize);
-            var h2 = _font.GetHeight(_bodyFontSize);
-            var h3 = _font.GetHeight(_costFontSize);
-            const float lineGap = 2f;
-            var top = 8f + Math.Max(0f, (64f - (h1 + h2 + h3 + lineGap * 2f)) * 0.5f);
-            TitleLineLocalRect = new Rect2(textX, top, textW, h1);
-            BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
-            CostLineLocalRect = new Rect2(textX + _costIconOffset, top + h1 + lineGap + h2 + lineGap, costTextW, h3);
-            _titleBaseline = TitleLineLocalRect.Position.Y + _font.GetAscent(_titleFontSize);
-            _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
-            _costBaseline = CostLineLocalRect.Position.Y + _font.GetAscent(_costFontSize);
+                CardHudLayout.TallIconMarginX,
+                (height - portrait) * 0.5f,
+                portrait,
+                portrait);
+
+            // 87.4.3: the title already names the building, so the card spends its
+            // width on the portrait and the text lines instead of a second
+            // thumbnail -- a 30px building thumb left only 94px, too little for an
+            // 8-character name plus a unit/period line.
+            ShowsBuildingThumb = false;
+            HasSeparateCostLine = wide;
+            _costIconOffset = wide ? 20f : 18f;
+            BuildingThumbLocalRect = new Rect2(width - 3f, 3f, 0f, 0f);
+
+            var textX = UnitThumbLocalRect.End.X + CardHudLayout.TallTextGap;
+            var textW = Math.Max(24f, width - CardHudLayout.TallTextGap - textX);
+            var badgeW = ComputeBadgeWidth();
+            var badgeX = width - 4f - badgeW;
+            _badgeLocal = new Rect2(badgeX, 3f, badgeW, 15f);
+            _badgeBaseline = _badgeLocal.Position.Y + (_badgeLocal.Size.Y + _font.GetAscent(_badgeFontSize) - _font.GetDescent(_badgeFontSize)) * 0.5f;
+
+            if (wide)
+            {
+                var titleW = Math.Max(24f, Math.Min(textW, badgeX - textX - 4f));
+                var costTextW = Math.Max(16f, textW - _costIconOffset);
+                _titleFontSize = CardHudLayout.FitFontSize(TitleFont, _title, preferred: 15, floor: 12, titleW);
+                _bodyFontSize = CardHudLayout.FitFontSize(_font, _bodyText, preferred: 12, floor: 12, textW);
+                _costFontSize = CardHudLayout.FitFontSize(_font, _costText, preferred: 12, floor: 12, costTextW);
+                var h1 = TitleFont.GetHeight(_titleFontSize);
+                var h2 = _font.GetHeight(_bodyFontSize);
+                var h3 = _font.GetHeight(_costFontSize);
+                var lineGap = 2f;
+                var total = h1 + h2 + h3 + lineGap * 2f;
+                if (total > height - 4f)
+                {
+                    lineGap = 1f;
+                    total = h1 + h2 + h3 + lineGap * 2f;
+                }
+
+                var top = Math.Max(1f, (height - total) * 0.5f);
+                TitleLineLocalRect = new Rect2(textX, top, titleW, h1);
+                BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
+                CostLineLocalRect = new Rect2(textX + _costIconOffset, top + h1 + lineGap + h2 + lineGap, costTextW, h3);
+                _titleBaseline = TitleLineLocalRect.Position.Y + TitleFont.GetAscent(_titleFontSize);
+                _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
+                _costBaseline = CostLineLocalRect.Position.Y + _font.GetAscent(_costFontSize);
+            }
+            else
+            {
+                _bodyText = BuildNarrowBodyText(textW);
+                _titleFontSize = CardHudLayout.FitFontSize(TitleFont, _title, preferred: 15, floor: 12, textW);
+                _bodyFontSize = 12;
+                _costFontSize = 12;
+                var h1 = TitleFont.GetHeight(_titleFontSize);
+                var h2 = _font.GetHeight(_bodyFontSize);
+                const float lineGap = 2f;
+                var top = Math.Max(2f, Math.Min(20f, height - 2f - (h1 + h2 + lineGap)));
+                TitleLineLocalRect = new Rect2(textX, top, textW, h1);
+                BodyLineLocalRect = new Rect2(textX, top + h1 + lineGap, textW, h2);
+                CostLineLocalRect = new Rect2(textX, BodyLineLocalRect.End.Y, 0f, 0f);
+                _titleBaseline = TitleLineLocalRect.Position.Y + TitleFont.GetAscent(_titleFontSize);
+                _bodyBaseline = BodyLineLocalRect.Position.Y + _font.GetAscent(_bodyFontSize);
+            }
         }
 
         var hotkeyW = CardHudLayout.StringWidth(_font, _hotkeyLabel, _hotkeyFontSize);
@@ -268,8 +321,18 @@ public partial class CardHudFace : Control
         _hotkeyBadgeLocal = new Rect2(3f, 3f, hotkeyBadgeW, 15f);
         _hotkeyBaseline = _hotkeyBadgeLocal.Position.Y + (_hotkeyBadgeLocal.Size.Y + _font.GetAscent(_hotkeyFontSize) - _font.GetDescent(_hotkeyFontSize)) * 0.5f;
 
+        if (!tall)
+        {
+            var compactBadgeW = ComputeBadgeWidth();
+            _badgeLocal = new Rect2(BuildingThumbLocalRect.End.X - compactBadgeW - 1f, 3f, compactBadgeW, 15f);
+            _badgeBaseline = _badgeLocal.Position.Y + (_badgeLocal.Size.Y + _font.GetAscent(_badgeFontSize) - _font.GetDescent(_badgeFontSize)) * 0.5f;
+        }
+    }
+
+    /// <summary>Width of the top-right level/branch badge (stars + suffix, or plain text).</summary>
+    private float ComputeBadgeWidth()
+    {
         var (starCount, branchSuffix) = ParseStarBadge(_badge);
-        float badgeW;
         if (starCount > 0)
         {
             const float starPx = 11f;
@@ -277,15 +340,42 @@ public partial class CardHudFace : Control
             var suffixW = string.IsNullOrEmpty(branchSuffix)
                 ? 0f
                 : CardHudLayout.StringWidth(_font, branchSuffix, _badgeFontSize) + 2f;
-            badgeW = Math.Max(16f, starCount * starPx + Math.Max(0, starCount - 1) * starGap + suffixW + 6f);
+            return Math.Max(16f, starCount * starPx + Math.Max(0, starCount - 1) * starGap + suffixW + 6f);
+        }
+
+        return Math.Max(15f, CardHudLayout.StringWidth(_font, _badge, _badgeFontSize) + 5f);
+    }
+
+    /// <summary>
+    /// 87.4.2: one-line "unit · period · cost" for narrow cards. The longest
+    /// candidate that fits at the 12px floor wins, so narrow cards never clip.
+    /// </summary>
+    private string BuildNarrowBodyText(float maxWidth)
+    {
+        var cost = _costText;
+        var candidates = new List<string>();
+        if (_unit is not null)
+        {
+            var unitName = ZhHans.Simplify(_unit.Name);
+            var period = ZhHans.Simplify($"{_intervalSeconds:0.#}秒");
+            candidates.Add(ZhHans.Simplify($"{unitName}·{period}·{cost}"));
+            candidates.Add(ZhHans.Simplify($"{period}·{cost}"));
         }
         else
         {
-            badgeW = Math.Max(15f, CardHudLayout.StringWidth(_font, _badge, _badgeFontSize) + 5f);
+            candidates.Add(ZhHans.Simplify($"{CardHudLayout.FunctionalTag(_buildingId)}·{cost}"));
         }
 
-        _badgeLocal = new Rect2(BuildingThumbLocalRect.End.X - badgeW - 1f, 3f, badgeW, 15f);
-        _badgeBaseline = _badgeLocal.Position.Y + (_badgeLocal.Size.Y + _font.GetAscent(_badgeFontSize) - _font.GetDescent(_badgeFontSize)) * 0.5f;
+        candidates.Add(cost);
+        foreach (var candidate in candidates)
+        {
+            if (CardHudLayout.StringWidth(_font, candidate, 12) <= maxWidth)
+            {
+                return candidate;
+            }
+        }
+
+        return candidates[^1];
     }
 
     public override void _Notification(int what)
@@ -311,14 +401,14 @@ public partial class CardHudFace : Control
 
         var tall = CardHudLayout.IsTall(_style);
         var cardRect = new Rect2(0f, 0f, Size.X, Size.Y);
-        var accent = _dimmed ? new Color(0.42f, 0.46f, 0.52f) : _accent;
+        var accent = _dimmed ? UiPalette.AshDim : _accent;
         var hovered = GetParent() is Godot.Button parentButton && parentButton.IsHovered();
         var borderColor = _dimmed
             ? CardBorderDimmed
             : _tone switch
             {
-                UiKit.ActionButtonTone.Pending => Color.FromHtml("#9ee6ff"),
-                UiKit.ActionButtonTone.RecommendedReady => Color.FromHtml("#ffd977"),
+                UiKit.ActionButtonTone.Pending => UiPalette.PlayerBarHi,
+                UiKit.ActionButtonTone.RecommendedReady => UiPalette.Gold,
                 _ => hovered ? accent.Lightened(0.45f) : accent.Lightened(0.22f),
             };
         var bg = _dimmed ? CardBgDimmed : hovered ? CardBgHover : CardBg;
@@ -329,7 +419,7 @@ public partial class CardHudFace : Control
         {
             DrawRoundedBox(
                 cardRect.Grow(2f),
-                new Color(0f, 0f, 0f, 0f),
+                new Color(UiPalette.Ink, 0f),
                 new Color(borderColor.R, borderColor.G, borderColor.B, hovered ? 0.34f : 0.20f),
                 3f,
                 10);
@@ -343,37 +433,48 @@ public partial class CardHudFace : Control
 
         DrawSoftShadow(UnitThumbLocalRect);
         var iconSize = (int)MathF.Round(UnitThumbLocalRect.Size.X);
-        var unitTex = PixelArtLibrary.IsLoaded
-            ? PixelArtLibrary.GetCardUnitTexture(_buildingId, _unit?.Id, UnitAnimFrame, iconSize, _dimmed)
-            : PixelArtLibrary.GetCardUnitFrame(_buildingId, _unit?.Id, UnitAnimFrame);
-        if (unitTex is not null)
+        var portraitTex = _unit is not null ? PortraitLibrary.GetHead(_unit.Id, iconSize, _dimmed) : null;
+        if (portraitTex is not null)
         {
-            DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(0.82f, 0.84f, 0.86f, 0.68f) : Colors.White);
+            DrawTextureRect(portraitTex, UnitThumbLocalRect, false, Colors.White);
         }
         else
         {
-            DrawUnitPortrait(UnitThumbLocalRect.Grow(-2f));
+            var unitTex = PixelArtLibrary.IsLoaded
+                ? PixelArtLibrary.GetCardUnitTexture(_buildingId, _unit?.Id, UnitAnimFrame, iconSize, _dimmed)
+                : PixelArtLibrary.GetCardUnitFrame(_buildingId, _unit?.Id, UnitAnimFrame);
+            if (unitTex is not null)
+            {
+                DrawTextureRect(unitTex, UnitThumbLocalRect, false, _dimmed ? new Color(UiPalette.Ash, 0.68f) : Colors.White);
+            }
+            else
+            {
+                DrawUnitPortrait(UnitThumbLocalRect.Grow(-2f));
+            }
         }
 
         UnitThumbDrawn = true;
 
-        DrawSoftShadow(BuildingThumbLocalRect);
-        var bIconSize = (int)MathF.Round(BuildingThumbLocalRect.Size.X);
-        var buildingTex = PixelArtLibrary.GetCardBuildingTexture(_buildingId, bIconSize, _dimmed) ??
-            PixelArtLibrary.GetBuildingTexture(_buildingId);
-        if (buildingTex is not null)
+        if (ShowsBuildingThumb)
         {
-            DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(0.82f, 0.84f, 0.86f, 0.68f) : Colors.White);
-        }
-        else
-        {
-            DrawBuildingPortrait(BuildingThumbLocalRect.Grow(-2f));
-        }
+            DrawSoftShadow(BuildingThumbLocalRect);
+            var bIconSize = (int)MathF.Round(BuildingThumbLocalRect.Size.X);
+            var buildingTex = PixelArtLibrary.GetCardBuildingTexture(_buildingId, bIconSize, _dimmed) ??
+                PixelArtLibrary.GetBuildingTexture(_buildingId);
+            if (buildingTex is not null)
+            {
+                DrawTextureRect(buildingTex, BuildingThumbLocalRect, false, _dimmed ? new Color(UiPalette.Ash, 0.68f) : Colors.White);
+            }
+            else
+            {
+                DrawBuildingPortrait(BuildingThumbLocalRect.Grow(-2f));
+            }
 
-        BuildingThumbDrawn = true;
+            BuildingThumbDrawn = true;
+        }
 
         DrawString(
-            _font,
+            TitleFont,
             new Vector2(TitleLineLocalRect.Position.X, _titleBaseline),
             _title,
             HorizontalAlignment.Left,
@@ -390,7 +491,7 @@ public partial class CardHudFace : Control
             _bodyFontSize,
             _dimmed ? BodyDimmed : TextSoft);
 
-        if (tall)
+        if (tall && HasSeparateCostLine)
         {
             var iconDrawSize = Math.Min(16f, _costIconOffset - 2f);
             var goldIcon = PixelArtLibrary.GetUiIconThumb("icon_gold", (int)iconDrawSize);
@@ -400,7 +501,7 @@ public partial class CardHudFace : Control
                     goldIcon,
                     new Rect2(CostLineLocalRect.Position.X - _costIconOffset, CostLineLocalRect.Position.Y + (CostLineLocalRect.Size.Y - iconDrawSize) * 0.5f, iconDrawSize, iconDrawSize),
                     false,
-                    _dimmed ? new Color(1f, 1f, 1f, 0.28f) : Colors.White);
+                    _dimmed ? new Color(UiPalette.Bone, 0.28f) : Colors.White);
             }
 
             DrawString(
@@ -413,7 +514,7 @@ public partial class CardHudFace : Control
                 _dimmed ? (_lacksResource ? CostLacksResource : CostDimmedLocked) : CostGold);
         }
 
-        DrawRoundedBox(_hotkeyBadgeLocal, _dimmed ? HotkeyBgDimmed : HotkeyBg, new Color(0, 0, 0, 0), 0f, 3);
+        DrawRoundedBox(_hotkeyBadgeLocal, _dimmed ? HotkeyBgDimmed : HotkeyBg, new Color(UiPalette.Ink, 0), 0f, 3);
         DrawString(
             _font,
             new Vector2(_hotkeyBadgeLocal.Position.X, _hotkeyBaseline),
@@ -425,7 +526,7 @@ public partial class CardHudFace : Control
 
         DrawRoundedBox(
             _badgeLocal,
-            _dimmed ? Color.FromHtml("#20252c") : Color.FromHtml("#162b40"),
+            _dimmed ? UiPalette.SlateRaised : UiPalette.Slate,
             _dimmed ? CardBorderDimmed : accent,
             1f,
             3);
@@ -441,7 +542,7 @@ public partial class CardHudFace : Control
             var totalW = drawStars * starPx + Math.Max(0, drawStars - 1) * starGap + suffixW;
             var sx = _badgeLocal.Position.X + (_badgeLocal.Size.X - totalW) * 0.5f;
             var sy = _badgeLocal.Position.Y + (_badgeLocal.Size.Y - starPx) * 0.5f;
-            var tint = _dimmed ? new Color(0.7f, 0.72f, 0.76f, 0.65f) : Colors.White;
+            var tint = _dimmed ? new Color(UiPalette.Ash, 0.65f) : Colors.White;
             for (var i = 0; i < drawStars; i++)
             {
                 DrawTextureRect(starTex, new Rect2(sx + i * (starPx + starGap), sy, starPx, starPx), false, tint);
@@ -456,7 +557,7 @@ public partial class CardHudFace : Control
                     HorizontalAlignment.Left,
                     suffixW,
                     _badgeFontSize,
-                    _dimmed ? TextDimmed : Color.FromHtml("#ffe3a1"));
+                    _dimmed ? TextDimmed : UiPalette.BrassHi);
             }
         }
         else
@@ -468,7 +569,7 @@ public partial class CardHudFace : Control
                 HorizontalAlignment.Center,
                 _badgeLocal.Size.X,
                 _badgeFontSize,
-                _dimmed ? TextDimmed : (drawStars > 0 ? Color.FromHtml("#ffd95c") : accent.Lightened(0.32f)));
+                _dimmed ? TextDimmed : (drawStars > 0 ? UiPalette.StatGold : accent.Lightened(0.32f)));
         }
 
         TextDrawn = true;
@@ -492,19 +593,7 @@ public partial class CardHudFace : Control
 
     private static void DrawRoundedBoxOn(CanvasItem item, Rect2 rect, Color fill, Color border, float borderWidth, int radius)
     {
-        var box = new StyleBoxFlat
-        {
-            BgColor = fill,
-            BorderColor = border,
-            BorderWidthLeft = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
-            BorderWidthRight = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
-            BorderWidthTop = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
-            BorderWidthBottom = borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0,
-            CornerRadiusTopLeft = radius,
-            CornerRadiusTopRight = radius,
-            CornerRadiusBottomLeft = radius,
-            CornerRadiusBottomRight = radius,
-        };
+        var box = UiKit.MakeFlatBox(fill, border, borderWidth > 0 ? Mathf.Max(1, (int)Mathf.Round(borderWidth)) : 0f, radius);
         item.DrawStyleBox(box, rect);
     }
 
@@ -527,7 +616,7 @@ public partial class CardHudFace : Control
             points[i] = new Vector2(cx + MathF.Cos(a) * rx, cy + MathF.Sin(a) * ry);
         }
 
-        DrawColoredPolygon(points, new Color(0f, 0f, 0f, _dimmed ? 0.22f : 0.38f));
+        DrawColoredPolygon(points, new Color(UiPalette.Ink, _dimmed ? 0.22f : 0.38f));
     }
 
     private Color C(Color color)

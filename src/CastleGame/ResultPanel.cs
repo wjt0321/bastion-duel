@@ -52,9 +52,7 @@ public partial class ResultPanel : Control
 
         var won = sim.Outcome == BattleOutcome.PlayerWin;
         var accent = won ? UiPalette.Green : UiPalette.Red;
-        _card.AddThemeStyleboxOverride(
-            "panel",
-            UiKit.MakePanelBox(won ? "#72d48a" : "#ff806a", 3, 46));
+        _card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(46f, 46f, 16, won ? UiPalette.Ok : UiPalette.EnemyRed));
         _expeditionContinueMode = false;
         StartsNewExpedition = false;
         RestartRunButton.Visible = false;
@@ -183,31 +181,31 @@ public partial class ResultPanel : Control
             CustomMinimumSize = new Vector2(1040, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        _card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Green, 3, 46));
+        _card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(46f, 46f, 16, UiPalette.Ok));
         center.AddChild(_card);
 
         var content = new VBoxContainer { Name = "ResultContent" };
         content.AddThemeConstantOverride("separation", 14);
         _card.AddChild(content);
 
-        _titleLabel = UiKit.CreateLabel("Title", "结算", 78, UiPalette.Green, center: true);
+        _titleLabel = UiKit.CreateLabel("Title", "结算", 78, UiPalette.Green, center: true, title: true);
         content.AddChild(_titleLabel);
-        _subtitleLabel = UiKit.CreateLabel("Subtitle", string.Empty, 30, UiPalette.BrightText, center: true);
+        _subtitleLabel = UiKit.CreateLabel("Subtitle", string.Empty, 26, UiPalette.BrightText, center: true);
         content.AddChild(_subtitleLabel);
 
-        _statsLabel = UiKit.CreateLabel("Stats", string.Empty, 23, UiPalette.SoftText, wrap: true, center: true);
+        _statsLabel = UiKit.CreateLabel("Stats", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_statsLabel);
         _detailLabel = UiKit.CreateLabel("Detail", string.Empty, 21, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_detailLabel);
-        _analysisLabel = UiKit.CreateLabel("Analysis", string.Empty, 19, UiPalette.Accent, wrap: true, center: true);
+        _analysisLabel = UiKit.CreateLabel("Analysis", string.Empty, 18, UiPalette.Accent, wrap: true, center: true);
         content.AddChild(_analysisLabel);
-        _tierBreakdownLabel = UiKit.CreateLabel("TierBreakdown", string.Empty, 19, UiPalette.SoftText, wrap: true, center: true);
+        _tierBreakdownLabel = UiKit.CreateLabel("TierBreakdown", string.Empty, 18, UiPalette.SoftText, wrap: true, center: true);
         content.AddChild(_tierBreakdownLabel);
 
         _rulesNoteLabel = UiKit.CreateLabel(
             "RulesNote",
             "再来一局会使用新 seed 并清空旧局状态；可随时返回主菜单。",
-            19,
+            18,
             UiPalette.DimText,
             wrap: true,
             center: true);
@@ -219,7 +217,7 @@ public partial class ResultPanel : Control
         actions.AddThemeConstantOverride("separation", 18);
         content.AddChild(actions);
 
-        PlayAgainButton = CreateActionButton("PlayAgainButton", "再来一局", 28, accent: true);
+        PlayAgainButton = CreateActionButton("PlayAgainButton", "再来一局", 26, accent: true);
         PlayAgainButton.Pressed += () =>
         {
             if (_expeditionContinueMode)
@@ -233,12 +231,12 @@ public partial class ResultPanel : Control
         };
         actions.AddChild(PlayAgainButton);
 
-        RestartRunButton = CreateActionButton("RestartRunButton", "从第 1 关重开", 22, accent: false);
+        RestartRunButton = CreateActionButton("RestartRunButton", "从第 1 关重开", 21, accent: false);
         RestartRunButton.Pressed += () => EmitSignal(SignalName.NewExpeditionRequested);
         RestartRunButton.Visible = false;
         actions.AddChild(RestartRunButton);
 
-        CopyReportButton = CreateActionButton("CopyReportButton", "复制战报", 24, accent: false);
+        CopyReportButton = CreateActionButton("CopyReportButton", "复制战报", 26, accent: false);
         CopyReportButton.Pressed += () =>
         {
             if (string.IsNullOrEmpty(_lastTextReport))
@@ -265,7 +263,7 @@ public partial class ResultPanel : Control
         _footerLabel = UiKit.CreateLabel(
             "Footer",
             "按 R 也可再来一局 · 新对局使用新 seed，重放能力仍由核心显式 seed 保留",
-            17,
+            18,
             UiPalette.DimText,
             wrap: true,
             center: true);

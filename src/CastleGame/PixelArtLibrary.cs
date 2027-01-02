@@ -898,10 +898,20 @@ public static class PixelArtLibrary
         using (var region = src.GetRegion(used))
         {
             var maxDim = Math.Max(8, sizePx - 1);
-            var scale = Math.Min(maxDim / (double)region.GetWidth(), maxDim / (double)region.GetHeight());
-            var w = Math.Max(1, (int)Math.Round(region.GetWidth() * scale));
-            var h = Math.Max(1, (int)Math.Round(region.GetHeight() * scale));
-            region.Resize(w, h, Image.Interpolation.Lanczos);
+            var regionW = region.GetWidth();
+            var regionH = region.GetHeight();
+            // Integer-factor nearest neighbour shrink (§6.3 / batch 87.5.1):
+            // pick the smallest integer step whose result still fits the box and
+            // resample with NEAREST, so the pixels stay crisp instead of being
+            // blurred by a non-integer Lanczos pre-scale. The result is then
+            // blitted 1:1 into the square canvas.
+            var factor = Math.Max(1, (int)Math.Ceiling(Math.Max(regionW, regionH) / (double)maxDim));
+            var w = Math.Max(1, (int)Math.Ceiling(regionW / (double)factor));
+            var h = Math.Max(1, (int)Math.Ceiling(regionH / (double)factor));
+            if (w != regionW || h != regionH)
+            {
+                region.Resize(w, h, Image.Interpolation.Nearest);
+            }
 
             using var canvas = Image.CreateEmpty(sizePx, sizePx, false, Image.Format.Rgba8);
             canvas.Fill(new Color(0f, 0f, 0f, 0f));

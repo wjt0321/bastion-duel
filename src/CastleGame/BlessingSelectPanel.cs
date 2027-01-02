@@ -65,7 +65,7 @@ public partial class BlessingSelectPanel : Control
         var backdrop = new ColorRect
         {
             Name = "Backdrop",
-            Color = new Color(0.03f, 0.06f, 0.10f, 0.88f),
+            Color = new Color(UiPalette.Ink, 0.88f),
             MouseFilter = MouseFilterEnum.Stop,
         };
         UiKit.AddFullRect(this, backdrop);
@@ -79,17 +79,17 @@ public partial class BlessingSelectPanel : Control
             CustomMinimumSize = new Vector2(1260, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        frame.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Accent.ToHtml(false), 3, 38));
+        frame.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(38f, 38f));
         center.AddChild(frame);
 
         var root = new VBoxContainer { Name = "Root" };
         root.AddThemeConstantOverride("separation", 16);
         frame.AddChild(root);
 
-        root.AddChild(UiKit.CreateLabel("Title", "远征捷报 · 选择一项祝福", 46, UiPalette.Accent, center: true));
-        _subtitleLabel = UiKit.CreateLabel("Subtitle", string.Empty, 20, UiPalette.BrightText, wrap: true, center: true);
+        root.AddChild(UiKit.CreateLabel("Title", "远征捷报 · 选择一项祝福", 46, UiPalette.Accent, center: true, title: true));
+        _subtitleLabel = UiKit.CreateLabel("Subtitle", string.Empty, 21, UiPalette.BrightText, wrap: true, center: true);
         root.AddChild(_subtitleLabel);
-        _ownedLabel = UiKit.CreateLabel("Owned", string.Empty, 17, UiPalette.SoftText, wrap: true, center: true);
+        _ownedLabel = UiKit.CreateLabel("Owned", string.Empty, 18, UiPalette.SoftText, wrap: true, center: true);
         root.AddChild(_ownedLabel);
 
         _cardsRow = new HBoxContainer { Name = "CardsRow" };
@@ -98,7 +98,7 @@ public partial class BlessingSelectPanel : Control
 
         var footer = new CenterContainer { Name = "Footer" };
         root.AddChild(footer);
-        var abandon = UiKit.CreateButton("AbandonButton", "放弃远征并返回主菜单", 20, accent: false);
+        var abandon = UiKit.CreateButton("AbandonButton", "放弃远征并返回主菜单", 21, accent: false);
         abandon.CustomMinimumSize = new Vector2(300, 48);
         abandon.Pressed += () => EmitSignal(SignalName.AbandonRequested);
         footer.AddChild(abandon);
@@ -112,20 +112,20 @@ public partial class BlessingSelectPanel : Control
             CustomMinimumSize = new Vector2(340, 260),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox("#4f7da0", 2, 22, "#102030"));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(22f, 22f, 12, UiPalette.BrassLo));
 
         var col = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         col.AddThemeConstantOverride("separation", 12);
         card.AddChild(col);
 
-        col.AddChild(UiKit.CreateLabel("Tag", blessing.Subtitle, 16, UiPalette.Blue, center: true));
-        col.AddChild(UiKit.CreateLabel("Name", blessing.Title, 30, UiPalette.Accent, center: true));
+        col.AddChild(UiKit.CreateLabel("Tag", blessing.Subtitle, 15, UiPalette.Blue, center: true));
+        col.AddChild(UiKit.CreateLabel("Name", blessing.Title, 26, UiPalette.Accent, center: true));
         var desc = UiKit.CreateLabel("Desc", blessing.Description, 18, UiPalette.SoftText, wrap: true, center: true);
         desc.SizeFlagsVertical = SizeFlags.ExpandFill;
         desc.VerticalAlignment = VerticalAlignment.Center;
         col.AddChild(desc);
 
-        var pick = UiKit.CreateButton($"Pick_{blessing.Id}", "选择此祝福", 20, accent: true);
+        var pick = UiKit.CreateButton($"Pick_{blessing.Id}", "选择此祝福", 21, accent: true);
         pick.CustomMinimumSize = new Vector2(0, 50);
         var id = blessing.Id;
         pick.Pressed += () => EmitSignal(SignalName.BlessingChosen, id);

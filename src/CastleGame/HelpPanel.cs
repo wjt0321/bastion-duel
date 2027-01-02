@@ -54,7 +54,7 @@ public partial class HelpPanel : Control
         header.AddThemeConstantOverride("separation", 6);
         root.AddChild(header);
 
-        header.AddChild(UiKit.CreateLabel("Title", "玩法说明", 40, UiPalette.BrightText));
+        header.AddChild(UiKit.CreateLabel("Title", "玩法说明", 38, UiPalette.BrightText, title: true));
         header.AddChild(UiKit.CreateLabel(
             "Subtitle",
             "1v1 单路攻城速查 · 完整十族建筑、兵种属性与 7×8 克制矩阵请前往主菜单「十族图鉴」查看",
@@ -77,7 +77,7 @@ public partial class HelpPanel : Control
                 CustomMinimumSize = new Vector2(184, 46),
                 FocusMode = FocusModeEnum.None,
             };
-            btn.AddThemeFontSizeOverride("font_size", 19);
+            btn.AddThemeFontSizeOverride("font_size", 18);
             btn.Pressed += () => SwitchTab(tabIndex);
             _tabButtons[i] = btn;
             tabBar.AddChild(btn);
@@ -86,7 +86,7 @@ public partial class HelpPanel : Control
         var divider = new ColorRect
         {
             Name = "HeaderDivider",
-            Color = Color.FromHtml("#294257"),
+            Color = UiPalette.BrassLo,
             CustomMinimumSize = new Vector2(0, 1),
             MouseFilter = MouseFilterEnum.Ignore,
         };
@@ -125,12 +125,12 @@ public partial class HelpPanel : Control
         footer.AddThemeConstantOverride("separation", 24);
         root.AddChild(footer);
 
-        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 24, accent: true);
+        BackButton = UiKit.CreateButton("BackButton", "返回主菜单", 26, accent: true);
         BackButton.CustomMinimumSize = new Vector2(260, 54);
         BackButton.Pressed += () => EmitSignal(SignalName.BackRequested);
         footer.AddChild(BackButton);
 
-        ResetOnboardingButton = UiKit.CreateButton("ResetOnboardingButton", "重开新手提示", 20, accent: false);
+        ResetOnboardingButton = UiKit.CreateButton("ResetOnboardingButton", "重开新手提示", 21, accent: false);
         ResetOnboardingButton.CustomMinimumSize = new Vector2(240, 54);
         ResetOnboardingButton.Pressed += () => EmitSignal(SignalName.OnboardingResetRequested);
         footer.AddChild(ResetOnboardingButton);
@@ -138,7 +138,7 @@ public partial class HelpPanel : Control
         var hint = UiKit.CreateLabel(
             "FooterHint",
             "提示：Esc 随时返回 · 完整十族兵种与克制表请打开主菜单「十族图鉴」",
-            17,
+            18,
             UiPalette.DimText,
             wrap: true);
         hint.VerticalAlignment = VerticalAlignment.Center;
@@ -152,7 +152,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "战",
-            "icon_swords",
+            UiIconSemantics.IconKeyFor("attack"),
             UiPalette.Accent,
             "胜负目标与开局",
             new[]
@@ -174,8 +174,8 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "升",
-            "menu_tech",
-            Color.FromHtml("#e5bc5f"),
+            UiIconSemantics.IconKeyFor("tech_research"),
+            UiPalette.FamilyChurch,
             "直接升级与科技链",
             new[]
             {
@@ -189,7 +189,7 @@ public partial class HelpPanel : Control
             grid,
             "路",
             "icon_gold",
-            Color.FromHtml("#5fe0cb"),
+            UiPalette.FamilyRifle,
             "单路战线与滚雪球机制",
             new[]
             {
@@ -207,7 +207,7 @@ public partial class HelpPanel : Control
         AddInfoCard(
             grid,
             "征",
-            "icon_crown",
+            UiIconSemantics.IconKeyFor("faction"),
             UiPalette.Accent,
             "十族远征（5 关肉鸽闯关）",
             new[]
@@ -236,7 +236,7 @@ public partial class HelpPanel : Control
             grid,
             "击",
             "menu_nuclear",
-            Color.FromHtml("#ff9b66"),
+            UiPalette.StatAttack,
             "战术打击与道具商店",
             new[]
             {
@@ -285,7 +285,7 @@ public partial class HelpPanel : Control
         AddShortcutCard(
             grid,
             "战",
-            "icon_swords",
+            UiIconSemantics.IconKeyFor("attack"),
             UiPalette.Accent,
             "战术与视图",
             new (string Key, string Desc)[]
@@ -312,25 +312,9 @@ public partial class HelpPanel : Control
 
     private static void StyleTabButton(Button button, bool active)
     {
-        var box = new StyleBoxFlat
-        {
-            BgColor = active ? Color.FromHtml("#1c354c") : Color.FromHtml("#0e1a27"),
-            BorderColor = active ? UiPalette.Accent : UiPalette.PanelBorder,
-            BorderWidthLeft = active ? 2 : 1,
-            BorderWidthTop = active ? 2 : 1,
-            BorderWidthRight = active ? 2 : 1,
-            BorderWidthBottom = active ? 3 : 1,
-            CornerRadiusTopLeft = 9,
-            CornerRadiusTopRight = 9,
-            CornerRadiusBottomLeft = 9,
-            CornerRadiusBottomRight = 9,
-            ContentMarginLeft = 18,
-            ContentMarginRight = 18,
-            ContentMarginTop = 8,
-            ContentMarginBottom = 8,
-        };
-        var hover = (StyleBoxFlat)box.Duplicate();
-        hover.BgColor = active ? Color.FromHtml("#22405b") : Color.FromHtml("#15273a");
+        var box = UiKit.MakeFlatBox(active ? UiPalette.SlateRaised : UiPalette.SlateDeep, active ? UiPalette.Accent : UiPalette.PanelBorder, active ? 2f : 1f, 9, 18f, 8f);
+        var hover = box.Clone();
+        hover.Fill = active ? UiPalette.SlateLight : UiPalette.Slate;
         hover.BorderColor = active ? UiPalette.Accent : UiPalette.BlueRim;
 
         button.AddThemeStyleboxOverride("normal", box);
@@ -381,15 +365,7 @@ public partial class HelpPanel : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        var box = UiKit.MakePanelBox(accent.Darkened(0.45f), 1, 24, "#0f1d2b");
-        box.CornerRadiusTopLeft = 12;
-        box.CornerRadiusTopRight = 12;
-        box.CornerRadiusBottomLeft = 12;
-        box.CornerRadiusBottomRight = 12;
-        box.ShadowColor = new Color(0f, 0f, 0f, 0.28f);
-        box.ShadowSize = 6;
-        box.ShadowOffset = new Vector2(0, 3);
-        card.AddThemeStyleboxOverride("panel", box);
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(24f, 24f, 12, accent));
         grid.AddChild(card);
 
         content = new VBoxContainer { Name = "CardContent", MouseFilter = MouseFilterEnum.Ignore };
@@ -411,24 +387,7 @@ public partial class HelpPanel : Control
             MouseFilter = MouseFilterEnum.Ignore,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        var badgeBox = new StyleBoxFlat
-        {
-            BgColor = accent.Darkened(0.68f),
-            BorderColor = accent.Darkened(0.08f),
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 8,
-            CornerRadiusTopRight = 8,
-            CornerRadiusBottomLeft = 8,
-            CornerRadiusBottomRight = 8,
-            ContentMarginLeft = 3,
-            ContentMarginRight = 3,
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3,
-        };
-        badge.AddThemeStyleboxOverride("panel", badgeBox);
+        badge.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(accent.Darkened(0.68f), accent.Darkened(0.08f), 2f, 8, 3f, 3f));
         var iconTex = PixelArtLibrary.GetUiIconThumb(iconKey, 32);
         if (iconTex is not null)
         {
@@ -447,13 +406,13 @@ public partial class HelpPanel : Control
         }
         else
         {
-            var glyph = UiKit.CreateLabel("Glyph", emblem, 20, accent.Lightened(0.34f), center: true);
+            var glyph = UiKit.CreateLabel("Glyph", emblem, 21, accent.Lightened(0.34f), center: true);
             glyph.VerticalAlignment = VerticalAlignment.Center;
             badge.AddChild(glyph);
         }
         header.AddChild(badge);
 
-        var title = UiKit.CreateLabel("CardTitle", heading, 24, accent.Lightened(0.18f), wrap: true);
+        var title = UiKit.CreateLabel("CardTitle", heading, 26, accent.Lightened(0.18f), wrap: true, title: true);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         title.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(title);
@@ -461,7 +420,7 @@ public partial class HelpPanel : Control
         content.AddChild(new ColorRect
         {
             Name = "CardRule",
-            Color = Color.FromHtml("#22374b"),
+            Color = UiPalette.BrassLo,
             CustomMinimumSize = new Vector2(0, 1),
             MouseFilter = MouseFilterEnum.Ignore,
         });
@@ -478,7 +437,7 @@ public partial class HelpPanel : Control
         CreateCardContainer(grid, accent, out var content);
         AddCardHeader(content, emblem, iconKey, accent, heading);
 
-        var bodyLabel = UiKit.CreateLabel("CardBody", string.Join("\n", lines), 19, UiPalette.SoftText, wrap: true);
+        var bodyLabel = UiKit.CreateLabel("CardBody", string.Join("\n", lines), 18, UiPalette.SoftText, wrap: true);
         bodyLabel.AddThemeConstantOverride("line_spacing", 8);
         bodyLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
         content.AddChild(bodyLabel);
@@ -512,25 +471,8 @@ public partial class HelpPanel : Control
                 MouseFilter = MouseFilterEnum.Ignore,
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
             };
-            var pillBox = new StyleBoxFlat
-            {
-                BgColor = Color.FromHtml("#182c3f"),
-                BorderColor = accent.Darkened(0.15f),
-                BorderWidthLeft = 1,
-                BorderWidthTop = 1,
-                BorderWidthRight = 1,
-                BorderWidthBottom = 2,
-                CornerRadiusTopLeft = 7,
-                CornerRadiusTopRight = 7,
-                CornerRadiusBottomLeft = 7,
-                CornerRadiusBottomRight = 7,
-                ContentMarginLeft = 12,
-                ContentMarginRight = 12,
-                ContentMarginTop = 5,
-                ContentMarginBottom = 5,
-            };
-            pill.AddThemeStyleboxOverride("panel", pillBox);
-            var keyLabel = UiKit.CreateLabel("KeyLabel", key, 16, UiPalette.BrightText, center: true);
+            pill.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.Slate, accent.Darkened(0.15f), 1f, 7, 12f, 5f));
+            var keyLabel = UiKit.CreateLabel("KeyLabel", key, 15, UiPalette.BrightText, center: true);
             keyLabel.VerticalAlignment = VerticalAlignment.Center;
             pill.AddChild(keyLabel);
             row.AddChild(pill);

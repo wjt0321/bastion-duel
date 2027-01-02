@@ -123,7 +123,7 @@ public partial class MenuPanel : Control
             CustomMinimumSize = new Vector2(860, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        _menuCard.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.PanelBorder, 2, 34));
+        _menuCard.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(34f, 34f));
         center.AddChild(_menuCard);
 
         var content = new VBoxContainer { Name = "MenuContent" };
@@ -137,12 +137,12 @@ public partial class MenuPanel : Control
             CustomMinimumSize = new Vector2(0, 4),
             MouseFilter = MouseFilterEnum.Ignore,
         });
-        _eyebrow = UiKit.CreateLabel("Eyebrow", string.Empty, 20, UiPalette.Blue, center: true);
+        _eyebrow = UiKit.CreateLabel("Eyebrow", string.Empty, 21, UiPalette.Blue, center: true);
         content.AddChild(_eyebrow);
         content.AddChild(UiKit.CreateLabel(
-            "Title", "BASTION DUEL", 64, UiPalette.BrightText, center: true));
+            "Title", "BASTION DUEL", 78, UiPalette.BrightText, center: true, title: true));
         content.AddChild(UiKit.CreateLabel(
-            "Subtitle", "堡垒对决 · 人類 / 夜精靈 / 機械 / 獸人 / 北方 / 精靈 / 納迦 / 混亂 / 不死 / 墮落 十族对战", 25, UiPalette.SoftText, center: true));
+            "Subtitle", "堡垒对决 · 人類 / 夜精靈 / 機械 / 獸人 / 北方 / 精靈 / 納迦 / 混亂 / 不死 / 墮落 十族对战", 26, UiPalette.SoftText, center: true));
 
         content.AddChild(new Control { Name = "Gap", CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
 
@@ -156,10 +156,10 @@ public partial class MenuPanel : Control
             UiPalette.Accent,
             "开始对局",
             $"1 人 vs AI · 从 {OpeningGold} 金 / {OpeningLumber} 木开局",
-            30,
-            16,
+            26,
+            15,
             46,
-            23,
+            21,
             92,
             14,
             8,
@@ -188,21 +188,21 @@ public partial class MenuPanel : Control
         optionBar.AddThemeConstantOverride("separation", 12);
         content.AddChild(optionBar);
 
-        AiDifficultyButton = UiKit.CreateButton("AiDifficultyButton", "AI 难度：标准", 16, accent: false);
+        AiDifficultyButton = UiKit.CreateButton("AiDifficultyButton", "AI 难度：标准", 15, accent: false);
         AiDifficultyButton.CustomMinimumSize = new Vector2(0, 38);
         AiDifficultyButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AiDifficultyButton.Pressed += CycleAiDifficulty;
         _hoverButtons.Add(AiDifficultyButton);
         optionBar.AddChild(AiDifficultyButton);
 
-        RandomRaceButton = UiKit.CreateButton("RandomRaceButton", "随机双方种族", 16, accent: false);
+        RandomRaceButton = UiKit.CreateButton("RandomRaceButton", "随机双方种族", 15, accent: false);
         RandomRaceButton.CustomMinimumSize = new Vector2(0, 38);
         RandomRaceButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         RandomRaceButton.Pressed += RandomizeBothRaces;
         _hoverButtons.Add(RandomRaceButton);
         optionBar.AddChild(RandomRaceButton);
 
-        ExpeditionButton = UiKit.CreateButton("ExpeditionButton", "十族远征（5关闯关）", 16, accent: true);
+        ExpeditionButton = UiKit.CreateButton("ExpeditionButton", "十族远征（5关闯关）", 15, accent: true);
         ExpeditionButton.CustomMinimumSize = new Vector2(0, 38);
         ExpeditionButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         ExpeditionButton.Pressed += () => EmitSignal(SignalName.ExpeditionRequested);
@@ -241,32 +241,32 @@ public partial class MenuPanel : Control
         content.AddChild(grid);
 
         TechModeButton = CreateMenuCell(
-            "TechModeButton", "科", UiPalette.Blue, "科技限制", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_tech");
+            "TechModeButton", "科", UiPalette.Blue, "科技限制", string.Empty, 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: UiIconSemantics.IconKeyFor("tech_limit_toggle"));
         TechModeButton.Pressed += ToggleTechMode;
         grid.AddChild(TechModeButton);
 
         NuclearModeButton = CreateMenuCell(
-            "NuclearModeButton", "核", UiPalette.Red, "核战模式", string.Empty, 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_nuclear");
+            "NuclearModeButton", "核", UiPalette.Red, "核战模式", string.Empty, 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: UiIconSemantics.IconKeyFor("nuclear_mode"));
         NuclearModeButton.Pressed += ToggleNuclearMode;
         grid.AddChild(NuclearModeButton);
 
         EncyclopediaButton = CreateMenuCell(
-            "EncyclopediaButton", "鉴", UiPalette.Green, "十族图鉴", "建筑 / 兵种 / 技能 / 克制表", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_encyclopedia");
+            "EncyclopediaButton", "鉴", UiPalette.Green, "十族图鉴", "建筑 / 兵种 / 技能 / 克制表", 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: "menu_encyclopedia");
         EncyclopediaButton.Pressed += () => EmitSignal(SignalName.EncyclopediaRequested);
         grid.AddChild(EncyclopediaButton);
 
         HelpButton = CreateMenuCell(
-            "HelpButton", "说", UiPalette.BlueRim, "玩法说明", "精简速查 · 规则与操作", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_help");
+            "HelpButton", "说", UiPalette.BlueRim, "玩法说明", "精简速查 · 规则与操作", 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: "menu_help");
         HelpButton.Pressed += () => EmitSignal(SignalName.HelpRequested);
         grid.AddChild(HelpButton);
 
         SettingsButton = CreateMenuCell(
-            "SettingsButton", "音", Color.FromHtml("#93adc0"), "画面与音频", "窗口 / 分辨率 / 音效与音乐", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_settings");
+            "SettingsButton", "音", UiPalette.FamilySupport, "画面与音频", "窗口 / 分辨率 / 音效与音乐", 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: "menu_settings");
         SettingsButton.Pressed += () => EmitSignal(SignalName.SettingsRequested);
         grid.AddChild(SettingsButton);
 
         QuitButton = CreateMenuCell(
-            "QuitButton", "退", Color.FromHtml("#ff9d91"), "退出游戏", "关闭游戏返回桌面", 22, 14, 40, 20, 74, 10, 6, accentStyle: false, iconKey: "menu_quit");
+            "QuitButton", "退", UiPalette.ErrorText, "退出游戏", "关闭游戏返回桌面", 21, 14, 40, 21, 74, 10, 6, accentStyle: false, iconKey: "menu_quit");
         QuitButton.Pressed += () => EmitSignal(SignalName.QuitRequested);
         grid.AddChild(QuitButton);
 
@@ -315,7 +315,7 @@ public partial class MenuPanel : Control
         var backdrop = new ColorRect
         {
             Name = "MutatorBackdrop",
-            Color = new Color(0.02f, 0.05f, 0.08f, 0.72f),
+            Color = new Color(UiPalette.Ink, 0.72f),
             MouseFilter = MouseFilterEnum.Stop,
         };
         UiKit.AddFullRect(_mutatorOverlay, backdrop);
@@ -337,14 +337,14 @@ public partial class MenuPanel : Control
             CustomMinimumSize = new Vector2(620, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 2, 26, "#0d1a27"));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(26f, 26f));
         center.AddChild(card);
 
         var body = new VBoxContainer { Name = "MutatorBody" };
         body.AddThemeConstantOverride("separation", 10);
         card.AddChild(body);
 
-        body.AddChild(UiKit.CreateLabel("MutatorTitle", "自由对局词条（双方对称生效）", 24, UiPalette.BrightText, center: true));
+        body.AddChild(UiKit.CreateLabel("MutatorTitle", "自由对局词条（双方对称生效）", 26, UiPalette.BrightText, center: true, title: true));
         body.AddChild(UiKit.CreateLabel(
             "MutatorSub",
             "仅作用于「开始对局」自由遭遇战；每日挑战使用当日固定词条，十族远征保持纯祝福平衡。",
@@ -385,7 +385,7 @@ public partial class MenuPanel : Control
         actions.AddThemeConstantOverride("separation", 12);
         body.AddChild(actions);
 
-        var clearBtn = UiKit.CreateButton("MutatorClear", "清空全部", 16, accent: false);
+        var clearBtn = UiKit.CreateButton("MutatorClear", "清空全部", 15, accent: false);
         clearBtn.CustomMinimumSize = new Vector2(0, 40);
         clearBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         clearBtn.Pressed += () =>
@@ -395,7 +395,7 @@ public partial class MenuPanel : Control
         };
         actions.AddChild(clearBtn);
 
-        var doneBtn = UiKit.CreateButton("MutatorDone", "完成", 16, accent: true);
+        var doneBtn = UiKit.CreateButton("MutatorDone", "完成", 15, accent: true);
         doneBtn.CustomMinimumSize = new Vector2(0, 40);
         doneBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         doneBtn.Pressed += () => _mutatorOverlay.Visible = false;
@@ -404,7 +404,7 @@ public partial class MenuPanel : Control
 
     private static Button CreateMutatorToggle(string name, Action onToggle)
     {
-        var btn = UiKit.CreateButton(name, string.Empty, 16, accent: false);
+        var btn = UiKit.CreateButton(name, string.Empty, 15, accent: false);
         btn.CustomMinimumSize = new Vector2(0, 44);
         btn.Alignment = HorizontalAlignment.Left;
         btn.Pressed += onToggle;
@@ -473,9 +473,7 @@ public partial class MenuPanel : Control
             MouseFilter = MouseFilterEnum.Stop,
             Visible = false,
         };
-        _raceDropdownPanel.AddThemeStyleboxOverride(
-            "panel",
-            UiKit.MakePanelBox(UiPalette.PanelBorder, 2, 8, "#0d1a27"));
+        _raceDropdownPanel.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(8f, 8f));
         _raceDropdownLayer.AddChild(_raceDropdownPanel);
 
         _raceDropdownList = new VBoxContainer { Name = "RaceDropdownList" };
@@ -589,7 +587,7 @@ public partial class MenuPanel : Control
         {
             var race = PlayableRaceIds[index];
             var isCurrent = race == current;
-            var option = UiKit.CreateButton($"RaceOption{index}Button", string.Empty, 16, isCurrent);
+            var option = UiKit.CreateButton($"RaceOption{index}Button", string.Empty, 15, isCurrent);
             option.CustomMinimumSize = new Vector2(0, 42);
             option.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var raceName = RaceName(race);
@@ -599,7 +597,7 @@ public partial class MenuPanel : Control
                 accent,
                 raceName,
                 isCurrent ? "当前选择" : RaceOptionSummary(race),
-                17,
+                18,
                 12,
                 26,
                 14,
@@ -659,7 +657,7 @@ public partial class MenuPanel : Control
 
     private Button CreateRaceCell(string name, string emblem, Color accent)
     {
-        var button = UiKit.CreateButton(name, string.Empty, 16, false);
+        var button = UiKit.CreateButton(name, string.Empty, 15, false);
         button.CustomMinimumSize = new Vector2(0, 44);
         button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _cells[button] = ButtonCell.Attach(
@@ -668,8 +666,8 @@ public partial class MenuPanel : Control
             accent,
             "种族",
             string.Empty,
-            16,
-            11,
+            15,
+            12,
             24,
             14,
             marginLeft: 6,
@@ -754,7 +752,7 @@ public partial class MenuPanel : Control
         RefreshModeCells();
     }
 
-    private static string RaceIconKey(string race) => race switch
+    internal static string RaceIconKey(string race) => race switch
     {
         "人類" => "race_human",
         "夜精靈" => "race_nightelf",
@@ -925,7 +923,7 @@ public partial class MenuPanel : Control
                 "点击循环切换：标准 → 困难 → 休闲。",
                 430f,
                 PlaceLeft: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("icon_swords", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("upgrade"), 40));
         }
 
         if (control == ExpeditionButton)
@@ -945,7 +943,7 @@ public partial class MenuPanel : Control
                 "点击立即启程！",
                 450f,
                 PlaceRight: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("icon_crown", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("faction"), 40));
         }
 
         if (control == DailyChallengeButton)
@@ -966,7 +964,7 @@ public partial class MenuPanel : Control
                 "点击直接开战今日挑战。",
                 440f,
                 PlaceRight: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("icon_swords", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("challenge"), 40));
         }
 
         if (control == MutatorButton)
@@ -987,7 +985,7 @@ public partial class MenuPanel : Control
                 "点击勾选词条；所有词条对双方完全对称。",
                 450f,
                 PlaceLeft: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("icon_gem", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("mutation"), 40));
         }
 
         if (control == RandomRaceButton)
@@ -1002,7 +1000,7 @@ public partial class MenuPanel : Control
                 "点击立即随机更换我方与敌方种族。",
                 360f,
                 PlaceRight: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("icon_menu", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("faction"), 40));
         }
 
         if (control == PlayerRaceButton)
@@ -1036,7 +1034,7 @@ public partial class MenuPanel : Control
                 "点击切换开关，下一局生效。",
                 440f,
                 PlaceRight: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("menu_tech", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("tech_limit_toggle"), 40));
         }
 
         if (control == NuclearModeButton)
@@ -1058,7 +1056,7 @@ public partial class MenuPanel : Control
                 "点击切换开关，下一局生效。",
                 440f,
                 PlaceRight: true,
-                Icon: PixelArtLibrary.GetUiIconThumb("menu_nuclear", 40));
+                Icon: PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("nuclear_mode"), 40));
         }
 
         if (control == EncyclopediaButton)
@@ -1105,7 +1103,7 @@ public partial class MenuPanel : Control
                 "画面与音频",
                 "窗口 / 全屏 / 分辨率 / 音效与音乐",
                 "音",
-                Color.FromHtml("#93adc0"),
+                UiPalette.FamilySupport,
                 new[]
                 {
                     new HudRow("画面", "窗口或全屏 · 1280×720 / 1600×900 / 1920×1080"),
@@ -1124,7 +1122,7 @@ public partial class MenuPanel : Control
                 "退出游戏",
                 "关闭游戏返回桌面",
                 "退",
-                Color.FromHtml("#ff9d91"),
+                UiPalette.ErrorText,
                 new[]
                 {
                     new HudRow("动作", "立即关闭客户端"),

@@ -11,9 +11,9 @@ namespace BastionDuel.Game;
 /// </summary>
 public sealed class ButtonCell
 {
-    private static readonly Color DimmedTitle = Color.FromHtml("#92999f");
-    private static readonly Color DimmedSubtitle = Color.FromHtml("#737a80");
-    private static readonly Color DimmedIconBg = Color.FromHtml("#292c2f");
+    private static readonly Color DimmedTitle = UiPalette.Ash;
+    private static readonly Color DimmedSubtitle = UiPalette.AshDim;
+    private static readonly Color DimmedIconBg = UiPalette.SlateRaised;
 
     private Color _accent;
     private readonly PanelContainer _iconPanel;
@@ -42,6 +42,11 @@ public sealed class ButtonCell
         _iconPanel = iconPanel;
         _iconLabel = iconLabel;
         _titleLabel = titleLabel;
+        if (UiKit.TitleFont is not null)
+        {
+            _titleLabel.AddThemeFontOverride("font", UiKit.TitleFont);
+        }
+
         _subtitleLabel = subtitleLabel;
     }
 
@@ -230,7 +235,7 @@ public sealed class ButtonCell
     {
         if (_iconTextureRect is not null)
         {
-            _iconTextureRect.Modulate = _dimmed ? new Color(0.58f, 0.62f, 0.66f, 0.85f) : Colors.White;
+            _iconTextureRect.Modulate = _dimmed ? new Color(UiPalette.AshDim, 0.85f) : Colors.White;
         }
 
         _titleLabel.AddThemeColorOverride("font_color", _dimmed ? DimmedTitle : UiPalette.BrightText);
@@ -243,25 +248,6 @@ public sealed class ButtonCell
                 ? new Color(_accent.R, _accent.G, _accent.B, 0.74f)
                 : _accent.Lightened(0.34f));
 
-        var box = new StyleBoxFlat
-        {
-            BgColor = _dimmed ? DimmedIconBg : _accent.Darkened(0.68f),
-            BorderColor = _dimmed
-                ? new Color(_accent.R, _accent.G, _accent.B, 0.78f)
-                : _accent.Darkened(0.12f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 7,
-            CornerRadiusTopRight = 7,
-            CornerRadiusBottomLeft = 7,
-            CornerRadiusBottomRight = 7,
-            ContentMarginLeft = 0,
-            ContentMarginRight = 0,
-            ContentMarginTop = 0,
-            ContentMarginBottom = 0,
-        };
-        _iconPanel.AddThemeStyleboxOverride("panel", box);
+        _iconPanel.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(_dimmed ? DimmedIconBg : _accent.Darkened(0.68f), _dimmed ? new Color(_accent, 0.78f) : _accent.Darkened(0.12f), 1f, 7));
     }
 }

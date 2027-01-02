@@ -1,3 +1,5 @@
+using BastionDuel.Core.Ui;
+
 namespace BastionDuel.Game;
 
 /// <summary>
@@ -6,7 +8,16 @@ namespace BastionDuel.Game;
 /// </summary>
 public static class HudShortcutLogic
 {
-    public const int DemolishConfirmWindowMs = 3000;
+    public const int DemolishConfirmWindowMs = DemolishHoldLogic.WindowMs;
+
+    /// <summary>Share of the demolition gold cost that is refunded (§08 I3).</summary>
+    public const float DemolishRefundGoldRatio = DemolishHoldLogic.GoldRefundRatio;
+
+    /// <summary>Wood is never refunded by a demolition (§08 I3).</summary>
+    public const bool DemolishRefundsLumber = DemolishHoldLogic.RefundsLumber;
+
+    /// <summary>Hint line for the demolition key cap: refund rule plus live progress.</summary>
+    public const string DemolishRefundHint = DemolishHoldLogic.RefundHint;
 
     /// <summary>
     /// A placed footprint's bottom edge must stay above the bottom HUD panel top.
@@ -27,6 +38,25 @@ public static class HudShortcutLogic
         pendingSlot >= 0 &&
         pendingSlot == requestedSlot &&
         nowMs < confirmUntilMs;
+
+    /// <summary>
+    /// Start of the demolition confirm window, derived from its deadline: the
+    /// game only keeps the deadline, so the progress fill is computed back from it.
+    /// </summary>
+    public static long DemolishConfirmStartMs(long confirmUntilMs) => DemolishHoldLogic.StartMs(confirmUntilMs);
+
+    /// <summary>
+    /// Key cap fill (0..1) while the demolition confirm window is open: 0 when
+    /// the window opens, 1 when it expires, clamped outside the window.
+    /// </summary>
+    public static float DemolishHoldProgress(long nowMs, long confirmUntilMs) =>
+        DemolishHoldLogic.Progress(nowMs, confirmUntilMs);
+
+    /// <summary>Gold given back for a demolition (rounded down); wood is never returned.</summary>
+    public static int DemolishRefundGold(int goldCost) => DemolishHoldLogic.RefundGold(goldCost);
+
+    /// <summary>Hint line shown while the demolition confirm window runs.</summary>
+    public static string DemolishHoldHint(float progress) => DemolishHoldLogic.HoldHint(progress);
 
     public static string WorldBuildingFooter(bool isPlayer, bool hasUpgradeBranch) =>
         !isPlayer

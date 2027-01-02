@@ -12,8 +12,8 @@ public static class UiLayout
     public const float Height = 1080f;
     public const int MinWindowWidth = 1280;
     public const int MinWindowHeight = 720;
-    public const float TopHudHeight = 100f;
-    public const float BottomPanelTop = 858f;
+    public const float TopHudHeight = 88f;
+    public const float BottomPanelTop = 848f;
     public const float ActionButtonX = 40f;
     public const float ActionButtonY = 932f;
     public const float ActionButtonHeight = 54f;
@@ -47,13 +47,20 @@ public static class UiLayout
     // rows built by ProductionBarLayout (3-node chains, 2-node chains beside
     // the legend, then standalone buildings); the right 2x3 column holds the
     // six production tools (shop, auto-spawn, tech, buy wood, food, restart).
-    public const float ProductionButtonY = 900f;
-    public const float ProductionToolX = 1424f;
-    public const float ProductionToolY = 900f;
-    public const float ProductionToolWidth = 232f;
-    public const float ProductionToolHeight = 54f;
+    public const float ProductionButtonY = 860f;
+    public const float ProductionToolX = 1596f;
+    public const float ProductionToolY = 860f;
+    public const float ProductionToolWidth = 150f;
+    public const float ProductionToolHeight = 64f;
     public const float ProductionToolGapX = 8f;
-    public const float ProductionToolGapY = 4f;
+    public const float ProductionToolGapY = 8f;
+
+    /// <summary>87.3.1 status strip above the dock (x 410–1510, y 812–848).</summary>
+    public static readonly Rect2 StatusBarRect = new(410f, 812f, 1100f, 36f);
+
+    /// <summary>87.3.1 orb quick buttons docked to the right of the status strip.</summary>
+    public static readonly Rect2 OrbButtonRectA = new(1520f, 812f, 184f, 36f);
+    public static readonly Rect2 OrbButtonRectB = new(1712f, 812f, 184f, 36f);
 
     /// <summary>Optional 1:1 uniform camera (--pixel-camera). Default off.</summary>
     public static bool UniformCameraEnabled { get; set; }
@@ -67,11 +74,34 @@ public static class UiLayout
     public static double CameraArenaWidth { get; set; } = BattleGeometry.ArenaWidth;
     public static bool CameraAutoFollowFrontline { get; set; }
 
-    /// <summary>Interactive tactical minimap strip tucked cleanly between TopHud (100) and upper plot (128).</summary>
-    public static readonly Rect2 MinimapRect = new(24f, TopHudHeight + 2f, Width - 48f, 22f);
+    /// <summary>87.2.1 tactical minimap strip directly below the 88px top bar (x 24-1896, y 88-110).</summary>
+    public static readonly Rect2 MinimapRect = new(24f, TopHudHeight, Width - 48f, 22f);
 
-    /// <summary>Top-bar bridge badge pill between the tactical strike (<=764) and speed (>=1186) buttons.</summary>
-    public static readonly Rect2 TopBridgeBadgeRect = new(772f, 48f, 376f, 20f);
+    /// <summary>87.2.1 top-bar zones (y 0-88): left 18-718, centre 734-1186, right 1202-1902.</summary>
+    public const float TopZoneLeftX = 18f;
+    public const float TopZoneLeftEnd = 718f;
+    public const float TopZoneCenterX = 734f;
+    public const float TopZoneCenterEnd = 1186f;
+    public const float TopZoneRightX = 1202f;
+    public const float TopZoneRightEnd = 1902f;
+
+    /// <summary>87.2.1 faction badge 58x58, castle bar 286x22 and the four resource chips.</summary>
+    public const float TopBadgeSize = 58f;
+    public const float TopBadgeY = 15f;
+    public const float TopBarWidth = 286f;
+    public const float TopBarHeight = 22f;
+    public const float TopBarY = 52f;
+    public const float TopChipsWidth = 328f;
+    public const float TopChipsY = 55f;
+
+    /// <summary>87.2.3 centre-row chips (speed / pause / camera) and the Q tactical strike capsule.</summary>
+    public static readonly Rect2 SpeedChipRect = new(734f, 6f, 52f, 28f);
+    public static readonly Rect2 PauseChipRect = new(794f, 6f, 44f, 28f);
+    public static readonly Rect2 CameraChipRect = new(846f, 6f, 84f, 28f);
+    public static readonly Rect2 StrikeChipRect = new(1038f, 43f, 148f, 24f);
+
+    /// <summary>87.2.2 midfield sentence rect (hover / onboarding anchor for lane settlement details).</summary>
+    public static readonly Rect2 TopMidfieldRect = new(734f, 43f, 296f, 24f);
 
     public static float WorldScaleX => UniformCameraEnabled
         ? 1f
@@ -325,7 +355,7 @@ public static class UiLayout
     public static Vector2 ActionButtonSize(int index) =>
         new(index is 4 or 5 or 6 ? OtherButtonWidth : LineageButtonWidth, ActionButtonHeight);
 
-    public static int ActionButtonFontSize(int index) => index is 4 or 5 or 6 ? 16 : 15;
+    public const int ActionButtonFontSize = 15;
 }
 
 /// <summary>Transient pointer preview owned by the input layer, painted read-only.</summary>
@@ -357,33 +387,24 @@ public partial class BattleView : Control
     private const float LaneTop = 420f;
     private const float LaneBottom = 676f;
 
-    private static readonly Color Background = Color.FromHtml("#08121b");
     private static readonly Color FieldBackground = Color.FromHtml("#0c1b25");
     private static readonly Color PanelBackground = Color.FromHtml("#0d1926");
-    private static readonly Color PanelStrong = Color.FromHtml("#101f2f");
-    private static readonly Color PanelBorder = Color.FromHtml("#223a4f");
     private static readonly Color LaneBackground = Color.FromHtml("#12313a");
     private static readonly Color LaneLine = Color.FromHtml("#1d4a56");
     private static readonly Color LaneCenterLine = Color.FromHtml("#2a5c68");
 
-    private static readonly Color PlayerBlue = Color.FromHtml("#58b6ff");
     private static readonly Color PlayerUnitFill = Color.FromHtml("#2879c0");
     private static readonly Color PlayerUnitRim = Color.FromHtml("#8fd3ff");
     private static readonly Color PlayerCardFill = Color.FromHtml("#132739");
     private static readonly Color PlayerCastleFill = Color.FromHtml("#16324b");
     private static readonly Color PlayerBar = Color.FromHtml("#2e8ed6");
 
-    private static readonly Color EnemyRed = Color.FromHtml("#ff806a");
     private static readonly Color EnemyUnitFill = Color.FromHtml("#b94b39");
     private static readonly Color EnemyUnitRim = Color.FromHtml("#ffb3a3");
     private static readonly Color EnemyCardFill = Color.FromHtml("#2b1b20");
     private static readonly Color EnemyCastleFill = Color.FromHtml("#3a2224");
     private static readonly Color EnemyBar = Color.FromHtml("#d75743");
 
-    private static readonly Color BrightText = Color.FromHtml("#ecf5fb");
-    private static readonly Color SoftText = Color.FromHtml("#aec6d7");
-    private static readonly Color DimText = Color.FromHtml("#7892a7");
-    private static readonly Color ErrorText = Color.FromHtml("#ff9d91");
     private static readonly Color InvulnerableText = Color.FromHtml("#ffe08a");
     private static readonly Color EmptyCardFill = Color.FromHtml("#0e1c28");
     private static readonly Color EmptyCardBorder = Color.FromHtml("#2a4053");
@@ -391,7 +412,6 @@ public partial class BattleView : Control
     private static readonly Color WindowColor = Color.FromHtml("#091724");
     private static readonly Color BarBackground = Color.FromHtml("#07111a");
     private static readonly Color BarBorder = Color.FromHtml("#4a6277");
-    private static readonly Color HealthGreen = Color.FromHtml("#72d48a");
     private static readonly Color HealthYellow = Color.FromHtml("#edc15a");
     private static readonly Color HealthRed = Color.FromHtml("#ef6b61");
     private static readonly Color GlyphText = Color.FromHtml("#f6fbff");
@@ -455,9 +475,15 @@ public partial class BattleView : Control
     public string StatusText { get; set; } = string.Empty;
     public bool StatusIsError { get; set; }
     public Font? UiFont { get; set; }
+
+    /// <summary>Title font for the four display strings (87.1.3); falls back to UiFont.</summary>
+    public Font? TitleFont { get; set; }
     public PlacementPreview? Preview { get; set; }
     public ProductionBarLayout? ProductionLayout { get; set; }
     public string? CardHudStyle { get; set; }
+
+    /// <summary>True while Main's selected-building action panel owns the legend rect (87.3.3).</summary>
+    public bool ActionPanelVisible { get; set; }
 
     private float EffectiveBottomPanelTop =>
         CardHudStyle == CardHudLayout.TallStyle ? CardHudLayout.TallPanelTop : UiLayout.BottomPanelTop;
@@ -526,7 +552,7 @@ public partial class BattleView : Control
                 Math.Max(half, UiLayout.CameraArenaWidth - half));
         }
 
-        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.Height), Background);
+        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.Height), UiPalette.Background);
         var shakeOffset = CameraShakeEnabled && !Paused ? CurrentCameraShakeOffset : Vector2.Zero;
         if (shakeOffset != Vector2.Zero)
         {
@@ -721,9 +747,9 @@ public partial class BattleView : Control
             // Icon + numeric (or pure icon + micro-VFX) popups: zero Chinese debug labels on the battlefield.
             var (iconKey, valueText, color, fontSize) = popup.Kind switch
             {
-                CombatPopupKind.Crit => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ffe055"), 17),
+                CombatPopupKind.Crit => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ffe055"), 18),
                 CombatPopupKind.Bash => ("status_stun", popup.Value > 0 ? $"+{popup.Value}" : string.Empty, Color.FromHtml("#ffae42"), 15),
-                CombatPopupKind.Backstab => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ff6b9d"), 16),
+                CombatPopupKind.Backstab => ("status_crit", popup.Value > 0 ? $"{popup.Value}!" : string.Empty, Color.FromHtml("#ff6b9d"), 15),
                 CombatPopupKind.Evade => ("status_evade", string.Empty, Color.FromHtml("#8ce8ff"), 13),
                 CombatPopupKind.Reflect => ("status_reflect", string.Empty, Color.FromHtml("#d5b4ff"), 14),
                 CombatPopupKind.ManaBurn => ("icon_mana", popup.Value > 0 ? $"-{popup.Value}" : string.Empty, Color.FromHtml("#7cc4ff"), 13),
@@ -1658,7 +1684,7 @@ public partial class BattleView : Control
 
         var angle = MathF.Atan2(delta.Y, delta.X);
         var zoomFactor = ZoomFactor();
-        var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        var ownerColor = attack.Owner == FactionId.Player ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
         var warmSteel = Color.FromHtml("#fff4cf");
 
         _attackPrimaryHitByFxId.TryGetValue(attack.EventId, out var linkedHit);
@@ -1779,7 +1805,7 @@ public partial class BattleView : Control
         AttackFxKind.FrostBolt => (Color.FromHtml("#ecfbff"), Color.FromHtml("#56c8ff"), 3.8f, 4.4f, 0.22f),
         AttackFxKind.ShadowOrb => (Color.FromHtml("#e6b8ff"), Color.FromHtml("#7c3aed"), 4.6f, 5.2f, 0.24f),
         AttackFxKind.EnergyBeam => (Color.FromHtml("#fffce0"), Color.FromHtml("#38e8d8"), 3.6f, 3.2f, 0.38f),
-        _ => (BrightText, SoftText, 2.4f, 3f, 0.16f),
+        _ => (UiPalette.BrightText, UiPalette.SoftText, 2.4f, 3f, 0.16f),
     };
 
     private void DrawProjectileFx(BattleSimulation sim, AttackFxEvent attack)
@@ -1815,7 +1841,7 @@ public partial class BattleView : Control
         }
 
         var (core, glow, trailWidth, headRadius, trailFraction) = ProjectileLook(attack.Profile.Kind);
-        var ownerColor = attack.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+        var ownerColor = attack.Owner == FactionId.Player ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
         var projKey = ResolveProjectileVisualKey(attack.UnitId, attack.Profile.Kind);
         if (projKey == "proj_bullet")
         {
@@ -2085,7 +2111,7 @@ public partial class BattleView : Control
         DrawArc(point, ring, 0f, MathF.Tau, big ? 28 : 16, Fade(color, 0.95f * fade), big ? 3.8f : 2.1f, true);
         if (big)
         {
-            DrawArc(point, ring * 0.55f, 0f, MathF.Tau, 20, Fade(BrightText, 0.70f * fade), 1.7f, true);
+            DrawArc(point, ring * 0.55f, 0f, MathF.Tau, 20, Fade(UiPalette.BrightText, 0.70f * fade), 1.7f, true);
         }
 
         var rays = big ? 6 : 4;
@@ -2096,7 +2122,7 @@ public partial class BattleView : Control
             DrawLine(
                 point + direction * (4f + progress * ring * 0.22f),
                 point + direction * (ring * 0.68f + progress * ring * 0.45f),
-                Fade(BrightText, 0.84f * fade),
+                Fade(UiPalette.BrightText, 0.84f * fade),
                 big ? 2.3f : 1.7f);
         }
     }
@@ -2230,7 +2256,7 @@ public partial class BattleView : Control
                 continue;
             }
 
-            var color = fx.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+            var color = fx.Owner == FactionId.Player ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
             var ground = ResolveVisualImpactPoint(fx.TargetInstanceId, fx.ToX, fx.ToY, chestOffsetY: 0f);
             var rx = MathF.Max(36f, (float)fx.Radius * UiLayout.WorldScaleX);
             var fade = elapsedTicks <= 24f ? 1f : Math.Clamp(1f - (elapsedTicks - 24f) / 10f, 0f, 1f);
@@ -2343,7 +2369,7 @@ public partial class BattleView : Control
             var core = MathF.Max(6f, 76f * (1f - progress));
             DrawCircle(center, core * 2.4f, Fade(NuclearAccent, 0.35f * fade));
             DrawCircle(center, core * 1.3f, Fade(NuclearHot, 0.65f * fade));
-            DrawCircle(center, core * 0.6f, Fade(BrightText, 0.95f * fade));
+            DrawCircle(center, core * 0.6f, Fade(UiPalette.BrightText, 0.95f * fade));
             var label = blast.CastleDamage > 0
                 ? $"核爆 · 单位{blast.UnitHits} 建筑{blast.BuildingHits} 主堡{blast.CastleDamage:0}"
                 : $"核爆 · 单位{blast.UnitHits} 建筑{blast.BuildingHits}";
@@ -2354,7 +2380,7 @@ public partial class BattleView : Control
                 HorizontalAlignment.Center,
                 360f,
                 14,
-                Fade(BrightText, 0.9f * fade));
+                Fade(UiPalette.BrightText, 0.9f * fade));
         }
 
         // Unresolved strikes: danger rings around the rolled target point,
@@ -2362,7 +2388,7 @@ public partial class BattleView : Control
         foreach (var strike in sim.NuclearStrikes)
         {
             var target = UiLayout.WorldPoint(strike.TargetX, strike.TargetY);
-            var accent = strike.Owner == FactionId.Player ? PlayerBlue : EnemyRed;
+            var accent = strike.Owner == FactionId.Player ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
             var seconds = strike.TicksUntilImpact * (float)SimConstants.SecondsPerTick;
             var pulse = 0.5f + 0.5f * MathF.Sin(sim.Tick * 0.35f + strike.StrikeId);
             DrawEllipseArc(target, (float)BattleSimulation.NuclearBlastOuterRadius * UiLayout.WorldScaleX, (float)BattleSimulation.NuclearBlastOuterRadius, Fade(accent, 0.10f), 1f, 72);
@@ -2400,7 +2426,7 @@ public partial class BattleView : Control
             DrawLine(tail, position, Fade(NuclearHot, 0.85f), 4f);
             DrawCircle(position, 12f, Fade(NuclearAccent, 0.45f));
             DrawCircle(position, 7f, NuclearHot);
-            DrawCircle(position, 3f, BrightText);
+            DrawCircle(position, 3f, UiPalette.BrightText);
             DrawString(
                 font,
                 position + new Vector2(-70f, -32f),
@@ -2515,7 +2541,7 @@ public partial class BattleView : Control
 
             if (badge.Stacks > 1)
             {
-                DrawString(font, new Vector2(x + 5f, y + chipSize - 1f), badge.Stacks.ToString(), HorizontalAlignment.Right, 9f, 8, Colors.White);
+                DrawString(font, new Vector2(x + 5f, y + chipSize - 1f), badge.Stacks.ToString(), HorizontalAlignment.Right, 9f, 12, Colors.White);
             }
 
             x += chipSize + gap;
@@ -2525,13 +2551,17 @@ public partial class BattleView : Control
     // The old "中央战线 · ..." pill on top of the lane was removed: it sat over
     // the busiest part of the battlefield while TopHud already shows lane dominance.
 
+    private static bool FitsCaption(Font font, string text, int fontSize, float maxTextWidth) =>
+        font.GetStringSize(text, HorizontalAlignment.Left, -1f, fontSize).X <= maxTextWidth;
+
     private static string AiCompactCaption(BattleSimulation sim, PlacementPlot plot, int built, int slotsCount, float maxTextWidth, Font font, out Color color)
     {
         var baseText = $"AI {UiLayout.PlotName(plot)} {built}/{slotsCount}";
+        var shortText = $"{UiLayout.PlotName(plot)} {built}/{slotsCount}";
         color = new Color(0.98f, 0.96f, 0.94f);
         if (plot == PlacementPlot.Lower || sim.Outcome != BattleOutcome.Ongoing)
         {
-            return baseText;
+            return FitsCaption(font, baseText, 12, maxTextWidth) ? baseText : shortText;
         }
 
         var status = sim.GetAiStatus();
@@ -2573,16 +2603,17 @@ public partial class BattleView : Control
             $"{baseText}·{phase}·{detail}",
             phaseText,
             baseText,
+            shortText,
         };
         foreach (var candidate in candidates)
         {
-            if (font.GetStringSize(candidate, HorizontalAlignment.Left, -1f, 12).X <= maxTextWidth)
+            if (FitsCaption(font, candidate, 12, maxTextWidth))
             {
                 return candidate;
             }
         }
 
-        return baseText;
+        return shortText;
     }
 
     private void DrawCastle(BattleSimulation sim, FactionId owner, Font font)
@@ -2653,15 +2684,15 @@ public partial class BattleView : Control
             var pillW = 108f;
             var pillX = Math.Clamp(centerX - pillW * 0.5f, 8f, UiLayout.Width - pillW - 8f);
             var pillY = spriteTop - 30f;
-            var castleAccent = owner == FactionId.Player ? PlayerBlue : EnemyRed;
+            var castleAccent = owner == FactionId.Player ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
             DrawRect(new Rect2(pillX, pillY, pillW, 25f), new Color(0.05f, 0.10f, 0.15f, 0.92f));
             DrawRect(new Rect2(pillX, pillY, pillW, 25f), castleAccent, false, 1.5f);
-            DrawString(font, new Vector2(pillX, pillY + 18f), owner == FactionId.Player ? "我方主堡" : "敌方主堡", HorizontalAlignment.Center, pillW, 15, BrightText);
+            DrawString(font, new Vector2(pillX, pillY + 18f), owner == FactionId.Player ? "我方主堡" : "敌方主堡", HorizontalAlignment.Center, pillW, 15, UiPalette.BrightText);
             return;
         }
 
         var isPlayer = owner == FactionId.Player;
-        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        var accent = isPlayer ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
         var fill = isPlayer ? PlayerCastleFill : EnemyCastleFill;
         var front = UiLayout.WorldX(isPlayer
             ? BattleGeometry.PlayerCastleFrontX
@@ -2693,7 +2724,7 @@ public partial class BattleView : Control
         DrawRect(new Rect2(cx - 52f, 462f, 16f, 36f), WindowColor);
         DrawRect(new Rect2(cx + 36f, 462f, 16f, 36f), WindowColor);
 
-        DrawString(font, new Vector2(x, 438f), "主堡", HorizontalAlignment.Center, width, 22, accent);
+        DrawString(TitleFont ?? font, new Vector2(x, 438f), "主堡", HorizontalAlignment.Center, width, 21, accent);
         if (sim.IsCastleInvulnerable(owner))
         {
             var remaining = Math.Max(0.0, sim.Data.Slice.Castle.InvulnerableSeconds - sim.ElapsedSeconds);
@@ -2703,7 +2734,7 @@ public partial class BattleView : Control
                 $"无敌 {remaining:0.0}s",
                 HorizontalAlignment.Center,
                 width,
-                17,
+                18,
                 InvulnerableText);
         }
     }
@@ -2730,7 +2761,7 @@ public partial class BattleView : Control
                     UiLayout.PlotForPoint(sim, FactionId.Player, Preview.CenterX, Preview.CenterY) == plot;
                 var placingPlayerBuilding = isPlayer && PendingPlacementName is not null;
                 var border = activePlot
-                    ? Preview!.Valid ? PlayerBlue : ErrorText
+                    ? Preview!.Valid ? UiPalette.PlayerBlue : UiPalette.ErrorText
                     : placingPlayerBuilding
                         ? GuidanceBadge
                         : ZoneBorder;
@@ -2752,12 +2783,12 @@ public partial class BattleView : Control
                     var hintText = $"拖到此处松手 · 或点选建造{UiLayout.PlotName(plot)}";
                     if (grassMode)
                     {
-                        DrawStringOutline(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 16, 5, new Color(0.08f, 0.13f, 0.10f, 0.8f));
-                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 16, new Color(0.94f, 0.98f, 0.92f, 0.92f));
+                        DrawStringOutline(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 15, 5, new Color(0.08f, 0.13f, 0.10f, 0.8f));
+                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 15, new Color(0.94f, 0.98f, 0.92f, 0.92f));
                     }
                     else
                     {
-                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 18, DimText);
+                        DrawString(font, hintPos, hintText, HorizontalAlignment.Center, rect.Size.X, 18, UiPalette.DimText);
                     }
                 }
             }
@@ -2777,7 +2808,7 @@ public partial class BattleView : Control
             DrawRect(pillRect, new Color(0.04f, 0.09f, 0.13f, 0.80f));
             DrawRect(pillRect, accent, false, 1.2f);
             DrawRect(new Rect2(pillRect.Position.X, pillRect.Position.Y, 3f, pillRect.Size.Y), accent);
-            var captionFontSize = CardHudLayout.FitFontSize(font, title, 12, 10, pillRect.Size.X - 14f);
+            var captionFontSize = CardHudLayout.FitFontSize(font, title, 12, 12, pillRect.Size.X - 14f);
             DrawString(font, new Vector2(pillRect.Position.X + 5f, pillRect.Position.Y + 15.5f), title, HorizontalAlignment.Center, pillRect.Size.X - 7f, captionFontSize, textColor);
         }
     }
@@ -2802,9 +2833,14 @@ public partial class BattleView : Control
                 Rect2 pillRect;
                 if (isPlayer)
                 {
-                    title = $"{UiLayout.PlotName(plot)}建造区 {built}/{slots.Count}";
+                    // 87.1.4 pins the caption at 12px, which is wider than the left
+                    // gutter once the count has two digits: fall back to the short
+                    // form instead of clipping the pill.
+                    var maxW = Math.Max(60f, rect.Position.X - 8f);
+                    var fullTitle = $"{UiLayout.PlotName(plot)}建造区 {built}/{slots.Count}";
+                    var shortTitle = $"{UiLayout.PlotName(plot)} {built}/{slots.Count}";
+                    title = FitsCaption(font, fullTitle, preferredFontSize, maxW - 8f) ? fullTitle : shortTitle;
                     textColor = placingPlayerBuilding ? GuidanceBadge : new Color(0.95f, 0.99f, 1f);
-                    var maxW = Math.Max(60f, rect.Position.X - 12f);
                     var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, preferredFontSize).X;
                     var pillW = Math.Clamp(textW + 16f, Math.Min(84f, maxW), maxW);
                     var pillX = Math.Max(4f, rect.Position.X - 4f - pillW);
@@ -2814,8 +2850,8 @@ public partial class BattleView : Control
                 {
                     var pillX = rect.End.X + 4f;
                     var maxW = Math.Max(60f, UiLayout.Width - pillX - 8f);
-                    title = AiCompactCaption(sim, plot, built, slots.Count, maxW - 18f, font, out var aiColor);
-                    textColor = aiColor == SoftText ? new Color(0.98f, 0.96f, 0.94f) : aiColor;
+                    title = AiCompactCaption(sim, plot, built, slots.Count, maxW - 8f, font, out var aiColor);
+                    textColor = aiColor == UiPalette.SoftText ? new Color(0.98f, 0.96f, 0.94f) : aiColor;
                     var textW = font.GetStringSize(title, HorizontalAlignment.Left, -1f, preferredFontSize).X;
                     var pillW = Math.Clamp(textW + 16f, Math.Min(84f, maxW), maxW);
                     pillRect = new Rect2(pillX, rect.Position.Y + 4f, pillW, pillHeight);
@@ -2887,7 +2923,7 @@ public partial class BattleView : Control
                 label,
                 HorizontalAlignment.Center,
                 pillWidth,
-                20,
+                21,
                 GuidanceBadge);
         }
     }
@@ -2908,7 +2944,7 @@ public partial class BattleView : Control
         }
 
         var isPlayer = owner == FactionId.Player;
-        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        var accent = isPlayer ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
         var definition = building.Definition;
         var isSelected = isPlayer && SelectedSlot == index;
         var isUpgradeSource = isPlayer &&
@@ -2944,8 +2980,8 @@ public partial class BattleView : Control
             ZhHans.Simplify(definition.Name),
             HorizontalAlignment.Center,
             rect.Size.X,
-            16,
-            BrightText);
+            15,
+            UiPalette.BrightText);
 
         if (building.IsUnderConstruction)
         {
@@ -2999,22 +3035,22 @@ public partial class BattleView : Control
                 HorizontalAlignment.Center,
                 rect.Size.X,
                 12,
-                BrightText);
+                UiPalette.BrightText);
             DrawString(
                 font,
                 new Vector2(rect.Position.X, rect.Position.Y + 60f),
                 $"生命 {building.Hp:0}/{building.MaxHp:0}",
                 HorizontalAlignment.Center,
                 rect.Size.X,
-                11,
-                SoftText);
+                12,
+                UiPalette.SoftText);
             DrawProgressBar(
                 rect.Position.X + 12f,
                 rect.Position.Y + rect.Size.Y - 17f,
                 rect.Size.X - 24f,
                 8f,
                 building.HealthFraction,
-                HealthGreen);
+                UiPalette.Ok);
             return;
         }
 
@@ -3026,7 +3062,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Center,
             rect.Size.X,
             13,
-            BrightText);
+            UiPalette.BrightText);
         var remaining = Math.Ceiling(building.SpawnRemainingTicks * 10.0 / SimConstants.TicksPerSecond) / 10;
         var spawnLabel = building.IsAutoSpawnEnabled ? "下次出兵" : "已暂停";
         var spawnShort = building.IsAutoSpawnEnabled ? "出兵" : "暂停";
@@ -3043,8 +3079,8 @@ public partial class BattleView : Control
                 : $"{spawnLabel} {remaining:0.0}s",
             HorizontalAlignment.Center,
             rect.Size.X,
-            sim.IsProduction ? 11 : 13,
-            populationBlocked ? InvulnerableText : SoftText);
+            sim.IsProduction ? 12 : 13,
+            populationBlocked ? InvulnerableText : UiPalette.SoftText);
         DrawProgressBar(
             rect.Position.X + 12f,
             rect.Position.Y + rect.Size.Y - 17f,
@@ -3062,7 +3098,7 @@ public partial class BattleView : Control
             preview.CenterY - placement.Height * 0.5,
             placement.Width,
             placement.Height);
-        var color = preview.Valid ? new Color(0.45f, 0.88f, 1f) : ErrorText;
+        var color = preview.Valid ? new Color(0.45f, 0.88f, 1f) : UiPalette.ErrorText;
         DrawRect(rect, new Color(color.R, color.G, color.B, preview.Valid ? 0.20f : 0.24f));
         DrawRect(rect, color, false, 2.5f);
 
@@ -3090,7 +3126,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Center,
             rect.Size.X,
             14,
-            preview.Valid ? BrightText : ErrorText);
+            preview.Valid ? UiPalette.BrightText : UiPalette.ErrorText);
         string label;
         if (preview.Valid)
         {
@@ -3117,7 +3153,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Center,
             labelW,
             13,
-            preview.Valid ? color : ErrorText);
+            preview.Valid ? color : UiPalette.ErrorText);
     }
 
     private void DrawScrollPreview(ScrollTargetPreview preview, Font font)
@@ -3130,7 +3166,7 @@ public partial class BattleView : Control
             _ => BattleSimulation.ExplosiveAttackRadius,
         });
         var radiusX = radius * UiLayout.WorldScaleX;
-        var color = preview.Valid ? Color.FromHtml("#72d48a") : ErrorText;
+        var color = preview.Valid ? Color.FromHtml("#72d48a") : UiPalette.ErrorText;
         DrawEllipseDisc(center, radiusX, radius, new Color(color.R, color.G, color.B, 0.10f));
         DrawEllipseArc(center, radiusX, radius, color, 3f, 96);
         DrawEllipseArc(
@@ -3181,8 +3217,8 @@ public partial class BattleView : Control
             title,
             HorizontalAlignment.Left,
             labelWidth - 24f,
-            16,
-            BrightText);
+            15,
+            UiPalette.BrightText);
         DrawString(
             font,
             new Vector2(labelX + 12f, labelY + 46f),
@@ -3217,7 +3253,7 @@ public partial class BattleView : Control
             DrawRect(rect, new Color(0.07f, 0.12f, 0.16f, 0.88f));
             DrawRect(rect, new Color(1f, 1f, 1f, 0.12f), false, 1f);
             DrawRect(new Rect2(rect.Position.X, rect.Position.Y, 3f, rect.Size.Y), item.Accent);
-            DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + rect.Size.Y * 0.5f + item.FontSize * 0.36f), item.Text, HorizontalAlignment.Center, rect.Size.X - 3f, item.FontSize, BrightText);
+            DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + rect.Size.Y * 0.5f + item.FontSize * 0.36f), item.Text, HorizontalAlignment.Center, rect.Size.X - 3f, item.FontSize, UiPalette.BrightText);
         }
     }
 
@@ -3316,7 +3352,7 @@ public partial class BattleView : Control
                 return $"zone caption '{caption.Title}' leaves screen bounds: {caption.Rect}";
             }
 
-            var capFontSize = CardHudLayout.FitFontSize(font, caption.Title, 12, 10, caption.Rect.Size.X - 14f);
+            var capFontSize = CardHudLayout.FitFontSize(font, caption.Title, 12, 12, caption.Rect.Size.X - 14f);
             if (font.GetStringSize(caption.Title, HorizontalAlignment.Left, -1f, capFontSize).X > caption.Rect.Size.X - 8f)
             {
                 return $"zone caption '{caption.Title}' text overflows pill {caption.Rect}";
@@ -3330,7 +3366,7 @@ public partial class BattleView : Control
     {
         var owner = building.Owner;
         var isPlayer = owner == FactionId.Player;
-        var accent = isPlayer ? PlayerBlue : EnemyRed;
+        var accent = isPlayer ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
         var cx = rect.Position.X + rect.Size.X * 0.5f;
         var drawSize = 128f;
         var footY = rect.End.Y + 8f;
@@ -3406,7 +3442,7 @@ public partial class BattleView : Control
         var textW = font.GetStringSize(label, HorizontalAlignment.Left, -1f, 14).X;
         var badgeBox = BuildingLabelLayout.ComputeNameBadge(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y, textW);
         var pillRect = new Rect2(badgeBox.X, badgeBox.Y, badgeBox.Width, badgeBox.Height);
-        var badgeFontSize = CardHudLayout.FitFontSize(font, label, 14, 11, pillRect.Size.X - 12f);
+        var badgeFontSize = CardHudLayout.FitFontSize(font, label, 14, 12, pillRect.Size.X - 12f);
         _buildingBadges.Add(new BuildingBadgeDraw(pillRect, rect, footY, label, badgeFontSize, accent, IsUpgradeTag: false));
 
         if (isUpgradeSource)
@@ -3430,7 +3466,7 @@ public partial class BattleView : Control
             return;
         }
 
-        DrawProgressBar(barX, footY + 4f, barW, 6f, building.HealthFraction, HealthGreen);
+        DrawProgressBar(barX, footY + 4f, barW, 6f, building.HealthFraction, UiPalette.Ok);
         if (sim.IsProduction && building.Definition.SpawnUnitId is not null && building.IsAutoSpawnEnabled)
         {
             DrawProgressBar(barX, footY + 12f, barW, 4f, building.SpawnFraction, accent);
@@ -3495,6 +3531,10 @@ public partial class BattleView : Control
     private long _animClockTick = -1;
     private long _lastDeathScanTick = -1;
     private long _lastScorchAttackFxId;
+    private readonly List<(string Text, double StartSeconds)> _alertBanners = new();
+    private bool _prevEndgameActive;
+    private bool _prevGateWaveActive;
+    private int _prevNuclearStock = -1;
     private double _animVisualSeconds;
     private bool _visualClockExternallyDriven;
     private readonly Dictionary<long, (double X, double Y)> _unitLastPos = new();
@@ -5715,7 +5755,7 @@ public partial class BattleView : Control
             var shadowRy = 5.8f * MathF.Min(scale, 1.45f);
             var ringRx = 19.5f * scale * groundRingScale;
             var ringRy = 5.2f * MathF.Min(scale, 1.45f);
-            var teamRingColor = isPlayer ? Fade(PlayerBlue, 0.58f) : Fade(EnemyRed, 0.58f);
+            var teamRingColor = isPlayer ? Fade(UiPalette.PlayerBlue, 0.58f) : Fade(UiPalette.EnemyRed, 0.58f);
             var contentTop = PixelArtLibrary.GetUnitContentTopRatio(unit.Definition.Id);
 
             var firstSeen = _firstSeenTick.TryGetValue(unit.InstanceId, out var fs) ? fs : -1L;
@@ -6520,7 +6560,7 @@ public partial class BattleView : Control
                 AbilityFxKind.FallenImpale => (Color.FromHtml("#ff5d73"), "尖刺突袭"),
                 AbilityFxKind.FallenIncinerate => (Color.FromHtml("#ff8a3d"), "燃灰爆裂"),
                 AbilityFxKind.FallenCorruption => (Color.FromHtml("#c65dff"), "腐败诅咒"),
-                _ => (BrightText, string.Empty),
+                _ => (UiPalette.BrightText, string.Empty),
             };
 
             switch (fx.Kind)
@@ -6680,89 +6720,55 @@ public partial class BattleView : Control
 
     private void DrawTopHud(BattleSimulation sim, Font font)
     {
-        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.TopHudHeight), PanelStrong);
-        DrawRect(new Rect2(0, UiLayout.TopHudHeight - 2f, UiLayout.Width, 2f), PanelBorder);
+        UpdateAlertBanners(sim);
+        DrawRect(new Rect2(0, 0, UiLayout.Width, UiLayout.TopHudHeight), UiPalette.PanelStrong);
+        DrawRect(new Rect2(0, UiLayout.TopHudHeight - 2f, UiLayout.Width, 2f), UiPalette.PanelBorder);
 
         DrawFactionHud(sim, FactionId.Player, font);
         DrawFactionHud(sim, FactionId.Enemy, font);
-
-        // Three columns (player | match info | AI) so long resource, treasury
-        // and nuclear lines never run into each other.
-        const float centerX = 648f;
-        const float centerWidth = 624f;
-        var titleText = !string.IsNullOrWhiteSpace(DailyChallengeBannerText)
-            ? DailyChallengeBannerText
-            : !string.IsNullOrWhiteSpace(ExpeditionBannerText)
-                ? ExpeditionBannerText
-                : Simulation?.IsProduction == true
-                    ? ProductionTitle(sim)
-                    : "堡垒对决 · 精简人族机制 MVP";
-        if (string.IsNullOrWhiteSpace(DailyChallengeBannerText) &&
-            string.IsNullOrWhiteSpace(ExpeditionBannerText) &&
-            sim.ActiveMutators.HasAny)
-        {
-            titleText += $" · {sim.ActiveMutators.FormatShortTags()}";
-        }
-        if (sim.IsNuclearModeEnabled)
-        {
-            titleText += " · 核战模式";
-        }
-        var playerVaults = sim.GetTreasuryVaultCount(FactionId.Player);
-        var enemyVaults = sim.GetTreasuryVaultCount(FactionId.Enemy);
-        var treasuryText = playerVaults > 0 || enemyVaults > 0
-            ? $" · 财宝箱 你{playerVaults}座×{sim.GetTreasuryVaultIncomeMultiplier(FactionId.Player):0.##}／AI {enemyVaults}座×{sim.GetTreasuryVaultIncomeMultiplier(FactionId.Enemy):0.##}"
-            : string.Empty;
-        var clockLine = $"对局 {FormatClock(sim.ElapsedSeconds)} · 下次收入 {sim.TimeUntilNextIncomeSeconds:0.0}s" + treasuryText;
-        DrawString(font, new Vector2(centerX, 21f), titleText, HorizontalAlignment.Center, centerWidth, 18, BrightText);
-        var clockFontSize = FitFontSizeForWidth(font, clockLine, 14, 10, 408f);
-        DrawString(
-            font,
-            new Vector2(centerX, 43f),
-            clockLine,
-            HorizontalAlignment.Center,
-            centerWidth,
-            clockFontSize,
-            SoftText);
-
-        DrawTopBridgeBadge(font, _laneSnap);
-
-        string infoText;
-        Color infoColor;
-        if (sim.IsEndgameAccelerationActive)
-        {
-            var dmgPct = (sim.EndgameDamageFactor - 1.0) * 100.0;
-            var spdPct = (sim.EndgameMoveSpeedFactor - 1.0) * 100.0;
-            infoText = $"终盘加速中：伤害 +{dmgPct:0}% · 移速 +{spdPct:0}%";
-            infoColor = Color.FromHtml("#ffae52");
-        }
-        else if (sim.IsNuclearModeEnabled)
-        {
-            var stock = sim.Player.NuclearLauncherStock;
-            var maxStock = BattleSimulation.NuclearLauncherMaxStock;
-            var stockText = stock >= maxStock
-                ? $"核弹 {stock}/{maxStock}（满仓）"
-                : $"核弹 {stock}/{maxStock}（{sim.GetNuclearLauncherStockRegenSeconds(FactionId.Player):0}s 后+1）";
-            var playerStrikes = sim.NuclearStrikes.Where(strike => strike.Owner == FactionId.Player).ToList();
-            var inFlight = playerStrikes.Count;
-            var nearestImpact = inFlight > 0
-                ? playerStrikes.Min(strike => strike.TicksUntilImpact) * SimConstants.SecondsPerTick
-                : 0.0;
-            infoText = $"{stockText} · 已发射 {sim.NuclearStrikesLaunched} · 在途 {inFlight}" +
-                       (inFlight > 0 ? $"（最近命中 {nearestImpact:0.0}s）" : string.Empty);
-            infoColor = InvulnerableText;
-        }
-        else
-        {
-            var hotkeyHint = UiLayout.HotkeyHint(sim.PlayerSlice.Buildings.Count);
-            var waveHint = sim.IsGateWaveActive(FactionId.Player)
-                ? " · 守门波集结中"
-                : string.Empty;
-            infoText = $"{hotkeyHint} · Tab 倍速({GameSpeedMultiplier:0.#}x) · G 自动出兵 · U 升级 · Del 拆{waveHint}";
-            infoColor = sim.IsGateWaveActive(FactionId.Player) ? InvulnerableText : DimText;
-        }
-
-        DrawString(font, new Vector2(centerX, 86f), infoText, HorizontalAlignment.Center, centerWidth, 13, infoColor);
+        DrawTopCenterZone(sim, font);
         DrawFrontlineMomentumBar(sim, font);
+        DrawAlertBanners(font);
+    }
+
+    /// <summary>87.2.1 centre zone (x 734-1186): clock + next income on row 1, midfield sentence + Q capsule on row 2.</summary>
+    private void DrawTopCenterZone(BattleSimulation sim, Font font)
+    {
+        const float zoneX = UiLayout.TopZoneCenterX;
+        const float zoneEnd = UiLayout.TopZoneCenterEnd;
+
+        // Row 1 right of the three chips (speed / pause / camera): clock 26px + next income 12px.
+        var clockX = UiLayout.CameraChipRect.End.X + 10f;
+        DrawString(TitleFont ?? font, new Vector2(clockX, 30f), FormatClock(sim.ElapsedSeconds), HorizontalAlignment.Left, 112f, 26, UiPalette.ClockInk);
+        var incomeX = clockX + 114f;
+        DrawString(font, new Vector2(incomeX, 28f), $"下次收入 {sim.TimeUntilNextIncomeSeconds:0.0}s", HorizontalAlignment.Left, zoneEnd - incomeX, 12, UiPalette.SoftText);
+
+        // Row 2: midfield sentence (12px) left of the Q tactical strike capsule.
+        var capsule = UiLayout.StrikeChipRect;
+        var sentenceW = capsule.Position.X - zoneX - 8f;
+        var accent = _laneSnap.Owner switch
+        {
+            FactionId.Player => UiPalette.PlayerBlue,
+            FactionId.Enemy => UiPalette.EnemyRed,
+            _ => Color.FromHtml("#ffd966"),
+        };
+        if (GuideHighlightBridgeBadge)
+        {
+            DrawRect(new Rect2(zoneX - 4f, capsule.Position.Y + 1f, sentenceW + 8f, capsule.Size.Y - 2f), Color.FromHtml("#ffe3a1"), false, 2f);
+        }
+
+        DrawString(font, new Vector2(zoneX, capsule.Position.Y + 16.5f), _laneSnap.TopBarText, HorizontalAlignment.Left, sentenceW, 12, accent);
+    }
+
+    /// <summary>87.2.2 mode name for the faction subtitle (mutator tags moved to the pause panel).</summary>
+    private string TopModeName(BattleSimulation sim)
+    {
+        var mode = !string.IsNullOrWhiteSpace(DailyChallengeBannerText)
+            ? "每日挑战"
+            : !string.IsNullOrWhiteSpace(ExpeditionBannerText)
+                ? "十族远征"
+                : "自由对局";
+        return sim.IsNuclearModeEnabled ? mode + " · 核战" : mode;
     }
 
     private void DrawEpicTerrainLandmarks(BattleSimulation sim, Font font)
@@ -6787,8 +6793,8 @@ public partial class BattleView : Control
             }
             }
 
-            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneTop - 4f, PlayerBlue, wave);
-            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneBottom + 4f, PlayerBlue, wave + 0.9f);
+            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneTop - 4f, UiPalette.PlayerBlue, wave);
+            DrawRoadBannerPost(UiLayout.WorldX(1880.0), LaneBottom + 4f, UiPalette.PlayerBlue, wave + 0.9f);
         }
 
         // Zone 2: Central ancient river gorge & stone bridge (2860 .. 3540, contested zone 2200 .. 4200).
@@ -6835,8 +6841,8 @@ public partial class BattleView : Control
             var laneSnap = _laneSnap;
             var midColor = laneSnap.Owner switch
             {
-                FactionId.Player => PlayerBlue,
-                FactionId.Enemy => EnemyRed,
+                FactionId.Player => UiPalette.PlayerBlue,
+                FactionId.Enemy => UiPalette.EnemyRed,
                 _ => Color.FromHtml("#ffd966"),
             };
             var midScreenX = UiLayout.WorldX(sim.LaneClaimCenter);
@@ -6894,8 +6900,8 @@ public partial class BattleView : Control
 
         var steleColor = sim.GetLaneOwner() switch
         {
-            FactionId.Player => PlayerBlue,
-            FactionId.Enemy => EnemyRed,
+            FactionId.Player => UiPalette.PlayerBlue,
+            FactionId.Enemy => UiPalette.EnemyRed,
             _ => new Color(0.78f, 0.62f, 0.28f, 1f),
         };
         foreach (var boundX in new[] { leftWorld, rightWorld })
@@ -6920,8 +6926,8 @@ public partial class BattleView : Control
             {
                 DrawRect(new Rect2(eRoadL, LaneTop + 6f, eRoadR - eRoadL, LaneBottom - LaneTop - 12f), new Color(0.26f, 0.11f, 0.09f, 0.12f));
             }
-            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneTop - 4f, EnemyRed, wave + 3.1f);
-            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneBottom + 4f, EnemyRed, wave + 3.8f);
+            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneTop - 4f, UiPalette.EnemyRed, wave + 3.1f);
+            DrawRoadBannerPost(UiLayout.WorldX(4520.0), LaneBottom + 4f, UiPalette.EnemyRed, wave + 3.8f);
         }
     }
 
@@ -6937,27 +6943,6 @@ public partial class BattleView : Control
         return floorSize;
     }
 
-    private void DrawTopBridgeBadge(Font font, LanePresentationSnapshot snap)
-    {
-        var rect = UiLayout.TopBridgeBadgeRect;
-        var accent = snap.Owner switch
-        {
-            FactionId.Player => PlayerBlue,
-            FactionId.Enemy => EnemyRed,
-            _ => Color.FromHtml("#ffd966"),
-        };
-        DrawRect(rect, new Color(0.07f, 0.12f, 0.18f, 0.96f));
-        var borderColor = GuideHighlightBridgeBadge
-            ? Color.FromHtml("#ffe3a1")
-            : snap.IsFreshFlip ? Colors.White : Fade(accent, 0.85f);
-        DrawRect(rect, borderColor, false, GuideHighlightBridgeBadge || snap.IsFreshFlip ? 2.4f : 1.4f);
-
-        DrawMinimapBridgeBadge(new Vector2(rect.Position.X + 15f, rect.GetCenter().Y), snap, 5.2f);
-        var textRect = new Rect2(rect.Position.X + 28f, rect.Position.Y, rect.Size.X - 34f, rect.Size.Y);
-        var textSize = FitFontSizeForWidth(font, snap.TopBarText, 13, 10, textRect.Size.X);
-        DrawString(font, new Vector2(textRect.Position.X, rect.Position.Y + 14.5f), snap.TopBarText, HorizontalAlignment.Center, textRect.Size.X, textSize, accent);
-    }
-
     private void DrawLaneOwnershipFlag(float x, float y, LanePresentationSnapshot snap, float wavePhase)
     {
         DrawRect(new Rect2(x - 7f, y - 3f, 14f, 6f), new Color(0.36f, 0.34f, 0.30f, 0.92f));
@@ -6967,8 +6952,8 @@ public partial class BattleView : Control
         var flutter = SecondaryMotionEnabled ? MathF.Sin(wavePhase) * 2.2f : 0f;
         var flagColor = snap.Owner switch
         {
-            FactionId.Player => PlayerBlue,
-            FactionId.Enemy => EnemyRed,
+            FactionId.Player => UiPalette.PlayerBlue,
+            FactionId.Enemy => UiPalette.EnemyRed,
             _ => Color.FromHtml("#ffd966"),
         };
         switch (snap.FlagKind)
@@ -7007,7 +6992,7 @@ public partial class BattleView : Control
         }
         else
         {
-            var fill = snap.FlagKind == LaneFlagKind.PlayerTriangle ? PlayerBlue : EnemyRed;
+            var fill = snap.FlagKind == LaneFlagKind.PlayerTriangle ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
             DrawCircle(center, radius + 1.5f, new Color(0.04f, 0.07f, 0.11f, 0.95f));
             DrawCircle(center, radius, fill);
             var poleX = center.X - radius * 0.35f;
@@ -7073,9 +7058,9 @@ public partial class BattleView : Control
         DrawRect(rect, new Color(0.05f, 0.09f, 0.14f, 0.90f));
         var bridgeLeftX = barX + (float)(sim.LaneClaimLeft / arenaW) * barW;
         var bridgeRightX = barX + (float)(sim.LaneClaimRight / arenaW) * barW;
-        DrawRect(new Rect2(barX, barY, bridgeLeftX - barX, barH), Fade(PlayerBlue, 0.14f));
+        DrawRect(new Rect2(barX, barY, bridgeLeftX - barX, barH), Fade(UiPalette.PlayerBlue, 0.14f));
         DrawRect(new Rect2(bridgeLeftX, barY, bridgeRightX - bridgeLeftX, barH), new Color(0.85f, 0.72f, 0.38f, 0.12f));
-        DrawRect(new Rect2(bridgeRightX, barY, barX + barW - bridgeRightX, barH), Fade(EnemyRed, 0.14f));
+        DrawRect(new Rect2(bridgeRightX, barY, barX + barW - bridgeRightX, barH), Fade(UiPalette.EnemyRed, 0.14f));
         DrawLine(new Vector2(bridgeLeftX, barY), new Vector2(bridgeLeftX, barY + barH), new Color(0.95f, 0.85f, 0.55f, 0.75f), 1.4f);
         DrawLine(new Vector2(bridgeRightX, barY), new Vector2(bridgeRightX, barY + barH), new Color(0.95f, 0.85f, 0.55f, 0.75f), 1.4f);
 
@@ -7086,13 +7071,13 @@ public partial class BattleView : Control
         // Player & Enemy Castles on minimap ends.
         var pCasX = barX + (float)(BattleGeometry.PlayerCastleFrontX / arenaW) * barW;
         var eCasX = barX + (float)(BattleGeometry.EnemyCastleFrontX / arenaW) * barW;
-        DrawRect(new Rect2(pCasX - 5f, barY + 3f, 10f, barH - 6f), PlayerBlue);
-        DrawRect(new Rect2(eCasX - 5f, barY + 3f, 10f, barH - 6f), EnemyRed);
+        DrawRect(new Rect2(pCasX - 5f, barY + 3f, 10f, barH - 6f), UiPalette.PlayerBlue);
+        DrawRect(new Rect2(eCasX - 5f, barY + 3f, 10f, barH - 6f), UiPalette.EnemyRed);
 
         // Building blips (upper & lower rows).
         foreach (var owner in new[] { FactionId.Player, FactionId.Enemy })
         {
-            var bColor = owner == FactionId.Player ? Fade(PlayerBlue, 0.80f) : Fade(EnemyRed, 0.80f);
+            var bColor = owner == FactionId.Player ? Fade(UiPalette.PlayerBlue, 0.80f) : Fade(UiPalette.EnemyRed, 0.80f);
             foreach (var b in sim.GetFaction(owner).Slots)
             {
                 if (b is null || b.IsDestroyed) continue;
@@ -7141,91 +7126,77 @@ public partial class BattleView : Control
         DrawRect(vpRect, new Color(1f, 0.96f, 0.80f, 0.12f));
         DrawRect(vpRect, new Color(1f, 0.94f, 0.72f, 0.92f), false, 1.8f);
 
-        // Outer border + sleek centered camera hint pill tucked cleanly below the minimap
-        // (in the open midfield gap between player and enemy upper build zones, never obscuring minimap blips).
-        DrawRect(rect, new Color(0.42f, 0.56f, 0.70f, 0.65f), false, 1.2f);
-        var modeLabel = UiLayout.CameraAutoFollowFrontline
-            ? "镜头：跟随前线 · A/D卷屏 · 滚轮缩放 · 点小地图跳转 · V切全景"
-            : UiLayout.IsOverviewCamera
-                ? "镜头：全景总览 · 滚轮放大 · 点击小地图定位 · V切战术"
-                : $"镜头：战术 {(int)Math.Round(UiLayout.WorldScaleX * 100)}% · A/D卷屏 · 滚轮缩放 · H回家 · F跟前线 · V全景";
-        var pillW = 540f;
-        var pillH = 20f;
-        var pillX = (UiLayout.Width - pillW) * 0.5f;
-        var pillY = barY + barH + 4f;
-        var pillRect = new Rect2(pillX, pillY, pillW, pillH);
-        DrawRect(pillRect, new Color(0.05f, 0.09f, 0.14f, 0.78f));
-        DrawRect(pillRect, new Color(0.42f, 0.56f, 0.70f, 0.45f), false, 1f);
-        DrawString(font, new Vector2(pillX, pillY + 14.5f), modeLabel, HorizontalAlignment.Center, pillW, 11, new Color(0.92f, 0.96f, 1f, 0.92f));
+        // 87.2.2: brass-rimmed minimap frame; the常驻 camera hint pill is replaced by the top-bar camera chip.
+        DrawRect(rect, UiPalette.Ink, false, 1f);
+        DrawRect(rect, UiPalette.BrassLo, false, 1f);
     }
 
     private void DrawFactionHud(BattleSimulation sim, FactionId owner, Font font)
     {
         var isPlayer = owner == FactionId.Player;
         var faction = sim.GetFaction(owner);
-        var accent = isPlayer ? PlayerBlue : EnemyRed;
-        const float columnWidth = 616f;
-        var columnX = isPlayer ? 24f : UiLayout.Width - 24f - columnWidth;
-        const float barY = 8f;
-        const float barHeight = 30f;
-        const float barWidth = 574f;
-        var barX = isPlayer ? columnX + 42f : columnX;
+        var accent = isPlayer ? UiPalette.PlayerBlue : UiPalette.EnemyRed;
+        var zoneX = isPlayer ? UiLayout.TopZoneLeftX : UiLayout.TopZoneRightX;
+        var zoneEnd = isPlayer ? UiLayout.TopZoneLeftEnd : UiLayout.TopZoneRightEnd;
+        const float badgeGap = 12f;
+        const float textWidth = UiLayout.TopBarWidth;
 
-        if (isPlayer)
+        // 87.2.1 种族徽 58x58.
+        var badge = new Rect2(
+            isPlayer ? zoneX : zoneEnd - UiLayout.TopBadgeSize,
+            UiLayout.TopBadgeY,
+            UiLayout.TopBadgeSize,
+            UiLayout.TopBadgeSize);
+        DrawRect(badge, UiPalette.SlateDeep);
+        DrawRect(badge, accent, false, 2f);
+        var raceName = isPlayer ? sim.PlayerSlice.PlayerRace : sim.EnemySlice.PlayerRace;
+        var raceIcon = PixelArtLibrary.GetUiIconThumb(MenuPanel.RaceIconKey(raceName), 48);
+        if (raceIcon is not null)
         {
-            DrawString(font, new Vector2(columnX, 33), "你", HorizontalAlignment.Left, 38, 24, accent);
+            DrawTextureRect(raceIcon, new Rect2(badge.Position.X + 5f, badge.Position.Y + 5f, 48f, 48f), false, Colors.White);
         }
         else
         {
-            DrawString(font, new Vector2(columnX + columnWidth - 38f, 33), "AI", HorizontalAlignment.Right, 38, 24, accent);
+            DrawString(TitleFont ?? font, new Vector2(badge.Position.X, badge.Position.Y + 40f), isPlayer ? "你" : "AI", HorizontalAlignment.Center, badge.Size.X, 26, accent);
         }
 
-        DrawRect(new Rect2(barX, barY, barWidth, barHeight), BarBackground);
-        var fraction = (float)Math.Clamp(faction.CastleHp / faction.CastleMaxHp, 0.0, 1.0);
-        DrawRect(new Rect2(barX, barY, barWidth * fraction, barHeight), isPlayer ? PlayerBar : EnemyBar);
-        DrawRect(new Rect2(barX, barY, barWidth, barHeight), accent, false, 1.5f);
+        // 名称行: 19px 文楷 + 12px 副标题「我方主堡 · 模式名」.
+        var textX = isPlayer ? badge.End.X + badgeGap : badge.Position.X - badgeGap;
+        var nameText = ZhHans.Simplify(raceName);
+        var subtitle = (isPlayer ? "我方主堡 · " : "敌方主堡 · ") + TopModeName(sim);
+        var nameX = isPlayer ? textX : textX - textWidth;
+        DrawString(TitleFont ?? font, new Vector2(nameX, 30f), nameText, isPlayer ? HorizontalAlignment.Left : HorizontalAlignment.Right, textWidth, 18, UiPalette.BrightText);
+        DrawString(font, new Vector2(nameX, 46f), subtitle, isPlayer ? HorizontalAlignment.Left : HorizontalAlignment.Right, textWidth, 12, UiPalette.SoftText);
 
-        var hpText = $"主堡 {Math.Ceiling(faction.CastleHp):0} / {faction.CastleMaxHp}";
+        // 血条 286x22, 数字居中 13px.
+        var bar = new Rect2(nameX, UiLayout.TopBarY, UiLayout.TopBarWidth, UiLayout.TopBarHeight);
+        DrawRect(bar, BarBackground);
+        var fraction = (float)Math.Clamp(faction.CastleHp / faction.CastleMaxHp, 0.0, 1.0);
+        DrawRect(new Rect2(bar.Position.X, bar.Position.Y, bar.Size.X * fraction, bar.Size.Y), isPlayer ? PlayerBar : EnemyBar);
+        DrawRect(bar, accent, false, 1.5f);
+
+        var hpText = $"{Math.Ceiling(faction.CastleHp):0} / {faction.CastleMaxHp}";
         if (sim.IsCastleInvulnerable(owner))
         {
             var remaining = Math.Max(0.0, sim.Data.Slice.Castle.InvulnerableSeconds - sim.ElapsedSeconds);
             hpText += $" · 无敌 {remaining:0.0}s";
         }
 
-        DrawString(
-            font,
-            new Vector2(barX, barY + 21f),
-            hpText,
-            HorizontalAlignment.Center,
-            barWidth,
-            16,
-            BrightText);
+        DrawString(font, new Vector2(bar.Position.X, bar.Position.Y + 16f), hpText, HorizontalAlignment.Center, bar.Size.X, 13, UiPalette.BrightText);
 
+        // 血条下收入行 12px（并入财宝箱与人口已满提示）.
         var income = sim.GetNextIncomeGold(faction);
+        var incomeIntervalSeconds = sim.Data.Slice.IncomeIntervalSeconds;
+        var incomeText = $"收入 +{income}/{incomeIntervalSeconds:0.#}秒";
+        var vaults = sim.GetTreasuryVaultCount(owner);
+        if (vaults > 0)
+        {
+            incomeText += $" · 财宝箱 ×{sim.GetTreasuryVaultIncomeMultiplier(owner):0.##}";
+        }
+
         var aliveUnits = sim.GetAliveUnitCount(owner);
         var maxAliveUnits = sim.GetMaxAliveUnits(owner);
         var populationFull = sim.IsUnitPopulationFull(owner);
-        var resourceItems = new List<(string IconKey, string Text, Color Color)>
-        {
-            ("icon_gold", $"{faction.Gold}", Color.FromHtml("#ffd95c")),
-            ("icon_lumber", $"{faction.Lumber}", Color.FromHtml("#7ef7b8")),
-            ("icon_skull", $"{faction.Kills}", Color.FromHtml("#ff9e8a")),
-        };
-        if (sim.IsTechModeEnabled)
-        {
-            resourceItems.Add(("menu_tech", $"科技 {faction.TechLevel}/3", Color.FromHtml("#d8b4fe")));
-        }
-
-        if (maxAliveUnits > 0)
-        {
-            var popStr = $"{aliveUnits}/{maxAliveUnits}" + (populationFull ? "（满）" : string.Empty);
-            resourceItems.Add(("icon_population", popStr, populationFull ? InvulnerableText : Color.FromHtml("#8fd4ff")));
-        }
-
-        DrawTopResourceStrip(font, columnX, columnWidth, 50f, isPlayer, resourceItems);
-
-        var incomeIntervalSeconds = sim.Data.Slice.IncomeIntervalSeconds;
-        var incomeText = $"收入 +{income}/{incomeIntervalSeconds:0.#}秒";
         if (populationFull)
         {
             incomeText += " · 人口已满，出兵计时暂停";
@@ -7239,20 +7210,34 @@ public partial class BattleView : Control
             {
                 var age = (float)(sim.Tick - _laneSnap.LastPlayerPayoutTick) / LanePresentationSnapshot.FreshFlipTicks;
                 var alpha = SecondaryMotionEnabled ? Math.Clamp(1f - age, 0.25f, 1f) : 0.85f;
-                DrawRect(new Rect2(columnX - 5f, 47f, 124f, 25f), new Color(1f, 0.86f, 0.35f, alpha), false, 2f);
+                DrawRect(new Rect2(bar.Position.X - 5f, bar.Position.Y - 3f, 124f, bar.Size.Y + 6f), new Color(1f, 0.86f, 0.35f, alpha), false, 2f);
             }
         }
 
-        var incomeColor = populationFull ? InvulnerableText : DimText;
-        if (isPlayer)
+        var incomeColor = populationFull ? InvulnerableText : UiPalette.DimText;
+        var incomeX = isPlayer ? textX : zoneX;
+        var incomeWidth = isPlayer ? zoneEnd - textX : textX - zoneX;
+        DrawString(font, new Vector2(incomeX, 86f), incomeText, isPlayer ? HorizontalAlignment.Left : HorizontalAlignment.Right, incomeWidth, 12, incomeColor);
+        if (!isPlayer)
         {
-            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Left, columnWidth, 13, incomeColor);
-        }
-        else
-        {
-            DrawString(font, new Vector2(columnX, 86f), incomeText, HorizontalAlignment.Right, columnWidth, 13, incomeColor);
             DrawEnemyShopNoticeBanner(sim, font);
         }
+
+        // 资源芯片 4 枚（金 / 木 / 击杀 / 兵口）; 科技等级只在「科技研究」工具格显示（87.2.2）.
+        var resourceItems = new List<(string IconKey, string Text, Color Color)>
+        {
+            (UiIconSemantics.IconKeyFor("gold"), $"{faction.Gold}", Color.FromHtml("#ffd95c")),
+            (UiIconSemantics.IconKeyFor("lumber"), $"{faction.Lumber}", Color.FromHtml("#7ef7b8")),
+            (UiIconSemantics.IconKeyFor("kills"), $"{faction.Kills}", Color.FromHtml("#ff9e8a")),
+        };
+        if (maxAliveUnits > 0)
+        {
+            var popStr = $"{aliveUnits}/{maxAliveUnits}" + (populationFull ? "（满）" : string.Empty);
+            resourceItems.Add((UiIconSemantics.IconKeyFor("population"), popStr, populationFull ? InvulnerableText : Color.FromHtml("#8fd4ff")));
+        }
+
+        var chipsX = isPlayer ? textX + UiLayout.TopBarWidth + 16f : zoneX;
+        DrawTopResourceStrip(font, chipsX, UiLayout.TopChipsWidth, UiLayout.TopChipsY, isPlayer, resourceItems);
     }
 
     private void DrawTopResourceStrip(
@@ -7315,35 +7300,175 @@ public partial class BattleView : Control
         }
 
         var alpha = ageTicks > 75 ? Math.Clamp((maxAgeTicks - ageTicks) / 25f, 0f, 1f) : 1f;
-        const int fontSize = 14;
-        var textW = font.GetStringSize(sim.EnemyLastShopNotice, HorizontalAlignment.Left, -1, fontSize).X;
-        var pillW = textW + 42f;
-        const float pillH = 24f;
-        var pillX = UiLayout.Width * 0.5f - pillW * 0.5f;
-        const float pillY = 102f;
+        // 87.2.2 §5.8: docked under the AI castle bar (y 118, 360x28).
+        const float pillW = 360f;
+        const float pillH = 28f;
+        var aiBarX = UiLayout.TopZoneRightEnd - UiLayout.TopBadgeSize - 12f - UiLayout.TopBarWidth;
+        var pillX = aiBarX + (UiLayout.TopBarWidth - pillW) * 0.5f;
+        const float pillY = 118f;
         var rect = new Rect2(pillX, pillY, pillW, pillH);
         DrawRect(rect, new Color(0.18f, 0.07f, 0.10f, 0.88f * alpha));
         DrawRect(rect, new Color(1.0f, 0.52f, 0.44f, 0.90f * alpha), false, 1.5f);
-        var gem = PixelArtLibrary.GetUiIconThumb("icon_gem", 16);
+        var gem = PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 16);
         if (gem is not null)
         {
-            DrawTextureRect(gem, new Rect2(pillX + 8f, pillY + 4f, 16f, 16f), false, new Color(1f, 1f, 1f, alpha));
+            DrawTextureRect(gem, new Rect2(pillX + 8f, pillY + 6f, 16f, 16f), false, new Color(1f, 1f, 1f, alpha));
         }
 
+        var textSize = FitFontSizeForWidth(font, sim.EnemyLastShopNotice, 14, 12, pillW - 36f);
         DrawString(
             font,
-            new Vector2(pillX + 28f, pillY + 17f),
+            new Vector2(pillX + 28f, pillY + 19f),
             sim.EnemyLastShopNotice,
             HorizontalAlignment.Left,
-            textW + 6f,
-            fontSize,
+            pillW - 34f,
+            textSize,
             new Color(1.0f, 0.88f, 0.72f, alpha));
+    }
+
+    /// <summary>87.3.1: 36px status strip above the production dock (slate base, brass rim, 指挥台 badge).</summary>
+    private void DrawStatusBar(BattleSimulation sim, Font font, string statusText)
+    {
+        var rect = UiLayout.StatusBarRect;
+        DrawRect(rect, UiPalette.SlateDeep);
+        DrawRect(rect, UiPalette.Brass, false, 1.5f);
+        const float badgeWidth = 76f;
+        var badge = new Rect2(rect.Position.X + 6f, rect.Position.Y + 6f, badgeWidth, rect.Size.Y - 12f);
+        DrawRect(badge, GuidanceBadge);
+        DrawString(
+            font,
+            new Vector2(badge.Position.X, badge.Position.Y + 17f),
+            "指挥台",
+            HorizontalAlignment.Center,
+            badge.Size.X,
+            13,
+            GuidanceBadgeInk);
+
+        // 87.2.3 右侧状态芯片（按需出现）：终盘加速 / 核弹库存 / 守门波集结.
+        var chips = new List<(string Text, Color Color)>();
+        if (sim.IsEndgameAccelerationActive)
+        {
+            chips.Add(("终盘加速", UiPalette.Warn));
+        }
+
+        if (sim.IsNuclearModeEnabled)
+        {
+            chips.Add(($"核弹 {sim.Player.NuclearLauncherStock}/{BattleSimulation.NuclearLauncherMaxStock}", UiPalette.StatTech));
+        }
+
+        if (sim.IsGateWaveActive(FactionId.Player))
+        {
+            chips.Add(("守门波", InvulnerableText));
+        }
+
+        const float chipPadding = 16f;
+        const float chipGap = 6f;
+        var chipsWidth = 0f;
+        foreach (var chip in chips)
+        {
+            chipsWidth += font.GetStringSize(chip.Text, HorizontalAlignment.Left, -1, 12).X + chipPadding + chipGap;
+        }
+
+        var chipsStartX = rect.End.X - 8f - chipsWidth;
+        var cursorX = chipsStartX;
+        foreach (var chip in chips)
+        {
+            var w = font.GetStringSize(chip.Text, HorizontalAlignment.Left, -1, 12).X + chipPadding;
+            var chipRect = new Rect2(cursorX, rect.Position.Y + 7f, w, rect.Size.Y - 14f);
+            DrawRect(chipRect, Fade(chip.Color, 0.18f));
+            DrawRect(chipRect, Fade(chip.Color, 0.85f), false, 1f);
+            DrawString(font, new Vector2(chipRect.Position.X, chipRect.Position.Y + 15f), chip.Text, HorizontalAlignment.Center, w, 12, chip.Color);
+            cursorX += w + chipGap;
+        }
+
+        var textLeft = badge.End.X + 10f;
+        var textRight = chips.Count > 0 ? chipsStartX - 8f : rect.End.X - 10f;
+        DrawString(
+            font,
+            new Vector2(textLeft, rect.Position.Y + 24f),
+            statusText,
+            HorizontalAlignment.Left,
+            textRight - textLeft,
+            14,
+            StatusIsError ? UiPalette.ErrorText : UiPalette.BrightText);
+    }
+
+    /// <summary>87.2.3: push a transient alert banner (same text inside 3 seconds refreshes instead of stacking).</summary>
+    public void PushAlertBanner(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var now = _animVisualSeconds;
+        for (var i = 0; i < _alertBanners.Count; i++)
+        {
+            if (_alertBanners[i].Text == text && now - _alertBanners[i].StartSeconds < 3.0)
+            {
+                _alertBanners[i] = (text, now);
+                return;
+            }
+        }
+
+        _alertBanners.Add((text, now));
+        if (_alertBanners.Count > 2)
+        {
+            _alertBanners.RemoveAt(0);
+        }
+    }
+
+    private void UpdateAlertBanners(BattleSimulation sim)
+    {
+        if (sim.IsEndgameAccelerationActive && !_prevEndgameActive)
+        {
+            PushAlertBanner("终盘加速启动");
+        }
+
+        var gateWave = sim.IsGateWaveActive(FactionId.Player);
+        if (gateWave && !_prevGateWaveActive)
+        {
+            PushAlertBanner("守门波集结");
+        }
+
+        var stock = sim.Player.NuclearLauncherStock;
+        if (_prevNuclearStock >= 0 && stock > _prevNuclearStock)
+        {
+            PushAlertBanner($"核弹装填完成 {stock}/{BattleSimulation.NuclearLauncherMaxStock}");
+        }
+
+        _prevEndgameActive = sim.IsEndgameAccelerationActive;
+        _prevGateWaveActive = gateWave;
+        _prevNuclearStock = stock;
+        _alertBanners.RemoveAll(item => _animVisualSeconds - item.StartSeconds > 2.5);
+    }
+
+    /// <summary>87.2.3 alert banner: battlefield top-centre (y 126), red base + brass rim, 2.5s.</summary>
+    private void DrawAlertBanners(Font font)
+    {
+        if (_alertBanners.Count == 0)
+        {
+            return;
+        }
+
+        var item = _alertBanners[_alertBanners.Count - 1];
+        var age = _animVisualSeconds - item.StartSeconds;
+        var alpha = age < 0.2
+            ? (float)Math.Clamp(age / 0.2, 0.0, 1.0)
+            : age > 2.3 ? Math.Clamp((float)((2.5 - age) / 0.2), 0f, 1f) : 1f;
+        var textW = font.GetStringSize(item.Text, HorizontalAlignment.Left, -1, 14).X;
+        var w = textW + 36f;
+        // 87.6 M7: slide 12px while fading in / out.
+        var rect = new Rect2((UiLayout.Width - w) * 0.5f, 126f - (1f - alpha) * 12f, w, 28f);
+        DrawRect(rect, new Color(0.32f, 0.08f, 0.08f, 0.92f * alpha));
+        DrawRect(rect, Fade(UiPalette.Brass, alpha), false, 1.5f);
+        DrawString(font, new Vector2(rect.Position.X, rect.Position.Y + 19.5f), item.Text, HorizontalAlignment.Center, w, 14, new Color(1f, 0.93f, 0.80f, alpha));
     }
 
     private void DrawBottomText(BattleSimulation sim, Font font)
     {
-        DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, UiLayout.Height - EffectiveBottomPanelTop), PanelStrong);
-        DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, 2f), PanelBorder);
+        DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, UiLayout.Height - EffectiveBottomPanelTop), UiPalette.PanelStrong);
+        DrawRect(new Rect2(0, EffectiveBottomPanelTop, UiLayout.Width, 2f), UiPalette.PanelBorder);
         var statusText = StatusText;
         var enemyAttackers = sim.GetProductionCastleAttackers(FactionId.Enemy);
         if (enemyAttackers > 0)
@@ -7356,21 +7481,23 @@ public partial class BattleView : Control
                 : $"{statusText}  ·  主堡受攻 {enemyAttackers}";
         }
 
-        DrawString(
-            font,
-            new Vector2(40, CardHudStyle == CardHudLayout.TallStyle ? CardHudLayout.TallStatusBaseline : 878),
-            statusText,
-            HorizontalAlignment.Left,
-            UiLayout.ProductionToolX - 56f,
-            CardHudStyle == CardHudLayout.TallStyle ? 13 : 15,
-            StatusIsError ? ErrorText : BrightText);
         if (sim.IsProduction)
         {
-            // Production bottom bar: family bands, upgrade arrows and the
-            // legend are painted under the real Buttons by ProductionBarLayout.
+            // 87.3.1: production battles read status from a 36px strip above the
+            // dock instead of a bare text line on the panel edge.
+            DrawStatusBar(sim, font, statusText);
             DrawProductionBarDecor(sim, font);
             return;
         }
+
+        DrawString(
+            font,
+            new Vector2(40, 878),
+            statusText,
+            HorizontalAlignment.Left,
+            UiLayout.ProductionToolX - 56f,
+            15,
+            StatusIsError ? UiPalette.ErrorText : UiPalette.BrightText);
         DrawGuidance(sim, font);
         DrawLineageHints(font);
         DrawString(
@@ -7380,7 +7507,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Center,
             UiLayout.Width,
             13,
-            DimText);
+            UiPalette.DimText);
     }
 
     private void DrawProductionBarDecor(BattleSimulation sim, Font font)
@@ -7430,7 +7557,7 @@ public partial class BattleView : Control
         if (legend.Size.X >= 180f)
         {
             DrawRect(legend, Color.FromHtml("#0b1622"));
-            DrawRect(legend, PanelBorder, false, 1f);
+            DrawRect(legend, UiPalette.PanelBorder, false, 1f);
             DrawString(
                 font,
                 new Vector2(legend.Position.X + 10f, legend.Position.Y + 17f),
@@ -7438,23 +7565,23 @@ public partial class BattleView : Control
                 HorizontalAlignment.Left,
                 legend.Size.X - 20f,
                 12,
-                SoftText);
+                UiPalette.SoftText);
             DrawString(
                 font,
                 new Vector2(legend.Position.X + 10f, legend.Position.Y + 34f),
                 "★★A / ★★B = 同一前置的二选一分支",
                 HorizontalAlignment.Left,
                 legend.Size.X - 20f,
-                11,
-                DimText);
+                12,
+                UiPalette.DimText);
             DrawString(
                 font,
                 new Vector2(legend.Position.X + 10f, legend.Position.Y + 49f),
                 "独 = 最下排独立建筑（不可升级） · 灰显 = 资源不足或前置未满足",
                 HorizontalAlignment.Left,
                 legend.Size.X - 20f,
-                11,
-                DimText);
+                12,
+                UiPalette.DimText);
         }
     }
 
@@ -7498,16 +7625,33 @@ public partial class BattleView : Control
             var toCard = CardHudLayout.CardRectFor(layout, toCell.ActionIndex, style);
             var gapX = (fromCard.End.X + toCard.Position.X) * 0.5f;
             var centerY = (fromCard.Position.Y + fromCard.End.Y) * 0.5f;
-            var accent = UiKit.ActionFamilyAccent(connector.Family);
-            var fontSize = connector.Label == "或" ? 10 : 12;
-            DrawString(
-                font,
-                new Vector2(gapX - 8f, centerY + fontSize * 0.36f),
-                connector.Label,
-                HorizontalAlignment.Center,
-                16f,
-                fontSize,
-                accent.Lightened(0.15f));
+            var accent = UiKit.ActionFamilyAccent(connector.Family).Lightened(0.15f);
+            if (connector.Label == "或")
+            {
+                const int forkFontSize = 12;
+                DrawString(
+                    font,
+                    new Vector2(gapX - 8f, centerY + forkFontSize * 0.36f),
+                    connector.Label,
+                    HorizontalAlignment.Center,
+                    16f,
+                    forkFontSize,
+                    accent);
+                continue;
+            }
+
+            // 87.3.2: upgrade arrows are an 8px vector glyph instead of a font
+            // glyph, so the chain gap can stay short without the arrow crowding
+            // the neighbouring cards.
+            DrawLine(new Vector2(gapX - 4f, centerY), new Vector2(gapX + 3f, centerY), accent, 2f, true);
+            DrawLine(new Vector2(gapX + 3f, centerY), new Vector2(gapX - 1f, centerY - 4f), accent, 2f, true);
+            DrawLine(new Vector2(gapX + 3f, centerY), new Vector2(gapX - 1f, centerY + 4f), accent, 2f, true);
+        }
+
+        if (ActionPanelVisible)
+        {
+            // Main's selected-building actions own this rect while a building is selected.
+            return;
         }
 
         var legend = CardHudLayout.LegendRectFor(layout, style);
@@ -7517,22 +7661,23 @@ public partial class BattleView : Control
         }
 
         DrawRect(legend, Color.FromHtml("#0b1622"));
-        DrawRect(legend, PanelBorder, false, 1f);
+        DrawRect(legend, UiPalette.PanelBorder, false, 1f);
         if (CardHudLayout.IsTall(style))
         {
-            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 25f),
-                "左图＝产出兵种造型 · 右图＝所属建筑缩略图", HorizontalAlignment.Left, legend.Size.X - 28f, 13, BrightText);
-            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 47f),
-                "金色角标＝热键 · 右上星徽＝★/★★/★★★ 升级星级（A/B 为分支）", HorizontalAlignment.Left, legend.Size.X - 28f, 12, SoftText);
-            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 67f),
-                "中间三行＝建筑名 / 兵种与周期 / 造价 · 灰显＝暂不可建", HorizontalAlignment.Left, legend.Size.X - 28f, 11, DimText);
+            // 87.3.3: upgrade-line legend, three 12px lines inside the 64px rect.
+            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 18f),
+                "同色框 + → ＝ 同一条升级线（★ → ★★ → ★★★）", HorizontalAlignment.Left, legend.Size.X - 28f, 12, UiPalette.BrightText);
+            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 37f),
+                "★★A / ★★B ＝ 同一前置的二选一分支 · 独 ＝ 不可升级", HorizontalAlignment.Left, legend.Size.X - 28f, 12, UiPalette.SoftText);
+            DrawString(font, new Vector2(legend.Position.X + 14f, legend.Position.Y + 56f),
+                "灰显 ＝ 资源不足或前置未满足 · 左侧＝兵种立绘", HorizontalAlignment.Left, legend.Size.X - 28f, 12, UiPalette.DimText);
         }
         else
         {
             DrawString(font, new Vector2(legend.Position.X + 12f, legend.Position.Y + 21f),
-                "左：兵种缩略图 · 右：建筑缩略图 · 左上金标＝热键", HorizontalAlignment.Left, legend.Size.X - 24f, 12, SoftText);
+                "左：兵种缩略图 · 右：建筑缩略图 · 左上金标＝热键", HorizontalAlignment.Left, legend.Size.X - 24f, 12, UiPalette.SoftText);
             DrawString(font, new Vector2(legend.Position.X + 12f, legend.Position.Y + 42f),
-                "右上星徽＝升级星级（★★A/B＝分支，独＝独立） · 箭头→表升级", HorizontalAlignment.Left, legend.Size.X - 24f, 11, DimText);
+                "右上星徽＝升级星级（★★A/B＝分支，独＝独立） · 箭头→表升级", HorizontalAlignment.Left, legend.Size.X - 24f, 12, UiPalette.DimText);
         }
     }
 
@@ -7555,7 +7700,7 @@ public partial class BattleView : Control
             "指挥台",
             HorizontalAlignment.Center,
             badgeWidth,
-            17,
+            18,
             GuidanceBadgeInk);
 
         var contentX = x + 116f;
@@ -7579,7 +7724,7 @@ public partial class BattleView : Control
             reason = "继续对局后，按指挥台建议操作；也可从暂停面板重开或返回主菜单。";
             state = "已暂停";
             detail = "继续后恢复指引";
-            stateColor = SoftText;
+            stateColor = UiPalette.SoftText;
         }
         else if (PendingPlacementName is not null)
         {
@@ -7587,7 +7732,7 @@ public partial class BattleView : Control
             reason = "移到己方上部或下部发光的蓝色建造区，左键落点；Esc 或右键取消。";
             state = "等待落点";
             detail = "左键确认 · 右键取消";
-            stateColor = PlayerBlue;
+            stateColor = UiPalette.PlayerBlue;
         }
         else if (PendingUpgradeName is not null)
         {
@@ -7595,7 +7740,7 @@ public partial class BattleView : Control
             reason = "场上有金色描边的合格来源建筑；左键点它确认升级，Esc 或右键取消。";
             state = "等待来源";
             detail = "点场上金框建筑";
-            stateColor = PlayerBlue;
+            stateColor = UiPalette.PlayerBlue;
         }
         else if (PendingScrollName is not null)
         {
@@ -7603,7 +7748,7 @@ public partial class BattleView : Control
             reason = PendingScrollName == "治疗卷轴" ? "选择友军附近的位置。" : "选择己方半场内的固定位置。";
             state = "等待落点";
             detail = "左键确认 · 右键取消";
-            stateColor = PlayerBlue;
+            stateColor = UiPalette.PlayerBlue;
         }
         else if (Advice is null)
         {
@@ -7617,7 +7762,7 @@ public partial class BattleView : Control
             reason = Advice.Reason;
             state = "路线完成";
             detail = "可按 R 重开尝试其他开局";
-            stateColor = SoftText;
+            stateColor = UiPalette.SoftText;
         }
         else
         {
@@ -7629,7 +7774,7 @@ public partial class BattleView : Control
                 case PlayerAdviceAvailability.Ready:
                     state = "现在可执行";
                     detail = $"按 {Math.Max(1, AdviceHotkey)} 或点金框按钮";
-                    stateColor = HealthGreen;
+                    stateColor = UiPalette.Ok;
                     break;
                 case PlayerAdviceAvailability.NeedGold:
                     state = $"还差 {Advice.GoldShortfall} 金";
@@ -7654,7 +7799,7 @@ public partial class BattleView : Control
                     break;
                 case PlayerAdviceAvailability.WaitingForConstruction:
                     state = "等待建成";
-                    stateColor = PlayerBlue;
+                    stateColor = UiPalette.PlayerBlue;
                     detail = $"还需 {Advice.WaitTicks * SimConstants.SecondsPerTick:0.0} 秒 · 完成后再点";
                     break;
                 case PlayerAdviceAvailability.NoFreeSlot:
@@ -7664,14 +7809,14 @@ public partial class BattleView : Control
                     break;
                 default:
                     state = "前置未满足";
-                    stateColor = SoftText;
+                    stateColor = UiPalette.SoftText;
                     detail = "先完成前置建筑";
                     break;
             }
         }
 
-        DrawString(font, new Vector2(contentX, y + 23f), ZhHans.Simplify(title), HorizontalAlignment.Left, titleWidth, 20, InvulnerableText);
-        DrawString(font, new Vector2(contentX, y + 42f), ZhHans.Simplify(reason), HorizontalAlignment.Left, titleWidth, 14, SoftText);
+        DrawString(font, new Vector2(contentX, y + 23f), ZhHans.Simplify(title), HorizontalAlignment.Left, titleWidth, 21, InvulnerableText);
+        DrawString(font, new Vector2(contentX, y + 42f), ZhHans.Simplify(reason), HorizontalAlignment.Left, titleWidth, 14, UiPalette.SoftText);
         if (state.Length > 0)
         {
             DrawString(
@@ -7680,7 +7825,7 @@ public partial class BattleView : Control
                 state,
                 HorizontalAlignment.Right,
                 rightWidth,
-                19,
+                18,
                 stateColor);
         }
 
@@ -7693,7 +7838,7 @@ public partial class BattleView : Control
                 HorizontalAlignment.Right,
                 rightWidth,
                 13,
-                stateColor == HealthGreen ? BrightText : SoftText);
+                stateColor == UiPalette.Ok ? UiPalette.BrightText : UiPalette.SoftText);
         }
     }
 
@@ -7724,7 +7869,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Center,
             UiLayout.LineageButtonGap,
             14,
-            SoftText);
+            UiPalette.SoftText);
 
         var familyDividerX = UiLayout.ActionButtonPosition(0).X +
                              3f * UiLayout.LineageButtonWidth + 2f * UiLayout.LineageButtonGap +
@@ -7732,7 +7877,7 @@ public partial class BattleView : Control
         DrawLine(
             new Vector2(familyDividerX, UiLayout.ActionButtonY + 8f),
             new Vector2(familyDividerX, UiLayout.ActionButtonY + UiLayout.ActionButtonHeight - 8f),
-            PanelBorder,
+            UiPalette.PanelBorder,
             1.5f);
 
         var otherDividerX = UiLayout.ActionButtonX + 3f * UiLayout.OtherButtonWidth +
@@ -7741,7 +7886,7 @@ public partial class BattleView : Control
         DrawLine(
             new Vector2(otherDividerX, otherRowY + 5f),
             new Vector2(otherDividerX, otherRowY + UiLayout.ActionButtonHeight - 5f),
-            PanelBorder,
+            UiPalette.PanelBorder,
             1.5f);
         DrawString(
             font,
@@ -7749,8 +7894,8 @@ public partial class BattleView : Control
             "其他建筑 · 独立产兵，不接在上方升级线里",
             HorizontalAlignment.Left,
             560f,
-            16,
-            SoftText);
+            15,
+            UiPalette.SoftText);
         DrawString(
             font,
             new Vector2(otherDividerX + 20f, otherRowY + 44f),
@@ -7758,7 +7903,7 @@ public partial class BattleView : Control
             HorizontalAlignment.Left,
             560f,
             13,
-            DimText);
+            UiPalette.DimText);
     }
 
     private void DrawPauseOverlay()
@@ -7968,7 +8113,7 @@ public partial class BattleView : Control
     }
 
     private static Color HealthColor(float fraction) =>
-        fraction > 0.6f ? HealthGreen : fraction > 0.3f ? HealthYellow : HealthRed;
+        fraction > 0.6f ? UiPalette.Ok : fraction > 0.3f ? HealthYellow : HealthRed;
 
     private static string FormatClock(double seconds)
     {

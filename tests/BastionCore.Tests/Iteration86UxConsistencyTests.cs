@@ -175,22 +175,11 @@ public sealed class Iteration86UxConsistencyTests
         Assert.Contains("DrawHorizontalBand(", branchTail);
         Assert.Contains("return;", branchTail);
 
-        // Top bridge capsule bottom stays clear above the hotkey row (top of 13px glyphs at y=86).
-        Assert.True(UiLayoutBridgeBottomIsClear(), "TopBridgeBadgeRect must leave a gap above y=86 hotkey text.");
-    }
-
-    private static bool UiLayoutBridgeBottomIsClear()
-    {
-        var view = ReadSource("src/CastleGame/BattleView.cs");
-        var line = view.Split('\n').First(l => l.Contains("TopBridgeBadgeRect = new(", StringComparison.Ordinal));
-        // Expected literal shape: new(772f, 48f, 376f, 20f)
-        var numbers = System.Text.RegularExpressions.Regex.Matches(line, @"(\d+(?:\.\d+)?)f")
-            .Select(m => float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
-            .ToArray();
-        Assert.Equal(4, numbers.Length);
-        var bottom = numbers[1] + numbers[3];
-        // 13px font baseline at 86 has glyph top near 86 - 12 = 74; border width <= 2.4 adds <= 1.2 below bottom.
-        return bottom + 1.2f <= 73f;
+        // 87.2: the top bar is 88px and the bridge badge pill plus the hotkey row are gone.
+        var layout = ReadSource("src/CastleGame/BattleView.cs");
+        Assert.Contains("public const float TopHudHeight = 88f;", layout);
+        Assert.DoesNotContain("TopBridgeBadgeRect", layout);
+        Assert.Contains("public static readonly Rect2 TopMidfieldRect = new(734f, 43f, 296f, 24f);", layout);
     }
 
     [Fact]

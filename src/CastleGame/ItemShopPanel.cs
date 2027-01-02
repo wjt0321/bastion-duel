@@ -47,7 +47,7 @@ public partial class ItemShopPanel : Control
         var shade = new ColorRect
         {
             Name = "ShopShade",
-            Color = new Color(0.015f, 0.035f, 0.065f, 0.94f),
+            Color = new Color(UiPalette.Ink, 0.94f),
             MouseFilter = MouseFilterEnum.Stop,
         };
         AddChild(shade);
@@ -61,17 +61,17 @@ public partial class ItemShopPanel : Control
             CustomMinimumSize = new Vector2(1300, 0),
             MouseFilter = MouseFilterEnum.Stop,
         };
-        card.AddThemeStyleboxOverride("panel", UiKit.MakePanelBox(UiPalette.Blue, 3, 30));
+        card.AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(30f, 30f));
         center.AddChild(card);
         var content = new VBoxContainer { Name = "ShopContent" };
         content.AddThemeConstantOverride("separation", 8);
         card.AddChild(content);
-        _eyebrow = UiKit.CreateLabel("Eyebrow", "商店 · 选购期间暂停对局", 19, UiPalette.Blue, center: true);
+        _eyebrow = UiKit.CreateLabel("Eyebrow", "商店 · 选购期间暂停对局", 18, UiPalette.Blue, center: true);
         content.AddChild(_eyebrow);
-        content.AddChild(UiKit.CreateLabel("Title", "道具与补给", 38, UiPalette.BrightText, center: true));
-        _resources = CreateCenteredRich("Resources", 19, UiPalette.SoftText);
+        content.AddChild(UiKit.CreateLabel("Title", "道具与补给", 38, UiPalette.BrightText, center: true, title: true));
+        _resources = CreateCenteredRich("Resources", 18, UiPalette.SoftText);
         content.AddChild(_resources);
-        _staffStatus = CreateCenteredRich("StaffStatus", 16, UiPalette.SoftText);
+        _staffStatus = CreateCenteredRich("StaffStatus", 15, UiPalette.SoftText);
         content.AddChild(_staffStatus);
         var boundary = CreateCenteredRich("Boundary", 15, UiPalette.DimText);
         boundary.Text = "[center]" + HoverTextFormatter.ToBbcode(
@@ -101,7 +101,7 @@ public partial class ItemShopPanel : Control
         AddItem(_grid, "h012", "财宝箱");
         AddItem(_grid, "I00B", "核弹发射器");
 
-        CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 22, accent: true);
+        CloseButton = UiKit.CreateButton("ShopCloseButton", "关闭商店 · 继续对局（Esc）", 21, accent: true);
         CloseButton.CustomMinimumSize = new Vector2(0, 54);
         CloseButton.Pressed += () => EmitSignal(SignalName.CloseRequested);
         content.AddChild(CloseButton);
@@ -139,30 +139,13 @@ public partial class ItemShopPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        var style = new StyleBoxFlat
-        {
-            BgColor = Color.FromHtml("#0d1824"),
-            BorderColor = Color.FromHtml("#3a5268"),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 8,
-            CornerRadiusTopRight = 8,
-            CornerRadiusBottomLeft = 8,
-            CornerRadiusBottomRight = 8,
-            ContentMarginLeft = 10,
-            ContentMarginRight = 10,
-            ContentMarginTop = 6,
-            ContentMarginBottom = 6,
-        };
-        panel.AddThemeStyleboxOverride("panel", style);
+        panel.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.SlateDeep, UiPalette.BrassLo, 1f, 8, 10f, 6f));
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", 10);
         panel.AddChild(row);
 
-        var iconFrame = CreateIconFrame(Color.FromHtml("#4b6378"), out _highStaffIcon);
+        var iconFrame = CreateIconFrame(UiPalette.BrassLo, out _highStaffIcon);
         row.AddChild(iconFrame);
 
         _highStaffInfo = new RichTextLabel
@@ -192,23 +175,7 @@ public partial class ItemShopPanel : Control
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        frame.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = Color.FromHtml("#0c1824"),
-            BorderColor = borderColor,
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 7,
-            CornerRadiusTopRight = 7,
-            CornerRadiusBottomLeft = 7,
-            CornerRadiusBottomRight = 7,
-            ContentMarginLeft = 4,
-            ContentMarginRight = 4,
-            ContentMarginTop = 4,
-            ContentMarginBottom = 4,
-        });
+        frame.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.SlateDeep, borderColor, 1f, 7, 4f, 4f));
         rect = new TextureRect
         {
             CustomMinimumSize = new Vector2(42, 42),
@@ -223,11 +190,11 @@ public partial class ItemShopPanel : Control
 
     private void AddItem(GridContainer grid, string id, string name)
     {
-        var button = UiKit.CreateButton($"ShopItem{id}Button", string.Empty, 16, accent: false);
+        var button = UiKit.CreateButton($"ShopItem{id}Button", string.Empty, 15, accent: false);
         button.CustomMinimumSize = new Vector2(408, 86);
         button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         button.Pressed += () => EmitSignal(SignalName.BuyRequested, id);
-        UiKit.ApplyShopItemStyle(button, 16, available: false);
+        UiKit.ApplyShopItemStyle(button, 15, available: false);
         ApplyHiddenButtonTextColors(button);
         _itemLit[id] = false;
 
@@ -251,7 +218,7 @@ public partial class ItemShopPanel : Control
         row.AddThemeConstantOverride("separation", 10);
         margin.AddChild(row);
 
-        var iconFrame = CreateIconFrame(Color.FromHtml("#3c5064"), out var iconRect);
+        var iconFrame = CreateIconFrame(UiPalette.BrassLo, out var iconRect);
         row.AddChild(iconFrame);
 
         var textCol = new VBoxContainer
@@ -264,7 +231,7 @@ public partial class ItemShopPanel : Control
         textCol.AddThemeConstantOverride("separation", 2);
         row.AddChild(textCol);
 
-        var titleLbl = MakeCardRich("TitleLbl", 16, UiPalette.BrightText);
+        var titleLbl = MakeCardRich("TitleLbl", 15, UiPalette.BrightText);
         var descLbl = MakeCardRich("DescLbl", 13, UiPalette.SoftText);
         var metaLbl = MakeCardRich("MetaLbl", 13, UiPalette.DimText);
         textCol.AddChild(titleLbl);
@@ -305,10 +272,10 @@ public partial class ItemShopPanel : Control
 
     private static Texture2D? ResolveShopItemIcon(string id, bool dimmed) => id switch
     {
-        "I006" => PixelArtLibrary.GetFxThumb("orb_lightning", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
-        "I00J" => PixelArtLibrary.GetFxThumb("orb_arcane", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
-        "I008" => PixelArtLibrary.GetFxThumb("rage_burst", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_swords", 42, dimmed),
-        "I007" => PixelArtLibrary.GetFxThumb("chaos_roar", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_swords", 42, dimmed),
+        "I006" => PixelArtLibrary.GetFxThumb("orb_lightning", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 42, dimmed),
+        "I00J" => PixelArtLibrary.GetFxThumb("orb_arcane", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 42, dimmed),
+        "I008" => PixelArtLibrary.GetFxThumb("rage_burst", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 42, dimmed),
+        "I007" => PixelArtLibrary.GetFxThumb("chaos_roar", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 42, dimmed),
         "I003" => PixelArtLibrary.GetUiIconThumb("shop_drum", 42, dimmed),
         "I00A" => PixelArtLibrary.GetUiIconThumb("shop_horn", 42, dimmed),
         "I00E" => PixelArtLibrary.GetUiIconThumb("shop_mana_rune", 42, dimmed),
@@ -324,7 +291,7 @@ public partial class ItemShopPanel : Control
         "I00B" => PixelArtLibrary.GetFxThumb("nuclear_blast", 2, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("menu_nuclear", 42, dimmed),
         "I0M1" => PixelArtLibrary.GetFxThumb("cast_spark", 1, 42, dimmed) ?? PixelArtLibrary.GetUiIconThumb("icon_speed", 42, dimmed),
         "I0M2" => PixelArtLibrary.GetUiIconThumb("icon_shield_magic", 42, dimmed),
-        _ => PixelArtLibrary.GetUiIconThumb("icon_gem", 42, dimmed),
+        _ => PixelArtLibrary.GetUiIconThumb(UiIconSemantics.IconKeyFor("shop_item_fallback"), 42, dimmed),
     };
 
     public void UpdateView(BattleSimulation sim)
@@ -592,20 +559,20 @@ public partial class ItemShopPanel : Control
         if (_cardWidgets.TryGetValue(id, out var widgets))
         {
             widgets.IconRect.Texture = ResolveShopItemIcon(id, dimmed: !enabled);
-            widgets.IconRect.Modulate = enabled ? Colors.White : new Color(0.75f, 0.78f, 0.82f, 0.72f);
-            if (widgets.IconFrame.GetThemeStylebox("panel") is StyleBoxFlat iconBox)
+            widgets.IconRect.Modulate = enabled ? Colors.White : new Color(UiPalette.Ash, 0.72f);
+            if (widgets.IconFrame.GetThemeStylebox("panel") is BrassStyleBox iconBox)
             {
-                iconBox.BorderColor = enabled ? UiPalette.Blue.Lightened(0.25f) : Color.FromHtml("#33414e");
-                iconBox.BgColor = enabled ? Color.FromHtml("#12263a") : Color.FromHtml("#0c131a");
+                iconBox.BorderColor = enabled ? UiPalette.Blue.Lightened(0.25f) : UiPalette.SlateLight;
+                iconBox.Fill = enabled ? UiPalette.PlayerBlue.Darkened(0.62f) : UiPalette.SlateDeep;
             }
 
-            var titleColor = enabled ? UiPalette.BrightText : Color.FromHtml("#8b98a6");
-            var descColor = enabled ? UiPalette.SoftText : Color.FromHtml("#6d7b88");
+            var titleColor = enabled ? UiPalette.BrightText : UiPalette.AshDim;
+            var descColor = enabled ? UiPalette.SoftText : UiPalette.AshDim.Darkened(0.2f);
             var metaColor = !enabled && ruleEnabled && !affordable
-                ? Color.FromHtml("#ff8a7a")
+                ? UiPalette.StatWarn
                 : enabled
-                    ? Color.FromHtml("#9bc4dc")
-                    : Color.FromHtml("#687582");
+                    ? UiPalette.PlayerBarHi
+                    : UiPalette.AshDim;
             widgets.TitleLabel.Text = HoverTextFormatter.ToBbcode(title, titleColor);
             widgets.DescLabel.Text = HoverTextFormatter.ToBbcode(description, descColor);
             widgets.MetaLabel.Text = string.IsNullOrEmpty(statusLine)
@@ -628,7 +595,7 @@ public partial class ItemShopPanel : Control
         button.TooltipText = tooltip;
         if (!_itemLit.TryGetValue(id, out var lit) || lit != enabled)
         {
-            UiKit.ApplyShopItemStyle(button, 16, enabled);
+            UiKit.ApplyShopItemStyle(button, 15, enabled);
             ApplyHiddenButtonTextColors(button);
             _itemLit[id] = enabled;
         }
@@ -636,7 +603,7 @@ public partial class ItemShopPanel : Control
 
     private static void ApplyHiddenButtonTextColors(Button button)
     {
-        var transparent = new Color(0f, 0f, 0f, 0f);
+        var transparent = new Color(UiPalette.Ink, 0f);
         button.AddThemeColorOverride("font_color", transparent);
         button.AddThemeColorOverride("font_hover_color", transparent);
         button.AddThemeColorOverride("font_pressed_color", transparent);

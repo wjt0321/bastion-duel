@@ -30,7 +30,10 @@ public sealed record HoverHudContent(
     bool PlaceLeft = false,
     Texture2D? Icon = null,
     IReadOnlyList<HudStatusChip>? StatusChips = null,
-    IReadOnlyList<HudSkillItem>? SkillItems = null)
+    IReadOnlyList<HudSkillItem>? SkillItems = null,
+    Texture2D? Portrait = null,
+    string? StatusTag = null,
+    Color? StatusTagColor = null)
 {
     public string Signature
     {
@@ -40,7 +43,10 @@ public sealed record HoverHudContent(
             builder.Append(Title).Append('|').Append(Subtitle).Append('|')
                 .Append(Emblem).Append('|').Append(Icon?.GetRid().Id ?? 0UL).Append('|')
                 .Append(Accent.ToHtml(true)).Append('|')
-                .Append(Width).Append('|').Append(PlaceRight).Append('|').Append(PlaceLeft).Append('|').Append(Footer);
+                .Append(Width).Append('|').Append(PlaceRight).Append('|').Append(PlaceLeft).Append('|').Append(Footer)
+                .Append('|').Append(Portrait?.GetRid().Id ?? 0UL)
+                .Append('|').Append(StatusTag ?? string.Empty)
+                .Append('|').Append(StatusTagColor?.ToHtml(true) ?? string.Empty);
             foreach (var row in Rows)
             {
                 builder.Append('\u001f').Append(row.Label).Append('\u001e').Append(row.Value);
@@ -89,7 +95,9 @@ public sealed record HoverHudContent(
             var iconId = Icon?.GetRid().Id ?? 0UL;
             var chipCount = StatusChips?.Count ?? 0;
             var skillCount = SkillItems?.Count ?? 0;
-            return $"{Emblem}|{hasIcon}|{iconId}|{Accent.ToHtml(true)}|{Rows.Count}|{chipCount}|{skillCount}|{Sections.Count}|{(hasFooter ? 1 : 0)}";
+            var portraitId = Portrait?.GetRid().Id ?? 0UL;
+            var tag = string.IsNullOrWhiteSpace(StatusTag) ? 0 : 1;
+            return $"{Emblem}|{hasIcon}|{iconId}|{Accent.ToHtml(true)}|{Rows.Count}|{chipCount}|{skillCount}|{Sections.Count}|{(hasFooter ? 1 : 0)}|{portraitId}|{tag}";
         }
     }
 }
@@ -101,19 +109,19 @@ public sealed record HoverHudContent(
 /// </summary>
 internal static class HoverTextFormatter
 {
-    private const string GoldHex = "#ffd95c";
-    private const string LumberHex = "#7ef7b8";
-    private const string TimeHex = "#7de2ff";
-    private const string PercentHex = "#ffb86c";
-    private const string GoodHex = "#78e69a";
-    private const string WarnHex = "#ff8a7a";
-    private const string AllyHex = "#73c2ff";
-    private const string TechHex = "#d8b4fe";
-    private const string HpHex = "#ff7b8a";
-    private const string ManaHex = "#66c7ff";
-    private const string ArmorHex = "#93c5fd";
-    private const string AttackHex = "#ff9f5a";
-    private const string ControlHex = "#c49bff";
+    private static readonly string GoldHex = "#" + UiPalette.StatGold.ToHtml(false);
+    private static readonly string LumberHex = "#" + UiPalette.StatLumber.ToHtml(false);
+    private static readonly string TimeHex = "#" + UiPalette.StatTime.ToHtml(false);
+    private static readonly string PercentHex = "#" + UiPalette.StatPercent.ToHtml(false);
+    private static readonly string GoodHex = "#" + UiPalette.StatGood.ToHtml(false);
+    private static readonly string WarnHex = "#" + UiPalette.StatWarn.ToHtml(false);
+    private static readonly string AllyHex = "#" + UiPalette.StatAlly.ToHtml(false);
+    private static readonly string TechHex = "#" + UiPalette.StatTech.ToHtml(false);
+    private static readonly string HpHex = "#" + UiPalette.StatHp.ToHtml(false);
+    private static readonly string ManaHex = "#" + UiPalette.StatMana.ToHtml(false);
+    private static readonly string ArmorHex = "#" + UiPalette.StatArmor.ToHtml(false);
+    private static readonly string AttackHex = "#" + UiPalette.StatAttack.ToHtml(false);
+    private static readonly string ControlHex = "#" + UiPalette.StatControl.ToHtml(false);
 
     private static readonly Regex TokenRegex = new(
         @"(?<gold>[+-]?\d+(?:\.\d+)?\s*金(?:/(?:跳|\d+秒))?|金\s*\d+)" +
@@ -181,11 +189,11 @@ public partial class HoverHud : PanelContainer
     private const float PanelPadX = 14f;
     private const float PanelPadY = 12f;
     private const float RootSep = 7f;
-    private const float BadgeSize = 46f;
+    private const float BadgeSize = 54f;
     private const float HeaderSep = 11f;
     private const float RowIconSize = 16f;
     private const float RowIconGap = 5f;
-    private const float RowLabelWidth = 78f;
+    private const float RowLabelWidth = 52f;
     private const float RowLeftColWidth = RowIconSize + RowIconGap + RowLabelWidth;
     private const float RowSep = 8f;
     private const float RowListSep = 4f;
@@ -193,12 +201,15 @@ public partial class HoverHud : PanelContainer
     private const float SectionPadY = 8f;
     private const float SectionAccentBarW = 3f;
     private const float SectionSep = 3f;
-    private const int TitleFontSize = 22;
-    private const int SubtitleFontSize = 14;
-    private const int RowFontSize = 15;
+    private const int TitleFontSize = 21;
+    private const int SubtitleFontSize = 12;
+    private const int RowLabelFontSize = 12;
+    private const int RowFontSize = 14;
     private const int SectionHeadingFontSize = 14;
     private const int SectionBodyFontSize = 14;
-    private const int FooterFontSize = 13;
+    private const int FooterFontSize = 12;
+    private const float PortraitSize = 118f;
+    private const float PortraitGap = 10f;
 
     private VBoxContainer? _content;
     private Label? _emblemLabel;
@@ -231,7 +242,8 @@ public partial class HoverHud : PanelContainer
         HoverHudContent content,
         Rect2 anchorRect,
         float viewportWidth,
-        float viewportHeight)
+        float viewportHeight,
+        float maxBottomY = float.MaxValue)
     {
         const float gap = 12f;
         const float edge = 16f;
@@ -285,7 +297,7 @@ public partial class HoverHud : PanelContainer
         float x;
         float y;
         var maxX = Mathf.Max(edge, viewportWidth - width - edge);
-        var maxY = Mathf.Max(edge, viewportHeight - height - edge);
+        var maxY = Mathf.Max(edge, Mathf.Min(viewportHeight - height - edge, maxBottomY - height));
         if (content.PlaceLeft)
         {
             x = anchorRect.Position.X - gap - width;
@@ -312,6 +324,30 @@ public partial class HoverHud : PanelContainer
 
         x = Mathf.Clamp(x, edge, maxX);
         y = Mathf.Clamp(y, edge, maxY);
+
+        // 87.4.3: never cover the hovered target; after clamping try the other sides in order.
+        if (new Rect2(x, y, width, height).Intersects(anchorRect))
+        {
+            var candidates = new[]
+            {
+                new Vector2(x, anchorRect.Position.Y - height - gap),
+                new Vector2(x, anchorRect.End.Y + gap),
+                new Vector2(anchorRect.Position.X - width - gap, y),
+                new Vector2(anchorRect.End.X + gap, y),
+            };
+            foreach (var candidate in candidates)
+            {
+                var cx = Mathf.Clamp(candidate.X, edge, maxX);
+                var cy = Mathf.Clamp(candidate.Y, edge, maxY);
+                if (!new Rect2(cx, cy, width, height).Intersects(anchorRect))
+                {
+                    x = cx;
+                    y = cy;
+                    break;
+                }
+            }
+        }
+
         Position = new Vector2(x, y);
     }
 
@@ -330,14 +366,29 @@ public partial class HoverHud : PanelContainer
         // Nothing to advance; positioning is refreshed by Main while hovered.
     }
 
-    private float MeasureRichHeight(string plainText, float colWidth, int fontSize, int lineSpacing)
+    /// <summary>87.4.3: width taken by the 118px portrait block left of the rows (0 when absent).</summary>
+    private static float PortraitColumnWidth(HoverHudContent content) =>
+        content.Portrait is null ? 0f : PortraitSize + PortraitGap;
+
+    private float StatusTagWidth(HoverHudContent content)
+    {
+        if (string.IsNullOrWhiteSpace(content.StatusTag))
+        {
+            return 0f;
+        }
+
+        var font = GetThemeDefaultFont();
+        return font.GetStringSize(content.StatusTag, HorizontalAlignment.Left, -1, 12).X + 16f + HeaderSep;
+    }
+
+    private float MeasureRichHeight(string plainText, float colWidth, int fontSize, int lineSpacing, Font? measureFont = null)
     {
         if (string.IsNullOrEmpty(plainText))
         {
             return 0f;
         }
 
-        var font = GetThemeDefaultFont();
+        var font = measureFont ?? GetThemeDefaultFont();
         var safeWidth = MathF.Max(48f, colWidth - 2f);
         var raw = font.GetMultilineStringSize(plainText, HorizontalAlignment.Left, safeWidth, fontSize);
         var singleLineH = MathF.Max(fontSize * 1.25f, font.GetHeight(fontSize));
@@ -348,11 +399,11 @@ public partial class HoverHud : PanelContainer
     private float MeasureCardHeight(HoverHudContent content, float width)
     {
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
-        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
+        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep - StatusTagWidth(content));
+        var rowValueW = MathF.Max(90f, innerW - PortraitColumnWidth(content) - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
-        var titleH = MeasureRichHeight(content.Title, titleColW, TitleFontSize, 0);
+        var titleH = MeasureRichHeight(content.Title, titleColW, TitleFontSize, 0, UiKit.TitleFont);
         var subtitleH = MeasureRichHeight(content.Subtitle, titleColW, SubtitleFontSize, 2);
         var headerH = MathF.Max(BadgeSize, titleH + 2f + subtitleH);
 
@@ -360,19 +411,22 @@ public partial class HoverHud : PanelContainer
 
         if (content.Rows.Count > 0)
         {
-            // Separator + Rows VBox
+            // Separator + Rows VBox (87.4.3: the 118px portrait block sits left of the rows).
             total += RootSep + 1f + RootSep;
+            var rowsHeight = 0f;
             for (var i = 0; i < content.Rows.Count; i++)
             {
                 if (i > 0)
                 {
-                    total += RowListSep;
+                    rowsHeight += RowListSep;
                 }
 
-                var labelH = MeasureRichHeight(content.Rows[i].Label, RowLabelWidth, RowFontSize, 0);
+                var labelH = MeasureRichHeight(content.Rows[i].Label, RowLabelWidth, RowLabelFontSize, 0);
                 var valH = MeasureRichHeight(content.Rows[i].Value, rowValueW, RowFontSize, 2);
-                total += MathF.Max(labelH, valH);
+                rowsHeight += MathF.Max(labelH, valH);
             }
+
+            total += content.Portrait is null ? rowsHeight : MathF.Max(rowsHeight, PortraitSize);
         }
 
         if (content.StatusChips is { Count: > 0 } chips)
@@ -422,8 +476,8 @@ public partial class HoverHud : PanelContainer
     private void UpdateTextInPlace(HoverHudContent content, float width)
     {
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
-        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
+        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep - StatusTagWidth(content));
+        var rowValueW = MathF.Max(90f, innerW - PortraitColumnWidth(content) - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
         if (_iconRect is not null && content.Icon is not null && _iconRect.Texture != content.Icon)
@@ -551,31 +605,11 @@ public partial class HoverHud : PanelContainer
         _sectionNodes.Clear();
 
         var innerW = MathF.Max(140f, width - PanelPadX * 2f);
-        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep);
-        var rowValueW = MathF.Max(90f, innerW - RowLeftColWidth - RowSep);
+        var titleColW = MathF.Max(90f, innerW - BadgeSize - HeaderSep - StatusTagWidth(content));
+        var rowValueW = MathF.Max(90f, innerW - PortraitColumnWidth(content) - RowLeftColWidth - RowSep);
         var sectionBodyW = MathF.Max(90f, innerW - SectionPadX * 2f - SectionAccentBarW - 8f);
 
-        var box = new StyleBoxFlat
-        {
-            BgColor = Color.FromHtml("#0b1623"),
-            BorderColor = content.Accent.Darkened(0.24f),
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 12,
-            CornerRadiusTopRight = 12,
-            CornerRadiusBottomLeft = 12,
-            CornerRadiusBottomRight = 12,
-            ContentMarginLeft = PanelPadX,
-            ContentMarginRight = PanelPadX,
-            ContentMarginTop = PanelPadY,
-            ContentMarginBottom = PanelPadY,
-            ShadowColor = new Color(0f, 0f, 0f, 0.48f),
-            ShadowSize = 10,
-            ShadowOffset = new Vector2(0, 4),
-        };
-        AddThemeStyleboxOverride("panel", box);
+        AddThemeStyleboxOverride("panel", UiKit.MakeSlatePanel(PanelPadX, PanelPadY, 12, content.Accent.Darkened(0.24f)));
 
         _content = new VBoxContainer
         {
@@ -601,24 +635,7 @@ public partial class HoverHud : PanelContainer
             MouseFilter = MouseFilterEnum.Ignore,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        var badgeBox = new StyleBoxFlat
-        {
-            BgColor = content.Accent.Darkened(0.68f),
-            BorderColor = content.Accent.Darkened(0.08f),
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 9,
-            CornerRadiusTopRight = 9,
-            CornerRadiusBottomLeft = 9,
-            CornerRadiusBottomRight = 9,
-            ContentMarginLeft = 3,
-            ContentMarginRight = 3,
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3,
-        };
-        badge.AddThemeStyleboxOverride("panel", badgeBox);
+        badge.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(content.Accent.Darkened(0.68f), content.Accent.Darkened(0.08f), 2f, 9, 3f, 3f));
         if (content.Icon is not null)
         {
             _iconRect = new TextureRect
@@ -640,7 +657,7 @@ public partial class HoverHud : PanelContainer
             _emblemLabel = UiKit.CreateLabel(
                 "Emblem",
                 content.Emblem,
-                22,
+                21,
                 content.Accent.Lightened(0.36f),
                 center: true);
             _emblemLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -655,11 +672,25 @@ public partial class HoverHud : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         titles.AddThemeConstantOverride("separation", 2);
-        _title = UiKit.CreateLabel("HudTitle", content.Title, TitleFontSize, UiPalette.BrightText);
+        _title = UiKit.CreateLabel("HudTitle", content.Title, TitleFontSize, UiPalette.BrightText, title: true);
         titles.AddChild(_title);
         _subtitle = CreateRichNode("HudSubtitle", content.Subtitle, UiPalette.SoftText, titleColW, SubtitleFontSize, 2);
         titles.AddChild(_subtitle);
         header.AddChild(titles);
+
+        if (!string.IsNullOrWhiteSpace(content.StatusTag))
+        {
+            var tagColor = content.StatusTagColor ?? UiPalette.Ok;
+            var tag = new PanelContainer
+            {
+                Name = "StatusTag",
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            };
+            tag.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(tagColor.Darkened(0.72f), tagColor.Darkened(0.10f), 1f, 6, 8f, 3f));
+            tag.AddChild(UiKit.CreateLabel("StatusTagLabel", content.StatusTag, 12, tagColor, center: true));
+            header.AddChild(tag);
+        }
 
         if (content.Rows.Count > 0)
         {
@@ -712,7 +743,7 @@ public partial class HoverHud : PanelContainer
                     });
                 }
 
-                var label = UiKit.CreateLabel("RowLabel", row.Label, RowFontSize, Color.FromHtml("#8aa6be"));
+                var label = UiKit.CreateLabel("RowLabel", row.Label, RowLabelFontSize, UiPalette.Ash);
                 label.CustomMinimumSize = new Vector2(RowLabelWidth, 0);
                 label.SizeFlagsVertical = SizeFlags.ShrinkBegin;
                 leftWrap.AddChild(label);
@@ -730,7 +761,33 @@ public partial class HoverHud : PanelContainer
                 _rowNodes.Add((label, value));
             }
 
-            _content.AddChild(rows);
+            if (content.Portrait is not null)
+            {
+                rows.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                var withPortrait = new HBoxContainer
+                {
+                    Name = "RowsWithPortrait",
+                    MouseFilter = MouseFilterEnum.Ignore,
+                };
+                withPortrait.AddThemeConstantOverride("separation", (int)PortraitGap);
+                withPortrait.AddChild(new TextureRect
+                {
+                    Name = "HudPortrait",
+                    Texture = content.Portrait,
+                    CustomMinimumSize = new Vector2(PortraitSize, PortraitSize),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    TextureFilter = TextureFilterEnum.Linear,
+                    MouseFilter = MouseFilterEnum.Ignore,
+                    SizeFlagsVertical = SizeFlags.ShrinkBegin,
+                });
+                withPortrait.AddChild(rows);
+                _content.AddChild(withPortrait);
+            }
+            else
+            {
+                _content.AddChild(rows);
+            }
         }
 
         if (content.StatusChips is { Count: > 0 } statusChips)
@@ -747,30 +804,16 @@ public partial class HoverHud : PanelContainer
 
             foreach (var chip in statusChips)
             {
-                var chipColor = chip.IsPositive ? Color.FromHtml("#5eead4") : Color.FromHtml("#ff758f");
-                var chipBg = chip.IsPositive ? Color.FromHtml("#0e2b3c") : Color.FromHtml("#34131d");
+                var chipColor = chip.IsPositive ? UiPalette.Ok : UiPalette.ErrorText;
+                var chipBg = chip.IsPositive ? UiPalette.PlayerBlue.Darkened(0.75f) : UiPalette.EnemyRed.Darkened(0.75f);
                 var pill = new PanelContainer
                 {
                     Name = "StatusPill",
                     MouseFilter = MouseFilterEnum.Ignore,
                 };
-                pill.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-                {
-                    BgColor = chipBg,
-                    BorderColor = chipColor.Darkened(0.18f),
-                    BorderWidthLeft = 1,
-                    BorderWidthTop = 1,
-                    BorderWidthRight = 1,
-                    BorderWidthBottom = 1,
-                    CornerRadiusTopLeft = 6,
-                    CornerRadiusTopRight = 6,
-                    CornerRadiusBottomLeft = 6,
-                    CornerRadiusBottomRight = 6,
-                    ContentMarginLeft = 6,
-                    ContentMarginRight = 7,
-                    ContentMarginTop = 3,
-                    ContentMarginBottom = 3,
-                });
+                var chipBox = UiKit.MakeFlatBox(chipBg, chipColor.Darkened(0.18f), 1f, 6, 6f, 3f);
+                chipBox.SetContentMargin(Side.Right, 7f);
+                pill.AddThemeStyleboxOverride("panel", chipBox);
 
                 var pillRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
                 pillRow.AddThemeConstantOverride("separation", 4);
@@ -807,23 +850,7 @@ public partial class HoverHud : PanelContainer
                 MouseFilter = MouseFilterEnum.Ignore,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
             };
-            skillPanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-            {
-                BgColor = Color.FromHtml("#102131"),
-                BorderColor = content.Accent.Darkened(0.55f),
-                BorderWidthLeft = 1,
-                BorderWidthTop = 1,
-                BorderWidthRight = 1,
-                BorderWidthBottom = 1,
-                CornerRadiusTopLeft = 8,
-                CornerRadiusTopRight = 8,
-                CornerRadiusBottomLeft = 8,
-                CornerRadiusBottomRight = 8,
-                ContentMarginLeft = SectionPadX,
-                ContentMarginRight = SectionPadX,
-                ContentMarginTop = SectionPadY,
-                ContentMarginBottom = SectionPadY,
-            });
+            skillPanel.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.SlateDeep, content.Accent.Darkened(0.55f), 1f, 8, SectionPadX, SectionPadY));
 
             var skillBox = new VBoxContainer
             {
@@ -882,24 +909,7 @@ public partial class HoverHud : PanelContainer
                     MouseFilter = MouseFilterEnum.Ignore,
                     SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 };
-                var secBox = new StyleBoxFlat
-                {
-                    BgColor = Color.FromHtml("#102131"),
-                    BorderColor = secAccent.Darkened(0.55f),
-                    BorderWidthLeft = 1,
-                    BorderWidthTop = 1,
-                    BorderWidthRight = 1,
-                    BorderWidthBottom = 1,
-                    CornerRadiusTopLeft = 8,
-                    CornerRadiusTopRight = 8,
-                    CornerRadiusBottomLeft = 8,
-                    CornerRadiusBottomRight = 8,
-                    ContentMarginLeft = SectionPadX,
-                    ContentMarginRight = SectionPadX,
-                    ContentMarginTop = SectionPadY,
-                    ContentMarginBottom = SectionPadY,
-                };
-                secPanel.AddThemeStyleboxOverride("panel", secBox);
+                secPanel.AddThemeStyleboxOverride("panel", UiKit.MakeFlatBox(UiPalette.SlateDeep, secAccent.Darkened(0.55f), 1f, 8, SectionPadX, SectionPadY));
 
                 var secRow = new HBoxContainer
                 {
@@ -956,27 +966,32 @@ public partial class HoverHud : PanelContainer
 
     private static string RowIconKeyFor(string label)
     {
-        if (label.Contains("生命") || label.Contains("HP")) return "icon_hp";
-        if (label.Contains("法力") || label.Contains("蓝")) return "icon_mana";
-        if (label.Contains("护甲")) return "icon_armor";
-        if (label.Contains("攻击") || label.Contains("武器") || label.Contains("伤害") || label.Contains("兵")) return "icon_swords";
-        if (label.Contains("造价") || label.Contains("经济") || label.Contains("收入") || label.Contains("资源") || label.Contains("金")) return "icon_gold";
-        if (label.Contains("木")) return "icon_lumber";
-        if (label.Contains("科技") || label.Contains("研究") || label.Contains("前置")) return "menu_tech";
-        if (label.Contains("升级") || label.Contains("档位") || label.Contains("难度")) return "icon_star";
-        if (label.Contains("人口") || label.Contains("食物") || label.Contains("槽位") || label.Contains("位次")) return "icon_population";
-        if (label.Contains("状态") || label.Contains("时间") || label.Contains("周期") || label.Contains("下一步")) return "icon_clock";
-        if (label.Contains("击杀")) return "icon_skull";
-        if (label.Contains("射程") || label.Contains("范围")) return "icon_range";
-        if (label.Contains("移速") || label.Contains("倍速")) return "icon_speed";
-        if (label.Contains("阵营") || label.Contains("模式") || label.Contains("条目") || label.Contains("选中")) return "icon_crown";
-        return "icon_gem";
+        // 关键词只决定语义键；图标键统一由 UiIconSemantics 给出（§6.3）。
+        if (label.Contains("生命") || label.Contains("HP")) return UiIconSemantics.IconKeyFor("hp");
+        if (label.Contains("法力") || label.Contains("蓝")) return UiIconSemantics.IconKeyFor("mana");
+        if (label.Contains("护甲")) return UiIconSemantics.IconKeyFor("armor");
+        if (label.Contains("攻击")) return UiIconSemantics.IconKeyFor("attack");
+        if (label.Contains("武器")) return UiIconSemantics.IconKeyFor("weapon");
+        if (label.Contains("伤害")) return UiIconSemantics.IconKeyFor("damage");
+        if (label.Contains("兵")) return UiIconSemantics.IconKeyFor("unit");
+        if (label.Contains("造价") || label.Contains("经济") || label.Contains("收入") || label.Contains("资源") || label.Contains("金")) return UiIconSemantics.IconKeyFor("gold");
+        if (label.Contains("木")) return UiIconSemantics.IconKeyFor("lumber");
+        if (label.Contains("研究")) return UiIconSemantics.IconKeyFor("tech_research");
+        if (label.Contains("科技") || label.Contains("前置")) return UiIconSemantics.IconKeyFor("tech_level");
+        if (label.Contains("升级") || label.Contains("档位") || label.Contains("难度")) return UiIconSemantics.IconKeyFor("upgrade");
+        if (label.Contains("人口") || label.Contains("食物") || label.Contains("槽位") || label.Contains("位次")) return UiIconSemantics.IconKeyFor("population");
+        if (label.Contains("状态") || label.Contains("时间") || label.Contains("周期") || label.Contains("下一步")) return UiIconSemantics.IconKeyFor("timer");
+        if (label.Contains("击杀")) return UiIconSemantics.IconKeyFor("kills");
+        if (label.Contains("射程") || label.Contains("范围")) return UiIconSemantics.IconKeyFor("range");
+        if (label.Contains("移速") || label.Contains("倍速")) return UiIconSemantics.IconKeyFor("speed");
+        if (label.Contains("阵营") || label.Contains("模式") || label.Contains("条目") || label.Contains("选中")) return UiIconSemantics.IconKeyFor("faction");
+        return UiIconSemantics.IconKeyFor(UiIconSemantics.MissingSemanticKey);
     }
 
     private static ColorRect MakeSeparator() => new()
     {
         Name = "Separator",
-        Color = Color.FromHtml("#253e54"),
+        Color = UiPalette.BrassLo,
         CustomMinimumSize = new Vector2(0, 1),
         MouseFilter = Control.MouseFilterEnum.Ignore,
     };
